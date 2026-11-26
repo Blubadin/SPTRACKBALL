@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Sptb.Analytics/Sptb.Analytics.csproj" />
+    <Project Path="src/Sptb.CvHost/Sptb.CvHost.csproj" />
+    <Project Path="src/Sptb.Desktop/Sptb.Desktop.csproj" />
+    <Project Path="src/Sptb.Domain/Sptb.Domain.csproj" />
+    <Project Path="src/Sptb.Input/Sptb.Input.csproj" />
+    <Project Path="src/Sptb.Media/Sptb.Media.csproj" />
+    <Project Path="src/Sptb.Storage/Sptb.Storage.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Sptb.Foundation.Tests/Sptb.Foundation.Tests.csproj" />
+  </Folder>
+</Solution>

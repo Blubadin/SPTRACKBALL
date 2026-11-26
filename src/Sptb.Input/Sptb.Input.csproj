@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Sptb.Domain\Sptb.Domain.csproj" />
+  </ItemGroup>
+</Project>

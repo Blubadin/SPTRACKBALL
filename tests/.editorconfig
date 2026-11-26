@@ -1,0 +1,13 @@
+# Test-only analyzer relaxations. Production code under src/ keeps every rule.
+# Each rule below is off only because it does not fit test code; anything else stays an error in tests too.
+[*.cs]
+# xUnit test names are sentences with underscores by convention.
+dotnet_diagnostic.CA1707.severity = none
+# Inline constant arrays in test data keep each case readable; allocation cost does not matter in tests.
+dotnet_diagnostic.CA1861.severity = none
+# Tests use seeded System.Random on purpose so a failing property run can be reproduced from its seed; nothing here is security-relevant.
+dotnet_diagnostic.CA5394.severity = none
+# Performance-only hints (static members, concrete return types, Any() over Count()); not worth churn in test helpers and oracles.
+dotnet_diagnostic.CA1822.severity = none
+dotnet_diagnostic.CA1827.severity = none
+dotnet_diagnostic.CA1859.severity = none

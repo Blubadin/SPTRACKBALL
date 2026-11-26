@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0-windows7.0": {
+      "sptb.analytics": {
+        "type": "Project",
+        "dependencies": {
+          "Sptb.Domain": "[1.0.0, )"
+        }
+      },
+      "sptb.cvhost": {
+        "type": "Project",
+        "dependencies": {
+          "Sptb.Domain": "[1.0.0, )"
+        }
+      },
+      "sptb.domain": {
+        "type": "Project"
+      },
+      "sptb.input": {
+        "type": "Project",
+        "dependencies": {
+          "Sptb.Domain": "[1.0.0, )"
+        }
+      },
+      "sptb.media": {
+        "type": "Project",
+        "dependencies": {
+          "Sptb.Domain": "[1.0.0, )"
+        }
+      },
+      "sptb.storage": {
+        "type": "Project",
+        "dependencies": {
+          "Sptb.Domain": "[1.0.0, )"
+        }
+      }
+    }
+  }
+}

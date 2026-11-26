@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>SPTRACKBALL</AssemblyName>
+    <RootNamespace>Sptb.Desktop</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Sptb.Domain\Sptb.Domain.csproj" />
+    <ProjectReference Include="..\Sptb.Storage\Sptb.Storage.csproj" />
+    <ProjectReference Include="..\Sptb.Analytics\Sptb.Analytics.csproj" />
+    <ProjectReference Include="..\Sptb.Input\Sptb.Input.csproj" />
+    <ProjectReference Include="..\Sptb.Media\Sptb.Media.csproj" />
+    <ProjectReference Include="..\Sptb.CvHost\Sptb.CvHost.csproj" />
+  </ItemGroup>
+</Project>

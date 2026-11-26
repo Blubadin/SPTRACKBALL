@@ -1,2 +1,98 @@
 # Handoffs — lane core (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-11-27 — T01 — Anti-Gravity (Neon slot)
+
+## ทำแล้ว
+- สร้างไฟล์ตั้งค่าบิลด์และแพ็กเกจ: `global.json` (ปักหมุด SDK `10.0.401`, `rollForward: disable`), `Directory.Build.props` (`net10.0`, `Nullable=enable`, `TreatWarningsAsErrors=true`, `Deterministic=true`, `RestorePackagesWithLockFile=true`, `AnalysisMode=Recommended`, `AnalysisModeSecurity=All`, `NuGetAudit=true`, `NuGetAuditMode=direct`, ยกเว้น NU1901–NU1904 และ NU1603 จาก warnings-as-errors), `NuGet.Config` (เฉพาะ `nuget.org` พร้อม `packageSourceMapping`), และ `tests/.editorconfig` (คัดลอกกฎผ่อนปรนสำหรับโค้ดเทสต์จาก SportScout v2)
+- สร้าง `SPTRACKBALL.slnx` พร้อม 7 โปรเจกต์ใน `src/` และ 1 โปรเจกต์เทสต์ใน `tests/`:
+  - `Sptb.Domain` (ไม่อ้างอิงโปรเจกต์อื่น) + `AssemblyMarker.cs`
+  - `Sptb.Storage`, `Sptb.Analytics`, `Sptb.Input`, `Sptb.Media`, `Sptb.CvHost` (อ้างอิงเฉพาะ `Sptb.Domain`) + `AssemblyMarker.cs`
+  - `Sptb.Desktop` (`WinExe`, `net10.0-windows`, `UseWPF=true`, `AssemblyName=SPTRACKBALL`, อ้างอิงไลบรารีทั้ง 6 ตัว) พร้อม `App.xaml(.cs)`, `MainWindow.xaml(.cs)` ที่ผูก `Title` กับ resource สองภาษา (`Resources/Strings.resx` และ `Resources/Strings.th.resx`) และใส่ `AutomationProperties.AutomationId` (`MainWindow`, `MainRoot`)
+  - `Sptb.Foundation.Tests` (xUnit + `BoundaryTests.cs` ตรวจขอบเขตชั้นสถาปัตยกรรม, การห้าม WPF/WinForms/WinUI ในไลบรารี/เทสต์, allowlist ของ `PackageReference`, และตรวจ cycle ด้วย DFS โดยไม่สแกน `spikes/`)
+- สร้าง `packages.lock.json` ครบทั้ง 8 โปรเจกต์จากการ restore เริ่มต้น
+- ทดสอบ Red-first โดยเพิ่ม `ProjectReference` ผิดทิศจาก `Sptb.Domain` → `Sptb.Storage` ชั่วคราว แล้วรันเทสต์จนเห็นผลล้มทั้งการตรวจขอบเขตและ cycle detection จากนั้นย้อนกลับและรัน `restore --force-evaluate`
+- สร้าง `scripts/verify.ps1` (ASCII/อังกฤษล้วน) และรันตรวจสอบจนเสร็จสิ้น (exit 0, 0 warnings)
+- ทดลองเปิด `src/Sptb.Desktop/bin/Debug/net10.0-windows/SPTRACKBALL.exe` ตรวจชื่อหน้าต่าง `SPTRACKBALL` และจับภาพหน้าต่างไปที่ `C:\SPTRACKBALL\data\reports\T01\window.png`
+- เขียน `README.md` และเพิ่มแถวไลเซนส์ของแพ็กเกจเทสต์ 3 ตัวท้ายตารางใน `docs/licenses.md`
+
+## ไฟล์ที่เปลี่ยน
+- `global.json`, `Directory.Build.props`, `NuGet.Config`, `SPTRACKBALL.slnx`
+- `tests/.editorconfig`
+- `src/Sptb.Domain/Sptb.Domain.csproj`, `src/Sptb.Domain/AssemblyMarker.cs`, `src/Sptb.Domain/packages.lock.json`
+- `src/Sptb.Storage/Sptb.Storage.csproj`, `src/Sptb.Storage/AssemblyMarker.cs`, `src/Sptb.Storage/packages.lock.json`
+- `src/Sptb.Analytics/Sptb.Analytics.csproj`, `src/Sptb.Analytics/AssemblyMarker.cs`, `src/Sptb.Analytics/packages.lock.json`
+- `src/Sptb.Input/Sptb.Input.csproj`, `src/Sptb.Input/AssemblyMarker.cs`, `src/Sptb.Input/packages.lock.json`
+- `src/Sptb.Media/Sptb.Media.csproj`, `src/Sptb.Media/AssemblyMarker.cs`, `src/Sptb.Media/packages.lock.json`
+- `src/Sptb.CvHost/Sptb.CvHost.csproj`, `src/Sptb.CvHost/AssemblyMarker.cs`, `src/Sptb.CvHost/packages.lock.json`
+- `src/Sptb.Desktop/Sptb.Desktop.csproj`, `App.xaml`, `App.xaml.cs`, `MainWindow.xaml`, `MainWindow.xaml.cs`, `Resources/Strings.cs`, `Resources/Strings.resx`, `Resources/Strings.th.resx`, `packages.lock.json`
+- `tests/Sptb.Foundation.Tests/Sptb.Foundation.Tests.csproj`, `BoundaryTests.cs`, `packages.lock.json`
+- `scripts/verify.ps1`
+- `README.md`, `docs/licenses.md`, `docs/plan/handoffs/core.md`
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| `%LOCALAPPDATA%\SportScoutTools\dotnet\dotnet.exe restore SPTRACKBALL.slnx` | Win11 (worktree `t01`) | PASS (สร้าง `packages.lock.json` ครบ 8 โปรเจกต์) |
+| Red-first: เพิ่ม `Sptb.Domain -> Sptb.Storage` แล้วรัน `dotnet test tests\Sptb.Foundation.Tests\Sptb.Foundation.Tests.csproj --no-restore` | Win11 (worktree `t01`) | PASS ตามคาดหมายของขั้น Red-first (Failed: 2, Passed: 1, Total: 3) |
+| `%LOCALAPPDATA%\SportScoutTools\dotnet\dotnet.exe restore SPTRACKBALL.slnx --force-evaluate` (หลังย้อนคืน) | Win11 (worktree `t01`) | PASS |
+| `powershell -NoProfile -File scripts/verify.ps1` | Win11 (worktree `t01`) | PASS (exit 0, Debug 0 warnings, Release 0 warnings, Test 3/3 passed) |
+| เปิด `src/Sptb.Desktop/bin/Debug/net10.0-windows/SPTRACKBALL.exe` และปิดหน้าต่าง | Win11 (worktree `t01`) | PASS (`MainWindowTitle=SPTRACKBALL`, `Rect=1280x800`, `CleanExit=True`) |
+
+## เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 | ทำแล้ว | `powershell -NoProfile -File scripts/verify.ps1` จบด้วย exit code `0`, log ที่ `C:\Users\sport\AppData\Local\Temp\sptb-verify-20261127-022608.log` (ดู 20 บรรทัดสุดท้ายด้านล่าง) |
+| 2 | ทำแล้ว | ผล Red-first: `BoundaryTests.Project_reference_graph_is_acyclic_across_src_and_tests` ล้มด้วย `Dependency cycle detected at Sptb.Domain` และ `BoundaryTests.Source_projects_obey_layer_boundaries_and_ui_isolation` ล้มด้วย `Assert.Empty() Failure: Collection was not empty / Collection: ["Sptb.Storage"]` (`Failed: 2, Passed: 1, Total: 3`) หลังย้อนกลับรัน `verify.ps1` ผ่าน 3/3 |
+| 3 | ทำแล้ว | รัน `SPTRACKBALL.exe` ได้ `MainWindowTitle=SPTRACKBALL`, `HasWindowHandle=True`, `CleanExit=True` และบันทึกภาพหน้าต่างไว้ที่ `C:\SPTRACKBALL\data\reports\T01\window.png` (`1280x800`) |
+| 4 | ทำแล้ว | `Build Debug` (`0 Warning(s), 0 Error(s)`) และ `Build Release` (`0 Warning(s), 0 Error(s)`) |
+| 5 | ทำแล้ว | commit `packages.lock.json` ครบทั้ง 8 โปรเจกต์ และ `scripts/verify.ps1` ใช้คำสั่ง `restore ... --locked-mode` |
+
+### 20 บรรทัดสุดท้ายของ verify log
+```text
+  Sptb.Foundation.Tests -> C:\SPTRACKBALL_WT\t01\tests\Sptb.Foundation.Tests\bin\Release\net10.0\Sptb.Foundation.Tests.dll
+  Sptb.Storage -> C:\SPTRACKBALL_WT\t01\src\Sptb.Storage\bin\Release\net10.0\Sptb.Storage.dll
+  Sptb.Input -> C:\SPTRACKBALL_WT\t01\src\Sptb.Input\bin\Release\net10.0\Sptb.Input.dll
+  Sptb.Media -> C:\SPTRACKBALL_WT\t01\src\Sptb.Media\bin\Release\net10.0\Sptb.Media.dll
+  Sptb.CvHost -> C:\SPTRACKBALL_WT\t01\src\Sptb.CvHost\bin\Release\net10.0\Sptb.CvHost.dll
+  Sptb.Analytics -> C:\SPTRACKBALL_WT\t01\src\Sptb.Analytics\bin\Release\net10.0\Sptb.Analytics.dll
+  Sptb.Desktop -> C:\SPTRACKBALL_WT\t01\src\Sptb.Desktop\bin\Release\net10.0-windows\SPTRACKBALL.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:07.24
+=== Test Release ===
+Command: C:\Users\sport\AppData\Local\SportScoutTools\dotnet\dotnet.exe test C:\SPTRACKBALL_WT\t01\SPTRACKBALL.slnx -c Release --no-build --no-restore
+Test run for C:\SPTRACKBALL_WT\t01\tests\Sptb.Foundation.Tests\bin\Release\net10.0\Sptb.Foundation.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:     3, Skipped:     0, Total:     3, Duration: 356 ms - Sptb.Foundation.Tests.dll (net10.0)
+VERIFY PASSED
+```
+
+### ผลรัน Red-first (ก่อนย้อนกลับ)
+```text
+[xUnit.net 00:00:01.93]     Sptb.Foundation.Tests.BoundaryTests.Project_reference_graph_is_acyclic_across_src_and_tests [FAIL]
+[xUnit.net 00:00:01.99]     Sptb.Foundation.Tests.BoundaryTests.Source_projects_obey_layer_boundaries_and_ui_isolation [FAIL]
+  Failed Sptb.Foundation.Tests.BoundaryTests.Project_reference_graph_is_acyclic_across_src_and_tests [425 ms]
+  Error Message:
+   Dependency cycle detected at Sptb.Domain
+  Failed Sptb.Foundation.Tests.BoundaryTests.Source_projects_obey_layer_boundaries_and_ui_isolation [59 ms]
+  Error Message:
+   Assert.Empty() Failure: Collection was not empty
+Collection: ["Sptb.Storage"]
+Failed!  - Failed:     2, Passed:     1, Skipped:     0, Total:     3, Duration: 504 ms - Sptb.Foundation.Tests.dll (net10.0)
+```
+
+## Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- `Microsoft.NET.Test.Sdk` `17.14.1` (MIT) — บันทึกใน `docs/licenses.md` แล้ว
+- `xunit` `2.9.3` (Apache-2.0) — บันทึกใน `docs/licenses.md` แล้ว
+- `xunit.runner.visualstudio` `3.1.5` (Apache-2.0) — บันทึกใน `docs/licenses.md` แล้ว
+
+## คำถามถึง Claude/บลู
+- ไม่มี
+
+## งานถัดไปที่ทำได้
+1. พร้อมให้ Claude ตรวจ T01 และ merge เข้า `main` ก่อนเริ่มงานที่พึ่งพา T01 (T05, T06)
+

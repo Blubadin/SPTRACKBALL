@@ -1,0 +1,36 @@
+# data, footage, model weights: never in git (anchored to repo root)
+/data/
+/models/*
+!/models/registry.json
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.onnx
+*.pt
+*.pth
+*.safetensors
+*.parquet
+*.sptb
+
+# native binaries pulled by spikes (FFmpeg/libvlc etc.)
+/spikes/**/*.dll
+/spikes/**/*.exe
+
+# .NET
+bin/
+obj/
+.vs/
+*.user
+TestResults/
+
+# Python
+/cv/.venv*/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# local outputs
+/runs/
+/out/
+*.log

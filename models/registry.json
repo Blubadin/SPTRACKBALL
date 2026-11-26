@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "models": {
+    "rf-detr-n": {
+      "name": "rf-detr-n",
+      "source_url": "https://repo.roboflow.com/rfdetr/nano_coco/checkpoint_best_regular.pth",
+      "source_filename": "rf-detr-n.pth",
+      "source_sha256": "d8d6b9ee57d4d0ed2b1f305163624712a0532cb7bce0c747317984fc5457440d",
+      "weights_license": "Apache-2.0",
+      "export": {
+        "script": "rfdetr.RFDETRNano.export",
+        "opset": 17,
+        "packages": {
+          "rfdetr": "1.12.1",
+          "torch": "2.9.1+cu126",
+          "onnx": "1.23.2",
+          "onnxscript": "0.7.2"
+        }
+      },
+      "onnx_filename": "rf-detr-n.onnx",
+      "onnx_sha256_local": null
+    },
+    "rf-detr-s": {
+      "name": "rf-detr-s",
+      "source_url": "https://repo.roboflow.com/rfdetr/small_coco/checkpoint_best_regular.pth",
+      "source_filename": "rf-detr-s.pth",
+      "source_sha256": "d81979a9213a2109345158ce9232668df4c1ae52e9b8db3f2ec0a8cbad959b33",
+      "weights_license": "Apache-2.0",
+      "export": {
+        "script": "rfdetr.RFDETRSmall.export",
+        "opset": 17,
+        "packages": {
+          "rfdetr": "1.12.1",
+          "torch": "2.9.1+cu126",
+          "onnx": "1.23.2",
+          "onnxscript": "0.7.2"
+        }
+      },
+      "onnx_filename": "rf-detr-s.onnx",
+      "onnx_sha256_local": null
+    },
+    "rf-detr-m": {
+      "name": "rf-detr-m",
+      "source_url": "https://repo.roboflow.com/rfdetr/medium_coco/checkpoint_best_regular.pth",
+      "source_filename": "rf-detr-m.pth",
+      "source_sha256": "749ff6071828aaffac63e204c4f4135ed3d6cdae4d702e086c360edc3b5768c8",
+      "weights_license": "Apache-2.0",
+      "export": {
+        "script": "rfdetr.RFDETRMedium.export",
+        "opset": 17,
+        "packages": {
+          "rfdetr": "1.12.1",
+          "torch": "2.9.1+cu126",
+          "onnx": "1.23.2",
+          "onnxscript": "0.7.2"
+        }
+      },
+      "onnx_filename": "rf-detr-m.onnx",
+      "onnx_sha256_local": null
+    },
+    "yolox-s": {
+      "name": "yolox-s",
+      "source_url": "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.pth",
+      "source_filename": "yolox-s.pth",
+      "source_sha256": "f55ded7181e1b0c13285c56e7790b8f0e8f8db590fe4edb37f0b7f345c913a30",
+      "weights_license": "Apache-2.0",
+      "export": {
+        "script": "YOLOX tools/export_onnx.py",
+        "opset": 11,
+        "packages": {
+          "torch": "2.9.1+cu126",
+          "onnx": "1.23.2"
+        }
+      },
+      "onnx_filename": "yolox-s.onnx",
+      "onnx_sha256_local": null
+    },
+    "yolox-m": {
+      "name": "yolox-m",
+      "source_url": "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_m.pth",
+      "source_filename": "yolox-m.pth",
+      "source_sha256": "60076992b32da82951c90cfa7bd6ab70eba9eda243e08b940a396f60ac2d19b6",
+      "weights_license": "Apache-2.0",
+      "export": {
+        "script": "YOLOX tools/export_onnx.py",
+        "opset": 11,
+        "packages": {
+          "torch": "2.9.1+cu126",
+          "onnx": "1.23.2"
+        }
+      },
+      "onnx_filename": "yolox-m.onnx",
+      "onnx_sha256_local": null
+    }
+  }
+}

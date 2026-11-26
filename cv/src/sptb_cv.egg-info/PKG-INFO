@@ -1,0 +1,31 @@
+Metadata-Version: 2.4
+Name: sptb-cv
+Version: 0.1.0
+Summary: SPTRACKBALL computer vision detection, tracking, and calibration worker
+License-Expression: Apache-2.0
+Requires-Python: <3.13,>=3.12
+Provides-Extra: runtime
+Requires-Dist: numpy; extra == "runtime"
+Requires-Dist: opencv-python-headless; extra == "runtime"
+Requires-Dist: onnxruntime-directml; extra == "runtime"
+Requires-Dist: pyarrow; extra == "runtime"
+Requires-Dist: scipy; extra == "runtime"
+Requires-Dist: scikit-learn; extra == "runtime"
+Requires-Dist: supervision; extra == "runtime"
+Requires-Dist: trackers==2.7.0; extra == "runtime"
+Provides-Extra: cuda
+Requires-Dist: numpy; extra == "cuda"
+Requires-Dist: opencv-python-headless; extra == "cuda"
+Requires-Dist: onnxruntime-gpu; extra == "cuda"
+Requires-Dist: pyarrow; extra == "cuda"
+Requires-Dist: scipy; extra == "cuda"
+Requires-Dist: scikit-learn; extra == "cuda"
+Requires-Dist: supervision; extra == "cuda"
+Requires-Dist: trackers==2.7.0; extra == "cuda"
+Requires-Dist: torch; extra == "cuda"
+Requires-Dist: rfdetr; extra == "cuda"
+Requires-Dist: onnx; extra == "cuda"
+Requires-Dist: onnxscript; extra == "cuda"
+Provides-Extra: dev
+Requires-Dist: pytest; extra == "dev"
+Requires-Dist: pipdeptree; extra == "dev"

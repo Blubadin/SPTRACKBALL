@@ -1,0 +1,11 @@
+<Window x:Class="Sptb.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:res="clr-namespace:Sptb.Desktop.Resources"
+        Title="{x:Static res:Strings.AppTitle}"
+        AutomationProperties.AutomationId="MainWindow"
+        Width="1280"
+        Height="800"
+        WindowStartupLocation="CenterScreen">
+    <Grid AutomationProperties.AutomationId="MainRoot" />
+</Window>

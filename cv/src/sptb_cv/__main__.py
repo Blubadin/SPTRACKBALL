@@ -25,6 +25,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "doctor":
         report = doctor(device=args.device)
         print(json.dumps(report, indent=2))
+        if report.get("provider_fallback") or not report.get("inference_ok"):
+            return 1
         return 0
     return 1
 

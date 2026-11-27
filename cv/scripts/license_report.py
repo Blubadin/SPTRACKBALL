@@ -23,6 +23,11 @@ class AllowlistEntry:
     reason: str
 
 
+@dataclass(frozen=True)
+class WarningEntry:
+    reason: str
+
+
 DEFAULT_ALLOWLIST: dict[str, AllowlistEntry] = {
     "numpy": AllowlistEntry(
         reason="BSD-3-Clause package; wheel bundles OpenBLAS/libgfortran with GCC Runtime Library Exception."
@@ -33,14 +38,32 @@ DEFAULT_ALLOWLIST: dict[str, AllowlistEntry] = {
     "opencv-python-headless": AllowlistEntry(
         reason="Apache-2.0 wrapper; wheel bundles LGPL FFmpeg binaries (documented in docs/licenses.md)."
     ),
-    "av": AllowlistEntry(
-        reason="BSD-3-Clause Python bindings pulled by supervision; bundled FFmpeg DLLs report LGPL-3.0+ via avcodec_license() (note: wheel also ships libx264/libx265 DLLs; strip or rebuild before commercial distribution)."
+}
+
+DEFAULT_WARNINGS: dict[str, WarningEntry] = {
+    "av": WarningEntry(
+        reason=(
+            "PyAV (pulled by supervision) bundles GPL libx264/libx265 DLLs — "
+            "ห้ามแจกจ่าย ต้องแก้ก่อน v1.0 (strip/rebuild or replace before commercial distribution)."
+        )
     ),
 }
 
 _FORBIDDEN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("AGPL", re.compile(r"\bagpl\b", re.IGNORECASE)),
-    ("GPL (non-LGPL)", re.compile(r"(?<!l)\bgpl\b", re.IGNORECASE)),
+    (
+        "AGPL",
+        re.compile(
+            r"(?<![a-z])agpl(?:\b|[-_.\s]?v?\d)|affero\s+general\s+public\s+license",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "GPL (non-LGPL)",
+        re.compile(
+            r"(?<![a-z])gpl(?:\b|[-_.\s]?v?\d)|(?<!lesser\s)(?<!library\s)\bgeneral\s+public\s+license\b",
+            re.IGNORECASE,
+        ),
+    ),
     ("CC-BY-NC", re.compile(r"cc[-_\s]?by[-_\s]?nc", re.IGNORECASE)),
     ("Non-Commercial", re.compile(r"non[-_\s]?commercial", re.IGNORECASE)),
     ("Ultralytics", re.compile(r"\bultralytics\b", re.IGNORECASE)),
@@ -161,19 +184,25 @@ def evaluate_packages(
 def format_report(
     packages: list[PackageLicense],
     allowlist: dict[str, AllowlistEntry] | None = None,
+    warnings: dict[str, WarningEntry] | None = None,
 ) -> tuple[str, list[tuple[PackageLicense, str]]]:
     active_allowlist = DEFAULT_ALLOWLIST if allowlist is None else allowlist
+    active_warnings = DEFAULT_WARNINGS if warnings is None else warnings
     lines = [
         f"{'Package':<32} {'Version':<14} {'Status':<11} {'License'}",
         "-" * 96,
     ]
     failures: list[tuple[PackageLicense, str]] = []
+    warned_packages: list[tuple[PackageLicense, WarningEntry]] = []
     for pkg in packages:
         reason = is_forbidden_license(pkg, allowlist=active_allowlist)
         key = pkg.name.lower()
         if reason is not None:
             status = "FAIL"
             failures.append((pkg, reason))
+        elif key in active_warnings:
+            status = "WARNING"
+            warned_packages.append((pkg, active_warnings[key]))
         elif key in active_allowlist:
             status = "ALLOWLIST"
         else:
@@ -188,10 +217,21 @@ def format_report(
         for pkg_name, entry in sorted(active_allowlist.items()):
             lines.append(f"  - {pkg_name}: {entry.reason}")
 
+    if warned_packages:
+        lines.append("")
+        lines.append("WARNINGS:")
+        for pkg, entry in warned_packages:
+            lines.append(f"  - WARNING: {pkg.name}=={pkg.version}: {entry.reason}")
+
     return "\n".join(lines), failures
 
 
 def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
     parser = argparse.ArgumentParser(description="Check installed package licenses")
     parser.parse_args(argv)
 

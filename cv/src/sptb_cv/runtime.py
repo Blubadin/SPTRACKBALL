@@ -7,6 +7,7 @@ import platform
 import struct
 import subprocess
 import sys
+import warnings
 from importlib import metadata
 from pathlib import Path
 from typing import Any
@@ -108,6 +109,16 @@ def select_providers(
     return selected
 
 
+def has_provider_fallback(
+    selected_provider: str,
+    active_session_providers: list[str] | tuple[str, ...],
+) -> bool:
+    """Return True when the active ORT session did not keep the selected primary provider."""
+    if not active_session_providers:
+        return True
+    return active_session_providers[0] != selected_provider
+
+
 def create_inference_session(
     model: str | Path | bytes,
     device: str | None = None,
@@ -117,7 +128,16 @@ def create_inference_session(
     ort = import_onnxruntime()
     chosen = providers if providers is not None else select_providers(device=device)
     source = str(model) if isinstance(model, Path) else model
-    return ort.InferenceSession(source, providers=chosen)
+    session = ort.InferenceSession(source, providers=chosen)
+    active = list(session.get_providers())
+    if chosen and has_provider_fallback(chosen[0], active):
+        warnings.warn(
+            f"ONNX Runtime provider fallback detected: selected '{chosen[0]}', "
+            f"active session providers={active}.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+    return session
 
 
 def _pb_varint(value: int) -> bytes:
@@ -231,8 +251,10 @@ def doctor(device: str | None = None) -> dict[str, Any]:
     ort = import_onnxruntime()
     available = list(ort.get_available_providers())
     selected_providers = select_providers(available, device=device)
+    selected_provider = selected_providers[0]
 
     active_session_providers: list[str] = []
+    provider_fallback = False
     inference_ok = False
     inference_error: str | None = None
 
@@ -242,6 +264,9 @@ def doctor(device: str | None = None) -> dict[str, Any]:
         model_bytes = build_minimal_onnx_bytes()
         session = ort.InferenceSession(model_bytes, providers=selected_providers)
         active_session_providers = list(session.get_providers())
+        provider_fallback = has_provider_fallback(
+            selected_provider, active_session_providers
+        )
         sample = np.ones((1, 4), dtype=np.float32)
         out = session.run(None, {"X": sample})
         # Verify output values match Identity
@@ -266,8 +291,9 @@ def doctor(device: str | None = None) -> dict[str, Any]:
         "cuda_dll_dirs_added": dll_dirs,
         "available_providers": available,
         "selected_providers": selected_providers,
-        "selected_provider": selected_providers[0],
+        "selected_provider": selected_provider,
         "active_session_providers": active_session_providers,
+        "provider_fallback": provider_fallback,
         "inference_ok": inference_ok,
         "inference_error": inference_error,
         "torch_version": torch_version,

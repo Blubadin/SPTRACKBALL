@@ -181,6 +181,70 @@ class TestRuntimeProviders:
         sess = ort.InferenceSession(model_bytes, providers=["CPUExecutionProvider"])
         assert "CPUExecutionProvider" in sess.get_providers()
 
+    def test_doctor_detects_silent_provider_fallback_and_exits_nonzero(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        import numpy as np
+        from sptb_cv import __main__ as cli
+
+        fake_session = MagicMock()
+        fake_session.get_providers.return_value = ["CPUExecutionProvider"]
+        fake_session.run.return_value = [np.ones((1, 4), dtype=np.float32)]
+
+        fake_ort = MagicMock()
+        fake_ort.get_available_providers.return_value = [
+            "CUDAExecutionProvider",
+            "CPUExecutionProvider",
+        ]
+        fake_ort.InferenceSession.return_value = fake_session
+
+        monkeypatch.setattr(runtime, "import_onnxruntime", lambda: fake_ort)
+        monkeypatch.setattr(runtime, "register_cuda_dll_directories", lambda: [])
+
+        report = runtime.doctor()
+        assert report["selected_provider"] == "CUDAExecutionProvider"
+        assert report["active_session_providers"] == ["CPUExecutionProvider"]
+        assert report["provider_fallback"] is True
+
+        exit_code = cli.main(["doctor"])
+        captured = capsys.readouterr()
+        payload = json.loads(captured.out)
+        assert exit_code != 0
+        assert payload["provider_fallback"] is True
+
+    def test_doctor_reports_no_fallback_when_primary_provider_active(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        import numpy as np
+        from sptb_cv import __main__ as cli
+
+        fake_session = MagicMock()
+        fake_session.get_providers.return_value = [
+            "CUDAExecutionProvider",
+            "CPUExecutionProvider",
+        ]
+        fake_session.run.return_value = [np.ones((1, 4), dtype=np.float32)]
+
+        fake_ort = MagicMock()
+        fake_ort.get_available_providers.return_value = [
+            "CUDAExecutionProvider",
+            "CPUExecutionProvider",
+        ]
+        fake_ort.InferenceSession.return_value = fake_session
+
+        monkeypatch.setattr(runtime, "import_onnxruntime", lambda: fake_ort)
+        monkeypatch.setattr(runtime, "register_cuda_dll_directories", lambda: [])
+
+        report = runtime.doctor()
+        assert report["selected_provider"] == "CUDAExecutionProvider"
+        assert report["provider_fallback"] is False
+
+        exit_code = cli.main(["doctor"])
+        captured = capsys.readouterr()
+        payload = json.loads(captured.out)
+        assert exit_code == 0
+        assert payload["provider_fallback"] is False
+
 
 class TestLicenseReport:
     def test_rejects_gpl_package(self) -> None:
@@ -201,6 +265,70 @@ class TestLicenseReport:
         failures = license_report.evaluate_packages(records)
         assert any(f.name == "evil-gpl-pkg" for f in failures)
         assert not any(f.name == "good-pkg" for f in failures)
+
+    @pytest.mark.parametrize(
+        "license_text",
+        [
+            "GPLv3",
+            "GPLv2+",
+            "GNU General Public License v3 (GPLv3)",
+            "GNU General Public License",
+            "AGPLv3",
+            "GNU Affero General Public License v3",
+        ],
+    )
+    def test_rejects_gpl_and_agpl_variants(self, license_text: str) -> None:
+        pkg = license_report.PackageLicense(
+            name="forbidden-pkg",
+            version="1.0.0",
+            license_raw=license_text,
+            license_source="License",
+        )
+        assert license_report.is_forbidden_license(pkg) is not None
+        assert license_report.evaluate_packages([pkg]) == [pkg]
+
+    @pytest.mark.parametrize(
+        "license_text",
+        [
+            "LGPL-3.0-or-later",
+            "GNU Lesser General Public License v2 or later (LGPLv2+)",
+            "LGPLv3",
+            "MIT",
+            "Apache-2.0",
+            "BSD-3-Clause",
+        ],
+    )
+    def test_allows_lgpl_and_permissive_variants(self, license_text: str) -> None:
+        pkg = license_report.PackageLicense(
+            name="allowed-pkg",
+            version="1.0.0",
+            license_raw=license_text,
+            license_source="License",
+        )
+        assert license_report.is_forbidden_license(pkg) is None
+        assert license_report.evaluate_packages([pkg]) == []
+
+    def test_av_prints_warning_and_exits_zero(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        av_pkg = license_report.PackageLicense(
+            name="av",
+            version="19.0.2",
+            license_raw="BSD-3-Clause",
+            license_source="License-Expression",
+        )
+        table, failures = license_report.format_report([av_pkg])
+        assert failures == []
+        assert "WARNING" in table
+        assert "ALLOWLIST" not in table
+        assert "ห้ามแจกจ่าย ต้องแก้ก่อน v1.0" in table
+
+        monkeypatch.setattr(license_report, "collect_installed_packages", lambda: [av_pkg])
+        exit_code = license_report.main([])
+        captured = capsys.readouterr()
+        assert exit_code == 0
+        assert "WARNING" in captured.out
+        assert "ห้ามแจกจ่าย ต้องแก้ก่อน v1.0" in captured.out
 
     def test_rejects_unknown_license_package(self) -> None:
         records = [

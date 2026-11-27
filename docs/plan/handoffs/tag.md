@@ -1,5 +1,34 @@
 # Handoffs — lane tag (ใหม่สุดอยู่บนสุด)
 
+## Handoff — 2026-11-27 — T04 (fix wave 1, docs only) — Gemini 4 Neon (High)
+
+### ทำแล้ว
+- แก้เฉพาะเอกสารใน worktree `t04` (`task/t04-video-spike`) ตามผลรีวิวของ Claude โดยไม่ได้แก้ไขโค้ดใน `spikes/T04/` หรือ `scripts/`:
+  1. `docs/licenses.md` (แก้เฉพาะแถวที่ branch นี้เพิ่ม):
+     - แถว `VideoLAN.LibVLC.Windows`: เพิ่มหมายเหตุว่ามี `plugins/codec/libx26410b_plugin.dll` (`GPL-2.0+`) และต้องลบออกหากจะแจกจ่าย `libvlc`
+     - แถว `FFmpeg LGPL Shared DLLs`: เพิ่มแหล่ง source ตาม LGPL (`https://github.com/FFmpeg/FFmpeg/commit/836df4e858` และ BtbN/FFmpeg-Builds tag `autobuild-2026-11-26-12-56`) และหมายเหตุให้สำรองไฟล์ `.zip` ไว้นอก `data\` เพราะ BtbN ลบ release เก่าเป็นระยะ
+  2. `spikes/T04/report.md`:
+     - แก้คำกล่าวอ้างเรื่องไม่กะพริบเป็น `"พบภาพวาดทับใน 10/10 ตัวอย่างจาก RenderTargetBitmap แต่ยังไม่ได้วัดการกะพริบบนจอจริง"`
+     - ระบุใน §3.1 ว่าคะแนนต่ำของ LibVLC และ MediaFoundation ส่วนหนึ่งมาจากตัวทดสอบเอง (`n*1000/fps` / `n/fps`, ไม่ชดเชย start offset, รอแค่ 180 ms ตายตัว)
+     - ลบตัวเลขที่อ้างว่ามาจาก `"รอบก่อนหน้า"` (previous run) ที่ไม่มีไฟล์ JSON รองรับ และแก้ช่วง RAM ของ `1b` เป็น `419.1–650.7 MB` ให้ตรงกับ JSON
+     - ระบุชัดเจนว่าเล่น 4K ที่ `1×` ได้แค่ `22.3–22.5 fps` ซึ่งต่ำกว่า `25 fps`
+     - เพิ่มความเสี่ยงสำหรับ T05 ทั้ง 4 ข้อ (ก–ง): notice ของไลบรารีที่ static-link ใน DLL ของ BtbN, การเช็ก PTS ตรงเป๊ะและรองรับ edit list (`elst`), การทดสอบถอยหลังทีละเฟรมจากจุดเริ่มแบบสุ่ม, และความเสี่ยงที่ buffer A/B ถูกเขียนทับระหว่าง UI คัดลอก
+
+### ไฟล์ที่เปลี่ยน
+- `docs/licenses.md`
+- `spikes/T04/report.md`
+- `docs/plan/handoffs/tag.md`
+
+### ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| ตรวจ `git diff --stat` และ `git diff main -- docs/licenses.md` | Win11 (worktree `t04`) | **PASS** — เปลี่ยนเฉพาะ 3 ไฟล์เอกสาร; แถวเดิมใน `docs/licenses.md` ไม่ถูกแตะ |
+
+### งานถัดไปที่ทำได้
+1. พร้อมให้ Claude ตรวจ fix wave 1 และ merge `task/t04-video-spike` เข้า `main`
+
+---
+
 ## Handoff — 2026-11-27 — T04 — Argon
 
 ### ทำแล้ว

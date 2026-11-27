@@ -1,0 +1,92 @@
+<Window x:Class="SpTrackBall.Spikes.T04.Common.SpikePlayerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SPTRACKBALL T04 Video Spike"
+        Width="1360"
+        Height="860"
+        Background="#10141C"
+        WindowStartupLocation="CenterScreen">
+    <Grid x:Name="RootGrid">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Border Grid.Row="0" Background="#171E2B" Padding="12,8" BorderBrush="#263248" BorderThickness="0,0,0,1">
+            <DockPanel>
+                <TextBlock x:Name="HeaderTitle"
+                           Foreground="#E2E8F0"
+                           FontSize="15"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center"
+                           Text="T04 Video Spike" />
+                <TextBlock x:Name="StatusText"
+                           DockPanel.Dock="Right"
+                           Foreground="#94A3B8"
+                           FontFamily="Consolas"
+                           FontSize="12"
+                           VerticalAlignment="Center"
+                           HorizontalAlignment="Right"
+                           Text="Ready" />
+            </DockPanel>
+        </Border>
+
+        <!-- Video + Overlay Viewport -->
+        <Grid x:Name="ViewportGrid" Grid.Row="1" Background="Black" ClipToBounds="True">
+            <ContentPresenter x:Name="VideoHost" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
+        </Grid>
+
+        <!-- Timeline / Info bar -->
+        <Border Grid.Row="2" Background="#131924" Padding="12,6" BorderBrush="#263248" BorderThickness="0,1,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Slider x:Name="FrameSlider"
+                        Minimum="0"
+                        Maximum="100"
+                        IsMoveToPointEnabled="True"
+                        VerticalAlignment="Center"
+                        PreviewMouseLeftButtonUp="FrameSlider_MouseUp" />
+                <TextBlock x:Name="FrameCounterText"
+                           Grid.Column="1"
+                           Margin="12,0,0,0"
+                           Foreground="#38BDF8"
+                           FontFamily="Consolas"
+                           FontSize="13"
+                           VerticalAlignment="Center"
+                           Text="Frame: 0 / 0" />
+            </Grid>
+        </Border>
+
+        <!-- Transport Controls -->
+        <Border Grid.Row="3" Background="#171E2B" Padding="12,8">
+            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="BtnOpen" Content="Open..." Margin="0,0,8,0" Padding="10,5" Click="BtnOpen_Click" />
+                <Button x:Name="BtnPlayPause" Content="Play / Pause" Margin="0,0,8,0" Padding="10,5" Click="BtnPlayPause_Click" />
+                <Button x:Name="BtnStepBack" Content="-1 Frame" Margin="0,0,4,0" Padding="10,5" Click="BtnStepBack_Click" />
+                <Button x:Name="BtnStepFwd" Content="+1 Frame" Margin="0,0,12,0" Padding="10,5" Click="BtnStepFwd_Click" />
+
+                <TextBlock Text="Speed:" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <ComboBox x:Name="SpeedCombo" Width="80" Margin="0,0,12,0" SelectionChanged="SpeedCombo_SelectionChanged">
+                    <ComboBoxItem Content="0.25x" Tag="0.25" />
+                    <ComboBoxItem Content="0.5x" Tag="0.5" />
+                    <ComboBoxItem Content="1.0x" Tag="1.0" IsSelected="True" />
+                    <ComboBoxItem Content="1.5x" Tag="1.5" />
+                    <ComboBoxItem Content="2.0x" Tag="2.0" />
+                </ComboBox>
+
+                <TextBlock Text="GoTo:" Foreground="#CBD5E1" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <TextBox x:Name="GoToBox" Width="80" Text="250" VerticalContentAlignment="Center" Margin="0,0,4,0" />
+                <Button x:Name="BtnGoTo" Content="Go" Margin="0,0,12,0" Padding="10,5" Click="BtnGoTo_Click" />
+
+                <Button x:Name="BtnScreenshot" Content="Save Screenshot" Margin="0,0,8,0" Padding="10,5" Click="BtnScreenshot_Click" />
+                <Button x:Name="BtnRunBench" Content="Run Full Benchmark" Padding="10,5" Click="BtnRunBench_Click" />
+            </WrapPanel>
+        </Border>
+    </Grid>
+</Window>

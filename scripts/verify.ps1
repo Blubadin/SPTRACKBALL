@@ -60,7 +60,7 @@ function Invoke-LoggedStep {
 
 $dotnetExe = Resolve-DotNet
 if ($null -eq $dotnetExe) {
-    Write-Error @"
+    $msg = @"
 Could not find .NET SDK 10.0.401 in any expected location:
   1. env:SPTB_DOTNET
   2. %LOCALAPPDATA%\SportScoutTools\dotnet\dotnet.exe
@@ -68,6 +68,7 @@ Could not find .NET SDK 10.0.401 in any expected location:
 
 Install .NET SDK 10.0.401 (for example via winget or https://dotnet.microsoft.com/download/dotnet/10.0) or set SPTB_DOTNET to dotnet.exe.
 "@
+    [Console]::Error.WriteLine($msg)
     exit 2
 }
 
@@ -78,13 +79,14 @@ $sdkCheckExit = $LASTEXITCODE
 $ErrorActionPreference = $prevSdkPref
 
 if ($sdkCheckExit -ne 0 -or -not ($sdkList | Where-Object { $_ -match '^10\.0\.401\b' })) {
-    Write-Error @"
+    $msg = @"
 .NET SDK 10.0.401 was not found under '$dotnetExe'.
 Detected SDKs:
 $($sdkList -join [Environment]::NewLine)
 
 Install .NET SDK 10.0.401 or point env:SPTB_DOTNET to a dotnet.exe that provides SDK 10.0.401.
 "@
+    [Console]::Error.WriteLine($msg)
     exit 2
 }
 

@@ -1,5 +1,27 @@
 # Handoffs — lane core (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-11-27 — T01 (fix wave 1) — Gemini 4 Neon (High)
+
+## ทำแล้ว
+- แก้ `scripts/verify.ps1` เปลี่ยน `Write-Error` ทั้ง 2 จุด (ตอนไม่พบ `dotnet` และตอนไม่พบ SDK `10.0.401`) เป็น `[Console]::Error.WriteLine(...)` เพื่อไม่ให้ `$ErrorActionPreference = "Stop"` โยน error จนจบด้วย exit `1` ก่อนถึง `exit 2`
+- ตรวจสอบแล้วว่า `scripts/verify.ps1` เป็น ASCII ล้วน (0 non-ASCII bytes)
+
+## ไฟล์ที่เปลี่ยน
+- `scripts/verify.ps1`
+- `docs/plan/handoffs/core.md`
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| ตรวจ byte `> 127` ใน `scripts/verify.ps1` | Win11 (worktree `t01`) | **PASS** — `Non-ASCII bytes: 0` |
+| ตั้ง `SPTB_DOTNET=C:\nonexistent\dotnet.exe` และ `LOCALAPPDATA=<empty temp dir>` แล้วรัน `powershell.exe -NoProfile -File C:\SPTRACKBALL_WT\t01\scripts\verify.ps1` (ทั้งกรณีมี `C:\Program Files\dotnet\dotnet.exe` บน `PATH` และกรณีไม่มี `dotnet` บน `PATH`) | Win11 (worktree `t01`) | **PASS** — ได้ `ExitCode=2` ทั้งสองกรณี พร้อมข้อความแจ้งเตือนทาง stderr |
+| `powershell -NoProfile -File C:\SPTRACKBALL_WT\t01\scripts\verify.ps1` (สภาพแวดล้อมปกติ) | Win11 (worktree `t01`) | **PASS** — `ExitCode=0` (`VERIFY PASSED`, Debug 0 warnings, Release 0 warnings, Test 3/3 passed; log `C:\Users\sport\AppData\Local\Temp\sptb-verify-20261127-095643.log`) |
+
+## งานถัดไปที่ทำได้
+1. พร้อมให้ Claude ตรวจ fix wave 1 และ merge `task/t01-skeleton` เข้า `main`
+
+---
+
 # Handoff — 2026-11-27 — T01 — Anti-Gravity (Neon slot)
 
 ## ทำแล้ว

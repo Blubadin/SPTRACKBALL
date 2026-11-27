@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sptb-cv"
+version = "0.1.0"
+description = "SPTRACKBALL computer vision detection, tracking, and calibration worker"
+license = "Apache-2.0"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[project.optional-dependencies]
+runtime = [
+    "numpy",
+    "opencv-python-headless",
+    "onnxruntime-directml",
+    "pyarrow",
+    "scipy",
+    "scikit-learn",
+    "supervision",
+    "trackers==2.7.0",
+]
+cuda = [
+    "numpy",
+    "opencv-python-headless",
+    "onnxruntime-gpu",
+    "pyarrow",
+    "scipy",
+    "scikit-learn",
+    "supervision",
+    "trackers==2.7.0",
+    "torch",
+    "rfdetr",
+    "onnx",
+    "onnxscript",
+]
+dev = [
+    "pytest",
+    "pipdeptree",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

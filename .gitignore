@@ -34,3 +34,4 @@ __pycache__/
 /runs/
 /out/
 *.log
+*.egg-info/

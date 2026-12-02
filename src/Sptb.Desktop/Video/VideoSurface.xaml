@@ -1,0 +1,56 @@
+<UserControl x:Class="Sptb.Desktop.Video.VideoSurface"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:Sptb.Desktop.Localization">
+    <!-- Video area: the presented frame (letterboxed, uniform scale), the overlay canvas mapped with LetterboxMapper, and the transport row. DataContext: VideoViewModel. -->
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Border x:Name="Stage" Grid.Row="0" Background="{DynamicResource Surface.Video}" ClipToBounds="True">
+            <Grid>
+                <Image x:Name="FrameImage" AutomationProperties.AutomationId="Video.Image" Source="{Binding Frame}" Stretch="Uniform"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="Linear"/>
+                <Canvas x:Name="OverlayCanvas" IsHitTestVisible="False" SizeChanged="OnStageSizeChanged"/>
+                <TextBlock AutomationProperties.AutomationId="Video.Message" Text="{Binding Message}" Foreground="{DynamicResource Text.OnVideo}"
+                           FontFamily="{DynamicResource Font.Family.Ui}" FontSize="{DynamicResource Font.Size.Subtitle}" TextWrapping="Wrap" TextAlignment="Center"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24"/>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="1" Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" Padding="8,6">
+            <WrapPanel VerticalAlignment="Center">
+                <Button AutomationProperties.AutomationId="Video.StepBack10" Style="{StaticResource Button.Icon}" Content="&#xE892;"
+                        Command="{Binding StepBack10Command}" ToolTip="{loc:Tr Video_StepBack10}" AutomationProperties.Name="{loc:Tr Video_StepBack10}" Margin="0,0,4,0"/>
+                <Button AutomationProperties.AutomationId="Video.StepBack" Style="{StaticResource Button.Icon}" Content="&#xE76B;"
+                        Command="{Binding StepBackCommand}" ToolTip="{loc:Tr Video_StepBack}" AutomationProperties.Name="{loc:Tr Video_StepBack}" Margin="0,0,4,0"/>
+                <Button AutomationProperties.AutomationId="Video.PlayPause" Style="{StaticResource Button.Icon}" Content="{Binding PlayPauseGlyph}"
+                        Command="{Binding PlayPauseCommand}" ToolTip="{Binding PlayPauseText}" AutomationProperties.Name="{Binding PlayPauseText}" Margin="0,0,4,0"/>
+                <Button AutomationProperties.AutomationId="Video.StepForward" Style="{StaticResource Button.Icon}" Content="&#xE76C;"
+                        Command="{Binding StepForwardCommand}" ToolTip="{loc:Tr Video_StepForward}" AutomationProperties.Name="{loc:Tr Video_StepForward}" Margin="0,0,4,0"/>
+                <Button AutomationProperties.AutomationId="Video.StepForward10" Style="{StaticResource Button.Icon}" Content="&#xE893;"
+                        Command="{Binding StepForward10Command}" ToolTip="{loc:Tr Video_StepForward10}" AutomationProperties.Name="{loc:Tr Video_StepForward10}" Margin="0,0,16,0"/>
+
+                <TextBlock AutomationProperties.AutomationId="Video.FrameText" Text="{Binding FrameText}" Style="{StaticResource TextStyle.Value}"
+                           FontFamily="{DynamicResource Font.Family.Mono}" VerticalAlignment="Center" MinWidth="150" Margin="0,0,16,0"/>
+
+                <TextBlock Text="{loc:Tr Video_Speed}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <ComboBox AutomationProperties.AutomationId="Video.Speed" ItemsSource="{Binding Speeds}" SelectedItem="{Binding SelectedSpeed}" DisplayMemberPath="Text"
+                          AutomationProperties.Name="{loc:Tr Video_Speed}" MinWidth="84" Margin="0,0,16,0"/>
+
+                <TextBlock Text="{loc:Tr Video_GoToFrame}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBox AutomationProperties.AutomationId="Video.FrameInput" Text="{Binding FrameInput, UpdateSourceTrigger=PropertyChanged}" MinWidth="96"
+                         AutomationProperties.Name="{loc:Tr Video_GoToFrame}" IsEnabled="{Binding HasVideo}" Margin="0,0,4,0">
+                    <TextBox.InputBindings>
+                        <KeyBinding Key="Enter" Command="{Binding GoToFrameCommand}"/>
+                    </TextBox.InputBindings>
+                </TextBox>
+                <Button AutomationProperties.AutomationId="Video.Go" Content="{loc:Tr Video_Go}" Command="{Binding GoToFrameCommand}" Margin="0,0,12,0"/>
+                <TextBlock AutomationProperties.AutomationId="Video.InputError" Text="{Binding InputError}" Style="{StaticResource TextStyle.Value}"
+                           Foreground="{DynamicResource Status.Error}" VerticalAlignment="Center"/>
+            </WrapPanel>
+        </Border>
+    </Grid>
+</UserControl>

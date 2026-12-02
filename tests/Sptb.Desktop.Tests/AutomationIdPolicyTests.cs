@@ -1,0 +1,168 @@
+// Adapted from SportScout v2 tests/SportScout.Foundation.Tests/Shell/AutomationIdPolicyTests.cs (read-only reference, C:\dev\SportScout); namespace, areas and file set changed.
+using System.Reflection;
+using System.Xml.Linq;
+using Sptb.Desktop.Shell;
+using Xunit;
+
+namespace Sptb.Desktop.Tests;
+
+/// <summary>
+/// Acceptance 3 / capsule item 7 / AGENTS.md rule 10: the XAML of the desktop app is scanned (no WPF needed). Every id follows the policy in <see cref="AutomationIds"/>,
+/// every literal id is a constant there and every constant is used, no literal id repeats, every binding-built id is a reviewed one, and every window, operable control and
+/// control of our own has an id.
+/// </summary>
+public sealed class AutomationIdPolicyTests
+{
+    private const string IdProperty = "AutomationProperties.AutomationId";
+
+    /// <summary>Ids that are bindings, each reviewed: the view model builds it with an <see cref="AutomationIds"/> builder.</summary>
+    private static readonly Dictionary<string, string> ReviewedBindings = new(StringComparer.Ordinal)
+    {
+        ["{Binding AutomationId}"] = "page-bar item: AutomationIds.NavPage(id) = Nav.Page.<WorkspaceId>; placeholder and video page hosts: AutomationIds.Page(id) = Page.<WorkspaceId>",
+        ["{Binding DataContext.SurfaceAutomationId, ElementName=Root}"] = "video surface of the Tag / Review Tracks page: AutomationIds.PageVideo(id) = Page.<WorkspaceId>.Video",
+    };
+
+    /// <summary>Elements a person can operate.</summary>
+    private static readonly HashSet<string> Interactive = new(StringComparer.Ordinal)
+    {
+        "Button", "ToggleButton", "RadioButton", "CheckBox", "ComboBox", "TextBox", "PasswordBox", "ListBox", "ListView", "Menu", "MenuItem", "Slider",
+        "TabControl", "TabItem", "GridSplitter", "Hyperlink", "RepeatButton", "Expander", "DataGrid", "TreeView", "ScrollViewer", "ProgressBar", "Image", "ItemsControl", "ContentControl",
+    };
+
+    private sealed record XamlId(string File, string Element, string Value, bool IsLiteral);
+
+    private static IEnumerable<XamlId> IdsIn(string file)
+    {
+        var relative = Path.GetRelativePath(Repo.Root, file).Replace('\\', '/');
+        foreach (var element in XDocument.Load(file).Descendants())
+        {
+            var value = element.Attributes().FirstOrDefault(a => a.Name.LocalName == IdProperty)?.Value;
+            if (value is not null)
+            {
+                yield return new XamlId(relative, element.Name.LocalName, value, !value.StartsWith('{'));
+            }
+        }
+    }
+
+    private static List<XamlId> AllIds() => [.. Repo.DesktopFiles("*.xaml").SelectMany(IdsIn)];
+
+    private static List<string> Constants() =>
+        [.. typeof(AutomationIds).GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Where(f => f is { IsLiteral: true, IsInitOnly: false } && f.FieldType == typeof(string))
+            .Select(f => (string)f.GetRawConstantValue()!)];
+
+    [Theory]
+    [InlineData("Shell.Window")]
+    [InlineData("Nav.Page.Import")]
+    [InlineData("Page.Tag.Video")]
+    [InlineData("Video.StepBack10")]
+    public void The_rule_accepts_well_formed_ids(string id) => Assert.True(AutomationIds.IsWellFormed(id), id);
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("Shell")]
+    [InlineData("shell.Window")]
+    [InlineData("Shell.window")]
+    [InlineData("Shell..Window")]
+    [InlineData("Shell.Wind-ow")]
+    [InlineData("Shell.Window_1")]
+    [InlineData("Shell.ไทย")]
+    [InlineData("Unknown.Window")]
+    [InlineData("MainWindow")]
+    public void The_rule_rejects_bad_ids(string? id) => Assert.False(AutomationIds.IsWellFormed(id), id);
+
+    [Fact]
+    public void The_scan_finds_the_ids_of_the_app()
+    {
+        var ids = AllIds();
+        Assert.True(ids.Count >= 40, $"only {ids.Count} ids found: did the scan break?");
+        Assert.Contains(ids, i => i.Value == AutomationIds.ShellWindow && i.File.EndsWith("MainWindow.xaml", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Every_literal_id_is_well_formed_and_a_constant()
+    {
+        var known = Constants().ToHashSet(StringComparer.Ordinal);
+        var bad = AllIds().Where(i => i.IsLiteral && (!AutomationIds.IsWellFormed(i.Value) || !known.Contains(i.Value))).Select(i => $"{i.File}: {i.Element} '{i.Value}'").ToList();
+        Assert.True(bad.Count == 0, "Ids that break the policy or are not constants of AutomationIds:\n" + string.Join('\n', bad));
+    }
+
+    [Fact]
+    public void Every_constant_is_well_formed_unique_and_used_in_xaml()
+    {
+        var constants = Constants();
+        var inXaml = AllIds().Where(i => i.IsLiteral).Select(i => i.Value).ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(constants.Count, constants.Distinct(StringComparer.Ordinal).Count());
+        Assert.All(constants, c => Assert.True(AutomationIds.IsWellFormed(c), c));
+        var dead = constants.Where(c => !inXaml.Contains(c)).ToList();
+        Assert.True(dead.Count == 0, "Constants no XAML uses:\n" + string.Join('\n', dead));
+    }
+
+    [Fact]
+    public void No_literal_id_is_used_twice()
+    {
+        var dupes = AllIds().Where(i => i.IsLiteral).GroupBy(i => i.Value, StringComparer.Ordinal).Where(g => g.Count() > 1)
+            .Select(g => $"'{g.Key}' in {string.Join(", ", g.Select(i => i.File))}").ToList();
+        Assert.True(dupes.Count == 0, "Duplicate AutomationIds:\n" + string.Join('\n', dupes));
+    }
+
+    [Fact]
+    public void Every_binding_built_id_was_reviewed_and_every_reviewed_binding_is_used()
+    {
+        var ids = AllIds();
+        var unreviewed = ids.Where(i => !i.IsLiteral && !ReviewedBindings.ContainsKey(i.Value)).Select(i => $"{i.File}: {i.Element} '{i.Value}'").ToList();
+        Assert.True(unreviewed.Count == 0, "Binding-built AutomationIds that were not reviewed:\n" + string.Join('\n', unreviewed));
+        Assert.All(ReviewedBindings.Keys, key => Assert.Contains(ids, i => i.Value == key));
+    }
+
+    [Fact]
+    public void The_ids_the_view_models_build_follow_the_rule_and_are_unique()
+    {
+        var ids = Enum.GetValues<WorkspaceId>().SelectMany(w => new[] { AutomationIds.NavPage(w), AutomationIds.Page(w), AutomationIds.PageVideo(w) }).ToList();
+        Assert.All(ids, id => Assert.True(AutomationIds.IsWellFormed(id), id));
+        Assert.Equal(ids.Count, ids.Distinct(StringComparer.Ordinal).Count());
+        Assert.DoesNotContain(ids, id => Constants().Contains(id) && id != AutomationIds.PageImport);
+    }
+
+    [Fact]
+    public void Every_window_operable_control_and_own_control_has_an_id()
+    {
+        var problems = new List<string>();
+        foreach (var file in Repo.DesktopFiles("*.xaml"))
+        {
+            var relative = Path.GetRelativePath(Repo.Root, file).Replace('\\', '/');
+            var document = XDocument.Load(file);
+            foreach (var element in document.Descendants())
+            {
+                var name = element.Name.LocalName;
+                var own = element.Name.NamespaceName.StartsWith("clr-namespace:Sptb.", StringComparison.Ordinal) && element.Parent is not null;
+                var templatePart = element.Ancestors().Any(a => a.Name.LocalName is "ControlTemplate" or "ItemsPanelTemplate") || IsInsideStyleSetter(element);
+                var needsId = (name == "Window" && element.Parent is null) || (Interactive.Contains(name) && !templatePart) || own;
+                if (needsId && !element.Attributes().Any(a => a.Name.LocalName == IdProperty))
+                {
+                    problems.Add($"{relative}: <{name}> has no AutomationId");
+                }
+            }
+        }
+
+        Assert.True(problems.Count == 0, string.Join('\n', problems));
+    }
+
+    [Fact]
+    public void A_named_element_that_ui_automation_shows_has_an_explicit_id()
+    {
+        // WPF reports x:Name as the AutomationId when none is set, so a name would leak into the tree as a malformed id.
+        var shown = new HashSet<string>(Interactive.Append("TextBlock"), StringComparer.Ordinal);
+        var leaks = Repo.DesktopFiles("*.xaml")
+            .SelectMany(f => XDocument.Load(f).Descendants().Select(e => (File: Path.GetFileName(f), Element: e)))
+            .Where(x => shown.Contains(x.Element.Name.LocalName)
+                        && !x.Element.Ancestors().Any(a => a.Name.LocalName == "ControlTemplate")
+                        && x.Element.Attributes().Any(a => a.Name.LocalName == "Name")
+                        && !x.Element.Attributes().Any(a => a.Name.LocalName == IdProperty))
+            .Select(x => $"{x.File}: <{x.Element.Name.LocalName}>").ToList();
+        Assert.True(leaks.Count == 0, string.Join('\n', leaks));
+    }
+
+    private static bool IsInsideStyleSetter(XElement element) => element.Ancestors().Any(a => a.Name.LocalName is "Setter.Value");
+}

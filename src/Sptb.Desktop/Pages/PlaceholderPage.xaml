@@ -1,0 +1,21 @@
+<UserControl x:Class="Sptb.Desktop.Pages.PlaceholderPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- A page that a later task fills. DataContext: PlaceholderPageViewModel. -->
+    <Grid Margin="32,24">
+        <Border Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
+                CornerRadius="{DynamicResource Radius.Card}" Padding="24,20" MaxWidth="760" HorizontalAlignment="Left" VerticalAlignment="Top">
+            <StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                    <TextBlock AutomationProperties.AutomationId="Page.Placeholder.Title" Text="{Binding Title}" Style="{StaticResource TextStyle.Title}" VerticalAlignment="Center"/>
+                    <Border Background="{DynamicResource Status.Warning.Surface}" BorderBrush="{DynamicResource Status.Warning}" BorderThickness="1"
+                            CornerRadius="{DynamicResource Radius.Control}" Padding="8,2" Margin="12,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Pending}" Style="{StaticResource TextStyle.Body}" FontSize="{DynamicResource Font.Size.Caption}"/>
+                    </Border>
+                </StackPanel>
+                <TextBlock AutomationProperties.AutomationId="Page.Placeholder.Body" Text="{Binding Body}" Style="{StaticResource TextStyle.Secondary}"
+                           FontSize="{DynamicResource Font.Size.Body}"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

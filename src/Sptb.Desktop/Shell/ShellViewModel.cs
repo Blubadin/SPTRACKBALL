@@ -1,0 +1,213 @@
+using System.ComponentModel;
+using System.Globalization;
+using Sptb.Desktop.Localization;
+using Sptb.Desktop.Mvvm;
+using Sptb.Desktop.Pages;
+using Sptb.Desktop.Resources;
+using Sptb.Desktop.Theming;
+using Sptb.Desktop.Video;
+
+namespace Sptb.Desktop.Shell;
+
+/// <summary>An item of the bottom page bar.</summary>
+public sealed class WorkspaceItemViewModel : LocalizedObject
+{
+    private readonly ShellViewModel _shell;
+    private readonly string _titleKey;
+
+    internal WorkspaceItemViewModel(ShellViewModel shell, WorkspaceId id, string titleKey, string glyph)
+    {
+        _shell = shell;
+        Id = id;
+        _titleKey = titleKey;
+        Glyph = glyph;
+    }
+
+    /// <summary>Gets the workspace.</summary>
+    public WorkspaceId Id { get; }
+
+    /// <summary>Gets the icon glyph (Segoe Fluent Icons / MDL2).</summary>
+    public string Glyph { get; }
+
+    /// <summary>Gets the page name.</summary>
+    public string Title => Text[_titleKey];
+
+    /// <summary>Gets the shortcut label, e.g. Ctrl+1.</summary>
+    public string ShortcutText => Text.Format(Strings.NavShortcut, Number);
+
+    /// <summary>Gets the tooltip / accessible name with the shortcut.</summary>
+    public string HelpText => Text.Format(Strings.NavPageHelp, Title, Number);
+
+    /// <summary>Gets the UI Automation id.</summary>
+    public string AutomationId => AutomationIds.NavPage(Id);
+
+    /// <summary>Gets or sets a value indicating whether this page is shown; setting it to true selects the page (page-bar radio button).</summary>
+    public bool IsActive
+    {
+        get => _shell.Current == Id;
+        set
+        {
+            if (value)
+            {
+                _shell.Select(Id);
+            }
+        }
+    }
+
+    private string Number => ((int)Id).ToString(CultureInfo.InvariantCulture);
+
+    internal void RaiseIsActive() => OnPropertyChanged(nameof(IsActive));
+}
+
+/// <summary>
+/// The shell (F-07 Resolve-like workspaces): page bar, header with theme and language switches, status bar. Pages: Import (real), Tag and Review Tracks (shared video
+/// area), Calibrate / Analyze / Present (placeholders naming the task that fills them).
+/// </summary>
+public sealed class ShellViewModel : LocalizedObject
+{
+    private readonly IThemeService _theme;
+    private readonly bool _simulatedPlayer;
+    private readonly Dictionary<WorkspaceId, object> _pages;
+    private WorkspaceId _current = WorkspaceId.Import;
+
+    /// <summary>Creates the shell.</summary>
+    public ShellViewModel(VideoViewModel video, ImportPageViewModel import, IThemeService theme, bool simulatedPlayer)
+    {
+        Video = video ?? throw new ArgumentNullException(nameof(video));
+        ArgumentNullException.ThrowIfNull(import);
+        _theme = theme ?? throw new ArgumentNullException(nameof(theme));
+        _simulatedPlayer = simulatedPlayer;
+        Workspaces =
+        [
+            new(this, WorkspaceId.Import, Strings.NavPageImport, ""),
+            new(this, WorkspaceId.Calibrate, Strings.NavPageCalibrate, ""),
+            new(this, WorkspaceId.Tag, Strings.NavPageTag, ""),
+            new(this, WorkspaceId.Review, Strings.NavPageReview, ""),
+            new(this, WorkspaceId.Analyze, Strings.NavPageAnalyze, ""),
+            new(this, WorkspaceId.Present, Strings.NavPagePresent, ""),
+        ];
+        _pages = new Dictionary<WorkspaceId, object>
+        {
+            [WorkspaceId.Import] = import,
+            [WorkspaceId.Calibrate] = new PlaceholderPageViewModel(WorkspaceId.Calibrate, Strings.NavPageCalibrate, Strings.PageCalibrateBody),
+            [WorkspaceId.Tag] = new VideoPageViewModel(WorkspaceId.Tag, video, Strings.PageTagBody),
+            [WorkspaceId.Review] = new VideoPageViewModel(WorkspaceId.Review, video, Strings.PageReviewBody),
+            [WorkspaceId.Analyze] = new PlaceholderPageViewModel(WorkspaceId.Analyze, Strings.NavPageAnalyze, Strings.PageAnalyzeBody),
+            [WorkspaceId.Present] = new PlaceholderPageViewModel(WorkspaceId.Present, Strings.NavPagePresent, Strings.PagePresentBody),
+        };
+        SelectWorkspaceCommand = new RelayCommand(p => Select(p is WorkspaceId id ? id : WorkspaceId.Import));
+        ToggleThemeCommand = new RelayCommand(_ =>
+        {
+            _theme.Apply(_theme.Current == ThemeKind.Dark ? ThemeKind.Light : ThemeKind.Dark);
+            OnPropertyChanged(nameof(ThemeToggleText));
+        });
+        ToggleLanguageCommand = new RelayCommand(_ => Loc.Instance.Language = Loc.Instance.Language == AppLanguage.Thai ? AppLanguage.English : AppLanguage.Thai);
+        Video.PropertyChanged += OnVideoChanged;
+    }
+
+    /// <summary>Gets the shared video area.</summary>
+    public VideoViewModel Video { get; }
+
+    /// <summary>Gets the page-bar items in F-07 order.</summary>
+    public IReadOnlyList<WorkspaceItemViewModel> Workspaces { get; }
+
+    /// <summary>Gets the current workspace.</summary>
+    public WorkspaceId Current => _current;
+
+    /// <summary>Gets the view model of the current page.</summary>
+    public object CurrentPage => _pages[_current];
+
+    /// <summary>Gets the title of the current page.</summary>
+    public string PageTitle => Workspaces[(int)_current - 1].Title;
+
+    /// <summary>Gets the app title.</summary>
+    public string AppTitle => Text[Strings.AppTitle];
+
+    /// <summary>Gets the label of the theme switch (names the theme it switches to).</summary>
+    public string ThemeToggleText => Text[_theme.Current == ThemeKind.Dark ? Strings.ShellThemeToLight : Strings.ShellThemeToDark];
+
+    /// <summary>Gets the label of the language switch (the other language, named in itself).</summary>
+    public string LanguageToggleText => Text[Strings.ShellLanguageOther];
+
+    /// <summary>Gets the status-bar project text.</summary>
+    public string ProjectText => Text.Format(Strings.StatusProject, Text[Strings.StatusNoProject]);
+
+    /// <summary>Gets the status-bar frame text: the presented frame (what tagging will use).</summary>
+    public string FrameText => Video.PresentedFrame >= 0
+        ? Text.Format(Strings.StatusFrame, Video.PresentedFrame.ToString(CultureInfo.InvariantCulture))
+        : Text[Strings.StatusFrameNone];
+
+    /// <summary>Gets the status-bar time of the presented frame; UNKNOWN when the video is not CFR.</summary>
+    public string TimecodeText
+    {
+        get
+        {
+            if (Video.PresentedFrame < 0)
+            {
+                return Text[Strings.StatusTimecodeNone];
+            }
+
+            return Timecode.FrameTime(Video.PresentedFrame, Video.Info) is { } time
+                ? Text.Format(Strings.StatusTimecode, Timecode.Format(time))
+                : Text[Strings.StatusTimecodeUnknown];
+        }
+    }
+
+    /// <summary>Gets the status-bar GPU text (placeholder until T15).</summary>
+    public string GpuText => Text[Strings.StatusGpu];
+
+    /// <summary>Gets the status-bar player text.</summary>
+    public string PlayerText => Text[_simulatedPlayer ? Strings.StatusPlayerSimulated : Strings.StatusPlayerReal];
+
+    /// <summary>Gets the select-workspace command (parameter: <see cref="WorkspaceId"/>).</summary>
+    public RelayCommand SelectWorkspaceCommand { get; }
+
+    /// <summary>Gets the theme switch.</summary>
+    public RelayCommand ToggleThemeCommand { get; }
+
+    /// <summary>Gets the language switch.</summary>
+    public RelayCommand ToggleLanguageCommand { get; }
+
+    /// <summary>Shows workspace <paramref name="id"/>.</summary>
+    public void Select(WorkspaceId id)
+    {
+        if (!Enum.IsDefined(id) || id == _current)
+        {
+            return;
+        }
+
+        _current = id;
+        OnPropertyChanged(nameof(Current));
+        OnPropertyChanged(nameof(CurrentPage));
+        OnPropertyChanged(nameof(PageTitle));
+        foreach (var item in Workspaces)
+        {
+            item.RaiseIsActive();
+        }
+    }
+
+    /// <summary>Runs a resolved shell shortcut; returns true when it was handled.</summary>
+    public bool Run(ShortcutAction action)
+    {
+        switch (action.Kind)
+        {
+            case ShortcutKind.Workspace when action.Workspace is { } id:
+                Select(id);
+                return true;
+            case ShortcutKind.PlayPause:
+                Video.TogglePlay();
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private void OnVideoChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(VideoViewModel.PresentedFrame) or nameof(VideoViewModel.Info) or "" or null)
+        {
+            OnPropertyChanged(nameof(FrameText));
+            OnPropertyChanged(nameof(TimecodeText));
+        }
+    }
+}

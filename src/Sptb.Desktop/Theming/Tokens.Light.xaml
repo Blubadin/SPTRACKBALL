@@ -1,0 +1,46 @@
+<!-- Adapted from SportScout v2 src/SportScout.Design/Themes/Tokens.Light.xaml (read-only reference, C:\dev\SportScout); team and overlay tokens added for SPTRACKBALL.
+     Light theme. Every theme dictionary defines exactly the same keys and the contrast tests check every pair the UI draws. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="Surface.Canvas" Color="#F6F6F5"/>
+    <SolidColorBrush x:Key="Surface.Panel" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Surface.Raised" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Surface.Video" Color="#0E0E0E"/>
+
+    <SolidColorBrush x:Key="Text.Primary" Color="#1A1A1A"/>
+    <SolidColorBrush x:Key="Text.Secondary" Color="#5C5C5C"/>
+    <SolidColorBrush x:Key="Text.Tertiary" Color="#8A8A8A"/>
+    <SolidColorBrush x:Key="Text.Disabled" Color="#A0A0A0"/>
+    <SolidColorBrush x:Key="Text.OnAccent" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Text.OnVideo" Color="#E6E6E6"/>
+
+    <SolidColorBrush x:Key="Border.Subtle" Color="#E4E4E2"/>
+    <SolidColorBrush x:Key="Border.Strong" Color="#C9C9C6"/>
+    <SolidColorBrush x:Key="Border.Control" Color="#8A8A8A"/>
+    <SolidColorBrush x:Key="Border.Hover" Color="#5C5C5C"/>
+
+    <SolidColorBrush x:Key="Accent.Default" Color="#2B2B2B"/>
+    <SolidColorBrush x:Key="Accent.Hover" Color="#3D3D3D"/>
+    <SolidColorBrush x:Key="Accent.Pressed" Color="#1A1A1A"/>
+    <SolidColorBrush x:Key="Accent.Subtle" Color="#E9E9E7"/>
+
+    <SolidColorBrush x:Key="Focus.Ring" Color="#0067C0"/>
+
+    <SolidColorBrush x:Key="Control.Hover" Color="#F0F0EE"/>
+    <SolidColorBrush x:Key="Control.Pressed" Color="#E4E4E2"/>
+    <SolidColorBrush x:Key="Control.Disabled.Background" Color="#F0F0EE"/>
+
+    <SolidColorBrush x:Key="Status.Success" Color="#2E6B3A"/>
+    <SolidColorBrush x:Key="Status.Warning" Color="#8A5A00"/>
+    <SolidColorBrush x:Key="Status.Error" Color="#B3261E"/>
+    <SolidColorBrush x:Key="Status.Info" Color="#475569"/>
+    <SolidColorBrush x:Key="Status.Success.Surface" Color="#E6F2E8"/>
+    <SolidColorBrush x:Key="Status.Warning.Surface" Color="#FBF0D9"/>
+    <SolidColorBrush x:Key="Status.Error.Surface" Color="#FBE7E5"/>
+    <SolidColorBrush x:Key="Status.Info.Surface" Color="#E8ECF1"/>
+
+    <SolidColorBrush x:Key="Team.A" Color="#B34700"/>
+    <SolidColorBrush x:Key="Team.B" Color="#0B63B0"/>
+    <SolidColorBrush x:Key="Overlay.TeamA" Color="#FF9E4A"/>
+    <SolidColorBrush x:Key="Overlay.TeamB" Color="#5CB8FF"/>
+</ResourceDictionary>

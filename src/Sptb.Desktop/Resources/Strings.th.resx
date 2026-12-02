@@ -12,7 +12,211 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
-  <data name="AppTitle" xml:space="preserve">
+  <data name="App_Title" xml:space="preserve">
     <value>SPTRACKBALL</value>
+  </data>
+  <data name="Shell_Theme_ToLight" xml:space="preserve">
+    <value>ธีมสว่าง</value>
+  </data>
+  <data name="Shell_Theme_ToDark" xml:space="preserve">
+    <value>ธีมมืด</value>
+  </data>
+  <data name="Shell_Theme_Help" xml:space="preserve">
+    <value>สลับธีมมืดกับธีมสว่าง</value>
+  </data>
+  <data name="Shell_Language_Other" xml:space="preserve">
+    <value>English</value>
+  </data>
+  <data name="Shell_Language_Help" xml:space="preserve">
+    <value>สลับภาษาเป็นอังกฤษ</value>
+  </data>
+  <data name="Shell_PageBar" xml:space="preserve">
+    <value>หน้างาน</value>
+  </data>
+  <data name="Nav_Page_Import" xml:space="preserve">
+    <value>นำเข้า</value>
+  </data>
+  <data name="Nav_Page_Calibrate" xml:space="preserve">
+    <value>คาลิเบรต</value>
+  </data>
+  <data name="Nav_Page_Tag" xml:space="preserve">
+    <value>แท็ก</value>
+  </data>
+  <data name="Nav_Page_Review" xml:space="preserve">
+    <value>ตรวจแทร็ก</value>
+  </data>
+  <data name="Nav_Page_Analyze" xml:space="preserve">
+    <value>วิเคราะห์</value>
+  </data>
+  <data name="Nav_Page_Present" xml:space="preserve">
+    <value>นำเสนอ</value>
+  </data>
+  <data name="Nav_Shortcut" xml:space="preserve">
+    <value>Ctrl+{0}</value>
+  </data>
+  <data name="Nav_Page_Help" xml:space="preserve">
+    <value>{0} (Ctrl+{1})</value>
+  </data>
+  <data name="Status_Project" xml:space="preserve">
+    <value>โปรเจกต์: {0}</value>
+  </data>
+  <data name="Status_NoProject" xml:space="preserve">
+    <value>ยังไม่มีโปรเจกต์ (T06)</value>
+  </data>
+  <data name="Status_Frame" xml:space="preserve">
+    <value>เฟรม {0}</value>
+  </data>
+  <data name="Status_FrameNone" xml:space="preserve">
+    <value>เฟรม: ไม่มี</value>
+  </data>
+  <data name="Status_Timecode" xml:space="preserve">
+    <value>เวลา {0}</value>
+  </data>
+  <data name="Status_TimecodeUnknown" xml:space="preserve">
+    <value>เวลา: ไม่ทราบ (ไม่ใช่ CFR)</value>
+  </data>
+  <data name="Status_TimecodeNone" xml:space="preserve">
+    <value>เวลา: ไม่มี</value>
+  </data>
+  <data name="Status_Gpu" xml:space="preserve">
+    <value>GPU: ยังไม่ได้ตรวจ (T15)</value>
+  </data>
+  <data name="Status_Player_Simulated" xml:space="preserve">
+    <value>ตัวเล่นทดสอบ (จำลอง รอ T05m)</value>
+  </data>
+  <data name="Status_Player_Real" xml:space="preserve">
+    <value>ตัวเล่นวิดีโอพร้อม</value>
+  </data>
+  <data name="Import_Title" xml:space="preserve">
+    <value>นำเข้าวิดีโอ</value>
+  </data>
+  <data name="Import_Hint" xml:space="preserve">
+    <value>เลือกไฟล์วิดีโอเพื่ออ่านขนาด เฟรมเรต จำนวนเฟรม และ video ID ส่วนการบันทึกลงโปรเจกต์จะมาใน T06</value>
+  </data>
+  <data name="Import_Choose" xml:space="preserve">
+    <value>เลือกไฟล์วิดีโอ…</value>
+  </data>
+  <data name="Import_Cancel" xml:space="preserve">
+    <value>ยกเลิก</value>
+  </data>
+  <data name="Import_DialogTitle" xml:space="preserve">
+    <value>เลือกไฟล์วิดีโอ</value>
+  </data>
+  <data name="Import_DialogFilter" xml:space="preserve">
+    <value>ไฟล์วิดีโอ|*.mp4;*.mov;*.mkv;*.avi;*.m4v;*.mts|ทุกไฟล์|*.*</value>
+  </data>
+  <data name="Import_NoFile" xml:space="preserve">
+    <value>ยังไม่ได้เลือกไฟล์</value>
+  </data>
+  <data name="Import_Opening" xml:space="preserve">
+    <value>กำลังอ่านไฟล์และสร้างดัชนีเฟรม…</value>
+  </data>
+  <data name="Import_Opened" xml:space="preserve">
+    <value>เปิดแล้ว หน้าแท็กและหน้าตรวจแทร็กจะแสดงวิดีโอนี้</value>
+  </data>
+  <data name="Import_Cancelled" xml:space="preserve">
+    <value>ยกเลิกแล้ว ไม่ได้เปิดไฟล์</value>
+  </data>
+  <data name="Import_Failed" xml:space="preserve">
+    <value>เปิดไฟล์ไม่ได้: {0}</value>
+  </data>
+  <data name="Import_SimulatedNote" xml:space="preserve">
+    <value>ตัวเล่นทดสอบ: ขนาด เฟรมเรต และจำนวนเฟรมเป็นค่าจำลองจนกว่าจะต่อกับตัวเล่นจริง (T05m) ส่วน video ID เป็น SHA-256 จริงของไฟล์</value>
+  </data>
+  <data name="Import_Label_File" xml:space="preserve">
+    <value>ไฟล์</value>
+  </data>
+  <data name="Import_Label_Size" xml:space="preserve">
+    <value>ขนาด</value>
+  </data>
+  <data name="Import_Label_FrameRate" xml:space="preserve">
+    <value>เฟรมเรต</value>
+  </data>
+  <data name="Import_Label_FrameCount" xml:space="preserve">
+    <value>จำนวนเฟรม</value>
+  </data>
+  <data name="Import_Label_Duration" xml:space="preserve">
+    <value>ความยาว</value>
+  </data>
+  <data name="Import_Label_RateMode" xml:space="preserve">
+    <value>จังหวะเฟรม</value>
+  </data>
+  <data name="Import_Label_VideoId" xml:space="preserve">
+    <value>รหัสวิดีโอ (SHA-256)</value>
+  </data>
+  <data name="Import_Value_Size" xml:space="preserve">
+    <value>{0} × {1} พิกเซล</value>
+  </data>
+  <data name="Import_Value_FrameRate" xml:space="preserve">
+    <value>{0} เฟรม/วินาที ({1}/{2})</value>
+  </data>
+  <data name="Import_Value_FrameCount" xml:space="preserve">
+    <value>{0} เฟรม</value>
+  </data>
+  <data name="Import_Value_Cfr" xml:space="preserve">
+    <value>คงที่ (CFR)</value>
+  </data>
+  <data name="Import_Value_Vfr" xml:space="preserve">
+    <value>ไม่คงที่ (VFR): เวลาจะแสดงเป็นไม่ทราบ</value>
+  </data>
+  <data name="Page_Calibrate_Body" xml:space="preserve">
+    <value>งาน T16 จะเติมหน้านี้: คลิกจุดที่รู้ตำแหน่งบนสนามอย่างน้อย 4 จุด ตรวจค่าคลาดเคลื่อน และดูมินิแมป 2D</value>
+  </data>
+  <data name="Page_Tag_Body" xml:space="preserve">
+    <value>งาน T07–T12 จะเติมการตั้งแมตช์ แผงปุ่ม จอย ไทม์ไลน์ คลิป และการจิ้มตำแหน่งที่หน้านี้</value>
+  </data>
+  <data name="Page_Review_Body" xml:space="preserve">
+    <value>งาน T18 จะวาดกรอบ ID และเส้นทางบอลทับวิดีโอที่หน้านี้ และให้รวมหรือแยก ID ได้</value>
+  </data>
+  <data name="Page_Analyze_Body" xml:space="preserve">
+    <value>งาน T20–T22 และ T27 จะเติมหน้านี้: ภาพรวม แผนที่ยิง เครือข่ายการส่ง ฮีตแมป รูปทรงทีม และค่ากายภาพ</value>
+  </data>
+  <data name="Page_Present_Body" xml:space="preserve">
+    <value>งาน T11 และ T23 จะเติมหน้านี้: เพลย์ลิสต์คลิป ส่งออก MP4 และส่งออกข้อมูล</value>
+  </data>
+  <data name="Page_Pending" xml:space="preserve">
+    <value>ยังไม่ได้สร้าง</value>
+  </data>
+  <data name="Video_Play" xml:space="preserve">
+    <value>เล่น (Space)</value>
+  </data>
+  <data name="Video_Pause" xml:space="preserve">
+    <value>หยุด (Space)</value>
+  </data>
+  <data name="Video_StepBack" xml:space="preserve">
+    <value>ถอย 1 เฟรม</value>
+  </data>
+  <data name="Video_StepForward" xml:space="preserve">
+    <value>เดินหน้า 1 เฟรม</value>
+  </data>
+  <data name="Video_StepBack10" xml:space="preserve">
+    <value>ถอย 10 เฟรม</value>
+  </data>
+  <data name="Video_StepForward10" xml:space="preserve">
+    <value>เดินหน้า 10 เฟรม</value>
+  </data>
+  <data name="Video_Speed" xml:space="preserve">
+    <value>ความเร็ว</value>
+  </data>
+  <data name="Video_GoToFrame" xml:space="preserve">
+    <value>เลขเฟรม</value>
+  </data>
+  <data name="Video_Go" xml:space="preserve">
+    <value>ไป</value>
+  </data>
+  <data name="Video_FrameShown" xml:space="preserve">
+    <value>เฟรม {0} / {1}</value>
+  </data>
+  <data name="Video_NoVideo" xml:space="preserve">
+    <value>ยังไม่ได้เปิดวิดีโอ เปิดได้ที่หน้านำเข้า (Ctrl+1)</value>
+  </data>
+  <data name="Video_BadFrame" xml:space="preserve">
+    <value>พิมพ์เลขเฟรมตั้งแต่ 0 ถึง {0}</value>
+  </data>
+  <data name="Video_Overlay_TeamA" xml:space="preserve">
+    <value>ทีม A</value>
+  </data>
+  <data name="Video_Overlay_TeamB" xml:space="preserve">
+    <value>ทีม B</value>
   </data>
 </root>

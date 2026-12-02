@@ -7,6 +7,10 @@
     <RootNamespace>Sptb.Desktop</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The WPF SDK drops System.IO from the implicit usings (name clashes with System.Windows.*). -->
+    <Using Include="System.IO" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Sptb.Domain\Sptb.Domain.csproj" />
     <ProjectReference Include="..\Sptb.Storage\Sptb.Storage.csproj" />
     <ProjectReference Include="..\Sptb.Analytics\Sptb.Analytics.csproj" />

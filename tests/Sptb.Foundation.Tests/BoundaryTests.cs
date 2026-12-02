@@ -22,6 +22,8 @@ public sealed class BoundaryTests
         .. DomainPeers,
     ];
 
+    private const string WpfTestProject = "Sptb.Desktop.Tests";
+
     private static readonly string[] AllowedTestPackages =
     [
         "Microsoft.NET.Test.Sdk",
@@ -81,10 +83,16 @@ public sealed class BoundaryTests
         foreach (var (name, path) in testFiles)
         {
             var project = XDocument.Load(path);
-            Assert.DoesNotContain(project.Descendants(), x => x.Name.LocalName is "UseWPF" or "UseWindowsForms" or "UseWinUI");
+            Assert.DoesNotContain(project.Descendants(), x => x.Name.LocalName is "UseWindowsForms" or "UseWinUI");
+
+            // T05: only the desktop test project may use WPF (it renders the shell's controls on an STA thread).
+            if (name != WpfTestProject)
+            {
+                Assert.DoesNotContain(project.Descendants(), x => x.Name.LocalName == "UseWPF");
+            }
 
             var packages = GetPackageReferences(project);
-            if (name == "Sptb.Foundation.Tests")
+            if (name is "Sptb.Foundation.Tests" or WpfTestProject)
             {
                 Assert.Equal(AllowedTestPackages.OrderBy(x => x, StringComparer.Ordinal), packages.OrderBy(x => x, StringComparer.Ordinal));
             }

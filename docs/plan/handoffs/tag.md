@@ -1,5 +1,67 @@
 # Handoffs — lane tag (ใหม่สุดอยู่บนสุด)
 
+## Handoff — 2026-12-02 — T05 — Claude Opus 5.5 (Ar)
+
+### ทำแล้ว
+- **Shell (F-07):** หัวหน้าต่าง (ชื่อแอป / หน้าปัจจุบัน / ปุ่มสลับธีม / ปุ่มสลับภาษา) + พื้นที่หน้า + แถบหน้างาน 6 หน้าด้านล่างแบบ Resolve (ไอคอน + ชื่อ + คีย์ลัด) + แถบสถานะ (โปรเจกต์ / เฟรม / เวลา / ตัวเล่น / GPU) · MVVM เขียนเอง (`Mvvm/ObservableObject`, `RelayCommand`, `AsyncRelayCommand` ลอกจาก v2)
+- **คีย์ลัด (ตามที่ coordinator สั่งเปลี่ยนระหว่างงาน):** เปลี่ยนหน้าด้วย **Ctrl+1…6** (และ Ctrl+NumPad1…6) ไม่ใช่ Shift+1…6 เพราะ Shift+1–0 เป็นปุ่มเหตุการณ์ 11–20 ในสเปกแท็ก §5 · อ่านจาก virtual key (`Key.D1`…) จึงใช้ได้กับคีย์บอร์ดไทยเกษมณี · Space = เล่น/หยุด และถูกกินที่ `PreviewKeyDown` ของหน้าต่าง จึง**ไม่กดปุ่มที่โฟกัสอยู่ซ้ำ** (ยกเว้นตอนพิมพ์ในช่องข้อความ) · ไม่แตะ Ctrl+Z / Ctrl+Y / Ctrl+/ (`Shell/ShellShortcuts.cs`)
+- **ธีม:** `Theming/Tokens.{Shared,Dark,Light}.xaml` (ลอก v2 + เพิ่ม `Team.A`/`Team.B` สำหรับ UI, `Overlay.TeamA`/`Overlay.TeamB` และ `Text.OnVideo` ที่เหมือนกันทุกธีมเพราะพื้นที่วิดีโอมืดเสมอ) + `Controls.xaml` (ปุ่ม/ช่องข้อความ/คอมโบ ลอก v2) + `ThemeManager` สลับ dictionary ตอนรันผ่าน DynamicResource · ฟอนต์ `Leelawadee UI, Segoe UI` (ฟอนต์ระบบ ไม่ได้แจกจ่ายไฟล์ฟอนต์)
+- **ไทย/อังกฤษ:** ข้อความทั้งหมด 69 key ใน `Resources/Strings.resx` / `Strings.th.resx` · `Localization/Loc` + `{loc:Tr Key}` ทำให้สลับภาษา**ทันทีโดยไม่สร้างหน้าต่างใหม่และไม่รีสตาร์ต** (ต่างจาก v2) และตั้ง `xml:lang` ของหน้าต่างตามภาษา
+- **VideoSurface:** แสดงเฟรมใน `WriteableBitmap` + ชั้นวาดทับ (Canvas) ที่ map พิกัดด้วย `Video/LetterboxMapper.cs` (ลอก v2) ทุกครั้งที่ขนาดเปลี่ยน + ปุ่ม ถอย10/ถอย1/เล่น-หยุด/เดิน1/เดิน10, ความเร็ว 0.25–2×, ช่องพิมพ์เลขเฟรม + Enter/ไป
+- **ข้อ R1 จากรีวิวสัญญา:** handler ของ `FrameShown` (เธรดพื้นหลัง) แค่**คัดลอก**ลง `FrameMailbox` (บัฟเฟอร์หมุนเวียน 3 ชุด ไม่มีการเขียนทับบัฟเฟอร์ที่ UI กำลังอ่าน) แล้ว `BeginInvoke` (ไม่ใช้ Invoke) ไปวาดบน UI thread · `VideoViewModel.PresentedFrame` / `VideoSurface.PresentedFrame` = เลขเฟรมของภาพที่วาดจริงล่าสุด ตั้งค่าหลัง `WritePixels` เท่านั้น และแถบสถานะแสดงค่านี้ (ไม่ใช่ `IVideoPlayer.CurrentFrame`)
+- **FakeVideoPlayer:** ทำตาม `IVideoPlayer` (v1.0 ที่อยู่ใน branch นี้) ส่งเฟรมจาก thread pool · ทุกเฟรมมีบาร์โค้ด 40 บิต + ตัวเลขใหญ่ + กล่องมาร์กเกอร์ 2 กล่อง (ทีม A/B) · videoId = SHA-256 จริงของไฟล์ ส่วนขนาด/fps/จำนวนเฟรมเป็นค่าจำลอง และ UI บอกชัดว่าเป็นค่าจำลอง
+- **หน้านำเข้า:** เลือกไฟล์ → แสดง ไฟล์ / ขนาด / fps (ทศนิยม + เศษส่วน) / จำนวนเฟรม / ความยาว / CFR-VFR / videoId · ไม่บันทึกลงโปรเจกต์ (T06) · หน้าอื่น: คาลิเบรต / วิเคราะห์ / นำเสนอ = กล่องบอกว่างาน Txx ไหนจะเติม (TH+EN) · แท็ก / ตรวจแทร็ก = พื้นที่วิดีโอร่วมกัน + ข้อความว่างานไหนจะเติม
+- **AutomationId:** ทุก id อยู่ใน `Shell/AutomationIds.cs` รูปแบบ `Area.Part` (areas: Shell, Nav, Status, Page, Import, Video) มีเทสต์สแกน XAML
+- เวลาในแถบสถานะคำนวณจาก frame index × อัตราเฟรม (Int128 ไม่ล้น) ถ้าไม่ใช่ CFR แสดง **ไม่ทราบ (UNKNOWN)** ไม่เดา
+
+### ไฟล์ที่เปลี่ยน
+- `src/Sptb.Desktop/**` (App, MainWindow, Mvvm/, Localization/, Resources/, Theming/, Shell/, Pages/, Video/, csproj เพิ่ม `<Using Include="System.IO"/>`)
+- `tests/Sptb.Desktop.Tests/**` (ใหม่: 14 ไฟล์เทสต์ + csproj + packages.lock.json)
+- `SPTRACKBALL.slnx` (เพิ่มโปรเจกต์เทสต์)
+- `tests/Sptb.Foundation.Tests/BoundaryTests.cs` (ให้เฉพาะ `Sptb.Desktop.Tests` ใช้ `UseWPF` ได้ และบังคับแพ็กเกจของมันให้ตรง allowlist เดียวกัน)
+- `docs/licenses.md` (เพิ่ม 4 แถวท้ายตาราง: แพ็กเกจเทสต์ 3 ตัวสำหรับ Sptb.Desktop.Tests + ฟอนต์ระบบที่อ้างชื่อแต่ไม่แจกจ่าย)
+- `docs/plan/handoffs/tag.md`
+
+### ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| Red-first: เทสต์ `Timecode`/`FrameBarcode`/`FrameMailbox` กับโค้ด stub (`NotImplementedException`) | Win11 เครื่องบลู | **FAIL ตามคาด** 23 ล้ม / 12 ผ่าน (12 = LetterboxMapper ที่ลอกจาก v2) แล้วเขียนโค้ดจริง → ผ่าน 35/35 · เทสต์ view model/shell/import เขียนก่อนโค้ด (red = คอมไพล์ไม่ผ่านเพราะยังไม่มีคลาส) |
+| `powershell -NoProfile -File scripts/verify.ps1` | Win11 | **PASS** — Debug 0 Warning / 0 Error, Release 0 Warning / 0 Error, Foundation 3/3, Desktop 138/138 (log: `C:\SPTRACKBALL\data\reports\T05\verify.log`) |
+| เทสต์ภาพหน้าจอ (`SPTB_T05_SCREENSHOT_DIR=C:\SPTRACKBALL\data\reports\T05\render`, filter `Screenshots`) — หน้าต่างจริงแสดงนอกจอ เปิดไฟล์ผ่านหน้านำเข้า ไปเฟรม 123 แล้วถ่าย 3 หน้า × 4 แบบ | Win11 | **PASS** 12 ไฟล์ |
+| รัน `SPTRACKBALL.exe` (Release) แล้วควบคุมด้วย UI Automation ตาม AutomationId (`data\reports\T05\t05-capture.ps1`): เลือกครบ 6 หน้า สลับภาษา/ธีม ถ่ายด้วย PrintWindow แล้วปิด | Win11 | **PASS** (`uia-run.log`: 6 หน้าเจอ host ครบ, หัวข้อ/ปุ่ม/แถบสถานะเปลี่ยนเป็นไทยทันที, exit code 0) |
+| เปิดไฟล์ผ่านกล่องเลือกไฟล์ของ Windows ใน exe จริง | Win11 | **NOT RUN** — ต้องพิมพ์ด้วยคีย์บอร์ด แต่โฟกัสอยู่ที่โปรแกรมอื่นของบลู สคริปต์จึงหยุดเองโดยไม่พิมพ์ (ครอบคลุมด้วย `ImportPageTests` + ภาพ `render\*-import.png`) |
+
+### เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 verify.ps1 ผ่าน 0 warning | ทำแล้ว | `verify.log`: Debug/Release 0 Warning, 141 เทสต์ผ่าน |
+| 2 เปิดโปรแกรม สลับ 6 หน้า สลับธีม/ภาษาทันที + ภาพ 4 แบบ | ทำแล้ว | exe จริง: `C:\SPTRACKBALL\data\reports\T05\t05-exe-{dark,light}-{th,en}-{import,tag,calibrate}.png` + `uia-run.log` · หน้าต่างนอกจอที่มีวิดีโอ: `...\T05\render\t05-{dark,light}-{th,en}-{import,tag,calibrate}.png` · เทสต์ `MainWindowTests` (6 หน้า, ภาษาเปลี่ยนใน TextBlock ตัวเดิม, สีพื้นหลังเปลี่ยนในหน้าต่างเดิม) |
+| 3 resource ครบสองภาษา + AutomationId ครบ | ทำแล้ว | `TextResourceTests` (key/placeholder ตรงกัน, ไทยเป็นไทย, ทุก key ถูกใช้, ไม่มีข้อความฝังใน XAML, ความยาว) · `AutomationIdPolicyTests` (รูปแบบ, เป็นค่าคงที่, ไม่ซ้ำ, binding ที่รีวิวแล้ว, ทุกหน้าต่าง/ปุ่ม/ช่อง/คอนโทรลของเรามี id) · `ThemeTests` (contrast ข้อความ ≥ 4.5:1 / ไม่ใช่ข้อความ ≥ 3:1 ทั้งสองธีม, key ธีมเท่ากัน, ไม่มีสีฝัง) · `ThaiTextTests` (วรรณยุกต์ไม่ถูกตัด 12 กรณี) |
+| 4 VideoSurface + FakeVideoPlayer: เดินทีละเฟรมเลขตรง + กรอบวาดทับตรงเมื่อย่อ/ขยาย | ทำแล้ว | `VideoViewModelTests.Stepping_frame_by_frame...` (อ่านบาร์โค้ดจาก bitmap ที่วาดจริง = PresentedFrame = เฟรมที่ขอ ทุกก้าว 1..30, ถอย 10, ชนขอบ) · `Presented_frame_changes_only_after_the_ui_thread_paints` · `The_frame_handler_never_waits_for_the_ui_thread` · `LetterboxMapperTests` · `VideoSurfaceTests.Overlay_boxes_sit_on_the_painted_markers_at_any_size` (3 ขนาด: ตำแหน่งกรอบ = mapper และกล่องมาร์กเกอร์ในภาพที่ render อยู่ใต้กรอบ ±2 px) |
+| 5 ต่อกับตัวเล่นจริง | **NOT RUN (รอ T05m)** | T05m ยังไม่ merge |
+
+### Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มีแพ็กเกจใหม่ใน `src/` · `tests/Sptb.Desktop.Tests` ใช้ Microsoft.NET.Test.Sdk 17.14.1 (MIT), xunit 2.9.3 (Apache-2.0), xunit.runner.visualstudio 3.1.5 (Apache-2.0) เวอร์ชันเดียวกับ Foundation.Tests (เพิ่มแถวแล้ว) · ฟอนต์ระบบ Windows อ้างชื่ออย่างเดียว ไม่แจกจ่าย
+
+### งานค้างหลัง T00 v1.1 / T05m merge (coordinator รับไปทำเอง)
+- ระหว่างงาน coordinator ส่ง `IVideoPlayer` v1.1 มา และให้ `git merge task/t00-contracts` แต่**ระบบสิทธิ์ปฏิเสธการ merge** (และ AGENTS.md ข้อ 3 ห้าม merge) จึงทำบน v1.0 ต่อตามที่ coordinator ตกลง ส่วนที่ต้องเติมหลัง merge (จุดต่ออยู่ที่เดียวต่อเรื่อง):
+  1. `OpenAsync(path, IProgress<double>?, ct)` → `ImportPageViewModel.OpenAsync` ส่ง `IProgress<double>` แล้วแสดง % แทน progress แบบหมุน (`Import.Progress`) และแก้ `FakeVideoPlayer.OpenAsync` ให้รับ progress
+  2. `VideoInfo.TimeBaseNumerator/Denominator` → เพิ่มบรรทัดในหน้านำเข้า (ต้องเพิ่ม key ทั้ง 2 ภาษา) และแก้ `new VideoInfo(...)` ใน `FakeVideoPlayer` + `TimecodeTests`
+  3. `PlaybackStateChanged` → `VideoViewModel` subscribe แล้วตั้ง `IsPlaying` จาก event (ตอนนี้อ่าน `IsPlaying` กลับหลัง Play/Pause และทุกครั้งที่วาดเฟรม) และให้ fake ยิง event นี้
+  4. ข้อ 4–6 ของ coordinator (คัดลอกใน handler + BeginInvoke, PresentedFrame + เทสต์, virtual key + Space) **ทำแล้ว**ในงานนี้
+- ต่อ T05m: แทน `new FakeVideoPlayer()` ใน `App.OnStartup` และตั้ง `simulatedPlayer: false`
+
+### คำถามถึง Claude/บลู
+- แคปซูลยังเขียน Shift+1…6 แต่ทำเป็น Ctrl+1…6 ตามคำสั่ง coordinator (รอแก้ข้อความแคปซูลบน T00)
+- ชื่อหน้าภาษาไทย "คาลิเบรต", "ตรวจแทร็ก" ใช้ตาม MASTER/แคปซูล ถ้าบลูอยากได้คำอื่นแก้ที่ `Strings.th.resx` ที่เดียว
+
+### งานถัดไปที่ทำได้
+1. รีวิว T05 โดย subagent ตัวใหม่ (MASTER §8 ข้อ 4)
+2. หลัง merge T00 + T05m: ทำ "งานค้าง" ข้างบน แล้วรันเกณฑ์ข้อ 5 กับ `cfr-4k-60s.mp4`
+3. T07 / T08 ใช้ `VideoViewModel.PresentedFrame` เป็นเฟรมของเหตุการณ์
+
+---
+
 ## Handoff — 2026-11-27 — T04 (fix wave 1, docs only) — Gemini 4 Neon (High)
 
 ### ทำแล้ว

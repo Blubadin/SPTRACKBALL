@@ -1,0 +1,39 @@
+<!-- Adapted from SportScout v2 src/SportScout.Design/Themes/Tokens.Shared.xaml + Density.Compact.xaml (read-only reference, C:\dev\SportScout).
+     Theme-independent tokens. Numbers are DIP. Dense workstation layout: 32 DIP controls, 13 DIP control text. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <!-- Leelawadee UI ships with Windows 10/11 and has Thai and Latin glyphs, so Thai and English share one set of metrics. No font is bundled (no licence row needed). -->
+    <FontFamily x:Key="Font.Family.Ui">Leelawadee UI, Segoe UI</FontFamily>
+    <!-- Icon glyphs: Segoe Fluent Icons (Windows 11), falling back to Segoe MDL2 Assets (Windows 10); both are system fonts. -->
+    <FontFamily x:Key="Font.Family.Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+    <FontFamily x:Key="Font.Family.Mono">Cascadia Mono, Consolas</FontFamily>
+
+    <sys:Double x:Key="Font.Size.Caption">12</sys:Double>
+    <sys:Double x:Key="Font.Size.Dense">13</sys:Double>
+    <sys:Double x:Key="Font.Size.Body">14</sys:Double>
+    <sys:Double x:Key="Font.Size.Subtitle">16</sys:Double>
+    <sys:Double x:Key="Font.Size.Title">20</sys:Double>
+    <sys:Double x:Key="Font.Size.Icon">16</sys:Double>
+    <sys:Double x:Key="Font.Size.PageIcon">20</sys:Double>
+    <FontWeight x:Key="Font.Weight.Regular">Normal</FontWeight>
+    <FontWeight x:Key="Font.Weight.Medium">Medium</FontWeight>
+    <FontWeight x:Key="Font.Weight.SemiBold">SemiBold</FontWeight>
+
+    <sys:Double x:Key="Control.Height">32</sys:Double>
+    <sys:Double x:Key="Control.FontSize">13</sys:Double>
+    <Thickness x:Key="Control.Padding">10,0</Thickness>
+
+    <CornerRadius x:Key="Radius.Control">4</CornerRadius>
+    <CornerRadius x:Key="Radius.Card">6</CornerRadius>
+    <CornerRadius x:Key="Radius.Popover">6</CornerRadius>
+
+    <sys:Double x:Key="Focus.Ring.Thickness">2</sys:Double>
+    <Thickness x:Key="Focus.Ring.BorderThickness">2</Thickness>
+
+    <!-- Overlay strokes on the video (T18 will add more kinds). -->
+    <sys:Double x:Key="Overlay.StrokeThickness">2</sys:Double>
+
+    <!-- The one brush that is not a theme colour: "no fill" for quiet controls and hit-test surfaces. -->
+    <SolidColorBrush x:Key="Surface.Transparent" Color="Transparent"/>
+</ResourceDictionary>

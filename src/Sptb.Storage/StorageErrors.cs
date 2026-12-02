@@ -46,6 +46,12 @@ public static class StorageErrorCodes
     /// <summary>COMMIT failed or the rollback did not complete: the change MAY be on disk. Never report it as "not saved".</summary>
     public const string OutcomeUnknown = "ST-OUTCOME-UNKNOWN";
 
+    /// <summary>Undo/redo refused: the event no longer looks like the state the audit entry recorded (something changed it since).</summary>
+    public const string UndoConflict = "ST-UNDO-CONFLICT";
+
+    /// <summary>A completed CV run whose frames_done does not cover the whole video.</summary>
+    public const string CvIncompleteRun = "ST-CV-COVERAGE";
+
     /// <summary>A constraint failed (nothing was saved).</summary>
     public const string Constraint = "ST-CONSTRAINT";
 

@@ -181,6 +181,10 @@ public sealed partial class ProjectStore
             throw FrameCount("the CV run decoded a different number of frames than the index holds");
         if (m.FramesStart < 0 || m.FramesEnd < m.FramesStart || m.FramesEnd >= video.IndexFrameCount)
             throw PartTable.Invalid("frames_done is outside the video");
+        // A completed run replaces every unpinned CV track of the video, so it must really cover the whole video (review S2).
+        if (status == CvRunStatus.Completed && (m.FramesStart != 0 || m.FramesEnd != video.IndexFrameCount - 1))
+            throw new StorageException(StorageErrorCodes.CvIncompleteRun,
+                "A completed CV run must cover the whole video (frames_done = 0 .. index_frame_count - 1). The whole run was refused.");
         return status;
     }
 
@@ -244,7 +248,7 @@ public sealed partial class ProjectStore
                 "interpolated" => Source.Interpolated,
                 var other => throw PartTable.Invalid($"tracks.source '{other}' is not cv/interpolated"),
             };
-            var inPitch = tracks.Bool("in_pitch")[i] is { } p ? Known.Of(p) : Known.Unknown<bool>(UnknownReason.NotApplicable);
+            var inPitch = tracks.Bool("in_pitch")[i] is { } p ? Known.Of(p) : Known.Unknown<bool>(UnknownReason.MissingData);
             if (!byId.TryGetValue(id, out var track))
             {
                 var (role, team, conf, kit) = info.TryGetValue(id, out var x)
@@ -357,6 +361,7 @@ public sealed partial class ProjectStore
                     + "location_confidence = null, location_confidence_unk = 'MissingData' where id = $p0", eventId);
                 Sql.Exec(c, t, "insert into relocation_queue(event_id, reason, queued_at) values ($p0, $p1, $p2) on conflict(event_id) do nothing",
                     eventId, "track replaced by CV run " + run, Sql.Time(Now));
+                DiscardUndoHistory(c, t, eventId);
                 Audit(c, t, actor, "InvalidateInferredLocation", Guid.NewGuid(), null, eventId, before, Snapshot(c, t, EventsTable, "id", eventId));
                 queued.Add(Guid.Parse(eventId));
             }
@@ -394,7 +399,9 @@ public sealed partial class ProjectStore
         }
 
         // 4. Ball: CV/interpolated rows in the replaced frames are replaced; a Source=Human ball point is never overwritten.
-        Sql.Exec(c, t, "delete from ball_points where video_id = $p0 and source <> 'Human' and frame between $p1 and $p2", videoId.Hex, replaced.Start, replaced.End);
+        // A run without ball parts (T17 not run) says nothing about the ball: earlier ball points stay.
+        if (manifest.BallParts.Count > 0)
+            Sql.Exec(c, t, "delete from ball_points where video_id = $p0 and source <> 'Human' and frame between $p1 and $p2", videoId.Hex, replaced.Start, replaced.End);
         long balls = 0;
         using (var insertBall = Sql.Command(c, t,
                    "insert into ball_points(video_id, frame, state, state_unk, img_x, img_y, img_unk, pitch_x, pitch_y, pitch_unk, source, confidence, confidence_unk, cv_run_id) "

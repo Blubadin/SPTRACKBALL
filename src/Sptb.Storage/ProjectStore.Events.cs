@@ -44,9 +44,10 @@ public sealed record EditEventCommand(Guid CommandId, Guid UndoGroupId, string A
 public sealed record DeleteEventCommand(Guid CommandId, Guid UndoGroupId, string Actor, Guid EventId) : EventCommand(CommandId, UndoGroupId, Actor);
 
 /// <summary>Result of <see cref="ProjectStore.Undo"/> / <see cref="ProjectStore.Redo"/>.</summary>
+/// <param name="Outcome">Applied, or Duplicate when this command id was already applied (nothing changed).</param>
 /// <param name="UndoGroupId">The group that was undone or redone.</param>
 /// <param name="EventIds">Events it changed.</param>
-public sealed record UndoResult(Guid UndoGroupId, IReadOnlyList<Guid> EventIds);
+public sealed record UndoResult(CommandOutcome Outcome, Guid UndoGroupId, IReadOnlyList<Guid> EventIds);
 
 /// <summary>Event CRUD with command ids, audit rows and command-level undo/redo (domain-v1 §5).</summary>
 public sealed partial class ProjectStore
@@ -115,37 +116,106 @@ public sealed partial class ProjectStore
         Sql.Query(c, t, "select * from events where match_id = $p0 and (is_deleted = 0 or $p1 = 1) order by span_start, created_at, id", Sql.Id(matchId), includeDeleted ? 1L : 0L)
             .Select(ToEvent).ToList());
 
-    /// <summary>Undoes the most recent undo group that is still done. Throws <see cref="StorageErrorCodes.NothingToUndo"/> when there is none.</summary>
-    public UndoResult Undo(string actor)
+    /// <summary>
+    /// Undoes the most recent undo group that is still done. Idempotent by <paramref name="commandId"/>: a resend after
+    /// <see cref="StorageErrorCodes.OutcomeUnknown"/> returns <see cref="CommandOutcome.Duplicate"/> and never undoes a second group.
+    /// Each event must still look exactly like the audit entry's "after" state; otherwise <see cref="StorageErrorCodes.UndoConflict"/> and nothing changes.
+    /// Throws <see cref="StorageErrorCodes.NothingToUndo"/> when there is nothing to undo.
+    /// </summary>
+    public UndoResult Undo(Guid commandId, string actor) => UndoRedo(commandId, actor, undo: true);
+
+    /// <summary>
+    /// Redoes the most recently undone group. Same rules as <see cref="Undo"/>: idempotent by <paramref name="commandId"/>, and each event must still look
+    /// exactly like it did right after the undo (otherwise <see cref="StorageErrorCodes.UndoConflict"/>).
+    /// </summary>
+    public UndoResult Redo(Guid commandId, string actor) => UndoRedo(commandId, actor, undo: false);
+
+    private UndoResult UndoRedo(Guid commandId, string actor, bool undo)
     {
         RequireActor(actor);
+        var name = undo ? "Undo" : "Redo";
         return _db.Write((c, t) =>
         {
-            var group = Sql.Scalar(c, t, "select undo_group_id from audit_entries where undo_state = 'Done' order by seq desc limit 1") as string
-                        ?? throw new StorageException(StorageErrorCodes.NothingToUndo, "There is nothing to undo.");
-            var entries = Sql.Query(c, t, "select seq, entity_id, before_json from audit_entries where undo_group_id = $p0 and undo_state = 'Done' order by seq desc", group);
-            foreach (var entry in entries) ApplyEventSnapshot(c, t, entry.Str("entity_id"), entry.StrOrNull("before_json"));
-            var seq = Audit(c, t, actor, "Undo", Guid.NewGuid(), Guid.Parse(group), group, null, null);
-            Sql.Exec(c, t, "update audit_entries set undo_state = 'Undone', undone_by_seq = $p1 where undo_group_id = $p0 and undo_state = 'Done'", group, seq);
-            return new UndoResult(Guid.Parse(group), entries.Select(e => Guid.Parse(e.Str("entity_id"))).Distinct().ToList());
+            var previous = Sql.Query(c, t, "select command, undo_group_id from audit_entries where command_id = $p0", Sql.Id(commandId));
+            if (previous.Count > 0)
+            {
+                if (previous[0].Str("command") != name)
+                    throw new StorageException(StorageErrorCodes.InvalidValue, $"Command id {Sql.Id(commandId)} was already used by {previous[0].Str("command")}.");
+                return new UndoResult(CommandOutcome.Duplicate, previous[0].Guid("undo_group_id"), []);
+            }
+
+            var group = (undo
+                            ? Sql.Scalar(c, t, "select undo_group_id from audit_entries where undo_state = 'Done' order by seq desc limit 1")
+                            : Sql.Scalar(c, t, "select undo_group_id from audit_entries where undo_state = 'Undone' order by undone_by_seq desc, seq desc limit 1")) as string
+                        ?? throw new StorageException(StorageErrorCodes.NothingToUndo, undo ? "There is nothing to undo." : "There is nothing to redo.");
+            var entries = Sql.Query(c, t,
+                undo
+                    ? "select seq, entity_id, before_json, after_json from audit_entries where undo_group_id = $p0 and undo_state = 'Done' order by seq desc"
+                    : "select seq, entity_id, before_json, after_json from audit_entries where undo_group_id = $p0 and undo_state = 'Undone' order by seq",
+                group);
+            foreach (var entry in entries)
+            {
+                var eventId = entry.Str("entity_id");
+                var before = entry.StrOrNull("before_json");
+                var after = entry.StrOrNull("after_json");
+                // The state this step expects to find. After undoing a CreateEvent the row is the created row, soft-deleted.
+                var expected = undo ? after : before ?? DeletedVersionOf(after);
+                if (!SameRow(Snapshot(c, t, EventsTable, "id", eventId), expected))
+                {
+                    throw new StorageException(StorageErrorCodes.UndoConflict,
+                        $"{name} refused: event {eventId} was changed after this command (for example by a CV import), so restoring it would overwrite the later change. Nothing was changed.");
+                }
+
+                ApplyEventSnapshot(c, t, eventId, undo ? before : after);
+            }
+
+            var seq = Audit(c, t, actor, name, commandId, Guid.Parse(group), group, null, null);
+            if (undo) Sql.Exec(c, t, "update audit_entries set undo_state = 'Undone', undone_by_seq = $p1 where undo_group_id = $p0 and undo_state = 'Done'", group, seq);
+            else Sql.Exec(c, t, "update audit_entries set undo_state = 'Done', undone_by_seq = null where undo_group_id = $p0 and undo_state = 'Undone'", group);
+            return new UndoResult(CommandOutcome.Applied, Guid.Parse(group), entries.Select(e => Guid.Parse(e.Str("entity_id"))).Distinct().ToList());
         });
     }
 
-    /// <summary>Redoes the most recently undone group. Throws <see cref="StorageErrorCodes.NothingToUndo"/> when there is none.</summary>
-    public UndoResult Redo(string actor)
+    private static string? DeletedVersionOf(string? snapshot)
     {
-        RequireActor(actor);
-        return _db.Write((c, t) =>
-        {
-            var group = Sql.Scalar(c, t, "select undo_group_id from audit_entries where undo_state = 'Undone' order by undone_by_seq desc, seq desc limit 1") as string
-                        ?? throw new StorageException(StorageErrorCodes.NothingToUndo, "There is nothing to redo.");
-            var entries = Sql.Query(c, t, "select seq, entity_id, after_json from audit_entries where undo_group_id = $p0 and undo_state = 'Undone' order by seq", group);
-            foreach (var entry in entries) ApplyEventSnapshot(c, t, entry.Str("entity_id"), entry.StrOrNull("after_json"));
-            Audit(c, t, actor, "Redo", Guid.NewGuid(), Guid.Parse(group), group, null, null);
-            Sql.Exec(c, t, "update audit_entries set undo_state = 'Done', undone_by_seq = null where undo_group_id = $p0 and undo_state = 'Undone'", group);
-            return new UndoResult(Guid.Parse(group), entries.Select(e => Guid.Parse(e.Str("entity_id"))).Distinct().ToList());
-        });
+        if (snapshot is null) return null;
+        var cols = FromSnapshot(snapshot);
+        cols["is_deleted"] = 1L;
+        return Json(new SortedDictionary<string, object?>(cols, StringComparer.Ordinal));
     }
+
+    /// <summary>Column-by-column equality of two snapshots (numbers compared by value, so 90 and 90.0 are equal).</summary>
+    private static bool SameRow(string? current, string? expected)
+    {
+        if (current is null || expected is null) return current is null && expected is null;
+        var a = FromSnapshot(current);
+        var b = FromSnapshot(expected);
+        if (a.Count != b.Count) return false;
+        foreach (var (key, value) in a)
+        {
+            if (!b.TryGetValue(key, out var other)) return false;
+            var same = (value, other) switch
+            {
+                (null, null) => true,
+                (long x, long y) => x == y,
+                (long or double, long or double) => Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture) == Convert.ToDouble(other, System.Globalization.CultureInfo.InvariantCulture),
+                _ => Equals(value, other),
+            };
+            if (!same) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Called by the CV import for an event it changed (domain-v1 §6.4): every undo group that touches the event is discarded, so neither undo nor redo
+    /// can write back a location that points at a replaced track.
+    /// </summary>
+    private static void DiscardUndoHistory(SqliteConnection c, SqliteTransaction t, string eventId) =>
+        Sql.Exec(c, t,
+            "update audit_entries set undo_state = 'Discarded' where undo_state in ('Done', 'Undone') and undo_group_id in "
+            + "(select undo_group_id from audit_entries where entity_id = $p0 and undo_state in ('Done', 'Undone'))",
+            eventId);
 
     // ------------------------------------------------------------------ internals
 

@@ -162,12 +162,12 @@ public sealed class ProjectStoreTests(Xunit.Abstractions.ITestOutputHelper outpu
         Assert.Equal("saved", store.GetEvent(b.Id)!.Outcome.Value);
 
         // The group (create b + edit b) is undone together.
-        var undone = store.Undo(Kit.Actor);
+        var undone = store.Undo(Guid.NewGuid(), Kit.Actor);
         Assert.Equal(group, undone.UndoGroupId);
         Assert.True(store.GetEvent(b.Id)!.IsDeleted);
         Assert.Single(store.ListEvents(Kit.MatchId));
 
-        var redone = store.Redo(Kit.Actor);
+        var redone = store.Redo(Guid.NewGuid(), Kit.Actor);
         Assert.Equal(group, redone.UndoGroupId);
         var back = store.GetEvent(b.Id)!;
         Assert.False(back.IsDeleted);
@@ -177,10 +177,10 @@ public sealed class ProjectStoreTests(Xunit.Abstractions.ITestOutputHelper outpu
         // Delete + undo restores; then a new command clears the redo stack.
         store.DeleteEvent(new DeleteEventCommand(Guid.NewGuid(), Guid.NewGuid(), Kit.Actor, a.Id));
         Assert.True(store.GetEvent(a.Id)!.IsDeleted);
-        store.Undo(Kit.Actor);
+        store.Undo(Guid.NewGuid(), Kit.Actor);
         Assert.False(store.GetEvent(a.Id)!.IsDeleted);
         store.CreateEvent(Kit.Create(Kit.Event(frame: 30)));
-        Assert.Equal(StorageErrorCodes.NothingToUndo, Assert.Throws<StorageException>(() => store.Redo(Kit.Actor)).Code);
+        Assert.Equal(StorageErrorCodes.NothingToUndo, Assert.Throws<StorageException>(() => store.Redo(Guid.NewGuid(), Kit.Actor)).Code);
         Assert.Contains(store.ListAudit(), x => x.Command == "Undo");
     }
 

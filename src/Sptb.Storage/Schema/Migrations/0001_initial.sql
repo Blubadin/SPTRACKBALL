@@ -22,7 +22,7 @@ create table videos (
     frame_rate_num integer not null check (frame_rate_num > 0),
     frame_rate_den integer not null check (frame_rate_den > 0),
     is_cfr         integer not null check (is_cfr in (0, 1)),
-    duration_ticks integer not null check (duration_ticks >= 0),
+    duration_ticks integer not null check (duration_ticks >= 0), -- 100 ns ticks (.NET TimeSpan.Ticks); display only
     time_base_num  integer not null check (time_base_num > 0),
     time_base_den  integer not null check (time_base_den > 0),
     pts_sha256     text not null check (length(pts_sha256) = 64 and pts_sha256 not glob '*[^0-9a-f]*'),

@@ -118,7 +118,8 @@ internal sealed class Row
     public DateTimeOffset Time(string column) => DateTimeOffset.Parse(Str(column), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
 
     public TEnum Enum<TEnum>(string column)
-        where TEnum : struct, Enum => System.Enum.Parse<TEnum>(Str(column));
+        where TEnum : struct, Enum =>
+        System.Enum.TryParse<TEnum>(Str(column), ignoreCase: false, out var value) && System.Enum.IsDefined(value) && !Str(column).Any(char.IsDigit) ? value : throw Corrupt(column);
 
     /// <summary>Reads the pair <paramref name="column"/> / <c>column_unk</c>.</summary>
     public Known<T> Known<T>(string column, Func<string, T> read, string? unkColumn = null)
@@ -127,12 +128,14 @@ internal sealed class Row
         if (this[column] is null)
         {
             if (unk is null) throw Corrupt(column);
-            return Domain.Known.Unknown<T>(System.Enum.Parse<UnknownReason>(unk));
+            if (!System.Enum.TryParse<UnknownReason>(unk, ignoreCase: false, out var reason) || !System.Enum.IsDefined(reason) || unk.Any(char.IsDigit))
+                throw Corrupt(unkColumn ?? column + "_unk");
+            return Domain.Known.Unknown<T>(reason);
         }
 
         return Domain.Known.Of(read(column));
     }
 
     private static StorageException Corrupt(string column) =>
-        new(StorageErrorCodes.Corrupt, $"Column {column} holds no value and no unknown reason; the project data breaks the schema rules.");
+        new(StorageErrorCodes.Corrupt, $"Column {column} holds no valid value (missing, or not a known name); the project data breaks the schema rules.");
 }

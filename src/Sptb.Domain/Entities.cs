@@ -43,7 +43,7 @@ public sealed record Video
     /// <summary>CFR flag (cv-io-v1 §3 rule).</summary>
     public required bool IsConstantFrameRate { get; init; }
 
-    /// <summary>Duration in 100 ns ticks.</summary>
+    /// <summary>Duration of the primary video stream in 100 ns ticks (= <see cref="TimeSpan.Ticks"/> of <c>VideoInfo.Duration</c>). Display only; time is frames.</summary>
     public required long DurationTicks { get; init; }
 
     /// <summary>Stream time base numerator (v1.x addition).</summary>

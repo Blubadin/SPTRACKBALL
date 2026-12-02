@@ -74,7 +74,7 @@ public sealed record VerifiedVideo
     /// <summary>CFR flag.</summary>
     public bool IsConstantFrameRate { get; }
 
-    /// <summary>Duration ticks.</summary>
+    /// <summary>Duration in 100 ns ticks (= <see cref="TimeSpan.Ticks"/> of <c>VideoInfo.Duration</c>).</summary>
     public long DurationTicks { get; }
 
     /// <summary>

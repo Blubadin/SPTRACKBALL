@@ -2,6 +2,27 @@
 
 # Handoff — 2026-12-02 — T06 — Claude Opus 5.5
 
+## แก้ตามรีวิวแยก (รอบ 2, commit ต่อจาก bf30241)
+ทุกข้อเขียนเทสต์ก่อน (`tests/Sptb.Storage.Tests/ReviewFixTests.cs` 9 เทสต์) แล้วรันให้เห็นว่าล้มครบทั้ง 9 ตัวด้วยเหตุผลที่ถูก (red) จากนั้นจึงแก้โค้ดจนผ่าน
+- **S1 undo/redo ทับการเปลี่ยนแปลงที่มาทีหลัง:**
+  - ก่อนเขียนกลับ undo/redo จะเทียบแถวปัจจุบันกับ `after_json` (สำหรับ redo เทียบกับ `before_json` หรือแถวที่ถูก soft-delete ถ้าเป็น CreateEvent) ไม่ตรง = `ST-UNDO-CONFLICT` และไม่มีอะไรเปลี่ยน
+  - การนำเข้า CV ที่ตั้งตำแหน่ง Inferred เป็น UNKNOWN จะทิ้ง (Discarded) ทุก undo group ของ event นั้น จึงไม่มีทางเอาตำแหน่งที่อ้างแทร็กที่ถูกลบกลับมาได้
+  - เทสต์: import แล้ว undo / import แล้ว redo / แก้นอกระบบแล้ว undo / แก้นอกระบบแล้ว redo
+- **S2:** run ที่ `status=completed` ต้องมี `frames_done = [0, index_frame_count-1]` ไม่งั้นได้ `ST-CV-COVERAGE` (ปฏิเสธทั้งชุด) ส่วน run ที่ cancelled ยังแทนที่เฉพาะ frames_done เหมือนเดิม
+- **S3:** `Undo(commandId, actor)` / `Redo(commandId, actor)` กันส่งซ้ำด้วย `audit_entries.command_id` แล้ว ถ้าส่งซ้ำได้ `Outcome = Duplicate` และ undo แค่ group เดียว (`UndoResult` มีฟิลด์ `Outcome` เพิ่ม)
+- **S4 (บันทึกไว้ ไม่ได้แก้โค้ด):**
+  - `ImportCvRunAsync` อ่านทุก part เข้าหน่วยความจำก่อนเขียน แล้วถือ writer lock ตลอด transaction เดียว ระหว่างนั้นคำสั่งเขียนจาก UI (เช่นแท็ก) ต้องรอจนนำเข้าเสร็จ
+  - T15 ต้องเรียกนอก UI thread และควรแสดงสถานะ "กำลังนำเข้า"
+  - การวัด RAM และเวลาของ transaction กับผลจริงของ T13 (ครึ่งเกม) ยังไม่ได้ทำ เป็นงานต่อของ T15 (NOT RUN)
+- **Nits:**
+  - `in_pitch` ที่เป็น null → `Unknown(MissingData)`
+  - run ที่ไม่มี ball part จะไม่ลบจุดบอลของ run ก่อนหน้า
+  - การย้ายไฟล์สำรองใช้ `MoveFileEx(MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)`
+  - ชื่อ enum หรือเหตุผล UNKNOWN ที่ผิดในไฟล์ → `ST-CORRUPT` (เดิมเป็น ArgumentException)
+  - ระบุหน่วยของ `DurationTicks` ไว้แล้ว (100 ns = `TimeSpan.Ticks`)
+  - licenses: ใส่ URL ไลเซนส์ของ K4os และหมายเหตุว่าต้องใส่ข้อความ BSD-3 ของ Snappier ใน NOTICE ของตัวติดตั้ง (T25)
+- **ผลทดสอบรอบ 2:** ดูตาราง "ทดสอบ" (แถวบนสุด)
+
 ## ทำแล้ว
 - **Sptb.Domain** (C# ล้วน ไม่มีแพ็กเกจ): `Known<T>` (ค่าเริ่มต้น = `Unknown(MissingData)` ไม่ใช่ 0), `UnknownReason`, `Source`, `VideoId` (hex ตัวเล็ก 64 ตัวเท่านั้น), `FrameSpan`, `PitchPoint`/`ImagePoint`/`ImageBox` (IoU), `Rgb`, `LabColour` และ entity ทั้ง 17 ตัวของ domain-v1 §4
 - **`VerifiedVideo`** (ใน Domain): constructor เป็น `internal` และ `InternalsVisibleTo` ให้แค่ `Sptb.Media` กับ `Sptb.Storage.Tests` แอปจึงสร้างเองไม่ได้ ต้องได้จากตัวตรวจของ T05m (SHA-256 เต็มไฟล์ + frame index + จำนวนเฟรมที่ decode จริงถ้ามี) Storage บังคับใช้ชนิดนี้ตอน `BindVideo` และ `ImportCvRunAsync`
@@ -27,6 +48,7 @@
 ## ทดสอบ
 | คำสั่ง/ขั้นตอน | เครื่อง | ผล |
 |---|---|---|
+| รอบ 2 (หลังแก้ตามรีวิว): `scripts/verify.ps1` | เครื่องบลู Win11 | PASS: Debug 0 warning, Release 0 warning, Foundation 3/3, Storage 60/60 (รวม ReviewFixTests 9 ตัวที่ล้มก่อนแก้ทั้ง 9), log `%TEMP%sptb-verify-20261202-225427.log` |
 | `powershell -NoProfile -File scripts/verify.ps1` (worktree t06) | เครื่องบลู Win11 | PASS: restore locked, Debug 0 warning, Release 0 warning, Foundation 3/3, Storage 51/51 (57 s), log `%TEMP%\sptb-verify-20261202-223202.log` |
 | เทสต์ฆ่าโปรเซส 20 รอบ (ผลรายรอบจาก output ของเทสต์) | เครื่องบลู | PASS: ทุกรอบถูกฆ่าระหว่างเขียน (ACK 9–54 ต่อรอบ รวม 593), ในไฟล์มี 600 (commit แล้วแต่ยังไม่ทันพิมพ์ ACK 7 รายการ ไม่เกิน 1 ต่อรอบ), หาย 0, integrity_check ok ทุกรอบ |
 | mutation check: ลบเงื่อนไข `is_pinned = 0` และปิดการตรวจ pts_sha256 ชั่วคราว | เครื่องบลู | เทสต์ CV ล้ม 3 ตัวตามคาด แล้วคืนโค้ด → ผ่าน |
@@ -36,7 +58,7 @@
 ## เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
 | ข้อ | ผล | หลักฐาน |
 |---|---|---|
-| 1 verify.ps1 ผ่าน | ทำแล้ว | log ด้านบน 0 warning, เทสต์ 54/54 |
+| 1 verify.ps1 ผ่าน | ทำแล้ว | รอบ 2: 0 warning, เทสต์ 63/63 (รอบแรก 54/54) |
 | 2 ฆ่า 20 รอบ ไม่หาย + integrity_check | ทำแล้ว | `KillAndLockTests.Twenty_random_kills_lose_no_acknowledged_event_and_leave_a_sound_file` + เทสต์ gate ก่อน/หลัง commit (ก่อน commit = ไม่บันทึก, หลัง commit = บันทึกแม้ไม่มี ACK) |
 | 3 migrate v1→v2 ข้อมูลครบ + มีไฟล์สำรอง | ทำแล้ว | `MigrationAndOpenTests.Migrating_v1_to_v2_keeps_all_data_and_writes_a_backup_first` (ขั้นทดสอบ 1→2 เพิ่มคอลัมน์+ตาราง; `.bak-1` เป็นไฟล์เดียว รุ่น 1 ข้อมูลครบ integrity ok) + ขั้นที่ล้มถูก rollback และไฟล์ยังเป็น v1 |
 | 4 นำเข้า CV ซ้ำ: แทร็กปักหมุดครบ, Human ไม่เปลี่ยน, pts_sha256 ต่าง → ปฏิเสธทั้งชุด | ทำแล้ว | `CvImportTests.Importing_twice_keeps_pinned_tracks_whole_and_human_rows_unchanged` (นำเข้า 3 รอบ), `A_run_whose_pts_sha256_differs_is_refused_whole_and_nothing_changes` + เทสต์ width/frames/video/contract/status/decoded/ชนิดคอลัมน์/นอก frames_done, cancelled แทนเฉพาะ frames_done, event inferred → UNKNOWN + คิว |

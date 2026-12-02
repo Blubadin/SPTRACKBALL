@@ -26,13 +26,43 @@ internal static class AtomicFile
                 stream.Flush(flushToDisk: true);
             }
 
-            File.Move(temp, destination, overwrite: true);
+            MoveWriteThrough(temp, destination);
             published = true;
         }
         finally
         {
             if (!published) TryDelete(temp);
         }
+    }
+
+    /// <summary>
+    /// Replaces <paramref name="destination"/> with <paramref name="source"/> and returns only after the rename itself is on disk
+    /// (<c>MoveFileEx</c> with <c>MOVEFILE_WRITE_THROUGH</c>; review nit: <see cref="File.Move(string, string, bool)"/> can return before the directory
+    /// entry is flushed, so a power cut right after a migration could lose the backup's new name).
+    /// </summary>
+    private static void MoveWriteThrough(string source, string destination)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            File.Move(source, destination, overwrite: true);
+            return;
+        }
+
+        if (!NativeMethods.MoveFileExW(source, destination, NativeMethods.MoveFileReplaceExisting | NativeMethods.MoveFileWriteThrough))
+            throw new IOException("The backup file could not be moved into place.", System.Runtime.InteropServices.Marshal.GetHRForLastWin32Error());
+    }
+
+    private static class NativeMethods
+    {
+        public const uint MoveFileReplaceExisting = 0x1;
+        public const uint MoveFileWriteThrough = 0x8;
+
+        [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Interoperability", "SYSLIB1054:Use 'LibraryImportAttribute' instead of 'DllImportAttribute' to generate P/Invoke marshalling code at compile time",
+            Justification = "LibraryImport needs AllowUnsafeBlocks; Sptb.Storage stays free of unsafe code (same choice as SportScout v2).")]
+        [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+        public static extern bool MoveFileExW(string existingFileName, string newFileName, uint flags);
     }
 
     /// <summary>Deletes a file and its SQLite sidecars, ignoring failures (the original failure is the one that matters).</summary>

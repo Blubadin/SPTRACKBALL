@@ -1,0 +1,192 @@
+[
+  {
+    "backend": "cpu",
+    "model": "rf-detr-n",
+    "strategy": "full_frame",
+    "frames": 300,
+    "decode_ms": 20.151,
+    "infer_ms": 249.807,
+    "infer_fps": 4.0,
+    "track_bytetrack_ms": 2.344,
+    "track_botsort_ms": 3.646,
+    "total_bytetrack_ms": 272.302,
+    "total_bytetrack_fps": 3.67,
+    "total_botsort_ms": 273.604,
+    "total_botsort_fps": 3.65,
+    "providers": [
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  },
+  {
+    "backend": "cpu",
+    "model": "rf-detr-n",
+    "strategy": "tiled",
+    "frames": 300,
+    "decode_ms": 11.455,
+    "infer_ms": 1749.305,
+    "infer_fps": 0.57,
+    "track_bytetrack_ms": 3.705,
+    "track_botsort_ms": 5.413,
+    "total_bytetrack_ms": 1764.465,
+    "total_bytetrack_fps": 0.57,
+    "total_botsort_ms": 1766.173,
+    "total_botsort_fps": 0.57,
+    "providers": [
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  },
+  {
+    "backend": "cpu",
+    "model": "rf-detr-s",
+    "strategy": "full_frame",
+    "frames": 300,
+    "decode_ms": 10.58,
+    "infer_ms": 717.902,
+    "infer_fps": 1.39,
+    "track_bytetrack_ms": 9.175,
+    "track_botsort_ms": 8.395,
+    "total_bytetrack_ms": 737.657,
+    "total_bytetrack_fps": 1.36,
+    "total_botsort_ms": 736.878,
+    "total_botsort_fps": 1.36,
+    "providers": [
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  },
+  {
+    "backend": "cpu",
+    "model": "rf-detr-s",
+    "strategy": "tiled",
+    "frames": 300,
+    "decode_ms": 12.11,
+    "infer_ms": 2807.71,
+    "infer_fps": 0.36,
+    "track_bytetrack_ms": 4.522,
+    "track_botsort_ms": 6.65,
+    "total_bytetrack_ms": 2824.342,
+    "total_bytetrack_fps": 0.35,
+    "total_botsort_ms": 2826.47,
+    "total_botsort_fps": 0.35,
+    "providers": [
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  },
+  {
+    "backend": "cpu",
+    "model": "rf-detr-m",
+    "strategy": "full_frame",
+    "frames": 300,
+    "decode_ms": 24.061,
+    "infer_ms": 548.906,
+    "infer_fps": 1.82,
+    "track_bytetrack_ms": 2.342,
+    "track_botsort_ms": 5.093,
+    "total_bytetrack_ms": 575.309,
+    "total_bytetrack_fps": 1.74,
+    "total_botsort_ms": 578.06,
+    "total_botsort_fps": 1.73,
+    "providers": [
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  },
+  {
+    "backend": "cpu",
+    "model": "rf-detr-m",
+    "strategy": "tiled",
+    "frames": 300,
+    "decode_ms": 15.344,
+    "infer_ms": 3945.497,
+    "infer_fps": 0.25,
+    "track_bytetrack_ms": 2.107,
+    "track_botsort_ms": 3.314,
+    "total_bytetrack_ms": 3962.948,
+    "total_bytetrack_fps": 0.25,
+    "total_botsort_ms": 3964.155,
+    "total_botsort_fps": 0.25,
+    "providers": [
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  },
+  {
+    "backend": "cpu",
+    "model": "yolox-s",
+    "strategy": "full_frame",
+    "frames": 300,
+    "decode_ms": 10.158,
+    "infer_ms": 129.9,
+    "infer_fps": 7.7,
+    "track_bytetrack_ms": 1.006,
+    "track_botsort_ms": 1.101,
+    "total_bytetrack_ms": 141.064,
+    "total_bytetrack_fps": 7.09,
+    "total_botsort_ms": 141.158,
+    "total_botsort_fps": 7.08,
+    "providers": [
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  },
+  {
+    "backend": "cpu",
+    "model": "yolox-s",
+    "strategy": "tiled",
+    "frames": 300,
+    "decode_ms": 12.908,
+    "infer_ms": 1289.717,
+    "infer_fps": 0.78,
+    "track_bytetrack_ms": 2.33,
+    "track_botsort_ms": 3.658,
+    "total_bytetrack_ms": 1304.956,
+    "total_bytetrack_fps": 0.77,
+    "total_botsort_ms": 1306.284,
+    "total_botsort_fps": 0.77,
+    "providers": [
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  },
+  {
+    "backend": "cpu",
+    "model": "yolox-m",
+    "strategy": "full_frame",
+    "frames": 300,
+    "decode_ms": 10.231,
+    "infer_ms": 481.75,
+    "infer_fps": 2.08,
+    "track_bytetrack_ms": 2.571,
+    "track_botsort_ms": 1.922,
+    "total_bytetrack_ms": 494.552,
+    "total_bytetrack_fps": 2.02,
+    "total_botsort_ms": 493.903,
+    "total_botsort_fps": 2.02,
+    "providers": [
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  },
+  {
+    "backend": "cpu",
+    "model": "yolox-m",
+    "strategy": "tiled",
+    "frames": 300,
+    "decode_ms": 11.745,
+    "infer_ms": 2507.678,
+    "infer_fps": 0.4,
+    "track_bytetrack_ms": 2.396,
+    "track_botsort_ms": 3.202,
+    "total_bytetrack_ms": 2521.819,
+    "total_bytetrack_fps": 0.4,
+    "total_botsort_ms": 2522.626,
+    "total_botsort_fps": 0.4,
+    "providers": [
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  }
+]

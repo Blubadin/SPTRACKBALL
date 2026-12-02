@@ -1,0 +1,122 @@
+{
+  "rf-detr-n:tiled:bytetrack": {
+    "low_conf_threshold": 0.35,
+    "op_threshold": 0.75,
+    "lost_buffer": 30,
+    "min_consec": 2
+  },
+  "rf-detr-n:tiled:botsort": {
+    "low_conf_threshold": 0.25,
+    "op_threshold": 0.75,
+    "lost_buffer": 30,
+    "min_consec": 2
+  },
+  "rf-detr-s:tiled:bytetrack": {
+    "low_conf_threshold": 0.25,
+    "op_threshold": 0.75,
+    "lost_buffer": 30,
+    "min_consec": 2
+  },
+  "rf-detr-s:tiled:botsort": {
+    "low_conf_threshold": 0.25,
+    "op_threshold": 0.75,
+    "lost_buffer": 30,
+    "min_consec": 2
+  },
+  "rf-detr-m:tiled:bytetrack": {
+    "low_conf_threshold": 0.35,
+    "op_threshold": 0.75,
+    "lost_buffer": 30,
+    "min_consec": 2
+  },
+  "rf-detr-m:tiled:botsort": {
+    "low_conf_threshold": 0.25,
+    "op_threshold": 0.75,
+    "lost_buffer": 30,
+    "min_consec": 2
+  },
+  "yolox-s:tiled:bytetrack": {
+    "low_conf_threshold": 0.25,
+    "op_threshold": 0.75,
+    "lost_buffer": 30,
+    "min_consec": 2
+  },
+  "yolox-s:tiled:botsort": {
+    "low_conf_threshold": 0.15,
+    "op_threshold": 0.6,
+    "lost_buffer": 30,
+    "min_consec": 2
+  },
+  "yolox-m:tiled:bytetrack": {
+    "low_conf_threshold": 0.35,
+    "op_threshold": 0.75,
+    "lost_buffer": 60,
+    "min_consec": 2
+  },
+  "yolox-m:tiled:botsort": {
+    "low_conf_threshold": 0.25,
+    "op_threshold": 0.75,
+    "lost_buffer": 30,
+    "min_consec": 2
+  },
+  "rf-detr-n:full_frame:bytetrack": {
+    "low_conf_threshold": 0.15,
+    "op_threshold": 0.35,
+    "lost_buffer": 30,
+    "min_consec": 2
+  },
+  "rf-detr-n:full_frame:botsort": {
+    "low_conf_threshold": 0.15,
+    "op_threshold": 0.35,
+    "lost_buffer": 30,
+    "min_consec": 2
+  },
+  "rf-detr-s:full_frame:bytetrack": {
+    "low_conf_threshold": 0.15,
+    "op_threshold": 0.3,
+    "lost_buffer": 30,
+    "min_consec": 2
+  },
+  "rf-detr-s:full_frame:botsort": {
+    "low_conf_threshold": 0.1,
+    "op_threshold": 0.35,
+    "lost_buffer": 30,
+    "min_consec": 2
+  },
+  "rf-detr-m:full_frame:bytetrack": {
+    "low_conf_threshold": 0.15,
+    "op_threshold": 0.35,
+    "lost_buffer": 30,
+    "min_consec": 2
+  },
+  "rf-detr-m:full_frame:botsort": {
+    "low_conf_threshold": 0.1,
+    "op_threshold": 0.3,
+    "lost_buffer": 30,
+    "min_consec": 2
+  },
+  "yolox-s:full_frame:bytetrack": {
+    "low_conf_threshold": 0.1,
+    "op_threshold": 0.2,
+    "lost_buffer": 30,
+    "min_consec": 2
+  },
+  "yolox-s:full_frame:botsort": {
+    "low_conf_threshold": 0.1,
+    "op_threshold": 0.3,
+    "lost_buffer": 30,
+    "min_consec": 2
+  },
+  "yolox-m:full_frame:bytetrack": {
+    "low_conf_threshold": 0.1,
+    "op_threshold": 0.2,
+    "lost_buffer": 30,
+    "min_consec": 2
+  },
+  "yolox-m:full_frame:botsort": {
+    "low_conf_threshold": 0.1,
+    "op_threshold": 0.3,
+    "lost_buffer": 30,
+    "min_consec": 2
+  }
+}

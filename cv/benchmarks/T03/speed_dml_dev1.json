@@ -1,0 +1,202 @@
+[
+  {
+    "backend": "dml_dev1",
+    "model": "rf-detr-n",
+    "strategy": "full_frame",
+    "frames": 300,
+    "decode_ms": 13.458,
+    "infer_ms": 32.127,
+    "infer_fps": 31.13,
+    "track_bytetrack_ms": 1.535,
+    "track_botsort_ms": 1.677,
+    "total_bytetrack_ms": 47.12,
+    "total_bytetrack_fps": 21.22,
+    "total_botsort_ms": 47.261,
+    "total_botsort_fps": 21.16,
+    "providers": [
+      "DmlExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  },
+  {
+    "backend": "dml_dev1",
+    "model": "rf-detr-n",
+    "strategy": "tiled",
+    "frames": 300,
+    "decode_ms": 10.488,
+    "infer_ms": 137.443,
+    "infer_fps": 7.28,
+    "track_bytetrack_ms": 1.22,
+    "track_botsort_ms": 1.883,
+    "total_bytetrack_ms": 149.152,
+    "total_bytetrack_fps": 6.7,
+    "total_botsort_ms": 149.815,
+    "total_botsort_fps": 6.67,
+    "providers": [
+      "DmlExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  },
+  {
+    "backend": "dml_dev1",
+    "model": "rf-detr-s",
+    "strategy": "full_frame",
+    "frames": 300,
+    "decode_ms": 9.218,
+    "infer_ms": 39.498,
+    "infer_fps": 25.32,
+    "track_bytetrack_ms": 2.17,
+    "track_botsort_ms": 2.116,
+    "total_bytetrack_ms": 50.886,
+    "total_bytetrack_fps": 19.65,
+    "total_botsort_ms": 50.832,
+    "total_botsort_fps": 19.67,
+    "providers": [
+      "DmlExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  },
+  {
+    "backend": "dml_dev1",
+    "model": "rf-detr-s",
+    "strategy": "tiled",
+    "frames": 300,
+    "decode_ms": 9.348,
+    "infer_ms": 234.562,
+    "infer_fps": 4.26,
+    "track_bytetrack_ms": 1.275,
+    "track_botsort_ms": 2.087,
+    "total_bytetrack_ms": 245.185,
+    "total_bytetrack_fps": 4.08,
+    "total_botsort_ms": 245.997,
+    "total_botsort_fps": 4.07,
+    "providers": [
+      "DmlExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  },
+  {
+    "backend": "dml_dev1",
+    "model": "rf-detr-m",
+    "strategy": "full_frame",
+    "frames": 300,
+    "decode_ms": 9.168,
+    "infer_ms": 50.16,
+    "infer_fps": 19.94,
+    "track_bytetrack_ms": 2.019,
+    "track_botsort_ms": 3.429,
+    "total_bytetrack_ms": 61.347,
+    "total_bytetrack_fps": 16.3,
+    "total_botsort_ms": 62.756,
+    "total_botsort_fps": 15.93,
+    "providers": [
+      "DmlExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  },
+  {
+    "backend": "dml_dev1",
+    "model": "rf-detr-m",
+    "strategy": "tiled",
+    "frames": 300,
+    "decode_ms": 10.516,
+    "infer_ms": 363.908,
+    "infer_fps": 2.75,
+    "track_bytetrack_ms": 2.457,
+    "track_botsort_ms": 3.413,
+    "total_bytetrack_ms": 376.882,
+    "total_bytetrack_fps": 2.65,
+    "total_botsort_ms": 377.838,
+    "total_botsort_fps": 2.65,
+    "providers": [
+      "DmlExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  },
+  {
+    "backend": "dml_dev1",
+    "model": "yolox-s",
+    "strategy": "full_frame",
+    "frames": 300,
+    "decode_ms": 10.318,
+    "infer_ms": 13.518,
+    "infer_fps": 73.97,
+    "track_bytetrack_ms": 0.849,
+    "track_botsort_ms": 0.847,
+    "total_bytetrack_ms": 24.685,
+    "total_bytetrack_fps": 40.51,
+    "total_botsort_ms": 24.683,
+    "total_botsort_fps": 40.51,
+    "providers": [
+      "DmlExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  },
+  {
+    "backend": "dml_dev1",
+    "model": "yolox-s",
+    "strategy": "tiled",
+    "frames": 300,
+    "decode_ms": 9.41,
+    "infer_ms": 102.359,
+    "infer_fps": 9.77,
+    "track_bytetrack_ms": 2.011,
+    "track_botsort_ms": 3.296,
+    "total_bytetrack_ms": 113.78,
+    "total_bytetrack_fps": 8.79,
+    "total_botsort_ms": 115.065,
+    "total_botsort_fps": 8.69,
+    "providers": [
+      "DmlExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  },
+  {
+    "backend": "dml_dev1",
+    "model": "yolox-m",
+    "strategy": "full_frame",
+    "frames": 300,
+    "decode_ms": 9.575,
+    "infer_ms": 21.269,
+    "infer_fps": 47.02,
+    "track_bytetrack_ms": 0.734,
+    "track_botsort_ms": 0.664,
+    "total_bytetrack_ms": 31.578,
+    "total_bytetrack_fps": 31.67,
+    "total_botsort_ms": 31.509,
+    "total_botsort_fps": 31.74,
+    "providers": [
+      "DmlExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  },
+  {
+    "backend": "dml_dev1",
+    "model": "yolox-m",
+    "strategy": "tiled",
+    "frames": 300,
+    "decode_ms": 9.685,
+    "infer_ms": 169.865,
+    "infer_fps": 5.89,
+    "track_bytetrack_ms": 1.92,
+    "track_botsort_ms": 2.881,
+    "total_bytetrack_ms": 181.469,
+    "total_bytetrack_fps": 5.51,
+    "total_botsort_ms": 182.431,
+    "total_botsort_fps": 5.48,
+    "providers": [
+      "DmlExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  }
+]

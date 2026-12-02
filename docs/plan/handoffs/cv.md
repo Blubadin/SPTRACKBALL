@@ -1,5 +1,32 @@
 # Handoffs — lane cv (ใหม่สุดอยู่บนสุด)
 
+# WIP — paused — T16b (ข้อมูลบอล + ค่าฐานการหาบอล) — Claude (sub-agent) 2026-12-02
+
+**หยุดชั่วคราวตามคำสั่งบลู ยังไม่เสร็จ ยังไม่พร้อมให้ตรวจ**
+
+## พบอะไรในไฟล์ GSR (`117093_1st.json`, 2,712,752,520 bytes, อ่านแบบ streaming รอบเดียว ~41 วินาที)
+- **ไม่มีป้ายบอลเลย:** หมวด `ball` (id 4), `referee` (3), `camera` (6), `other` (7) ถูกประกาศไว้ใน `categories` แต่มี annotation 0 รายการ ส่วนที่มีจริง: `pitch` 67,625 / `player` 1,352,459 / `goalkeeper` 135,250 (รวม 1,555,334)
+- ผู้เล่น/ผู้รักษาประตู: กรอบภาพ `bbox_image` (x, y, x_center, y_center, w, h เป็นพิกเซลของภาพ 4096x1080) และพิกัดสนามเป็นเมตร `bbox_pitch` / `bbox_pitch_raw` พร้อม `track_id`, `attributes` (role, jersey, team, player_id)
+- `pitch`: เส้นสนาม 26 เส้น เป็นจุด (x, y) ที่ normalise 0..1 ต่อเฟรม (น่าจะใช้กับ T16 ได้)
+- เฟรม: `images` 67,625 รายการ = `seq_length` = จำนวนเฟรมวิดีโอครึ่งแรก, `file_name` 000001.jpg..067625.jpg ต่อเนื่อง **เริ่มที่ 1** (เฟรมวิดีโอ 0-based = เลขไฟล์ - 1, ตามสมมติฐานที่ยัง**ไม่ได้ตรวจกับภาพ**), `clip_start` 0, `frame_rate` 25, ทุกภาพ `is_labeled=true`
+- ผลสรุป: คำตอบข้อ 1 ของแคปซูล = **GSR ไฟล์นี้ไม่มีข้อมูลบอล** → ต้องทำตามแคปซูลข้อ 2 (เครื่องมือติดป้าย; **ห้ามเดา/ติดเอง** ให้บลูหรือ Claude ติด) ยังไม่ได้เช็กว่า GSR ไฟล์อื่น (ครึ่งหลัง/แมตช์อื่น) มีบอลไหม (ต้องโหลดเพิ่ม ต้องได้รับอนุญาต)
+
+## ทำแล้ว
+- `cv/src/sptb_cv/ball/gsr.py` (ตัวอ่าน JSON array แบบ streaming ไม่ใช้ ijson), `ball/metrics.py` (recall@d, FP/เฟรม)
+- `cv/tests/test_ball_gsr_and_metrics.py`: 13 เทสต์ผ่านบน venv DirectML ของ T03 (Red ก่อนแล้วจึงเขียนโค้ด; ทดสอบ chunk 1 ไบต์ถึง 1 MiB และกรณีคำนวณ recall ด้วยมือ)
+- `cv/benchmarks/T16b/summarize_gsr.py` (สรุปโครงสร้าง) รันแล้ว เก็บผลไว้นอก git ที่ `C:\SPTRACKBALL\data\cache\T16bO093_1st_{summary.json,boxes.npz}`
+
+## ยังไม่ได้ทำ (NOT RUN)
+- ตรวจแนวเฟรมโดยวาดกรอบ GSR บนเฟรมวิดีโอ + PNG ลง `C:\SPTRACKBALL\dataeports\T16b\`
+- เครื่องมือติดป้ายบอล `cv/tools/label_ball.py` (**ข้อควรรู้:** venv ใช้ opencv-python-headless ที่ไม่มี `cv2.imshow` → ให้ทำ UI ด้วย tkinter (stdlib, มี 8.6 ในตัว) + cv2 เข้ารหัส PNG ไม่ต้องเพิ่ม dependency; ตัวเก็บ CSV `frame,x,y,visible` แยกเป็นลอจิกที่เทสต์ได้)
+- ค่าฐาน 5 โมเดล x 2 วิธีป้อนภาพ: recall@10/20 px, FP/เฟรม (**ต้องมีป้ายบอลก่อน**), fps (วัดได้โดยไม่ต้องมีป้าย) — ตัวตรวจบอลจะใช้ `decode_rfdetr`/`decode_yolox` เดิมโดยส่ง class id 37 (RF-DETR) / 32 (YOLOX) และ `num_select` = จำนวนทั้งหมด เพื่อไม่ให้บอลหลุดจาก top-K
+- `cv/benchmarks/T16b/report.md`, แถวใน `docs/licenses.md` (ถ้าจำเป็น; แถว SoccerTrack v2 CC BY 4.0 มีอยู่แล้ว), คำแนะนำ T17
+
+## ขั้นถัดไปที่แน่นอน
+1. ให้บลูตัดสิน: ยืนยันว่า GSR ไม่มีบอล → ให้ติดป้ายเอง (ตามข้อ 2 ~1,000 เฟรมใน 117093 ฯลฯ) หรืออนุญาตโหลด GSR ไฟล์อื่นเพื่อตรวจว่ามีบอลไหม
+2. เขียน `label_ball.py` (tkinter) + เทสต์ตัวเก็บ CSV, สุ่มเฟรม 1,000 เฟรมด้วย seed คงที่
+3. วัด fps ทั้ง 10 แบบได้ทันที (DirectML device_id=1 = RTX 4050) แล้วเขียน report/handoff ฉบับเต็ม
+
 # Handoff — 2026-12-02 — T03 — Carbon (high) ทำส่วนใหญ่ แล้ว Claude Opus 5.5 ปิดงานตามที่บลูสั่ง
 
 ## ทำแล้ว

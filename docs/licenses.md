@@ -39,3 +39,11 @@
 | trackeval | 1.3.0 | cv (dev/eval — MOTChallenge metrics) | MIT | – | https://pypi.org/project/trackeval/1.3.0/ | Anti-Gravity (T03) 2026-12-02 |
 | pycocotools | 2.0.11 | cv (dev/eval — ตรวจสอบ COCO AP50 เทียบเคียง) | BSD-2-Clause (PyPI metadata: FreeBSD) | – | https://pypi.org/project/pycocotools/2.0.11/ | Anti-Gravity (T03) 2026-12-02 |
 | YOLOX ONNX exporter (`sptb_cv.detect.yolox_export`) | 0.1.1rc0 arch | cv (cuda — export ONNX จาก `.pth`) | Apache-2.0 | Apache-2.0 | https://github.com/Megvii-BaseDetection/YOLOX | Anti-Gravity (T03) 2026-12-02 |
+| Microsoft.Data.Sqlite (+ Microsoft.Data.Sqlite.Core) | 10.0.15 | src/Sptb.Storage (แจกจ่าย) | MIT | – | https://www.nuget.org/packages/Microsoft.Data.Sqlite/10.0.15 | Claude (T06) 2026-12-02 |
+| SQLitePCLRaw.bundle_e_sqlite3 / .core / .lib.e_sqlite3 / .provider.e_sqlite3 (ดึงโดย Microsoft.Data.Sqlite) | 2.1.13 | src/Sptb.Storage (แจกจ่าย; มี `e_sqlite3.dll` แบบ native) | Apache-2.0 (ตัวห่อ) · SQLite ข้างใน = public domain · รุ่นที่โหลดจริง `sqlite_version()` = 3.53.3 (source id `2026-06-26 20:14:12 d4c0e51e…`) ผ่านเกณฑ์ ≥ 3.51.3 | – | https://www.nuget.org/packages/SQLitePCLRaw.bundle_e_sqlite3/2.1.13 | Claude (T06) 2026-12-02 |
+| Parquet.Net | 6.1.0 | src/Sptb.Storage (แจกจ่าย; อ่านผล CV) | MIT | – | https://www.nuget.org/packages/Parquet.Net/6.1.0 | Claude (T06) 2026-12-02 |
+| CommunityToolkit.HighPerformance (ดึงโดย Parquet.Net) | 8.4.2 | src/Sptb.Storage (แจกจ่าย) | MIT | – | https://www.nuget.org/packages/CommunityToolkit.HighPerformance/8.4.2 | Claude (T06) 2026-12-02 |
+| K4os.Compression.LZ4 (ดึงโดย Parquet.Net) | 1.3.8 | src/Sptb.Storage (แจกจ่าย) | MIT | – | https://www.nuget.org/packages/K4os.Compression.LZ4/1.3.8 | Claude (T06) 2026-12-02 |
+| Microsoft.IO.RecyclableMemoryStream (ดึงโดย Parquet.Net) | 3.0.1 | src/Sptb.Storage (แจกจ่าย) | MIT | – | https://www.nuget.org/packages/Microsoft.IO.RecyclableMemoryStream/3.0.1 | Claude (T06) 2026-12-02 |
+| Snappier (ดึงโดย Parquet.Net) | 1.3.1 | src/Sptb.Storage (แจกจ่าย) | BSD-3-Clause | – | https://www.nuget.org/packages/Snappier/1.3.1 | Claude (T06) 2026-12-02 |
+| ZstdSharp.Port (ดึงโดย Parquet.Net) | 0.8.8 | src/Sptb.Storage (แจกจ่าย) | MIT | – | https://www.nuget.org/packages/ZstdSharp.Port/0.8.8 | Claude (T06) 2026-12-02 |

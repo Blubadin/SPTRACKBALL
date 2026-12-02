@@ -55,7 +55,9 @@ internal sealed class PartTable
                 foreach (var (name, type) in required)
                 {
                     if (!fields.TryGetValue(name, out var field)) throw Invalid($"part {part} has no column '{name}'");
-                    if (field.IsArray || field.ClrType != ClrTypeOf(type)) throw Invalid($"column '{name}' of part {part} is {field.ClrType.Name}, expected {type}");
+                    // Parquet.Net 6 reports UTF-8 string columns as ReadOnlyMemory<char>; both mean "string".
+                    var matches = field.ClrType == ClrTypeOf(type) || (type == PartColumnType.Utf8 && field.ClrType == typeof(ReadOnlyMemory<char>));
+                    if (field.IsArray || !matches) throw Invalid($"column '{name}' of part {part} is {field.ClrType.Name}, expected {type}");
                 }
 
                 for (var g = 0; g < reader.RowGroupCount; g++)

@@ -29,6 +29,12 @@ public sealed class BoundaryTests
         "xunit.runner.visualstudio",
     ];
 
+    // T06: only Sptb.Storage may take packages, and only these two (both MIT, recorded in docs/licenses.md). Every other src project: none.
+    private static readonly Dictionary<string, string[]> AllowedSrcPackages = new(StringComparer.Ordinal)
+    {
+        ["Sptb.Storage"] = ["Microsoft.Data.Sqlite", "Parquet.Net"],
+    };
+
     [Fact]
     public void Source_projects_obey_layer_boundaries_and_ui_isolation()
     {
@@ -72,7 +78,9 @@ public sealed class BoundaryTests
         {
             var project = XDocument.Load(path);
             var packages = GetPackageReferences(project);
-            Assert.True(packages.Length == 0, $"{name} must not declare PackageReference entries, found: {string.Join(", ", packages)}");
+            var allowed = AllowedSrcPackages.TryGetValue(name, out var list) ? list : [];
+            Assert.True(packages.All(p => allowed.Contains(p, StringComparer.Ordinal)),
+                $"{name} declares PackageReference entries outside its allowlist: {string.Join(", ", packages.Except(allowed, StringComparer.Ordinal))}");
         }
 
         var testFiles = GetProjectFiles("tests");

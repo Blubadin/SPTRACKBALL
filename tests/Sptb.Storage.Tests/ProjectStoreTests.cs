@@ -5,8 +5,17 @@ using Xunit;
 
 namespace Sptb.Storage.Tests;
 
-public sealed class ProjectStoreTests
+public sealed class ProjectStoreTests(Xunit.Abstractions.ITestOutputHelper output)
 {
+    [Fact]
+    public void Loaded_sqlite_meets_the_wal_reset_fix_version()
+    {
+        var runtime = ProjectDatabase.ReadRuntime(ProjectStoreOptions.Default);
+        output.WriteLine($"sqlite_version={runtime.Version} sqlite_source_id={runtime.SourceId}");
+        Assert.True(Version.Parse(runtime.Version) >= SqliteVersionPolicy.Required);
+        Assert.False(SqliteVersionPolicy.IsAcceptable("3.51.2", "x", new HashSet<string>()));
+    }
+
     [Fact]
     public void New_project_uses_wal_full_sync_foreign_keys_and_application_id()
     {

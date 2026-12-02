@@ -132,7 +132,7 @@ internal sealed record TeamRow(long TrackId, string Role, string Team, float Con
 internal sealed record BallRow(long Frame, string State, float? X, float? Y, float Confidence = 0.7f, string Source = "cv");
 
 /// <summary>Writes a synthetic cv-io-v1 result folder (manifest.json + part Parquet files) with Parquet.Net, the way the CV process lays it out (§6, §7).</summary>
-internal sealed class CvRunBuilder
+internal sealed record CvRunBuilder
 {
     public string Contract { get; init; } = "cv-io-v1";
 

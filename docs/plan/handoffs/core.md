@@ -1,30 +1,72 @@
 # Handoffs — lane core (ใหม่สุดอยู่บนสุด)
 
-# Handoff — 2026-12-02 — T06 — Claude Opus 5.5 — WIP (paused)
-
-**สถานะ: หยุดชั่วคราวตามที่บลูสั่ง (WIP commit บน `task/t06-storage`) ยังไม่ได้รัน verify.ps1 / ยังไม่ได้รันเทสต์ (NOT RUN: หยุดก่อน) โซลูชันยัง build ไม่ผ่านทั้งชุด เพราะ FaultHelper ยังไม่มี Program.cs**
+# Handoff — 2026-12-02 — T06 — Claude Opus 5.5
 
 ## ทำแล้ว
-- `src/Sptb.Domain`: `Known<T>`/`UnknownReason`/`Source`, `VideoId`, `FrameSpan`, `PitchPoint`/`ImagePoint`/`ImageBox` (IoU), `Rgb`, `LabColour`, entity ทั้งหมดของ domain-v1 §4, `VerifiedVideo` (constructor เป็น internal; `InternalsVisibleTo` ให้ Sptb.Media และ Sptb.Storage.Tests เท่านั้น) — build ผ่าน 0 warning
-- `src/Sptb.Storage` (build ผ่าน 0 warning ตอนลองครั้งล่าสุด):
-  - แพ็กเกจ `Microsoft.Data.Sqlite` 10.0.15 และ `Parquet.Net` 6.1.0 + lock files (Desktop lock เปลี่ยนตามเพราะอ้าง Storage)
-  - `Sqlite/`: ProjectDatabase (WAL, synchronous=FULL, foreign_keys, BEGIN IMMEDIATE, ผลเขียน 3 แบบ, precheck แบบ read-only, migration ทีละขั้นใน transaction + สำรอง `<name>.sptb.bak-<ver>` ผ่าน backup API + integrity_check), ProjectLock, StorageLocationPolicy (ลอกจาก v2), SqliteVersionPolicy, AtomicFile, Sql helpers
-  - `Schema/Migrations/0001_initial.sql` (ทุกตารางของ domain-v1 + audit_entries, relocation_queue, track_identity_proposals; CHECK ให้ค่า Known ต้องมีค่าหรือเหตุผล UNKNOWN อย่างใดอย่างหนึ่ง)
-  - `ProjectStore` (public API): Create/Open, BindVideo(VerifiedVideo), Save/List ของ entity อื่น, Event Create/Edit/Delete (กันส่งซ้ำด้วย CommandId) + Undo/Redo ตาม UndoGroupId, ImportCvRunAsync (ตรวจ manifest/video/decoded count/parts ก่อนเขียน แล้วเขียนใน transaction เดียว; ปักหมุด, IoU proposal/ธงต้องตรวจ, ตำแหน่ง inferred ที่อ้างแทร็กที่ถูกแทนที่ → UNKNOWN + คิว), human edit (SetTrackPoint/SetTrackIdentity/PinTrack)
-  - `StorageErrorCodes` + `StorageErrorText` (ข้อความไทย/อังกฤษสำหรับ OneDrive/ไดรฟ์เครือข่าย/เปิดซ้ำ)
-- `tests/Sptb.Storage.Tests`: csproj, TestKit (temp folder, seed, ตัวเขียน CV run สังเคราะห์ด้วย Parquet.Net), DomainTests, ProjectStoreTests (ยังไม่ได้รัน)
-- `SPTRACKBALL.slnx` เพิ่ม 2 โปรเจกต์เทสต์
+- **Sptb.Domain** (C# ล้วน ไม่มีแพ็กเกจ): `Known<T>` (ค่าเริ่มต้น = `Unknown(MissingData)` ไม่ใช่ 0), `UnknownReason`, `Source`, `VideoId` (hex ตัวเล็ก 64 ตัวเท่านั้น), `FrameSpan`, `PitchPoint`/`ImagePoint`/`ImageBox` (IoU), `Rgb`, `LabColour` และ entity ทั้ง 17 ตัวของ domain-v1 §4
+- **`VerifiedVideo`** (ใน Domain): constructor เป็น `internal` และ `InternalsVisibleTo` ให้แค่ `Sptb.Media` กับ `Sptb.Storage.Tests` แอปจึงสร้างเองไม่ได้ ต้องได้จากตัวตรวจของ T05m (SHA-256 เต็มไฟล์ + frame index + จำนวนเฟรมที่ decode จริงถ้ามี) Storage บังคับใช้ชนิดนี้ตอน `BindVideo` และ `ImportCvRunAsync`
+- **Sptb.Storage** (`ProjectStore` = ผู้เขียนคนเดียว ไม่มี SQL หลุดออกนอก assembly):
+  - เปิด/สร้าง: ตรวจตำแหน่ง (ปฏิเสธ OneDrive/Dropbox/Google Drive/iCloud และไดรฟ์เครือข่าย ก่อนสร้างไฟล์ใด ๆ แม้แต่ `.lock`) → ตรวจรุ่น SQLite → ล็อกไฟล์ `.lock` (OS ถือ handle; โปรเซสที่สองได้ `ST-LOCKED` ทันที) → ตรวจ application_id/user_version/quick_check/foreign_key_check บน connection อ่านอย่างเดียวก่อนแตะไฟล์ → WAL + `synchronous=FULL` + `foreign_keys=ON`
+  - เขียน: ทุกคำสั่งเป็น transaction เดียว (`BEGIN IMMEDIATE`) ผล 3 แบบ (สำเร็จ / rollback / `ST-OUTCOME-UNKNOWN`) ลอกจาก v2
+  - Schema v1 = `Schema/Migrations/0001_initial.sql` (ฝังใน assembly) ครบทุก entity + `audit_entries`, `track_identity_proposals`, `relocation_queue` ทุกคอลัมน์ Known มีคู่ `_unk` และ CHECK ว่าต้องมีค่าหรือเหตุผลอย่างใดอย่างหนึ่ง
+  - Migration: `user_version`, ทีละขั้นใน transaction ของตัวเอง, สำรอง `<name>.sptb.bak-<รุ่นเดิม>` ก่อนทุกครั้ง (backup API → ไฟล์เดียว → integrity_check → ย้ายแบบ atomic) สำรองไม่ได้ = ไม่ migrate
+  - Event: Create/Edit/Delete (soft) + กันส่งซ้ำด้วย CommandId + Undo/Redo ตาม UndoGroupId ผ่าน AuditEntry (คำสั่งใหม่ล้าง redo)
+  - CRUD/List ของ Team, Match, Period, Player, AttackingDirection, CodeTemplate+Button, BallInPlay, Calibration ทุกครั้งเขียน AuditEntry
+  - นำเข้า CV (`ImportCvRunAsync`): ตรวจทุกอย่างก่อนเขียน (contract major 1, status, video_id, width/height, index_frame_count, pts_sha256, จำนวนเฟรมที่ decode จริงจากแอปหรือจาก manifest, คอลัมน์/ชนิด/ค่าใน part, ทุกแถวอยู่ใน frames_done) ไม่ผ่าน = ปฏิเสธทั้งชุด แล้วเขียนใน transaction เดียว: แทนที่แทร็ก CV ที่ไม่ปักหมุด (completed = ทั้งวิดีโอ, cancelled = เฉพาะ frames_done), ไม่แตะแทร็กปักหมุดและแถว `Source=Human`, เสนอย้ายตัวตนด้วย IoU (≥ 0.5 และทับกัน ≥ 50% ของแทร็กที่สั้นกว่า; คู่เดียว = proposal, ไม่มีหรือหลายคู่ = `NeedsReview`), Event ที่ตำแหน่ง Inferred อ้างแทร็กที่ถูกแทนที่ → `Unknown(MissingData)` + เข้าคิว T19, บอลที่คนแก้ไม่ถูกทับ, เขียน AuditEntry
+  - คนแก้แทร็ก: `SetTrackPoint` (จุดเป็น Human + ปักหมุดทั้งเส้น), `SetTrackIdentity` (ตัวตนเป็น Human + ปักหมุด), `PinTrack`
+  - `StorageErrorCodes` + `StorageErrorText` (ข้อความไทย/อังกฤษของ OneDrive / ไดรฟ์เครือข่าย / เปิดซ้ำ ให้ Desktop เอาไปใส่ resx)
+- ลอกจาก v2 (อ่านอย่างเดียว ใส่ที่มาที่หัวไฟล์): StorageLocationPolicy (เกือบทั้งไฟล์), ProjectLock, SqliteVersionPolicy, AtomicFile, แนวทาง ProjectDatabase/ProjectIntegrity/SchemaMigrationRunner/ProjectBackupService, FaultHelper + FaultHelperProcess, แนวคิด CommandLedger
 
-## ยังเหลือ
-1. `tests/Sptb.Storage.Tests/FaultHelper/Program.cs` (โหมด `events` เขียน Event ทีละรายการแล้วพิมพ์ `ACK <id>`, โหมด `gate` pre/post-commit ผ่าน `ProjectDatabase.BeforeCommit/AfterCommit`, โหมด `hold` ถือโปรเจกต์ค้าง)
-2. เทสต์: KillTests (เกณฑ์ 2: ฆ่า 20 รอบ, ACK ทุกตัวต้องอยู่, integrity_check ok), MigrationTests (เกณฑ์ 3: plan ทดสอบ 1→2 + ไฟล์ .bak-1), CvImportTests (เกณฑ์ 4: นำเข้า 2 รอบ, แทร็กปักหมุด/แถว Human ไม่เปลี่ยน, pts_sha256 ต่าง → ปฏิเสธทั้งชุด; + cancelled/decoded/width), OpenSafetyTests (เกณฑ์ 5 สองโปรเซส → ST-LOCKED; OneDrive/UNC ด้วย fake env → ปฏิเสธ; schema ใหม่กว่า/ไม่ใช่โปรเจกต์)
-3. `tests/Sptb.Foundation.Tests/BoundaryTests.cs`: อนุญาต PackageReference `Microsoft.Data.Sqlite` + `Parquet.Net` เฉพาะ Sptb.Storage (ตอนนี้เทสต์นี้จะล้ม)
-4. `docs/licenses.md`: เพิ่มแถว Microsoft.Data.Sqlite(.Core) 10.0.15 MIT, SQLitePCLRaw.* 2.1.13 Apache-2.0 (SQLite = public domain), Parquet.Net 6.1.0 MIT, CommunityToolkit.HighPerformance 8.4.2 MIT, K4os.Compression.LZ4 1.3.8 MIT, Microsoft.IO.RecyclableMemoryStream 3.0.1 MIT, Snappier 1.3.1 BSD-3-Clause, ZstdSharp.Port 0.8.8 MIT
-5. รายงานรุ่น SQLite จริงที่ bundle มากับ SQLitePCLRaw 2.1.13 เทียบเกณฑ์ ≥ 3.51.3 (ยังไม่ได้วัด)
-6. รัน `scripts/verify.ps1` (ต้อง 0 warning), mutation check เล็กน้อยเพื่อยืนยันว่าเทสต์จับบั๊กได้ (red-first ทำไม่ครบ: เขียนโค้ดก่อนเทสต์ ต้องรายงานตรง ๆ), เขียน handoff ฉบับเต็มแทนข้อความ WIP นี้
+## ไฟล์ที่เปลี่ยน
+- `src/Sptb.Domain/{Known,Primitives,Entities,VerifiedVideo}.cs`, `Sptb.Domain.csproj` (InternalsVisibleTo)
+- `src/Sptb.Storage/**` (csproj, packages.lock.json, ProjectStore*.cs, ProjectStoreOptions.cs, StorageErrors.cs, Sqlite/*, Schema/*, CvImport/*)
+- `tests/Sptb.Storage.Tests/**` (รวม `FaultHelper/` โปรเซสลูกสำหรับเทสต์ฆ่า/ล็อก), `tests/Sptb.Foundation.Tests/BoundaryTests.cs`, `SPTRACKBALL.slnx`
+- `docs/licenses.md` (เพิ่มแถวท้ายตาราง), `docs/plan/handoffs/core.md`
+- `src/Sptb.Desktop/packages.lock.json` (**นอกรายการไฟล์ที่อนุญาต** แต่เลี่ยงไม่ได้: Desktop อ้าง Storage จึงได้แพ็กเกจใหม่แบบ transitive ถ้าไม่สร้าง lock ใหม่ verify แบบ locked-mode จะล้ม)
 
-## ขั้นถัดไปที่ต้องทำทันที
-เขียน `tests/Sptb.Storage.Tests/FaultHelper/Program.cs` แล้ว build ทั้งโซลูชันด้วย `%LOCALAPPDATA%\SportScoutTools\dotnet\dotnet.exe build SPTRACKBALL.slnx` (dotnet บน PATH ไม่มี SDK 10.0.401) และแก้ error/analyzer ที่เจอ
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| `powershell -NoProfile -File scripts/verify.ps1` (worktree t06) | เครื่องบลู Win11 | PASS: restore locked, Debug 0 warning, Release 0 warning, Foundation 3/3, Storage 51/51 (57 s), log `%TEMP%\sptb-verify-20261202-223202.log` |
+| เทสต์ฆ่าโปรเซส 20 รอบ (ผลรายรอบจาก output ของเทสต์) | เครื่องบลู | PASS: ทุกรอบถูกฆ่าระหว่างเขียน (ACK 9–54 ต่อรอบ รวม 593), ในไฟล์มี 600 (commit แล้วแต่ยังไม่ทันพิมพ์ ACK 7 รายการ ไม่เกิน 1 ต่อรอบ), หาย 0, integrity_check ok ทุกรอบ |
+| mutation check: ลบเงื่อนไข `is_pinned = 0` และปิดการตรวจ pts_sha256 ชั่วคราว | เครื่องบลู | เทสต์ CV ล้ม 3 ตัวตามคาด แล้วคืนโค้ด → ผ่าน |
+| ดับไฟจริง / ดิสก์เต็มจริง | – | NOT RUN (ทำในเทสต์หน่วยไม่ได้; kill = TerminateProcess ไม่ใช่ไฟดับ) |
+| เปิดโปรเจกต์ในโฟลเดอร์ OneDrive จริงของเครื่อง | เครื่องบลู | PASS เมื่อมี env `OneDrive` (เทสต์ข้ามเองถ้าไม่มี; กรณีจำลองด้วย fake environment รันทุกครั้ง) |
+
+## เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 verify.ps1 ผ่าน | ทำแล้ว | log ด้านบน 0 warning, เทสต์ 54/54 |
+| 2 ฆ่า 20 รอบ ไม่หาย + integrity_check | ทำแล้ว | `KillAndLockTests.Twenty_random_kills_lose_no_acknowledged_event_and_leave_a_sound_file` + เทสต์ gate ก่อน/หลัง commit (ก่อน commit = ไม่บันทึก, หลัง commit = บันทึกแม้ไม่มี ACK) |
+| 3 migrate v1→v2 ข้อมูลครบ + มีไฟล์สำรอง | ทำแล้ว | `MigrationAndOpenTests.Migrating_v1_to_v2_keeps_all_data_and_writes_a_backup_first` (ขั้นทดสอบ 1→2 เพิ่มคอลัมน์+ตาราง; `.bak-1` เป็นไฟล์เดียว รุ่น 1 ข้อมูลครบ integrity ok) + ขั้นที่ล้มถูก rollback และไฟล์ยังเป็น v1 |
+| 4 นำเข้า CV ซ้ำ: แทร็กปักหมุดครบ, Human ไม่เปลี่ยน, pts_sha256 ต่าง → ปฏิเสธทั้งชุด | ทำแล้ว | `CvImportTests.Importing_twice_keeps_pinned_tracks_whole_and_human_rows_unchanged` (นำเข้า 3 รอบ), `A_run_whose_pts_sha256_differs_is_refused_whole_and_nothing_changes` + เทสต์ width/frames/video/contract/status/decoded/ชนิดคอลัมน์/นอก frames_done, cancelled แทนเฉพาะ frames_done, event inferred → UNKNOWN + คิว |
+| 5 สองโปรเซส → error ชัดเจน ไม่ใช่ไฟล์เสีย | ทำแล้ว | `KillAndLockTests.A_second_process_gets_ST_LOCKED_and_the_file_stays_sound` (ทั้งสองทิศ มีข้อความไทย/อังกฤษ integrity ok หลังปิด) + ผู้ถือถูกฆ่าแล้วเปิดต่อได้ |
+
+## Dependency ใหม่ (อยู่ใน docs/licenses.md แล้ว)
+- Microsoft.Data.Sqlite 10.0.15 (MIT) → SQLitePCLRaw 2.1.13 (Apache-2.0, SQLite = public domain) **SQLite ที่โหลดจริง = 3.53.3** ผ่านเกณฑ์ ≥ 3.51.3 (เทสต์ `Loaded_sqlite_meets_the_wal_reset_fix_version`)
+- Parquet.Net 6.1.0 (MIT) → CommunityToolkit.HighPerformance 8.4.2 (MIT), K4os.Compression.LZ4 1.3.8 (MIT), Microsoft.IO.RecyclableMemoryStream 3.0.1 (MIT), Snappier 1.3.1 (BSD-3-Clause), ZstdSharp.Port 0.8.8 (MIT) ทั้งหมดเป็น managed ไม่มี native
+
+## สิ่งที่ชั้นแอปต้องทำ (T05m/T15/T07)
+- **T05m** สร้าง `VerifiedVideo` (มีสิทธิ์ internal แล้ว) หลัง `VerifyVideoIdAsync` (SHA-256 เต็มไฟล์) จาก `VideoInfo` และใส่ `DecodedFrameCount` เมื่อรัน `VerifyDecodedFrameCountAsync` แล้ว ไม่งั้นให้เป็น UNKNOWN (ผล CV ที่ถูกยกเลิกจะนำเข้าไม่ได้จนกว่าแอปจะ decode ครบ เพราะ manifest ของรันที่ยกเลิกมี `decoded_frame_count = null`)
+- **Desktop/T05** เอา `StorageErrorText.Thai/English` ไปใส่ resx และแสดงคำเตือนเมื่อ `ProjectStore.Location.Kind == Unknown`
+- **T15** เรียก `ImportCvRunAsync` นอก UI thread
+
+## ข้อที่ต่างจากแคปซูล / ความเสี่ยงที่ยังเปิดอยู่
+- Red-first ทำไม่ครบ: เขียนโค้ดก่อนเทสต์ในรอบเดียวกัน ชดเชยด้วย mutation check 2 จุด (ด้านบน)
+- `src/Sptb.Desktop/packages.lock.json` เปลี่ยน (นอกรายการไฟล์ที่อนุญาต เหตุผลด้านบน)
+- ไม่นำเข้า `detections/` (domain ไม่มี entity นี้) อ่านเฉพาะ tracks/teams/ball
+- การนำเข้า CV อ่านทุก part เข้าหน่วยความจำก่อนเขียน ครึ่งเกม 22 คน ≈ 1.5 ล้านจุด คาดว่าใช้ RAM ราว 100–200 MB (ยังไม่ได้วัด: NOT RUN)
+- Undo/Redo ครอบคลุมเฉพาะคำสั่ง Event ส่วนการแก้แทร็กและการนำเข้าเขียน audit แต่ undo ไม่ได้
+- การนำเข้าตั้ง/ล้างธง `needs_review` บนแถวของแทร็กที่ปักหมุด (เป็นธงของระบบ ไม่ใช่ค่าที่คนใส่) จุดและตัวตนไม่ถูกแตะ
+- การตรวจ OneDrive ลอกจาก v2: client sync ที่ไม่ใช้ชื่อโฟลเดอร์มาตรฐานและไม่ใช้ Cloud Filter ยังหลุดได้ (ข้อจำกัดเดิมของ v2)
+- ไม่ได้ลอก StatementGuard ของ v2 (API สาธารณะไม่เปิด SQL ให้ใคร) และ backup หลายรุ่น (มีแค่สำรองก่อน migrate)
+
+## คำถามถึง Claude/บลู
+- ไม่มีคำถามค้าง
+
+## งานถัดไปที่ทำได้
+1. รีวิวแยก T06 แล้วให้บลูสั่ง merge
+2. T05m เพิ่มการสร้าง `VerifiedVideo`; T07/T08 ใช้ `ProjectStore` ได้เลย
 
 ---
 

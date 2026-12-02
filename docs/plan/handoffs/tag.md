@@ -1,5 +1,57 @@
 # Handoffs — lane tag (ใหม่สุดอยู่บนสุด)
 
+## Handoff — 2026-12-02 — T05w (ต่อตัวเล่นจริง FfmpegVideoPlayer เข้าแอปเดสก์ท็อป) — Claude Opus 5.5
+
+### ทำแล้ว
+- **lock file:** `tests/Sptb.Desktop.Tests/packages.lock.json` สร้างใหม่ด้วย `dotnet restore --force-evaluate` (SDK 10.0.401 ใน `%LOCALAPPDATA%\SportScoutTools\dotnet`) เพราะ Sptb.Media มี FFmpeg.AutoGen แล้ว → `restore --locked-mode` ผ่าน (lock ตัวอื่นไม่เปลี่ยนเนื้อหา)
+- **FakeVideoPlayer (ใช้ในเทสต์เท่านั้น แอปไม่สร้างแล้ว):** สัญญา v1.1 ครบ: `OpenAsync(path, IProgress<double>?, ct)` (รายงาน 0 และ 1.0), `PlaybackStateChanged` (Play → true, Pause ตอนเล่นอยู่ → false, จบไฟล์ → false+ReachedEnd, Play ที่เฟรมสุดท้าย → false+ReachedEnd เหมือนตัวจริง), `VideoInfo` แบบ named args, time base = 1/rate (PTS = เลขเฟรม), `PtsSha256` คำนวณจริงตาม cv-io-v1 §3, Seek/Step ใหม่ทับคำขอที่ค้าง (คำขอเก่าจบด้วย OperationCanceledException ตามสัญญา; เดิมเทสต์ "กดถอย 3 ครั้งเร็ว ๆ" สุ่มล้มได้เพราะลำดับ thread)
+- **`Video/PlayerDiagnostics.cs` (ใหม่):** `IPlayerDiagnostics` (VideoIdFullyVerified, LastPlaybackError) + ตัวห่อ `FfmpegVideoPlayer` เพื่อให้เทสต์ได้โดยไม่ต้องมี FFmpeg
+- **VideoViewModel:** subscribe `PlaybackStateChanged` → ส่งต่อด้วย `IUiDispatcher.Post` (BeginInvoke) เท่านั้น; ตัดการอ่าน `IsPlaying` ย้อนกลับใน Paint/TogglePlay/GoTo (Seek หยุดเล่นเองตามสัญญา); เพิ่ม `ReachedEnd`; หยุดเล่นพร้อม `LastPlaybackError` → แสดงในช่อง Video.Error/Video.ErrorDetail เดิม; ก้าวทีละเฟรมเมื่อไม่มีคำขอค้างจะเรียก `player.StepAsync` เพื่อให้ตัวจริงเก็บเฟรมก่อนหน้าไว้ใน cache ตอนถอยหลัง; unsubscribe ตอน Dispose
+- **Import page:** ส่ง `Progress<double>` → แถบความคืบหน้าแบบมีเปอร์เซ็นต์ (ไม่แสดง 100% ก่อนเปิดเสร็จ, รายงานที่มาช้าหลังเปิดเสร็จถูกทิ้ง) + ข้อความ "กำลังสร้างดัชนีเฟรม: n%"; แถวใหม่ Time base, Frame times hash (PTS SHA-256 ย่อ 16 ตัว, ค่าเต็มใน tooltip), Video ID check (คำนวณเต็ม / ใช้ค่าเดิมจาก fingerprint / ไม่ทราบ); ถ้า DLL ของ FFmpeg หายหรือถูก licence guard ปฏิเสธ → ข้อความชัดเจน TH+EN บนหน้า Import ตั้งแต่เปิดแอป ไม่เปิด dialog และไม่ crash; ใส่ DLL แล้วลองใหม่ได้ทันทีไม่ต้องเปิดแอปใหม่
+- **App:** `CreatePlayer()` = `new FfmpegVideoPlayer(new FfmpegPlayerOptions())` (บรรทัดเดียว, public เพื่อเทสต์); `ProbeMediaLibrary()` เรียก `FfmpegLibrary.EnsureLoaded()` แล้วคืน exception แทนการโยน; `IsSimulated`/`OverlaysFor` จึงปิดโน้ต simulated และกล่อง overlay ปลอมเองอัตโนมัติ (ยืนยันใน exe: ไม่มี Import.SimulatedNote, แถบสถานะ "Video player ready"); Dispose player + view model ตอน Exit (มีอยู่แล้ว ตรวจแล้ว)
+- ข้อความใหม่ 10 คีย์ใน `Strings.resx` + `Strings.th.resx`, AutomationId ใหม่ 4 ตัว (Import.ProgressText, Import.Info.TimeBase, Import.Info.PtsHash, Import.Info.VideoIdCheck)
+
+### ไฟล์ที่เปลี่ยน
+- `src/Sptb.Desktop/App.xaml.cs`, `Pages/ImportPage.xaml`, `Pages/ImportPageViewModel.cs`, `Resources/Strings.cs`, `Resources/Strings.resx`, `Resources/Strings.th.resx`, `Shell/AutomationIds.cs`, `Video/FakeVideoPlayer.cs`, `Video/VideoViewModel.cs`, `Video/PlayerDiagnostics.cs` (ใหม่)
+- `tests/Sptb.Desktop.Tests/PlayerWiringTests.cs` (ใหม่, 15 เทสต์), `FakeVideoPlayerTests.cs`, `ReviewFixTests.cs`, `ShellTests.cs`, `TimecodeTests.cs`, `VideoSurfaceTests.cs`, `VideoViewModelTests.cs` (ลายเซ็น v1.1), `packages.lock.json`
+- `docs/plan/handoffs/tag.md`
+- ไม่ได้แตะ `src/Sptb.Media` หรือสัญญา
+
+### ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| red: build `tests\Sptb.Desktop.Tests` หลังเขียนเทสต์ใหม่ก่อนแก้โค้ด | เครื่องบลู Win 11 | FAIL ตามคาด (CS0535: FakeVideoPlayer ยังไม่ใช่ v1.1; API ใหม่ยังไม่มี) |
+| `dotnet test tests\Sptb.Desktop.Tests -c Debug` 3 รอบติด | เครื่องบลู | PASS 165/165 ทุกรอบ (เทสต์ตัวจริง cfr-bframes ไม่ถูกข้าม) |
+| `powershell -NoProfile -File scripts/verify.ps1` | เครื่องบลู | PASS: restore locked, Debug 0 warning/0 error, Release 0 warning/0 error; Foundation 3/3, Desktop 165/165, Media 97 ผ่าน + 2 ข้าม (เทสต์ช้า ต้องตั้ง SPTB_MEDIA_SLOW_TESTS=1) จาก 99; log `C:\SPTRACKBALL\data\reports\T05w\verify.log` |
+| UIA บน `SPTRACKBALL.exe` Release จริง (`data\reports\T05w\t05w-capture.ps1`): เปิดไฟล์ผ่าน dialog จริง (ตั้งชื่อไฟล์ด้วย WM_SETTEXT + BM_CLICK ทาง handle ไม่มีคีย์บอร์ด/เมาส์), หน้า Tag ไปเฟรม 123 | เครื่องบลู | PASS: `cfr-bframes.mp4` เปิด 2.3 s (index จาก cache, VideoId ใช้จาก fingerprint), PresentedFrame 123 = **บาร์โค้ดในภาพที่จับได้ 123**; StepBack → 122 = บาร์โค้ด 122; StepForward → 123; เวลา 00:00:04.920; ไม่มี error |
+| UIA: `soccertrack-v2\mot\clips\132877.mp4` (4096x1084) เฟรม 100 | เครื่องบลู | PASS: สร้าง index ใหม่ มีเปอร์เซ็นต์ 79% → 99% เปิดเสร็จ 2.5 s, VideoId hash เต็ม, 5958 เฟรม, time base 1/90000, เฟรม 100 = 00:00:04.000, ปิดแอป exit code 0 |
+| pytest (CV) | - | NOT RUN: งานนี้ไม่แตะ Python |
+
+ภาพ: `C:\SPTRACKBALL\data\reports\T05w\t05w-cfr-bframes-frame123.png`, `t05w-cfr-bframes-frame122.png`, `t05w-132877-frame100.png`, `t05w-132877-import.png`, log `uia-run.log`
+
+### เกณฑ์ผ่าน (ตาม brief T05w)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 FakeVideoPlayer v1.1, ใช้ในเทสต์เท่านั้น | ทำแล้ว | `Fake_player_reports_time_base_pts_hash_progress_and_playback_state`, `Fake_seek_while_playing_pauses_with_an_event` |
+| 2 Import: progress %, time base, PTS hash ย่อ, VideoId fully verified (TH+EN) | ทำแล้ว | เทสต์ Import_* 3 ตัว + ภาพ t05w-132877-import.png |
+| 3 VideoViewModel ตาม PlaybackStateChanged ผ่าน Post, ReachedEnd, ไม่ read-back, แสดง LastPlaybackError | ทำแล้ว | เทสต์ Play_state_* 2 ตัว, A_playback_error_*, Events_after_dispose_* |
+| 4 App ใช้ตัวจริง, overlay/โน้ต simulated ปิดเอง, DLL หาย/ถูกปฏิเสธ → ข้อความชัด | ทำแล้ว | `The_app_builds_the_real_player_*`, `Missing_or_refused_*` (2), `The_missing_and_the_refused_*`, exe: Status.Player = "Video player ready" |
+| 5 Dispose ตอนออก | ทำแล้ว | `App.OnStartup` Exit handler; exe ปิดด้วย exit code 0 |
+| 6a verify.ps1 0 warning | ทำแล้ว | verify.log |
+| 6b exe จริง + ภาพ + บาร์โค้ด | ทำแล้ว | PresentedFrame 123 / บาร์โค้ด 123 |
+
+### Dependency ใหม่
+- ไม่มี (FFmpeg.AutoGen มาจาก Sptb.Media ที่ merge แล้ว)
+
+### คำถามถึง Claude/บลู
+- FakeVideoPlayer ยังอยู่ใน `src/Sptb.Desktop` (แอปไม่สร้างมันแล้ว) เพราะ `App.IsSimulated` อ้างถึงชนิดของมัน ถ้าอยากย้ายไปอยู่ในโปรเจกต์เทสต์ ต้องเปลี่ยน IsSimulated เป็นแบบอื่น (เช่น interface) เป็นงานแยก
+- ReachedEnd ตอนนี้แค่หยุดและปุ่มกลับเป็น Play ยังไม่กระโดดกลับเฟรม 0 เมื่อกด Play ที่เฟรมสุดท้าย (ตัวจริงไม่เล่นและแจ้ง ReachedEnd อีกครั้ง)
+- ข้อสังเกต (ไม่ใช่บั๊กของ Media): `Pause()` ของตัวจริงโยน InvalidOperationException ก่อนเปิดไฟล์ — VideoViewModel เรียกเฉพาะตอนมีวิดีโอแล้ว จึงไม่กระทบ
+
+### งานถัดไปที่ทำได้
+1. ให้ Claude ตรวจ T05w แล้วบลู merge
+2. ปุ่ม "ตรวจ VideoId เต็ม" (เรียก `VerifyVideoIdAsync`) ก่อนผูก VideoId กับโปรเจกต์ (T06)
+
 ## Handoff — 2026-12-02 — T05m (แก้ตามรีวิวอิสระ S1–S5 + nits) — Claude Opus 5.5
 
 ### ทำแล้ว

@@ -25,8 +25,11 @@
                         Visibility="{Binding IsBusy, Converter={StaticResource Visible}}"/>
             </StackPanel>
 
-            <ProgressBar AutomationProperties.AutomationId="Import.Progress" IsIndeterminate="{Binding IsBusy}" Margin="0,0,0,8"
+            <ProgressBar AutomationProperties.AutomationId="Import.Progress" IsIndeterminate="{Binding IsProgressUnknown, Mode=OneWay}"
+                         Minimum="0" Maximum="100" Value="{Binding ProgressValue, Mode=OneWay}" Margin="0,0,0,4"
                          Visibility="{Binding IsBusy, Converter={StaticResource Visible}}"/>
+            <TextBlock AutomationProperties.AutomationId="Import.ProgressText" Text="{Binding ProgressText}" Style="{StaticResource TextStyle.Secondary}"
+                       Margin="0,0,0,8" Visibility="{Binding IsBusy, Converter={StaticResource Visible}}"/>
             <TextBlock AutomationProperties.AutomationId="Import.Status" Text="{Binding StatusText}" Margin="0,0,0,16">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock" BasedOn="{StaticResource TextStyle.Body}">
@@ -57,6 +60,9 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <TextBlock Grid.Row="0" Text="{loc:Tr Import_Label_File}" Style="{StaticResource TextStyle.Label}"/>
                     <TextBlock Grid.Row="0" Grid.Column="1" AutomationProperties.AutomationId="Import.Info.File" Text="{Binding FileText}" Style="{StaticResource TextStyle.Value}"/>
@@ -73,6 +79,13 @@
                     <TextBlock Grid.Row="6" Text="{loc:Tr Import_Label_VideoId}" Style="{StaticResource TextStyle.Label}"/>
                     <TextBox Grid.Row="6" Grid.Column="1" AutomationProperties.AutomationId="Import.Info.VideoId" Text="{Binding VideoIdText, Mode=OneWay}" IsReadOnly="True"
                              FontFamily="{DynamicResource Font.Family.Mono}" AutomationProperties.Name="{loc:Tr Import_Label_VideoId}" Margin="0,2"/>
+                    <TextBlock Grid.Row="7" Text="{loc:Tr Import_Label_VideoIdCheck}" Style="{StaticResource TextStyle.Label}"/>
+                    <TextBlock Grid.Row="7" Grid.Column="1" AutomationProperties.AutomationId="Import.Info.VideoIdCheck" Text="{Binding VideoIdCheckText}" Style="{StaticResource TextStyle.Value}"/>
+                    <TextBlock Grid.Row="8" Text="{loc:Tr Import_Label_TimeBase}" Style="{StaticResource TextStyle.Label}"/>
+                    <TextBlock Grid.Row="8" Grid.Column="1" AutomationProperties.AutomationId="Import.Info.TimeBase" Text="{Binding TimeBaseText}" Style="{StaticResource TextStyle.Value}"/>
+                    <TextBlock Grid.Row="9" Text="{loc:Tr Import_Label_PtsHash}" Style="{StaticResource TextStyle.Label}"/>
+                    <TextBlock Grid.Row="9" Grid.Column="1" AutomationProperties.AutomationId="Import.Info.PtsHash" Text="{Binding PtsHashText}" ToolTip="{Binding PtsHashFull}"
+                               FontFamily="{DynamicResource Font.Family.Mono}" Style="{StaticResource TextStyle.Value}"/>
                 </Grid>
             </Border>
         </StackPanel>

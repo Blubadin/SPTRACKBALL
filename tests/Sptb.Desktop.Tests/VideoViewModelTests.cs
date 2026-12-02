@@ -38,7 +38,7 @@ public sealed class VideoViewModelTests : IDisposable
         using var player = new FakeVideoPlayer(320, 180, 200, 25, 1);
         using var video = new VideoViewModel(player, new DispatcherUiDispatcher(Sta.Dispatcher));
         Assert.Equal(-1, video.PresentedFrame);
-        var info = await player.OpenAsync(_file, CancellationToken.None);
+        var info = await player.OpenAsync(_file, null, CancellationToken.None);
         await video.OnOpenedAsync(info);
         await Sta.DrainAsync();
         Assert.Equal(0, video.PresentedFrame);
@@ -75,7 +75,7 @@ public sealed class VideoViewModelTests : IDisposable
     {
         using var player = new FakeVideoPlayer(320, 180, 200, 25, 1);
         using var video = new VideoViewModel(player, new DispatcherUiDispatcher(Sta.Dispatcher));
-        var info = await player.OpenAsync(_file, CancellationToken.None);
+        var info = await player.OpenAsync(_file, null, CancellationToken.None);
         await video.OnOpenedAsync(info);
         await Sta.DrainAsync();
 
@@ -95,7 +95,7 @@ public sealed class VideoViewModelTests : IDisposable
     {
         using var player = new FakeVideoPlayer(320, 180, 200, 25, 1);
         using var video = new VideoViewModel(player, new DispatcherUiDispatcher(Sta.Dispatcher));
-        var info = await player.OpenAsync(_file, CancellationToken.None);
+        var info = await player.OpenAsync(_file, null, CancellationToken.None);
         await video.OnOpenedAsync(info); // frames of a video the view model did not open are ignored
         await Sta.DrainAsync();
 
@@ -114,7 +114,7 @@ public sealed class VideoViewModelTests : IDisposable
     {
         using var player = new FakeVideoPlayer(320, 180, 200, 25, 1);
         using var video = new VideoViewModel(player, new DispatcherUiDispatcher(Sta.Dispatcher));
-        var info = await player.OpenAsync(_file, CancellationToken.None);
+        var info = await player.OpenAsync(_file, null, CancellationToken.None);
         await video.OnOpenedAsync(info);
         await Sta.DrainAsync();
 

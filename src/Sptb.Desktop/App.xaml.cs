@@ -6,6 +6,7 @@ using Sptb.Desktop.Pages;
 using Sptb.Desktop.Shell;
 using Sptb.Desktop.Theming;
 using Sptb.Desktop.Video;
+using Sptb.Media.Ffmpeg;
 using Sptb.Media.Playback;
 
 namespace Sptb.Desktop;
@@ -35,21 +36,44 @@ public partial class App : Application
         var theme = new ApplicationThemeService(Resources, ThemeKind.Dark);
         Loc.Instance.Language = Loc.DefaultFor(CultureInfo.CurrentUICulture);
 
-        // T05m (the real FFmpeg player) is built in parallel. Wiring it = changing this one line; everything that depends on "is this the test player" follows from it.
+        // Everything that depends on "is this the test player" (notes, marker overlays) follows from the player itself.
         var player = CreatePlayer();
         var simulated = IsSimulated(player);
         var video = new VideoViewModel(player, new DispatcherUiDispatcher(Dispatcher), OverlaysFor(player));
         Exit += (_, _) =>
         {
+            // The player stops playback and frees the decoder and its frame cache on exit.
             video.Dispose();
             player.Dispose();
         };
-        var import = new ImportPageViewModel(player, new WpfFilePicker(), video, simulated);
+        var import = new ImportPageViewModel(player, new WpfFilePicker(), video, simulated, player is FfmpegVideoPlayer ? ProbeMediaLibrary : null);
         var shell = new ShellViewModel(video, import, theme, simulated);
         MainWindow = new MainWindow { DataContext = shell };
         MainWindow.Show();
     }
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1859", Justification = "Returns the contract on purpose: wiring the real player (T05m) is this one line.")]
-    private static IVideoPlayer CreatePlayer() => new FakeVideoPlayer();
+    /// <summary>
+    /// The app's player: the frame-exact FFmpeg player (T05m) with default options: frame indexes cached under %SPTB_DATA_DIR%\cache\index, 512 MiB of decoded
+    /// frames kept for stepping back, and the VideoId of an unchanged file reused from its fingerprint (the Import page says whether it was fully hashed).
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1859", Justification = "Returns the contract on purpose: the pages only know IVideoPlayer.")]
+    public static IVideoPlayer CreatePlayer() => new FfmpegVideoPlayer(new FfmpegPlayerOptions());
+
+    /// <summary>
+    /// Loads and licence-checks the LGPL FFmpeg DLLs (<see cref="FfmpegLibrary.EnsureLoaded"/>); returns the problem instead of throwing, so a missing or refused
+    /// library is shown on the Import page and never crashes the app. Null when the DLLs are usable.
+    /// </summary>
+    public static Exception? ProbeMediaLibrary()
+    {
+        try
+        {
+            FfmpegLibrary.EnsureLoaded();
+            return null;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            // UI boundary: DirectoryNotFoundException, DllNotFoundException, FfmpegLicenseException or a binding failure are all shown on the Import page.
+            return error;
+        }
+    }
 }

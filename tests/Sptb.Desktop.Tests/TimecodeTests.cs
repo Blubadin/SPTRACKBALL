@@ -7,7 +7,18 @@ namespace Sptb.Desktop.Tests;
 /// <summary>Shown time is computed from the frame index and the CFR rate (MASTER §3 invariant 2); anything not CFR is UNKNOWN (null), never guessed.</summary>
 public sealed class TimecodeTests
 {
-    private static VideoInfo Info(int num, int den, bool cfr = true) => new("ab", 1920, 1080, 1_000_000, num, den, cfr, TimeSpan.FromHours(1));
+    private static VideoInfo Info(int num, int den, bool cfr = true) => new(
+        VideoId: "ab",
+        Width: 1920,
+        Height: 1080,
+        FrameCount: 1_000_000,
+        TimeBaseNumerator: 1,
+        TimeBaseDenominator: 90000,
+        FrameRateNumerator: num,
+        FrameRateDenominator: den,
+        IsConstantFrameRate: cfr,
+        Duration: TimeSpan.FromHours(1),
+        PtsSha256: "cd");
 
     [Theory]
     [InlineData(0L, 25, 1, "00:00:00.000")]

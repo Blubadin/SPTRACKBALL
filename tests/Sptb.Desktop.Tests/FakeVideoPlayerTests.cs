@@ -24,7 +24,7 @@ public sealed class FakeVideoPlayerTests : IDisposable
     public async Task Open_reports_the_real_sha256_of_the_file_as_video_id_and_the_simulated_stream_facts()
     {
         using var player = new FakeVideoPlayer(320, 180, 100, 25, 1);
-        var info = await player.OpenAsync(_file, CancellationToken.None);
+        var info = await player.OpenAsync(_file, null, CancellationToken.None);
         Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(_file))), info.VideoId);
         Assert.Equal((320, 180, 100L, 25, 1, true), (info.Width, info.Height, info.FrameCount, info.FrameRateNumerator, info.FrameRateDenominator, info.IsConstantFrameRate));
         Assert.Equal(TimeSpan.FromSeconds(4), info.Duration);
@@ -36,8 +36,8 @@ public sealed class FakeVideoPlayerTests : IDisposable
     public async Task Open_needs_an_absolute_path_of_an_existing_file()
     {
         using var player = new FakeVideoPlayer();
-        await Assert.ThrowsAsync<ArgumentException>(() => player.OpenAsync("relative.mp4", CancellationToken.None));
-        await Assert.ThrowsAsync<FileNotFoundException>(() => player.OpenAsync(_file + ".missing", CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => player.OpenAsync("relative.mp4", null, CancellationToken.None));
+        await Assert.ThrowsAsync<FileNotFoundException>(() => player.OpenAsync(_file + ".missing", null, CancellationToken.None));
     }
 
     [Fact]
@@ -52,7 +52,7 @@ public sealed class FakeVideoPlayerTests : IDisposable
     public async Task Seek_shows_exactly_that_frame_on_a_background_thread_and_out_of_range_throws()
     {
         using var player = new FakeVideoPlayer(320, 180, 100, 25, 1);
-        await player.OpenAsync(_file, CancellationToken.None);
+        await player.OpenAsync(_file, null, CancellationToken.None);
         var shown = new List<(long Index, long? Decoded, bool Pool)>();
         player.FrameShown += (_, e) => shown.Add((e.FrameIndex, FrameBarcode.Decode(e.Bgra.Span, e.Width, e.Height, e.Stride), Thread.CurrentThread.IsThreadPoolThread));
         await player.SeekAsync(42, CancellationToken.None);
@@ -69,7 +69,7 @@ public sealed class FakeVideoPlayerTests : IDisposable
     public async Task Play_advances_frame_by_frame_and_stops_at_the_last_frame()
     {
         using var player = new FakeVideoPlayer(64, 36, 12, 200, 1);
-        await player.OpenAsync(_file, CancellationToken.None);
+        await player.OpenAsync(_file, null, CancellationToken.None);
         await player.SeekAsync(5, CancellationToken.None);
         var shown = new List<long>();
         using var ended = new SemaphoreSlim(0);
@@ -100,7 +100,7 @@ public sealed class FakeVideoPlayerTests : IDisposable
     public async Task Pause_keeps_the_current_frame_and_speed_outside_the_range_throws()
     {
         using var player = new FakeVideoPlayer(64, 36, 10_000, 100, 1);
-        await player.OpenAsync(_file, CancellationToken.None);
+        await player.OpenAsync(_file, null, CancellationToken.None);
         player.Play();
         await Task.Delay(80);
         player.Pause();

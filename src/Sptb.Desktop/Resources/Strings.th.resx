@@ -222,4 +222,34 @@
   <data name="Video_Overlay_TeamB" xml:space="preserve">
     <value>ทีม B</value>
   </data>
+  <data name="Import_Progress" xml:space="preserve">
+    <value>กำลังสร้างดัชนีเฟรม: {0}%</value>
+  </data>
+  <data name="Import_LibraryMissing" xml:space="preserve">
+    <value>ไม่พบไลบรารีวิดีโอ FFmpeg (DLL แบบ LGPL) จึงเปิดวิดีโอไม่ได้ ให้วาง DLL ไว้ใน %SPTB_DATA_DIR%\tools\ffmpeg-lgpl หรือตั้งค่า SPTB_FFMPEG_DIR แล้วเลือกไฟล์อีกครั้ง</value>
+  </data>
+  <data name="Import_LibraryRefused" xml:space="preserve">
+    <value>DLL ของ FFmpeg ที่พบไม่ใช่รุ่น LGPL (เป็น GPL หรือ nonfree) จึงไม่ยอมใช้และเปิดวิดีโอไม่ได้ ให้ติดตั้งรุ่น LGPL ตามที่ระบุใน docs/licenses.md</value>
+  </data>
+  <data name="Import_Label_TimeBase" xml:space="preserve">
+    <value>ฐานเวลา (time base)</value>
+  </data>
+  <data name="Import_Label_PtsHash" xml:space="preserve">
+    <value>แฮชเวลาเฟรม (PTS SHA-256)</value>
+  </data>
+  <data name="Import_Label_VideoIdCheck" xml:space="preserve">
+    <value>การตรวจ Video ID</value>
+  </data>
+  <data name="Import_Value_TimeBase" xml:space="preserve">
+    <value>{0}/{1} วินาที</value>
+  </data>
+  <data name="Import_Value_VideoIdFull" xml:space="preserve">
+    <value>คำนวณ SHA-256 จากทั้งไฟล์ในการเปิดครั้งนี้แล้ว</value>
+  </data>
+  <data name="Import_Value_VideoIdReused" xml:space="preserve">
+    <value>ใช้ค่าจากการเปิดครั้งก่อนของไฟล์เดิมที่ไม่ได้เปลี่ยน (ไม่ได้คำนวณใหม่)</value>
+  </data>
+  <data name="Import_Value_VideoIdUnknown" xml:space="preserve">
+    <value>ไม่ทราบ (ตัวเล่นนี้ไม่ได้บอก)</value>
+  </data>
 </root>

@@ -98,6 +98,18 @@ public static partial class AutomationIds
     /// <summary>Import: duration.</summary>
     public const string ImportInfoDuration = "Import.Info.Duration";
 
+    /// <summary>Import: stream time base.</summary>
+    public const string ImportInfoTimeBase = "Import.Info.TimeBase";
+
+    /// <summary>Import: shortened PTS SHA-256 (full value in the tooltip).</summary>
+    public const string ImportInfoPtsHash = "Import.Info.PtsHash";
+
+    /// <summary>Import: whether the video ID is a full hash of the file.</summary>
+    public const string ImportInfoVideoIdCheck = "Import.Info.VideoIdCheck";
+
+    /// <summary>Import: frame-index progress in percent.</summary>
+    public const string ImportProgressText = "Import.ProgressText";
+
     /// <summary>Import: CFR/VFR.</summary>
     public const string ImportInfoRateMode = "Import.Info.RateMode";
 

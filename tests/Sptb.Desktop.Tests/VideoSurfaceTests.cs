@@ -35,7 +35,7 @@ public sealed class VideoSurfaceTests : IDisposable
     {
         using var player = new FakeVideoPlayer(1280, 720, 300, 25, 1);
         using var video = new VideoViewModel(player, new DispatcherUiDispatcher(Sta.Dispatcher), App.SimulatedOverlays);
-        var info = await player.OpenAsync(_file, CancellationToken.None);
+        var info = await player.OpenAsync(_file, null, CancellationToken.None);
         await video.OnOpenedAsync(info);
         await Sta.DrainAsync();
 
@@ -89,7 +89,7 @@ public sealed class VideoSurfaceTests : IDisposable
         ThemeManager.Apply(Application.Current.Resources, ThemeKind.Dark);
         var surface = new VideoSurface { DataContext = video };
         Assert.Equal(-1, surface.PresentedFrame);
-        var info = await player.OpenAsync(_file, CancellationToken.None);
+        var info = await player.OpenAsync(_file, null, CancellationToken.None);
         await video.OnOpenedAsync(info);
         await Sta.DrainAsync();
         await player.SeekAsync(7, CancellationToken.None);

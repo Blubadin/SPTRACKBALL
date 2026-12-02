@@ -192,7 +192,7 @@ public sealed class ShellTests
                 await File.WriteAllBytesAsync(file, [1]);
                 try
                 {
-                    var info = await player.OpenAsync(file, CancellationToken.None);
+                    var info = await player.OpenAsync(file, null, CancellationToken.None);
                     await video.OnOpenedAsync(info);
                     await video.GoToFrameAsync(50);
                     await Sta.DrainAsync();

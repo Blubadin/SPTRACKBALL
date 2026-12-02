@@ -406,6 +406,8 @@ class Run:
             return EXIT_OK
         write_json_atomic(mpath, self.manifest)
         self.emitter.emit(self._started(video_id, index, device, providers, state.next_frame))
+        # from here on the heartbeat repeats a detect-stage progress, never the pre-start index progress
+        self.emitter.progress(stage="detect", frame=state.next_frame, total=end + 1, fps=0.0, eta_s=None)
 
         # ---- process -------------------------------------------------------------------------------------------
         return self._process(video, index, detector, spec, tiles.boxes, cfg, start, end, stride)
@@ -494,18 +496,46 @@ class Run:
                     if stop.is_set():
                         return
                     item = (f, None) if img is None else (f, prepare_batch(img, spec, regions, layout=self.layout))
-                    while not stop.is_set():
-                        try:
-                            q.put(item, timeout=0.2)
-                            break
-                        except queue.Full:
-                            continue
-                q.put(("eof", reader.reached_clean_eof))
+                    if not put(q, item):
+                        return
+                put(q, ("eof", reader.reached_clean_eof))
             except BaseException as exc:  # noqa: BLE001 - handed to the main thread
-                q.put(("error", exc))
+                put(q, ("error", exc))
+
+        # Inference runs on its own thread so the GPU works on frame f+1 while this thread decodes boxes and tracks
+        # frame f; one inference thread and FIFO queues keep the frame order (results do not depend on timing).
+        q_out: queue.Queue = queue.Queue(maxsize=4)
+
+        def put(qq: queue.Queue, item: Any) -> bool:
+            while not stop.is_set():
+                try:
+                    qq.put(item, timeout=0.2)
+                    return True
+                except queue.Full:
+                    continue
+            return False
+
+        def infer() -> None:
+            try:
+                while not stop.is_set():
+                    try:
+                        item = q.get(timeout=0.2)
+                    except queue.Empty:
+                        continue
+                    if item[0] in ("eof", "error") or item[1] is None:
+                        if not put(q_out, item) or item[0] in ("eof", "error"):
+                            return
+                        continue
+                    f, (batch, metas) = item
+                    if not put(q_out, (f, (detector.infer(batch), metas))):
+                        return
+            except BaseException as exc:  # noqa: BLE001 - handed to the main thread
+                put(q_out, ("error", exc))
 
         producer = threading.Thread(target=produce, name="cvio-decode", daemon=True)
         producer.start()
+        inferer = threading.Thread(target=infer, name="cvio-infer", daemon=True)
+        inferer.start()
         thr = Throttle(0.5)
         t_session = time.monotonic()
         processed_session = 0
@@ -520,7 +550,7 @@ class Run:
                     self.emitter.emit({"type": "cancelled", "frames_done": done, "resumable": True})
                     return EXIT_CANCELLED
                 try:
-                    item = q.get(timeout=0.2)
+                    item = q_out.get(timeout=0.2)
                 except queue.Empty:
                     continue
                 if item[0] == "error":
@@ -533,8 +563,8 @@ class Run:
                 state.frames_processed += 1
                 state.next_frame = f + 1
                 if payload is not None:
-                    batch, metas = payload
-                    boxes, scores = detector.run(batch, metas)
+                    outputs, metas = payload
+                    boxes, scores = detector.decode(outputs, metas)
                     self._handle_detect_frame(f, boxes, scores, cfg, pts0, tb_num, tb_den)
                     if f - last_flush_end >= cfg.checkpoint_every or f == end:
                         self._flush(index, start, end)
@@ -557,6 +587,7 @@ class Run:
         finally:
             stop.set()
         producer.join(timeout=5)
+        inferer.join(timeout=5)
         self._flush(index, start, end)
         if state.decoded_through_eof and start == 0 and end == last:
             self.manifest["video"]["decoded_frame_count"] = index.index_frame_count

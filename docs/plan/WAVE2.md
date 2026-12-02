@@ -20,6 +20,16 @@ Claude ลงมือเองทั้งหมดตาม F-22 และ MAS
 
 ไฟล์ที่อาจชนกันตอน merge: `docs/licenses.md` (เพิ่มแถวท้าย), `SPTRACKBALL.slnx` และ `BoundaryTests.cs` (allowlist) ให้แก้ตอน merge โดยเก็บของทุกงานไว้
 
+## ของที่ลอกได้จาก SportScout v2 (`C:\dev\SportScout` อ่านอย่างเดียว)
+รายละเอียดทีละไฟล์อยู่ที่ `research/07-sportscout-v2-reuse.md` ที่มีค่าที่สุดมี 5 อย่าง:
+1. **ชุดเทสต์ฆ่าโปรเซสของ Storage (T06):** ใช้พิสูจน์ว่าปิดโปรแกรมกลางคันแล้วข้อมูลไม่หาย
+2. **รูปแบบ SQLite แบบผู้เขียนคนเดียว (T06):** WAL + FULL, ไฟล์ล็อก และไม่ยอมให้เก็บใน OneDrive
+3. **frame index จาก PTS แบบไม่เดาค่า (T05m):** `FrameIndexBuilder`, `FrameTimingClassifier`, `LetterboxMapper`
+4. **ธีม token + เทสต์ความเปรียบต่าง/สองภาษา/AutomationId (T05)**
+5. **สเปกคีย์บอร์ด/จอยและกติกา lead/lag (T00):** `docs/plan/specs/input-keyboard-gamepad.md`
+
+ห้ามลอกส่วนที่เรียก ffmpeg.exe (ผิดกฎข้อ 12), เครื่องมือ ffmpeg แบบ GPL, น้ำหนัก TrackNetV3 และโค้ดกีฬาอื่นของ v2
+
 ## ไอเดียจากคลิป (research/06) ปรับให้เข้ากับเครื่องมือของเรา
 | ในคลิป | ของเราใช้แทน | อยู่ในงาน |
 |---|---|---|

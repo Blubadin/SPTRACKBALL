@@ -38,6 +38,17 @@ public static class FfmpegLibrary
         }
     }
 
+    /// <summary>avformat and avcodec versions plus the build string; stored in the index cache header.</summary>
+    public static string DecoderVersion
+    {
+        get
+        {
+            EnsureLoaded();
+            static string V(uint v) => string.Create(CultureInfo.InvariantCulture, $"{v >> 16}.{(v >> 8) & 0xFF}.{v & 0xFF}");
+            return $"avformat {V(ffmpeg.avformat_version())} / avcodec {V(ffmpeg.avcodec_version())} / {ffmpeg.av_version_info()}";
+        }
+    }
+
     /// <summary>Finds, loads and license-checks the DLLs once per process.</summary>
     /// <exception cref="DirectoryNotFoundException">The DLL folder or avutil-*.dll is missing.</exception>
     /// <exception cref="FfmpegLicenseException">The DLLs are a GPL or nonfree build.</exception>

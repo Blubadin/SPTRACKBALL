@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using Sptb.Media.Ffmpeg;
 
 namespace Sptb.Media.Indexing;
 
@@ -8,7 +9,7 @@ namespace Sptb.Media.Indexing;
 internal sealed record StreamFacts(int StreamIndex, int TimeBaseNum, int TimeBaseDen, int Width, int Height, int CodecId, long HeaderFrameCount);
 
 /// <summary>A frame index stored on disk together with the file identity it was built from.</summary>
-internal sealed record CachedIndex(string VideoId, long FileLength, long LastWriteUtcTicks, StreamFacts Facts, FrameIndex Index);
+internal sealed record CachedIndex(string VideoId, string DecoderVersion, StreamFacts Facts, FrameIndex Index);
 
 /// <summary>
 /// Frame index cache at %SPTB_DATA_DIR%\cache\index\&lt;videoId&gt;.bin, plus a small map
@@ -19,7 +20,7 @@ internal sealed record CachedIndex(string VideoId, long FileLength, long LastWri
 internal static class FrameIndexCache
 {
     private const string Magic = "SPTBIDX1";
-    private const int Version = 1;
+    private const int Version = 2;
 
     public static string IndexPath(string dir, string videoId)
     {
@@ -45,8 +46,7 @@ internal static class FrameIndexCache
             w.Write(Magic);
             w.Write(Version);
             w.Write(value.VideoId);
-            w.Write(value.FileLength);
-            w.Write(value.LastWriteUtcTicks);
+            w.Write(value.DecoderVersion);
             var f = value.Facts;
             w.Write(f.StreamIndex);
             w.Write(f.TimeBaseNum);
@@ -128,8 +128,7 @@ internal static class FrameIndexCache
             }
 
             var videoId = r.ReadString();
-            var length = r.ReadInt64();
-            var ticks = r.ReadInt64();
+            var decoderVersion = r.ReadString();
             var facts = new StreamFacts(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt64());
             var lastDuration = r.ReadInt64();
             var frames = new long[r.ReadInt32()];
@@ -150,7 +149,7 @@ internal static class FrameIndexCache
                 discarded[i] = r.ReadInt64();
             }
 
-            return new CachedIndex(videoId, length, ticks, facts, new FrameIndex(frames, keys, discarded, lastDuration));
+            return new CachedIndex(videoId, decoderVersion, facts, new FrameIndex(frames, keys, discarded, lastDuration));
         }
         catch (EndOfStreamException)
         {
@@ -199,6 +198,26 @@ internal static class FrameIndexCache
         WriteAtomically(FingerprintPath(dir, key), stream => stream.Write(Encoding.ASCII.GetBytes(videoId)));
     }
 
+    /// <summary>Removes the by-file entry (for example after a full hash showed the reused id was wrong).</summary>
+    public static void DeleteVideoId(string dir, string key)
+    {
+        var path = FingerprintPath(dir, key);
+        try
+        {
+            File.Delete(path);
+        }
+        catch (DirectoryNotFoundException)
+        {
+            // nothing to delete
+        }
+    }
+
+    /// <summary>
+    /// Version of the loaded avformat/avcodec. A cache written by another FFmpeg build is rebuilt, because demuxer
+    /// changes (edit lists, timestamps) can change the frame numbering.
+    /// </summary>
+    public static string CurrentDecoderVersion() => FfmpegLibrary.DecoderVersion;
+
     private static void WriteAtomically(string path, Action<Stream> write)
     {
         var dir = Path.GetDirectoryName(path)!;
@@ -224,15 +243,59 @@ internal static class FrameIndexCache
     }
 }
 
-/// <summary>Key for the by-file map: SHA-256 of the full path (case-insensitive), length and last write time.</summary>
-internal static class FileFingerprint
+/// <summary>
+/// What identifies one file on disk for reusing its videoId without hashing it again (review S4): full path, size,
+/// NTFS last write and change times, volume serial and 128-bit file id, and SHA-256 of the first and last 1 MiB.
+/// </summary>
+internal sealed record FileIdentity(string FullPath, long Length, long LastWriteUtcTicks, long ChangeTimeTicks, ulong VolumeSerial, string FileId, string HeadTailSha256)
 {
-    public static string Compute(string fullPath, long length, long lastWriteUtcTicks)
+    private const int EdgeBytes = 1 << 20;
+
+    /// <summary>Reads the identity, or null when the file system does not report the ids (then the file is always hashed).</summary>
+    public static FileIdentity? TryRead(string fullPath)
     {
         ArgumentNullException.ThrowIfNull(fullPath);
+        using var handle = File.OpenHandle(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        if (!NativeFileInfo.TryGet(handle, out var lastWrite, out var change, out var volume, out var fileId))
+        {
+            return null;
+        }
+
+        var length = RandomAccess.GetLength(handle);
+        using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[(int)Math.Min(EdgeBytes, length)];
+        ReadExactly(handle, buffer, 0);
+        sha.AppendData(buffer);
+        ReadExactly(handle, buffer, length - buffer.Length);
+        sha.AppendData(buffer);
+        return new FileIdentity(Path.GetFullPath(fullPath), length, lastWrite, change, volume, fileId, Convert.ToHexStringLower(sha.GetHashAndReset()));
+    }
+
+    private static void ReadExactly(Microsoft.Win32.SafeHandles.SafeFileHandle handle, byte[] buffer, long offset)
+    {
+        var done = 0;
+        while (done < buffer.Length)
+        {
+            var read = RandomAccess.Read(handle, buffer.AsSpan(done), offset + done);
+            if (read <= 0)
+            {
+                throw new EndOfStreamException("The file ended while reading its identity.");
+            }
+
+            done += read;
+        }
+    }
+}
+
+/// <summary>Key of the by-file map: SHA-256 over every <see cref="FileIdentity"/> field (path compared case-insensitively).</summary>
+internal static class FileFingerprint
+{
+    public static string Compute(FileIdentity identity)
+    {
+        ArgumentNullException.ThrowIfNull(identity);
         var text = string.Create(
             CultureInfo.InvariantCulture,
-            $"{fullPath.ToUpperInvariant()}|{length}|{lastWriteUtcTicks}");
+            $"v2|{identity.FullPath.ToUpperInvariant()}|{identity.Length}|{identity.LastWriteUtcTicks}|{identity.ChangeTimeTicks}|{identity.VolumeSerial}|{identity.FileId}|{identity.HeadTailSha256}");
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     }
 }

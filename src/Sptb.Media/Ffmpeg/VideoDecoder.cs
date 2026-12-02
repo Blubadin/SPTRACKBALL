@@ -34,6 +34,7 @@ internal sealed unsafe class VideoDecoder : IDisposable
     private bool _draining;
     private bool _atEnd;
     private bool _positioned;
+    private long _seekKeyPts;
     private FrameIndex? _index;
     private DecodeSequenceChecker? _checker;
 
@@ -186,6 +187,9 @@ internal sealed unsafe class VideoDecoder : IDisposable
         _positioned = false;
     }
 
+    /// <summary>Forgets the decode position so the next request seeks again (after any failure mid-decode).</summary>
+    public void Invalidate() => _positioned = false;
+
     /// <summary>True when decoding on reaches <paramref name="target"/> without passing a closer keyframe.</summary>
     public bool CanContinueTo(int target)
     {
@@ -223,6 +227,7 @@ internal sealed unsafe class VideoDecoder : IDisposable
 
             if (ReadUntilKeyframePacket(keyframe))
             {
+                _seekKeyPts = keyframe.Pts;
                 _checker!.ResetAfterSeek(index.FirstFrameAtOrAfter(keyframe.Pts));
                 _positioned = true;
                 return;
@@ -263,10 +268,19 @@ internal sealed unsafe class VideoDecoder : IDisposable
                     throw new FrameIndexMismatchException("The decoder produced a frame without a PTS.");
                 }
 
-                if ((_frame->flags & ffmpeg.AV_FRAME_FLAG_DISCARD) != 0 || RequireIndex().IsDiscardedPts(pts))
+                // Outside the edit list, or an open-GOP leading frame (presented before the keyframe the decode started
+                // from, so its references were never decoded): never shown, never cached.
+                if ((_frame->flags & ffmpeg.AV_FRAME_FLAG_DISCARD) != 0 || RequireIndex().IsDiscardedPts(pts) || pts < _seekKeyPts)
                 {
                     ffmpeg.av_frame_unref(_frame);
                     continue;
+                }
+
+                if ((_frame->flags & ffmpeg.AV_FRAME_FLAG_CORRUPT) != 0)
+                {
+                    throw new InvalidDataException(string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"The decoder marked the frame with PTS {pts} as corrupt; it is not shown."));
                 }
 
                 frameIndex = checker.Accept(pts);

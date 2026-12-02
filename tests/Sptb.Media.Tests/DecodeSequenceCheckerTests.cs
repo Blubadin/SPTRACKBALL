@@ -26,12 +26,13 @@ public sealed class DecodeSequenceCheckerTests
     }
 
     [Fact]
-    public void Leading_frames_before_the_keyframe_are_allowed_after_a_seek()
+    public void A_first_frame_before_the_expected_one_is_an_error()
     {
+        // Review S2: open-GOP leading frames are dropped by the decoder (PTS below the seek keyframe), so the checker
+        // must see exactly the expected first frame; anything earlier could carry broken pixels.
         var checker = new DecodeSequenceChecker(Index());
         checker.ResetAfterSeek(expectedFirstFrame: 3);
-        Assert.Equal(2, checker.Accept(2));
-        Assert.Equal(3, checker.Accept(3));
+        Assert.Throws<FrameIndexMismatchException>(() => checker.Accept(2));
     }
 
     [Fact]

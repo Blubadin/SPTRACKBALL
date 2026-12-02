@@ -132,7 +132,10 @@ function Verify-Fixture {
     }
 
     $distinctIntervals = New-Object System.Collections.Generic.HashSet[double]
-    for ($i = 1; $i -lt $ptsList.Count; $i++) {
+    # The probe stops after 300 packets; with B-frames (and open GOPs) the last few decoded frames can be missing,
+    # so the tail of the list is not used for the interval check.
+    $usable = [Math]::Max(2, $ptsList.Count - 10)
+    for ($i = 1; $i -lt $usable; $i++) {
         $dt = [Math]::Round($ptsList[$i] - $ptsList[$i - 1], 4)
         [void]$distinctIntervals.Add($dt)
     }
@@ -319,6 +322,21 @@ if (Test-Wanted "cfr-4k-60s.mp4") {
         "-movflags", "+faststart"
     )
     $generated.Add(@{ Path = $p; Vfr = $false; BFrames = $true; Width = 3840; Height = 2160; Strip = "crop=1408:160:0:0,scale=704:80:flags=area" })
+}
+
+# open-gop.mp4: 60 s CFR 1080p with x264 open GOPs (GOP 50, 3 B-frames). Leading B-frames after each recovery
+# I-frame reference the previous GOP, so a decoder started at that I-frame must not show them.
+if (Test-Wanted "open-gop.mp4") {
+    $p = Invoke-FfmpegGenerate -Name "open-gop.mp4" -FfmpegArgs @(
+        "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=25:duration=60",
+        "-vf", $vfCfr,
+        "-r", "25",
+        "-c:v", "libx264", "-preset", "superfast", "-crf", "25", "-pix_fmt", "yuv420p",
+        "-g", "50", "-bf", "3", "-x264-params", "scenecut=0:bframes=3:b_adapt=0:open_gop=1",
+        "-movflags", "+faststart"
+    )
+    $generated.Add(@{ Path = $p; Vfr = $false; BFrames = $true })
 }
 
 # rotated.mp4: 2 s, 640x360, stream-copied with a 90 degree display matrix. The player must refuse it

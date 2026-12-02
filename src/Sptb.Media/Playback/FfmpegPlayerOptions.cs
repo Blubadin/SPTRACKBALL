@@ -41,3 +41,4 @@ public sealed record OpenReport(
     double HashMilliseconds,
     double ScanMilliseconds,
     double EdgeCheckMilliseconds);
+

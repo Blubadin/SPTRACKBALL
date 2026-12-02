@@ -17,6 +17,7 @@ public sealed class FrameAccuracyTests(ITestOutputHelper output)
     private const string EditList = "fixtures-video/edit-list.mp4";
     private const string Vfr = "fixtures-video/vfr.mp4";
     private const string FourK = "fixtures-video/cfr-4k-60s.mp4";
+    private const string OpenGop = "fixtures-video/open-gop.mp4";
 
     /// <summary>Barcode on frame 0 of edit-list.mp4 (scripts/make-frame-fixtures.ps1, $EditListBarcodeOffset).</summary>
     internal const int EditListOffset = 112;
@@ -35,6 +36,12 @@ public sealed class FrameAccuracyTests(ITestOutputHelper output)
 
     [MediaFact(FourK)]
     public Task Random_seeks_4k() => RandomSeeks(FourK, 0);
+
+    [MediaFact(OpenGop)]
+    public Task Random_seeks_open_gop() => RandomSeeks(OpenGop, 0);
+
+    [MediaFact(OpenGop)]
+    public Task Backward_steps_open_gop() => BackwardSteps(OpenGop, 0);
 
     [MediaFact(LongGop)]
     public Task Backward_steps_long_gop() => BackwardSteps(LongGop, 0);
@@ -75,7 +82,7 @@ public sealed class FrameAccuracyTests(ITestOutputHelper output)
     {
         using var h = new PlayerHarness();
         var info = await h.Player.OpenAsync(Path.Combine(TestPaths.DataDir, fixture), null, CancellationToken.None);
-        var keyframes = h.Player.KeyframeFrames().Where(k => k >= 1 && k + 99 < info.FrameCount).ToArray();
+        var keyframes = h.Player.KeyframeFrames().Where(k => k >= 100 && k + 99 < info.FrameCount).ToArray();
         Assert.NotEmpty(keyframes);
         var rng = new Random(7);
         var exact = 0;
@@ -86,6 +93,7 @@ public sealed class FrameAccuracyTests(ITestOutputHelper output)
             // Start just after a keyframe so the 100 steps back always cross that GOP boundary.
             var keyframe = keyframes[rng.Next(keyframes.Length)];
             var start = keyframe + rng.Next(0, 99);
+            Assert.True(start - 100 >= 0);
             await h.SeekAsync(start);
             for (var step = 1; step <= 100; step++)
             {

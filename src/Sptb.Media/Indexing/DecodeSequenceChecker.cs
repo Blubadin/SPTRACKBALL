@@ -22,8 +22,8 @@ internal sealed class DecodeSequenceChecker
     public int LastFrame { get; private set; }
 
     /// <summary>
-    /// Starts a new decode run at a keyframe. The first shown frame may come before <paramref name="expectedFirstFrame"/>
-    /// (leading frames of an open GOP) but never after it.
+    /// Starts a new decode run at a keyframe. The first frame accepted must be exactly <paramref name="expectedFirstFrame"/>:
+    /// open-GOP leading frames (PTS below the keyframe, possibly broken) are dropped by the decoder before they get here.
     /// </summary>
     public void ResetAfterSeek(int expectedFirstFrame)
     {
@@ -44,11 +44,11 @@ internal sealed class DecodeSequenceChecker
 
         if (LastFrame < 0)
         {
-            if (frame > _expectedFirst)
+            if (frame != _expectedFirst)
             {
                 throw new FrameIndexMismatchException(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"After seeking, the first decoded frame was {frame} but frame {_expectedFirst} was expected first; frames were skipped."));
+                    $"After seeking, the first decoded frame was {frame} but exactly frame {_expectedFirst} was expected first."));
             }
         }
         else if (frame != LastFrame + 1)

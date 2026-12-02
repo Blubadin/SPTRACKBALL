@@ -156,7 +156,10 @@ public sealed class VideoBehaviourTests(ITestOutputHelper output)
         }
         finally
         {
-            Directory.Delete(cacheDir, recursive: true);
+            if (Directory.Exists(cacheDir))
+            {
+                Directory.Delete(cacheDir, recursive: true);
+            }
         }
     }
 
@@ -341,7 +344,10 @@ public sealed class VideoBehaviourTests(ITestOutputHelper output)
         }
         finally
         {
-            Directory.Delete(cacheDir, recursive: true);
+            if (Directory.Exists(cacheDir))
+            {
+                Directory.Delete(cacheDir, recursive: true);
+            }
         }
     }
 

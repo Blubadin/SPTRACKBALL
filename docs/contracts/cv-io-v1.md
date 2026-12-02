@@ -69,7 +69,7 @@
 **ไฟล์ทดสอบร่วม:** T13 ต้องรันชุดทดสอบกับไฟล์ทดสอบแถบรหัสเฟรมของ T05m (CFR ทั้งสองแบบและไฟล์ที่มี edit list) แล้วยืนยันว่าเฟรม N ของ CV คือภาพเฟรม N ที่อ่านจากแถบรหัส
 
 **VFR:**
-- CV ปฏิเสธด้วย `code="vfr_not_supported"` โดยใช้กฎ CFR เดียวกับ `VideoInfo.IsConstantFrameRate`: ทุกช่วง PTS เท่ากับค่ามัธยฐานภายใน ±1 tick
+- CV ปฏิเสธด้วย `code="vfr_not_supported"` โดยใช้กฎ CFR เดียวกับ `VideoInfo.IsConstantFrameRate`: ทุกช่วง PTS เท่ากับค่ามัธยฐานล่าง (lower median = ค่าที่ตำแหน่ง ⌊(n−1)/2⌋ ของช่วง PTS ที่เรียงแล้ว)ภายใน ±1 tick
 - การแปลงเป็น CFR ยังไม่มีเจ้าของงาน (บันทึกเป็นงานค้างใน MASTER)
 
 ## 4. ข้อความ (stdout, JSON Lines, UTF-8)

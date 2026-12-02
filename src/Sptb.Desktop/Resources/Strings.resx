@@ -12,7 +12,214 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
-  <data name="AppTitle" xml:space="preserve">
+  <data name="App_Title" xml:space="preserve">
     <value>SPTRACKBALL</value>
+  </data>
+  <data name="Shell_Theme_ToLight" xml:space="preserve">
+    <value>Light theme</value>
+  </data>
+  <data name="Shell_Theme_ToDark" xml:space="preserve">
+    <value>Dark theme</value>
+  </data>
+  <data name="Shell_Theme_Help" xml:space="preserve">
+    <value>Switch between the dark and the light theme</value>
+  </data>
+  <data name="Shell_Language_Other" xml:space="preserve">
+    <value>ไทย</value>
+  </data>
+  <data name="Shell_Language_Help" xml:space="preserve">
+    <value>Switch the language to Thai</value>
+  </data>
+  <data name="Shell_PageBar" xml:space="preserve">
+    <value>Workspaces</value>
+  </data>
+  <data name="Nav_Page_Import" xml:space="preserve">
+    <value>Import</value>
+  </data>
+  <data name="Nav_Page_Calibrate" xml:space="preserve">
+    <value>Calibrate</value>
+  </data>
+  <data name="Nav_Page_Tag" xml:space="preserve">
+    <value>Tag</value>
+  </data>
+  <data name="Nav_Page_Review" xml:space="preserve">
+    <value>Review Tracks</value>
+  </data>
+  <data name="Nav_Page_Analyze" xml:space="preserve">
+    <value>Analyze</value>
+  </data>
+  <data name="Nav_Page_Present" xml:space="preserve">
+    <value>Present</value>
+  </data>
+  <data name="Nav_Shortcut" xml:space="preserve">
+    <value>Ctrl+{0}</value>
+  </data>
+  <data name="Nav_Page_Help" xml:space="preserve">
+    <value>{0} (Ctrl+{1})</value>
+  </data>
+  <data name="Status_Project" xml:space="preserve">
+    <value>Project: {0}</value>
+  </data>
+  <data name="Status_NoProject" xml:space="preserve">
+    <value>No project yet (T06)</value>
+  </data>
+  <data name="Status_Frame" xml:space="preserve">
+    <value>Frame {0}</value>
+  </data>
+  <data name="Status_FrameNone" xml:space="preserve">
+    <value>Frame: none</value>
+  </data>
+  <data name="Status_Timecode" xml:space="preserve">
+    <value>Time {0}</value>
+  </data>
+  <data name="Status_TimecodeUnknown" xml:space="preserve">
+    <value>Time: UNKNOWN (not CFR)</value>
+  </data>
+  <data name="Status_TimecodeNone" xml:space="preserve">
+    <value>Time: none</value>
+  </data>
+  <data name="Status_Gpu" xml:space="preserve">
+    <value>GPU: not checked yet (T15)</value>
+  </data>
+  <data name="Status_Player_Simulated" xml:space="preserve">
+    <value>Test player (simulated, T05m pending)</value>
+  </data>
+  <data name="Status_Player_Real" xml:space="preserve">
+    <value>Video player ready</value>
+  </data>
+  <data name="Import_Title" xml:space="preserve">
+    <value>Import video</value>
+  </data>
+  <data name="Import_Hint" xml:space="preserve">
+    <value>Choose a video file to read its size, frame rate, frame count and video ID. Saving it into a project comes with T06.</value>
+  </data>
+  <data name="Import_Choose" xml:space="preserve">
+    <value>Choose video file…</value>
+  </data>
+  <data name="Import_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Import_DialogTitle" xml:space="preserve">
+    <value>Choose a video file</value>
+  </data>
+  <data name="Import_DialogFilter" xml:space="preserve">
+    <value>Video files|*.mp4;*.mov;*.mkv;*.avi;*.m4v;*.mts|All files|*.*</value>
+  </data>
+  <data name="Import_NoFile" xml:space="preserve">
+    <value>No file chosen yet.</value>
+  </data>
+  <data name="Import_Opening" xml:space="preserve">
+    <value>Reading the file and building the frame index…</value>
+  </data>
+  <data name="Import_Opened" xml:space="preserve">
+    <value>Opened. The Tag and Review Tracks pages show this video.</value>
+  </data>
+  <data name="Import_Cancelled" xml:space="preserve">
+    <value>Cancelled. Nothing was opened.</value>
+  </data>
+  <data name="Import_Failed" xml:space="preserve">
+    <value>Could not open the file. Nothing was opened.</value>
+  </data>
+  <data name="Import_SimulatedNote" xml:space="preserve">
+    <value>Test player: size, frame rate and frame count are simulated until the real player (T05m) is connected. The video ID is the real SHA-256 of the file.</value>
+  </data>
+  <data name="Import_Label_File" xml:space="preserve">
+    <value>File</value>
+  </data>
+  <data name="Import_Label_Size" xml:space="preserve">
+    <value>Size</value>
+  </data>
+  <data name="Import_Label_FrameRate" xml:space="preserve">
+    <value>Frame rate</value>
+  </data>
+  <data name="Import_Label_FrameCount" xml:space="preserve">
+    <value>Frames</value>
+  </data>
+  <data name="Import_Label_Duration" xml:space="preserve">
+    <value>Duration</value>
+  </data>
+  <data name="Import_Label_RateMode" xml:space="preserve">
+    <value>Frame timing</value>
+  </data>
+  <data name="Import_Label_VideoId" xml:space="preserve">
+    <value>Video ID (SHA-256)</value>
+  </data>
+  <data name="Import_Value_Size" xml:space="preserve">
+    <value>{0} × {1} px</value>
+  </data>
+  <data name="Import_Value_FrameRate" xml:space="preserve">
+    <value>{0} fps ({1}/{2})</value>
+  </data>
+  <data name="Import_Value_FrameCount" xml:space="preserve">
+    <value>{0} frames</value>
+  </data>
+  <data name="Import_Value_Cfr" xml:space="preserve">
+    <value>Constant (CFR)</value>
+  </data>
+  <data name="Import_Value_Vfr" xml:space="preserve">
+    <value>Variable (VFR): times show as UNKNOWN</value>
+  </data>
+  <data name="Page_Calibrate_Body" xml:space="preserve">
+    <value>Task T16 fills this page: click at least 4 known points on the pitch, check the error and see the 2D mini-map.</value>
+  </data>
+  <data name="Page_Tag_Body" xml:space="preserve">
+    <value>Tasks T07–T12 add the match setup, code panel, gamepad, timeline, clips and pitch taps here.</value>
+  </data>
+  <data name="Page_Review_Body" xml:space="preserve">
+    <value>Task T18 draws boxes, IDs and the ball path over the video here and lets you merge or split IDs.</value>
+  </data>
+  <data name="Page_Analyze_Body" xml:space="preserve">
+    <value>Tasks T20–T22 and T27 fill this page: overview, shot map, passing network, heatmaps, team shape and physical data.</value>
+  </data>
+  <data name="Page_Present_Body" xml:space="preserve">
+    <value>Tasks T11 and T23 fill this page: clip playlists, MP4 export and data export.</value>
+  </data>
+  <data name="Page_Pending" xml:space="preserve">
+    <value>Not built yet</value>
+  </data>
+  <data name="Video_Play" xml:space="preserve">
+    <value>Play (Space)</value>
+  </data>
+  <data name="Video_Pause" xml:space="preserve">
+    <value>Pause (Space)</value>
+  </data>
+  <data name="Video_StepBack" xml:space="preserve">
+    <value>Back 1 frame</value>
+  </data>
+  <data name="Video_StepForward" xml:space="preserve">
+    <value>Forward 1 frame</value>
+  </data>
+  <data name="Video_StepBack10" xml:space="preserve">
+    <value>Back 10 frames</value>
+  </data>
+  <data name="Video_StepForward10" xml:space="preserve">
+    <value>Forward 10 frames</value>
+  </data>
+  <data name="Video_Speed" xml:space="preserve">
+    <value>Speed</value>
+  </data>
+  <data name="Video_GoToFrame" xml:space="preserve">
+    <value>Frame number</value>
+  </data>
+  <data name="Video_Go" xml:space="preserve">
+    <value>Go</value>
+  </data>
+  <data name="Video_FrameShown" xml:space="preserve">
+    <value>Frame {0} / {1}</value>
+  </data>
+  <data name="Video_NoVideo" xml:space="preserve">
+    <value>No video open. Open one on the Import page (Ctrl+1).</value>
+  </data>
+  <data name="Video_BadFrame" xml:space="preserve">
+    <value>Type a frame number from 0 to {0}.</value>
+  </data>
+  <data name="Video_Error" xml:space="preserve">
+    <value>The video player reported a problem.</value>
+  </data>
+  <data name="Video_Overlay_TeamA" xml:space="preserve">
+    <value>Team A</value>
+  </data>
+  <data name="Video_Overlay_TeamB" xml:space="preserve">
+    <value>Team B</value>
   </data>
 </root>

@@ -44,3 +44,7 @@
 | Microsoft.NET.Test.Sdk | 17.14.1 | tests/Sptb.Media.Tests | MIT | – | https://github.com/microsoft/vstest | Claude (T05m) 2026-12-02 |
 | xunit | 2.9.3 | tests/Sptb.Media.Tests | Apache-2.0 | – | https://github.com/xunit/xunit | Claude (T05m) 2026-12-02 |
 | xunit.runner.visualstudio | 3.1.5 | tests/Sptb.Media.Tests | Apache-2.0 | – | https://github.com/xunit/visualstudio.xunit | Claude (T05m) 2026-12-02 |
+| Microsoft.NET.Test.Sdk | 17.14.1 | tests/Sptb.Desktop.Tests (T05) | MIT | – | https://github.com/microsoft/vstest | Claude (T05) 2026-12-02 |
+| xunit | 2.9.3 | tests/Sptb.Desktop.Tests (T05) | Apache-2.0 | – | https://github.com/xunit/xunit | Claude (T05) 2026-12-02 |
+| xunit.runner.visualstudio | 3.1.5 | tests/Sptb.Desktop.Tests (T05) | Apache-2.0 | – | https://github.com/xunit/visualstudio.xunit | Claude (T05) 2026-12-02 |
+| ฟอนต์ระบบ Windows: Leelawadee UI, Segoe UI, Segoe Fluent Icons / Segoe MDL2 Assets, Cascadia Mono / Consolas | มากับ Windows 10/11 | src/Sptb.Desktop (อ้างชื่อฟอนต์ใน Tokens.Shared.xaml เท่านั้น **ไม่ได้แจกจ่ายไฟล์ฟอนต์**) | ไลเซนส์ของ Windows (ไม่ได้รวมไฟล์ในแอป จึงไม่มีภาระแจกจ่าย) | – | https://learn.microsoft.com/typography/font-list/ | Claude (T05) 2026-12-02 |

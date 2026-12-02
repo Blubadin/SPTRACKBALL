@@ -1,0 +1,47 @@
+<!-- Adapted from SportScout v2 src/SportScout.Design/Themes/Tokens.Dark.xaml (read-only reference, C:\dev\SportScout); team and overlay tokens added for SPTRACKBALL.
+     Dark theme (default): low glare around the video. Every theme dictionary defines exactly the same keys and the contrast tests check every pair the UI draws. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="Surface.Canvas" Color="#141414"/>
+    <SolidColorBrush x:Key="Surface.Panel" Color="#1C1C1C"/>
+    <SolidColorBrush x:Key="Surface.Raised" Color="#242424"/>
+    <SolidColorBrush x:Key="Surface.Video" Color="#0E0E0E"/>
+
+    <SolidColorBrush x:Key="Text.Primary" Color="#EDEDED"/>
+    <SolidColorBrush x:Key="Text.Secondary" Color="#A8A8A8"/>
+    <SolidColorBrush x:Key="Text.Disabled" Color="#5E5E5E"/>
+    <SolidColorBrush x:Key="Text.OnAccent" Color="#141414"/>
+    <SolidColorBrush x:Key="Text.OnVideo" Color="#E6E6E6"/>
+
+    <SolidColorBrush x:Key="Border.Subtle" Color="#2E2E2E"/>
+    <SolidColorBrush x:Key="Border.Strong" Color="#454545"/>
+    <SolidColorBrush x:Key="Border.Control" Color="#757575"/>
+    <SolidColorBrush x:Key="Border.Hover" Color="#A8A8A8"/>
+
+    <SolidColorBrush x:Key="Accent.Default" Color="#F2F2F2"/>
+    <SolidColorBrush x:Key="Accent.Hover" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Accent.Pressed" Color="#D6D6D6"/>
+    <SolidColorBrush x:Key="Accent.Subtle" Color="#303030"/>
+
+    <SolidColorBrush x:Key="Focus.Ring" Color="#4CC2FF"/>
+
+    <SolidColorBrush x:Key="Control.Hover" Color="#2C2C2C"/>
+    <SolidColorBrush x:Key="Control.Pressed" Color="#363636"/>
+    <SolidColorBrush x:Key="Control.Disabled.Background" Color="#1F1F1F"/>
+
+    <SolidColorBrush x:Key="Status.Success" Color="#6FCB84"/>
+    <SolidColorBrush x:Key="Status.Warning" Color="#E3B341"/>
+    <SolidColorBrush x:Key="Status.Error" Color="#FF8A80"/>
+    <SolidColorBrush x:Key="Status.Info" Color="#9FB3C8"/>
+    <SolidColorBrush x:Key="Status.Success.Surface" Color="#1E2F23"/>
+    <SolidColorBrush x:Key="Status.Warning.Surface" Color="#33290F"/>
+    <SolidColorBrush x:Key="Status.Error.Surface" Color="#3A1F1C"/>
+    <SolidColorBrush x:Key="Status.Info.Surface" Color="#232B35"/>
+
+    <!-- Team colours for text, chips and lines on the UI surfaces (orange / blue: told apart with the common colour-vision deficiencies). -->
+    <SolidColorBrush x:Key="Team.A" Color="#FF9E4A"/>
+    <SolidColorBrush x:Key="Team.B" Color="#5CB8FF"/>
+    <!-- Overlay colours drawn over the video: the same in every theme because the video area is always dark. -->
+    <SolidColorBrush x:Key="Overlay.TeamA" Color="#FF9E4A"/>
+    <SolidColorBrush x:Key="Overlay.TeamB" Color="#5CB8FF"/>
+</ResourceDictionary>

@@ -1,11 +1,128 @@
 <Window x:Class="Sptb.Desktop.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:res="clr-namespace:Sptb.Desktop.Resources"
-        Title="{x:Static res:Strings.AppTitle}"
-        AutomationProperties.AutomationId="MainWindow"
-        Width="1280"
-        Height="800"
-        WindowStartupLocation="CenterScreen">
-    <Grid AutomationProperties.AutomationId="MainRoot" />
+        xmlns:loc="clr-namespace:Sptb.Desktop.Localization"
+        xmlns:pages="clr-namespace:Sptb.Desktop.Pages"
+        Title="{loc:Tr App_Title}"
+        AutomationProperties.AutomationId="Shell.Window"
+        Width="1440"
+        Height="900"
+        MinWidth="1024"
+        MinHeight="640"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource Surface.Canvas}"
+        Foreground="{DynamicResource Text.Primary}"
+        FontFamily="{DynamicResource Font.Family.Ui}"
+        FontSize="{DynamicResource Font.Size.Body}"
+        UseLayoutRounding="True">
+    <!-- Shell (F-07): header, current page, bottom page bar (Ctrl+1..6), status bar. DataContext: ShellViewModel. -->
+    <Window.Resources>
+        <DataTemplate DataType="{x:Type pages:ImportPageViewModel}">
+            <pages:ImportPage AutomationProperties.AutomationId="Page.Import"/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type pages:PlaceholderPageViewModel}">
+            <pages:PlaceholderPage AutomationProperties.AutomationId="{Binding AutomationId}"/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type pages:VideoPageViewModel}">
+            <pages:VideoPage AutomationProperties.AutomationId="{Binding AutomationId}"/>
+        </DataTemplate>
+
+        <!-- Page-bar item: icon, name and shortcut; the active page gets the raised surface and an accent bar (not colour alone: the bar is a shape). -->
+        <Style x:Key="PageBar.Item" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}"/>
+            <Setter Property="FontFamily" Value="{DynamicResource Font.Family.Ui}"/>
+            <Setter Property="MinWidth" Value="112"/>
+            <Setter Property="MinHeight" Value="52"/>
+            <Setter Property="Margin" Value="2,0"/>
+            <Setter Property="FocusVisualStyle" Value="{DynamicResource Focus.Visual}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Root" Background="{DynamicResource Surface.Transparent}" CornerRadius="{DynamicResource Radius.Control}" Padding="12,4">
+                            <Grid>
+                                <Rectangle x:Name="Indicator" Height="3" VerticalAlignment="Top" Margin="8,-4,8,0" RadiusX="1.5" RadiusY="1.5"
+                                           Fill="{DynamicResource Accent.Default}" Visibility="Hidden"/>
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Glyph}" Style="{StaticResource TextStyle.Icon}" FontSize="{DynamicResource Font.Size.PageIcon}"/>
+                                    <TextBlock Text="{Binding Title}" HorizontalAlignment="Center" FontSize="{DynamicResource Font.Size.Dense}" Margin="0,2,0,0"/>
+                                    <TextBlock Text="{Binding ShortcutText}" HorizontalAlignment="Center" FontSize="{DynamicResource Font.Size.Caption}"
+                                               Foreground="{DynamicResource Text.Secondary}"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource Control.Hover}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Text.Primary}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Root" Property="Background" Value="{DynamicResource Accent.Subtle}"/>
+                                <Setter TargetName="Indicator" Property="Visibility" Value="Visible"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Text.Primary}"/>
+                                <Setter Property="FontWeight" Value="{DynamicResource Font.Weight.SemiBold}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Border Grid.Row="0" Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="16,6">
+            <DockPanel LastChildFill="False">
+                <TextBlock DockPanel.Dock="Left" Text="{Binding AppTitle}" FontWeight="{DynamicResource Font.Weight.SemiBold}"
+                           FontSize="{DynamicResource Font.Size.Subtitle}" VerticalAlignment="Center"/>
+                <TextBlock DockPanel.Dock="Left" Text="/" Foreground="{DynamicResource Text.Secondary}" Margin="10,0" VerticalAlignment="Center"/>
+                <TextBlock DockPanel.Dock="Left" AutomationProperties.AutomationId="Shell.PageTitle" Text="{Binding PageTitle}"
+                           FontSize="{DynamicResource Font.Size.Subtitle}" VerticalAlignment="Center"/>
+                <Button DockPanel.Dock="Right" AutomationProperties.AutomationId="Shell.LanguageToggle" Style="{StaticResource Button.Quiet}"
+                        Content="{Binding LanguageToggleText}" Command="{Binding ToggleLanguageCommand}" ToolTip="{loc:Tr Shell_Language_Help}" Margin="4,0,0,0"/>
+                <Button DockPanel.Dock="Right" AutomationProperties.AutomationId="Shell.ThemeToggle" Style="{StaticResource Button.Quiet}"
+                        Content="{Binding ThemeToggleText}" Command="{Binding ToggleThemeCommand}" ToolTip="{loc:Tr Shell_Theme_Help}"/>
+            </DockPanel>
+        </Border>
+
+        <!-- Current page -->
+        <ContentControl Grid.Row="1" AutomationProperties.AutomationId="Shell.Content" Content="{Binding CurrentPage}" Focusable="False"/>
+
+        <!-- Page bar (Resolve-like, bottom) -->
+        <Border Grid.Row="2" Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" Padding="8,6">
+            <ItemsControl AutomationProperties.AutomationId="Nav.Bar" AutomationProperties.Name="{loc:Tr Shell_PageBar}" ItemsSource="{Binding Workspaces}"
+                          HorizontalAlignment="Center" Focusable="False">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal"/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <RadioButton GroupName="Workspaces" Style="{StaticResource PageBar.Item}" IsChecked="{Binding IsActive, Mode=TwoWay}"
+                                     AutomationProperties.AutomationId="{Binding AutomationId}" AutomationProperties.Name="{Binding HelpText}" ToolTip="{Binding HelpText}"/>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Border>
+
+        <!-- Status bar -->
+        <Border Grid.Row="3" Background="{DynamicResource Surface.Canvas}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0">
+            <DockPanel LastChildFill="False">
+                <TextBlock DockPanel.Dock="Left" AutomationProperties.AutomationId="Status.Project" Text="{Binding ProjectText}" Style="{StaticResource TextStyle.Status}"/>
+                <TextBlock DockPanel.Dock="Left" AutomationProperties.AutomationId="Status.Frame" Text="{Binding FrameText}" Style="{StaticResource TextStyle.Status}"
+                           FontFamily="{DynamicResource Font.Family.Mono}"/>
+                <TextBlock DockPanel.Dock="Left" AutomationProperties.AutomationId="Status.Timecode" Text="{Binding TimecodeText}" Style="{StaticResource TextStyle.Status}"
+                           FontFamily="{DynamicResource Font.Family.Mono}"/>
+                <TextBlock DockPanel.Dock="Right" AutomationProperties.AutomationId="Status.Gpu" Text="{Binding GpuText}" Style="{StaticResource TextStyle.Status}"/>
+                <TextBlock DockPanel.Dock="Right" AutomationProperties.AutomationId="Status.Player" Text="{Binding PlayerText}" Style="{StaticResource TextStyle.Status}"/>
+            </DockPanel>
+        </Border>
+    </Grid>
 </Window>

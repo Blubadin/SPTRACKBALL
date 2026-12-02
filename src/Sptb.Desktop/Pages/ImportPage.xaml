@@ -1,0 +1,80 @@
+<UserControl x:Class="Sptb.Desktop.Pages.ImportPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:Sptb.Desktop.Localization">
+    <!-- Import page. DataContext: ImportPageViewModel. -->
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="Visible"/>
+    </UserControl.Resources>
+    <ScrollViewer AutomationProperties.AutomationId="Page.Import.Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="32,24" MaxWidth="980" HorizontalAlignment="Left">
+            <TextBlock Text="{loc:Tr Import_Title}" Style="{StaticResource TextStyle.Title}"/>
+            <TextBlock Text="{loc:Tr Import_Hint}" Style="{StaticResource TextStyle.Secondary}" Margin="0,6,0,16"/>
+
+            <Border Background="{DynamicResource Status.Info.Surface}" BorderBrush="{DynamicResource Status.Info}" BorderThickness="1"
+                    CornerRadius="{DynamicResource Radius.Card}" Padding="12,8" Margin="0,0,0,16"
+                    Visibility="{Binding ShowSimulatedNote, Converter={StaticResource Visible}}">
+                <TextBlock AutomationProperties.AutomationId="Import.SimulatedNote" Text="{loc:Tr Import_SimulatedNote}" Style="{StaticResource TextStyle.Body}"
+                           FontSize="{DynamicResource Font.Size.Dense}"/>
+            </Border>
+
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                <Button AutomationProperties.AutomationId="Import.ChooseFile" Style="{StaticResource Button.Primary}" Content="{loc:Tr Import_Choose}"
+                        Command="{Binding ChooseFileCommand}" Margin="0,0,8,0"/>
+                <Button AutomationProperties.AutomationId="Import.Cancel" Content="{loc:Tr Import_Cancel}" Command="{Binding CancelCommand}"
+                        Visibility="{Binding IsBusy, Converter={StaticResource Visible}}"/>
+            </StackPanel>
+
+            <ProgressBar AutomationProperties.AutomationId="Import.Progress" IsIndeterminate="{Binding IsBusy}" Margin="0,0,0,8"
+                         Visibility="{Binding IsBusy, Converter={StaticResource Visible}}"/>
+            <TextBlock AutomationProperties.AutomationId="Import.Status" Text="{Binding StatusText}" Margin="0,0,0,16">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource TextStyle.Body}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasError}" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource Status.Error}"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+            <TextBlock AutomationProperties.AutomationId="Import.ErrorDetail" Text="{Binding ErrorDetail}" Style="{StaticResource TextStyle.Secondary}"
+                       Margin="0,-12,0,16" Visibility="{Binding HasError, Converter={StaticResource Visible}}"/>
+
+            <Border Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
+                    CornerRadius="{DynamicResource Radius.Card}" Padding="16,12"
+                    Visibility="{Binding HasInfo, Converter={StaticResource Visible}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Text="{loc:Tr Import_Label_File}" Style="{StaticResource TextStyle.Label}"/>
+                    <TextBlock Grid.Row="0" Grid.Column="1" AutomationProperties.AutomationId="Import.Info.File" Text="{Binding FileText}" Style="{StaticResource TextStyle.Value}"/>
+                    <TextBlock Grid.Row="1" Text="{loc:Tr Import_Label_Size}" Style="{StaticResource TextStyle.Label}"/>
+                    <TextBlock Grid.Row="1" Grid.Column="1" AutomationProperties.AutomationId="Import.Info.Size" Text="{Binding SizeText}" Style="{StaticResource TextStyle.Value}"/>
+                    <TextBlock Grid.Row="2" Text="{loc:Tr Import_Label_FrameRate}" Style="{StaticResource TextStyle.Label}"/>
+                    <TextBlock Grid.Row="2" Grid.Column="1" AutomationProperties.AutomationId="Import.Info.FrameRate" Text="{Binding FrameRateText}" Style="{StaticResource TextStyle.Value}"/>
+                    <TextBlock Grid.Row="3" Text="{loc:Tr Import_Label_FrameCount}" Style="{StaticResource TextStyle.Label}"/>
+                    <TextBlock Grid.Row="3" Grid.Column="1" AutomationProperties.AutomationId="Import.Info.FrameCount" Text="{Binding FrameCountText}" Style="{StaticResource TextStyle.Value}"/>
+                    <TextBlock Grid.Row="4" Text="{loc:Tr Import_Label_Duration}" Style="{StaticResource TextStyle.Label}"/>
+                    <TextBlock Grid.Row="4" Grid.Column="1" AutomationProperties.AutomationId="Import.Info.Duration" Text="{Binding DurationText}" Style="{StaticResource TextStyle.Value}"/>
+                    <TextBlock Grid.Row="5" Text="{loc:Tr Import_Label_RateMode}" Style="{StaticResource TextStyle.Label}"/>
+                    <TextBlock Grid.Row="5" Grid.Column="1" AutomationProperties.AutomationId="Import.Info.RateMode" Text="{Binding RateModeText}" Style="{StaticResource TextStyle.Value}"/>
+                    <TextBlock Grid.Row="6" Text="{loc:Tr Import_Label_VideoId}" Style="{StaticResource TextStyle.Label}"/>
+                    <TextBox Grid.Row="6" Grid.Column="1" AutomationProperties.AutomationId="Import.Info.VideoId" Text="{Binding VideoIdText, Mode=OneWay}" IsReadOnly="True"
+                             FontFamily="{DynamicResource Font.Family.Mono}" AutomationProperties.Name="{loc:Tr Import_Label_VideoId}" Margin="0,2"/>
+                </Grid>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

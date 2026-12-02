@@ -32,6 +32,10 @@ public sealed class ReviewFixTests : IDisposable
     {
         public event EventHandler<FrameShownEventArgs>? FrameShown;
 
+#pragma warning disable CS0067 // never raised: this player never plays
+        public event EventHandler<PlaybackStateChangedEventArgs>? PlaybackStateChanged;
+#pragma warning restore CS0067
+
         public VideoInfo? Info { get; private set; }
 
         public long CurrentFrame => -1;
@@ -40,7 +44,7 @@ public sealed class ReviewFixTests : IDisposable
 
         public double Speed { get; set; } = 1;
 
-        public Task<VideoInfo> OpenAsync(string absolutePath, CancellationToken cancellationToken)
+        public Task<VideoInfo> OpenAsync(string absolutePath, IProgress<double>? indexProgress, CancellationToken cancellationToken)
         {
             if (openError is not null)
             {
@@ -48,7 +52,18 @@ public sealed class ReviewFixTests : IDisposable
                 return Task.FromException<VideoInfo>(openError);
             }
 
-            Info = new VideoInfo("ab", 320, 180, 100, 25, 1, true, TimeSpan.FromSeconds(4));
+            Info = new VideoInfo(
+                VideoId: "ab",
+                Width: 320,
+                Height: 180,
+                FrameCount: 100,
+                TimeBaseNumerator: 1,
+                TimeBaseDenominator: 25,
+                FrameRateNumerator: 25,
+                FrameRateDenominator: 1,
+                IsConstantFrameRate: true,
+                Duration: TimeSpan.FromSeconds(4),
+                PtsSha256: "cd");
             return Task.FromResult(Info);
         }
 
@@ -94,7 +109,7 @@ public sealed class ReviewFixTests : IDisposable
     {
         using var player = new FakeVideoPlayer();
         Assert.Throws<InvalidOperationException>(() => player.Speed = 2.0);
-        await player.OpenAsync(_file, CancellationToken.None);
+        await player.OpenAsync(_file, null, CancellationToken.None);
         player.Speed = 2.0;
         Assert.Equal(2.0, player.Speed);
     }
@@ -105,7 +120,7 @@ public sealed class ReviewFixTests : IDisposable
         using var player = new FakeVideoPlayer(320, 180, 100, 25, 1);
         using var video = new VideoViewModel(player, new DispatcherUiDispatcher(Sta.Dispatcher));
         video.SelectedSpeed = video.Speeds[^1]; // 2x, nothing open: must not throw, must not be lost
-        var info = await player.OpenAsync(_file, CancellationToken.None);
+        var info = await player.OpenAsync(_file, null, CancellationToken.None);
         await video.OnOpenedAsync(info);
         Assert.Equal(2.0, player.Speed);
         Assert.Equal(2.0, video.SelectedSpeed.Value);
@@ -135,7 +150,7 @@ public sealed class ReviewFixTests : IDisposable
             // First a good open, then a failing re-open of another file: the old video must not stay on screen as if it were the new one.
             var good = new FakeVideoPlayer(320, 180, 100, 25, 1);
             using var video = new VideoViewModel(good, new DispatcherUiDispatcher(Sta.Dispatcher));
-            await video.OnOpenedAsync(await good.OpenAsync(_file, CancellationToken.None));
+            await video.OnOpenedAsync(await good.OpenAsync(_file, null, CancellationToken.None));
             Assert.True(video.HasVideo);
 
             Exception error = kind switch
@@ -168,7 +183,7 @@ public sealed class ReviewFixTests : IDisposable
     {
         using var player = new FailingPlayer(null, new IOException("read error at frame 7"));
         using var video = new VideoViewModel(player, new DispatcherUiDispatcher(Sta.Dispatcher));
-        await video.OnOpenedAsync((await player.OpenAsync(_file, CancellationToken.None))!);
+        await video.OnOpenedAsync((await player.OpenAsync(_file, null, CancellationToken.None))!);
         Assert.False(string.IsNullOrEmpty(video.ErrorText));
         Assert.Equal("read error at frame 7", video.ErrorDetail);
 
@@ -247,7 +262,7 @@ public sealed class ReviewFixTests : IDisposable
     {
         using var player = new FakeVideoPlayer(320, 180, 200, 25, 1);
         using var video = new VideoViewModel(player, new DispatcherUiDispatcher(Sta.Dispatcher));
-        await video.OnOpenedAsync(await player.OpenAsync(_file, CancellationToken.None));
+        await video.OnOpenedAsync(await player.OpenAsync(_file, null, CancellationToken.None));
         await video.GoToFrameAsync(10);
         await Sta.DrainAsync();
         Assert.Equal(10, video.PresentedFrame);

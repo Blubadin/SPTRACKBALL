@@ -111,6 +111,36 @@ public static class Strings
     /// <summary>Key of "Cancelled. Nothing was opened.".</summary>
     public const string ImportCancelled = "Import_Cancelled";
 
+    /// <summary>Key of "Building the frame index: {0}%".</summary>
+    public const string ImportProgress = "Import_Progress";
+
+    /// <summary>Key of "The FFmpeg video library (LGPL DLLs) was not found, so no video can be opened. …".</summary>
+    public const string ImportLibraryMissing = "Import_LibraryMissing";
+
+    /// <summary>Key of "The FFmpeg DLLs that were found are not an LGPL build (GPL or nonfree), so they were refused …".</summary>
+    public const string ImportLibraryRefused = "Import_LibraryRefused";
+
+    /// <summary>Key of "Time base".</summary>
+    public const string ImportLabelTimeBase = "Import_Label_TimeBase";
+
+    /// <summary>Key of "Frame times hash (PTS SHA-256)".</summary>
+    public const string ImportLabelPtsHash = "Import_Label_PtsHash";
+
+    /// <summary>Key of "Video ID check".</summary>
+    public const string ImportLabelVideoIdCheck = "Import_Label_VideoIdCheck";
+
+    /// <summary>Key of "{0}/{1} s".</summary>
+    public const string ImportValueTimeBase = "Import_Value_TimeBase";
+
+    /// <summary>Key of "Full SHA-256 of the file, computed on this open".</summary>
+    public const string ImportValueVideoIdFull = "Import_Value_VideoIdFull";
+
+    /// <summary>Key of "Reused from an earlier open of the same unchanged file (not hashed again)".</summary>
+    public const string ImportValueVideoIdReused = "Import_Value_VideoIdReused";
+
+    /// <summary>Key of "UNKNOWN (this player does not say)".</summary>
+    public const string ImportValueVideoIdUnknown = "Import_Value_VideoIdUnknown";
+
     /// <summary>Key of "Could not open the file. Nothing was opened.".</summary>
     public const string ImportFailed = "Import_Failed";
 

@@ -31,6 +31,7 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
 
     private static readonly double[] SpeedValues = [0.25, 0.5, 1.0, 1.5, 2.0];
     private readonly IVideoPlayer _player;
+    private readonly IPlayerDiagnostics? _diagnostics;
     private readonly IUiDispatcher _ui;
     private readonly Func<VideoInfo, IReadOnlyList<OverlayBox>>? _overlays;
     private readonly FrameMailbox _mailbox = new();
@@ -40,6 +41,7 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
     private long? _pendingTarget;
     private VideoInfo? _info;
     private bool _isPlaying;
+    private bool _reachedEnd;
     private string _frameInput = string.Empty;
     private (string Key, long Max)? _inputError;
     private string? _errorDetail;
@@ -47,12 +49,13 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
     private bool _disposed;
 
     /// <summary>Creates the view model and starts listening to <paramref name="player"/>.</summary>
-    /// <param name="player">The player (the test player until T05m is merged).</param>
-    /// <param name="ui">Queues the paints on the UI thread.</param>
+    /// <param name="player">The player (the real <see cref="FfmpegVideoPlayer"/> in the app, the test player in tests).</param>
+    /// <param name="ui">Queues the paints and the playback-state changes on the UI thread.</param>
     /// <param name="overlays">Overlay boxes to show for an opened video (the test player's marker boxes; T18 brings real tracks).</param>
     public VideoViewModel(IVideoPlayer player, IUiDispatcher ui, Func<VideoInfo, IReadOnlyList<OverlayBox>>? overlays = null)
     {
         _player = player ?? throw new ArgumentNullException(nameof(player));
+        _diagnostics = PlayerDiagnostics.For(player);
         _ui = ui ?? throw new ArgumentNullException(nameof(ui));
         _overlays = overlays;
         Speeds = [.. SpeedValues.Select(v => new SpeedOption(v, string.Create(CultureInfo.InvariantCulture, $"{v:0.##}×")))];
@@ -66,6 +69,7 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
         StepForward10Command = new RelayCommand(_ => _ = StepAsync(10), _ => HasVideo);
         GoToFrameCommand = new RelayCommand(_ => _ = GoToTypedFrameAsync(), _ => HasVideo);
         _player.FrameShown += OnFrameShown;
+        _player.PlaybackStateChanged += OnPlaybackStateChanged;
     }
 
     /// <summary>Gets the picture last painted (null before the first frame).</summary>
@@ -99,7 +103,10 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
     /// <summary>Gets the height of the source frame in pixels (0 when unknown).</summary>
     public int SourceHeight => _bitmap?.PixelHeight ?? _info?.Height ?? 0;
 
-    /// <summary>Gets a value indicating whether the player is playing.</summary>
+    /// <summary>
+    /// Gets a value indicating whether the player is playing. It follows <see cref="IVideoPlayer.PlaybackStateChanged"/> (queued to the UI thread), never a read of
+    /// <see cref="IVideoPlayer.IsPlaying"/>, so the button always shows the state the player last announced.
+    /// </summary>
     public bool IsPlaying
     {
         get => _isPlaying;
@@ -111,6 +118,13 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
                 OnPropertyChanged(nameof(PlayPauseText));
             }
         }
+    }
+
+    /// <summary>Gets a value indicating whether playback last stopped because the last frame was shown (cleared by the next play or frame request).</summary>
+    public bool ReachedEnd
+    {
+        get => _reachedEnd;
+        private set => SetProperty(ref _reachedEnd, value);
     }
 
     /// <summary>Gets the glyph of the play/pause button.</summary>
@@ -188,6 +202,7 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
         _inputError = null;
         _errorDetail = null;
         _pendingTarget = null;
+        _reachedEnd = false;
         Overlays.Clear();
         foreach (var box in _overlays?.Invoke(info) ?? [])
         {
@@ -210,13 +225,15 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
         Overlays.Clear();
         PresentedFrame = -1;
         IsPlaying = false;
+        ReachedEnd = false;
         OnPropertyChanged(string.Empty);
         RaiseCommands();
     }
 
     /// <summary>
     /// Moves by <paramref name="delta"/> frames, stopping at the first and last frame. Steps from the frame still on its way (a step requested but not painted yet),
-    /// else from the presented frame, so quick repeated clicks add up. Pauses first.
+    /// else from the presented frame, so quick repeated clicks add up. The player pauses first (IVideoPlayer v1.1). When nothing is on its way and the player is on
+    /// the presented frame, the step goes through <see cref="IVideoPlayer.StepAsync"/>, so the real player keeps the frames before a backward step in its cache.
     /// </summary>
     public Task StepAsync(int delta)
     {
@@ -227,27 +244,34 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
 
         var from = _pendingTarget ?? (PresentedFrame >= 0 ? PresentedFrame : Math.Max(0, _player.CurrentFrame));
         var target = Math.Clamp(from + delta, 0, info.FrameCount - 1);
+        if (_pendingTarget is null && target != from && _player.CurrentFrame == from)
+        {
+            var step = (int)(target - from);
+            return ShowAsync(target, () => _player.StepAsync(step, CancellationToken.None));
+        }
+
         return GoToFrameAsync(target);
     }
 
     /// <summary>Shows exactly <paramref name="frame"/> (ignored when outside the video). Never throws: a failure is shown in <see cref="ErrorText"/>.</summary>
-    public async Task GoToFrameAsync(long frame)
+    public Task GoToFrameAsync(long frame)
     {
         if (_info is not { } info || frame < 0 || frame >= info.FrameCount)
         {
-            return;
+            return Task.CompletedTask;
         }
 
+        return ShowAsync(frame, () => _player.SeekAsync(frame, CancellationToken.None));
+    }
+
+    private async Task ShowAsync(long frame, Func<Task> request)
+    {
         _pendingTarget = frame;
+        ReachedEnd = false;
         try
         {
-            if (_player.IsPlaying)
-            {
-                _player.Pause();
-                IsPlaying = false;
-            }
-
-            await _player.SeekAsync(frame, CancellationToken.None).ConfigureAwait(true);
+            // Seek/Step while playing pause the player first; the pause arrives through PlaybackStateChanged.
+            await request().ConfigureAwait(true);
             SetError(null);
         }
         catch (OperationCanceledException)
@@ -292,6 +316,8 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
         }
 
         _pendingTarget = null;
+
+        // The player decides (it knows whether it is playing right now); the button follows its PlaybackStateChanged event, not a read-back here.
         Guard(() =>
         {
             if (_player.IsPlaying)
@@ -303,9 +329,6 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
                 _player.Play();
             }
         });
-
-        // After the T00 v1.1 merge this follows IVideoPlayer.PlaybackStateChanged; until then the state is read back here and on every paint.
-        IsPlaying = _player.IsPlaying;
     }
 
     /// <inheritdoc/>
@@ -318,6 +341,30 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
 
         _disposed = true;
         _player.FrameShown -= OnFrameShown;
+        _player.PlaybackStateChanged -= OnPlaybackStateChanged;
+    }
+
+    private void OnPlaybackStateChanged(object? sender, PlaybackStateChangedEventArgs e)
+    {
+        // Raised on the caller thread (Play/Pause) or the playback thread (end, failure): queue it, never wait for the UI thread.
+        var isPlaying = e.IsPlaying;
+        var reachedEnd = e.ReachedEnd;
+        _ui.Post(() => ApplyPlaybackState(isPlaying, reachedEnd));
+    }
+
+    private void ApplyPlaybackState(bool isPlaying, bool reachedEnd)
+    {
+        if (_disposed || _info is null)
+        {
+            return; // a late change of a video that is no longer open
+        }
+
+        IsPlaying = isPlaying;
+        ReachedEnd = !isPlaying && reachedEnd;
+        if (!isPlaying && _diagnostics?.LastPlaybackError is { } error)
+        {
+            SetError(error); // decode failure or a throwing frame handler stopped playback
+        }
     }
 
     private void OnFrameShown(object? sender, FrameShownEventArgs e)
@@ -362,7 +409,6 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
 
             PresentedFrame = frame.Index;
             ClearPending(frame.Index);
-            IsPlaying = _player.IsPlaying;
         }
         finally
         {

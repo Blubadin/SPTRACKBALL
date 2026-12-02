@@ -4,6 +4,7 @@ using Sptb.Desktop.Localization;
 using Sptb.Desktop.Mvvm;
 using Sptb.Desktop.Resources;
 using Sptb.Desktop.Video;
+using Sptb.Media.Ffmpeg;
 using Sptb.Media.Playback;
 
 namespace Sptb.Desktop.Pages;
@@ -28,16 +29,21 @@ public sealed class WpfFilePicker : IFilePicker
 
 /// <summary>
 /// Import page (F-07 page 1): choose a video file and show what the player read from it. Nothing is saved: adding the video to a project is T06.
-/// Every shown value comes from <see cref="VideoInfo"/>; nothing is guessed.
+/// Every shown value comes from <see cref="VideoInfo"/> or the player itself; nothing is guessed (UNKNOWN when the player does not say).
 /// </summary>
 public sealed class ImportPageViewModel : LocalizedObject
 {
+    private const int ShortHashLength = 16;
+
     private readonly IVideoPlayer _player;
     private readonly IFilePicker _picker;
     private readonly VideoViewModel _video;
+    private readonly Func<Exception?>? _libraryCheck;
     private CancellationTokenSource? _opening;
     private string? _path;
     private VideoInfo? _info;
+    private bool? _videoIdVerified;
+    private double? _progress;
     private string _statusKey = Strings.ImportNoFile;
     private string? _errorDetail;
 
@@ -45,15 +51,21 @@ public sealed class ImportPageViewModel : LocalizedObject
     /// <param name="player">The player that reads the file.</param>
     /// <param name="picker">The file dialog.</param>
     /// <param name="video">The shared video area that shows the opened file.</param>
-    /// <param name="simulatedPlayer">True while the test player stands in for T05m (the page says so).</param>
-    public ImportPageViewModel(IVideoPlayer player, IFilePicker picker, VideoViewModel video, bool simulatedPlayer)
+    /// <param name="simulatedPlayer">True when the test player is in use (the page says so).</param>
+    /// <param name="libraryCheck">
+    /// Checks that the video library can be used (the LGPL FFmpeg DLLs: found and not refused by the licence guard); returns the problem or null. Run when the page is
+    /// created, so a problem shows at once, and again before every open, so DLLs put in place later work without a restart. Null: no check.
+    /// </param>
+    public ImportPageViewModel(IVideoPlayer player, IFilePicker picker, VideoViewModel video, bool simulatedPlayer, Func<Exception?>? libraryCheck = null)
     {
         _player = player ?? throw new ArgumentNullException(nameof(player));
         _picker = picker ?? throw new ArgumentNullException(nameof(picker));
         _video = video ?? throw new ArgumentNullException(nameof(video));
+        _libraryCheck = libraryCheck;
         ShowSimulatedNote = simulatedPlayer;
         ChooseFileCommand = new AsyncRelayCommand(ChooseFileAsync, ShowFailure, () => !IsBusy);
         CancelCommand = new RelayCommand(_ => _opening?.Cancel(), _ => IsBusy);
+        _ = LibraryReady();
     }
 
     /// <summary>Gets the choose-file command.</summary>
@@ -67,6 +79,18 @@ public sealed class ImportPageViewModel : LocalizedObject
 
     /// <summary>Gets a value indicating whether a file is being read.</summary>
     public bool IsBusy => _opening is not null;
+
+    /// <summary>Gets a value indicating whether the player has not reported index progress yet (the bar then runs without a percentage).</summary>
+    public bool IsProgressUnknown => IsBusy && _progress is null;
+
+    /// <summary>Gets the frame-index progress in whole percent (0-99 while reading; 100 is never shown before the open has finished), or null.</summary>
+    public int? ProgressPercent => IsBusy && _progress is { } p ? (int)Math.Clamp(Math.Floor(p * 100), 0, 99) : null;
+
+    /// <summary>Gets the progress bar value (0-100).</summary>
+    public double ProgressValue => ProgressPercent ?? 0;
+
+    /// <summary>Gets the progress line, e.g. "Building the frame index: 42%"; empty when no percentage is known.</summary>
+    public string ProgressText => ProgressPercent is { } percent ? Text.Format(Strings.ImportProgress, N(percent)) : string.Empty;
 
     /// <summary>Gets a value indicating whether file information is shown.</summary>
     public bool HasInfo => _info is not null;
@@ -104,12 +128,39 @@ public sealed class ImportPageViewModel : LocalizedObject
     /// <summary>Gets CFR or VFR.</summary>
     public string RateModeText => _info is { } i ? Text[i.IsConstantFrameRate ? Strings.ImportValueCfr : Strings.ImportValueVfr] : string.Empty;
 
+    /// <summary>Gets the stream time base as the exact fraction of a second (PTS x time base = seconds).</summary>
+    public string TimeBaseText => _info is { } i ? Text.Format(Strings.ImportValueTimeBase, N(i.TimeBaseNumerator), N(i.TimeBaseDenominator)) : string.Empty;
+
+    /// <summary>Gets the start of the PTS SHA-256 (the full value is <see cref="PtsHashFull"/>, shown as a tooltip).</summary>
+    public string PtsHashText => _info?.PtsSha256 is { } h ? (h.Length > ShortHashLength ? h[..ShortHashLength] + "…" : h) : string.Empty;
+
+    /// <summary>Gets the full PTS SHA-256 (cv-io-v1 §3).</summary>
+    public string PtsHashFull => _info?.PtsSha256 ?? string.Empty;
+
     /// <summary>Gets the video ID (SHA-256 of the file).</summary>
     public string VideoIdText => _info?.VideoId ?? string.Empty;
 
-    /// <summary>Asks for a file and opens it.</summary>
+    /// <summary>Gets whether the video ID is a full hash of the file (true), reused from an earlier open of the unchanged file (false), or UNKNOWN (null).</summary>
+    public bool? VideoIdFullyVerified => _videoIdVerified;
+
+    /// <summary>Gets the translated video ID check.</summary>
+    public string VideoIdCheckText => _info is null
+        ? string.Empty
+        : Text[_videoIdVerified switch
+        {
+            true => Strings.ImportValueVideoIdFull,
+            false => Strings.ImportValueVideoIdReused,
+            null => Strings.ImportValueVideoIdUnknown,
+        }];
+
+    /// <summary>Asks for a file and opens it (not even the dialog when the video library cannot be used).</summary>
     public async Task ChooseFileAsync()
     {
+        if (!LibraryReady())
+        {
+            return;
+        }
+
         var path = _picker.PickVideoFile(Text[Strings.ImportDialogTitle], Text[Strings.ImportDialogFilter]);
         if (path is null)
         {
@@ -122,18 +173,38 @@ public sealed class ImportPageViewModel : LocalizedObject
     /// <summary>Opens <paramref name="absolutePath"/> with the player and shows its information.</summary>
     public async Task OpenAsync(string absolutePath)
     {
+        if (!LibraryReady())
+        {
+            return;
+        }
+
         _opening?.Cancel();
         using var cts = new CancellationTokenSource();
         _opening = cts;
         _errorDetail = null;
+        _progress = null;
         _statusKey = Strings.ImportOpening;
         Refresh();
+
+        // Progress<T> posts to the UI thread (BeginInvoke); a report that arrives after this open has finished or was replaced is dropped.
+        var progress = new Progress<double>(value =>
+        {
+            if (ReferenceEquals(_opening, cts))
+            {
+                _progress = value;
+                OnPropertyChanged(nameof(IsProgressUnknown));
+                OnPropertyChanged(nameof(ProgressPercent));
+                OnPropertyChanged(nameof(ProgressValue));
+                OnPropertyChanged(nameof(ProgressText));
+            }
+        });
+
         try
         {
-            // After the T00 v1.1 merge: pass an IProgress<double> here and show the index-build percentage (follow-up, see handoff).
-            var info = await _player.OpenAsync(absolutePath, cts.Token).ConfigureAwait(true);
+            var info = await _player.OpenAsync(absolutePath, progress, cts.Token).ConfigureAwait(true);
             _path = absolutePath;
             _info = info;
+            _videoIdVerified = PlayerDiagnostics.For(_player)?.VideoIdFullyVerified;
             _statusKey = Strings.ImportOpened;
             await _video.OnOpenedAsync(info).ConfigureAwait(true);
         }
@@ -143,7 +214,7 @@ public sealed class ImportPageViewModel : LocalizedObject
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            // UI boundary: whatever the player throws (decoder, I/O, format, rotation...) is shown, never lost.
+            // UI boundary: whatever the player throws (decoder, I/O, format, rotation, missing DLL...) is shown, never lost.
             ShowFailure(error);
         }
         finally
@@ -153,21 +224,55 @@ public sealed class ImportPageViewModel : LocalizedObject
                 _opening = null;
             }
 
+            _progress = null;
             Refresh();
         }
     }
 
-    private void ShowFailure(Exception error)
+    /// <summary>The message for a failure: missing or refused FFmpeg DLLs get their own clear text; everything else the general one.</summary>
+    private static string FailureKey(Exception error) => error switch
+    {
+        FfmpegLicenseException => Strings.ImportLibraryRefused,
+        DllNotFoundException => Strings.ImportLibraryMissing,
+        _ => Strings.ImportFailed,
+    };
+
+    private static string N(long value) => value.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>Runs the library check; on a problem shows it (missing or refused) and returns false.</summary>
+    private bool LibraryReady()
+    {
+        Exception? problem;
+        try
+        {
+            problem = _libraryCheck?.Invoke();
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            problem = error; // UI boundary: a failing check is a problem to show, not a crash
+        }
+
+        if (problem is null)
+        {
+            return true;
+        }
+
+        ShowFailure(problem, problem is FfmpegLicenseException ? Strings.ImportLibraryRefused : Strings.ImportLibraryMissing);
+        return false;
+    }
+
+    private void ShowFailure(Exception error) => ShowFailure(error, FailureKey(error));
+
+    private void ShowFailure(Exception error, string key)
     {
         _errorDetail = error.Message;
-        _statusKey = Strings.ImportFailed;
+        _statusKey = key;
         _path = null;
         _info = null;
+        _videoIdVerified = null;
         _video.Clear();
         Refresh();
     }
-
-    private static string N(long value) => value.ToString(CultureInfo.InvariantCulture);
 
     private void Refresh()
     {

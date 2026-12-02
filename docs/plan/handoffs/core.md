@@ -1,5 +1,42 @@
 # Handoffs — lane core (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-02 — T00 — Claude Opus 5.5
+
+## ทำแล้ว
+- `src/Sptb.Media/Playback/IVideoPlayer.cs` + `VideoTypes.cs`: API ตัวเล่นวิดีโอที่ T05m กับ T05 ใช้ร่วมกัน ส่งภาพออกเป็นบัฟเฟอร์ BGRA32 เพราะ Media ใช้ WPF ไม่ได้
+- `docs/contracts/domain-v1.md`:
+  - ชนิดพื้นฐาน `Known<T>`/`UnknownReason`/`Source` และพิกัดสนาม
+  - entity ทั้งหมด และกติกาของ Event
+  - กติกานำเข้า CV ซ้ำโดยคนชนะ CV
+- `docs/contracts/cv-io-v1.md`:
+  - คำสั่ง, ค่าตั้ง และนิยามหมายเลขเฟรม (ต้องเทียบจำนวนเฟรมกับแอปก่อนนำเข้า)
+  - ข้อความ JSON Lines, การยกเลิก และรหัสออก 0/1/2/64
+  - คอลัมน์ Parquet, manifest และ `--resume`
+- `docs/specs/tagging-and-gamepad.md`:
+  - เทมเพลต 3 ระดับพร้อมรายการปุ่ม และ lead/lag
+  - กติกาตำแหน่ง (F-08 + การเติมด้วย CV ตามแนว v2 §5c)
+  - ผังคีย์บอร์ดและจอย XInput 20 ปุ่ม, ป้ายคีย์ และเกณฑ์สำหรับ T08/T09/T10
+- แก้แคปซูล T05/T05m ให้ชี้ไปที่ API นี้
+
+## ไฟล์ที่เปลี่ยน
+- `src/Sptb.Media/Playback/IVideoPlayer.cs`, `src/Sptb.Media/Playback/VideoTypes.cs`
+- `docs/contracts/domain-v1.md`, `docs/contracts/cv-io-v1.md`, `docs/specs/tagging-and-gamepad.md`
+- `docs/plan/capsules/T05.md`, `docs/plan/capsules/T05m.md`, `docs/plan/handoffs/core.md`
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| `scripts/verify.ps1` หลังเพิ่ม interface | เครื่องบลู | PASS (Debug+Release 0 warning, test 3/3) |
+
+## เกณฑ์ผ่าน
+T00 ไม่มีแคปซูลแยก เกณฑ์คือสัญญาต้องครอบคลุมสิ่งที่ T05m/T05/T06/T13 อ้างถึง และต้องผ่านการรีวิวแยกก่อน merge
+
+## คำถามถึงบลู
+- Q3 ยังค้าง (จอย PlayStation): สเปกนี้รองรับเฉพาะ XInput ไปก่อน
+
+## งานถัดไปที่ทำได้
+1. T06 และ T13 เริ่มได้หลัง T00 merge
+
 # Handoff — 2026-11-27 — T01 (fix wave 1) — Gemini 4 Neon (High)
 
 ## ทำแล้ว

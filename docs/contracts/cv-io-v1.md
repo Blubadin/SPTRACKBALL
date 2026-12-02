@@ -1,18 +1,25 @@
 # สัญญา cv-io-v1: แอป ↔ โปรเซส CV (`sptb-cv`)
 
-- **สถานะ:** v1 (T00, 2 ธ.ค. 2026) · ผู้เขียน: Claude · ผู้ใช้: T13 (ฝั่ง Python), T14, T17, T15 (CvHost ฝั่ง .NET), T06 (นำเข้า)
-- **ความเกี่ยวข้อง:** โมเดลข้อมูลอยู่ใน `domain-v1.md` แนวคิด protocol ลอกจาก v2 `docs/contracts/worker-protocol.md`
+- **สถานะ:** v1.1 (T00, 2 ธ.ค. 2026; แก้ตามรีวิวแยกแล้ว) · ผู้เขียน: Claude · ผู้ใช้: T13, T14, T17 (Python), T15 (CvHost), T06 (นำเข้า)
+- **ที่มา:** โมเดลข้อมูลอยู่ใน `domain-v1.md` แนวคิด protocol ลอกจาก v2 `docs/contracts/worker-protocol.md`
 - **Risk:** R1 ถ้าแอปกับ CV นับเฟรมต่างกันแม้แค่ 1 เฟรม ทุกอย่างจะผิด
-- **การเปลี่ยนแปลง:** เพิ่มคอลัมน์หรือข้อความแบบไม่บังคับได้ใน `cv-io-v1.x` ส่วนการเปลี่ยนความหมายต้องออกเป็น v2 ผู้อ่านต้องไม่สนคอลัมน์ที่ไม่รู้จัก แต่ต้องปฏิเสธไฟล์ที่ major version ไม่ตรง
+- **การเปลี่ยนแปลง:**
+  - เพิ่มคอลัมน์หรือข้อความแบบไม่บังคับได้ใน `cv-io-v1.x` ผู้อ่านต้องไม่สนคอลัมน์ที่ไม่รู้จัก
+  - เปลี่ยนความหมายต้องออกเป็น v2 ผู้อ่านต้องปฏิเสธไฟล์ที่ major version ไม่ตรง
 
 ## 1. คำสั่ง
 ```
 <python> -m sptb_cv run --video <abs path> --out <abs dir> --config <abs json> [--device auto|dml|cuda|cpu] [--resume]
 <python> -m sptb_cv doctor
 ```
-- **path ต้องเป็นแบบเต็มทั้งหมด** ถ้า `--out` ยังไม่มีให้สร้าง และถ้ามีผลเก่าอยู่โดยไม่ได้สั่ง `--resume` ให้ปฏิเสธด้วย exit 64
-- **`--device auto`:** ลอง DirectML ก่อน แล้วค่อย CPU (F-20) ส่วน `cuda` ใช้เฉพาะในเครื่องที่ใช้วัดผล
-- **ถ้า provider ที่ได้จริงไม่ตรงกับที่ขอ:** ต้องแจ้งเป็นข้อความ `warning` ห้ามเงียบ
+- **path:** ต้องเป็นแบบเต็มทั้งหมด
+- **`--out`:**
+  - ถ้ายังไม่มี ให้สร้าง
+  - ถ้ามีผลเก่าอยู่โดยไม่ได้สั่ง `--resume` ให้ปฏิเสธด้วย exit 64
+  - ตอนเริ่ม ให้ลบไฟล์ `<out>\cancel` ที่ค้างจากรอบก่อน
+- **`--device auto`:** ลอง DirectML ก่อน แล้วค่อย CPU (F-20) ส่วน `cuda` ใช้เฉพาะเครื่องวัดผล
+- **ถ้า provider ที่ได้จริงไม่ตรงกับที่ขอ:** ส่งข้อความ `warning` (`code="provider_fallback"`)
+- **`doctor`:** พิมพ์ JSON ก้อนเดียวลง stdout (รูปแบบเดียวกับ T02) แล้วออกด้วย 0 ถ้าใช้งานได้, 1 ถ้าใช้ไม่ได้ หรือถ้ามี provider fallback
 
 ## 2. ไฟล์ค่าตั้ง (`config.json`)
 ```json
@@ -20,89 +27,141 @@
   "contract": "cv-io-v1",
   "detector": {"model": "yolox-m", "strategy": "tiled", "tiles": "auto", "min_score": 0.1, "batch": "auto", "detect_stride": 1},
   "tracker": {"name": "bytetrack", "op_threshold": 0.75, "low_conf_threshold": 0.35, "lost_buffer": 60, "min_consec": 2},
-  "pitch_polygon": [[x, y], ...] | null,
-  "team": {"enabled": false, "human_colours": {"team_a": [r,g,b], "team_b": [r,g,b], "referee": [r,g,b]} | null},
+  "pitch_polygon": [[x, y], ...],
+  "team": {"enabled": false,
+           "references": {"a": {"kit": [r,g,b], "goalkeeper": [r,g,b]},
+                          "b": {"kit": [r,g,b], "goalkeeper": [r,g,b]},
+                          "referee": [[r,g,b], ...]}},
   "frames": {"start": 0, "end": null},
   "checkpoint_every": 500
 }
 ```
-- **ห้ามใช้ค่าเริ่มต้นแบบซ่อน:** ทุกค่าที่ใช้จริง (รวมค่าที่ได้จาก `auto`) ต้องเขียนลง `manifest.json`
+- **`pitch_polygon`:** เป็น `null` ได้ ถ้าเป็น null คอลัมน์ `in_pitch` ทั้งหมดจะเป็น null
+- **`references`:**
+  - เป็น `null` ได้ แปลว่าให้ CV จัดกลุ่มสีเอง
+  - ค่าในนี้เป็น**สีอ้างอิงที่คนเลือก** แต่ผลที่ CV จัดกลุ่มออกมายังเป็นผลของ CV (`team_source="cv"`)
+  - การกำหนดทีมโดยคนเก็บในโดเมน (domain-v1 `Track.TeamId` ที่ `Source=Human`) ไม่อยู่ในไฟล์นี้
+- **`a`/`b`:** แอปเป็นคนจำว่า `a`/`b` คือ `TeamId` ไหนตอนสร้างค่าตั้ง แล้วบันทึกไว้ใน `CvRun`
+- **ห้ามใช้ค่าเริ่มต้นแบบซ่อน:** ทุกค่าที่ใช้จริง รวมค่าที่ได้จาก `auto` ต้องเขียนลง `manifest.json`
 - **ชื่อโมเดล:** ต้องมีอยู่ใน `models/registry.json` และ hash ต้องตรง ถ้าไม่ตรงให้ล้มด้วย exit 1
 
-## 3. หมายเลขเฟรม (สำคัญที่สุด)
-- **นิยาม:** `frame` คือลำดับเฟรมที่ decode ได้ เริ่มที่ 0 ตาม PTS เหมือน `IVideoPlayer` (domain-v1 §2)
-- **ตอนเริ่ม:** CV ต้องนับเฟรมจริงที่ decode ได้ แล้วเขียน `video.decoded_frame_count` และ `video.first_pts` ลง manifest
-- **ตอนนำเข้า:** แอปต้องเทียบ `decoded_frame_count` กับ `VideoInfo.FrameCount` ถ้าไม่เท่ากันให้**ปฏิเสธการนำเข้า** พร้อมข้อความชัดเจน ห้ามเลื่อนหรือปัดเฟรมให้ตรง
-- **วิดีโอ VFR:** CV ต้องปฏิเสธด้วย exit 1 และข้อความ `error.code="vfr_not_supported"` จนกว่าจะมีการแปลงเป็น CFR ตอนนำเข้า
+## 3. หมายเลขเฟรมและขนาดภาพ (สำคัญที่สุด)
+**นิยาม:**
+- `frame` คือลำดับเฟรมที่ decode ได้ เริ่มที่ 0 ตาม PTS ของสตรีมวิดีโอหลัก เหมือน `IVideoPlayer`
+- ขนาดภาพคือขนาด**แสดงผล (crop แล้ว) ไม่หมุน** ทั้งสองฝั่งต้องใช้ค่านี้ เช่น คลิป 132877 คือ 4096×1084 ไม่ใช่ 1088
+- **วิดีโอที่มีการหมุนภาพ:** ทั้งสองฝั่งต้องปฏิเสธ (`code="rotated_video_not_supported"`)
 
-## 4. ข้อความความคืบหน้า (stdout, JSON Lines, UTF-8, ทุกบรรทัดคือ JSON ก้อนเดียว)
+**ตัว decode ฝั่ง Python ต้อง:**
+- อ่าน PTS ของทุกเฟรมได้จริง (PyAV หรือ OpenCV ที่ตั้ง `CAP_PROP_ORIENTATION_AUTO=0`)
+- ไม่หมุนภาพเอง
+- **ห้ามใช้ `CAP_PROP_FRAME_COUNT` เป็นจำนวนเฟรม** และห้าม `break` เงียบ ๆ เมื่ออ่านเฟรมไม่ได้ ให้ล้มด้วย `code="decode_error"` พร้อมหมายเลขเฟรม
+
+**ตัวตรวจว่าตรงกัน:**
+1. **`video.index_frame_count`:** นับจากดัชนี packet ตอน demux (ไม่ decode) ด้วยวิธีเดียวกับ T05m ใช้เป็น `total_frames` ตั้งแต่เริ่ม
+2. **`video.pts_sha256`:**
+   - คือ SHA-256 ของข้อความที่เรียง PTS ทุกเฟรมตามลำดับ (ตัวเลขฐานสิบคั่นด้วย `\n`)
+   - คิดจากดัชนีเดียวกัน คู่กับ `video.time_base` (`[num, den]`)
+   - ฝั่งแอปคิดจาก frame index ของ T05m ด้วยวิธีเดียวกัน แล้ว**ต้องเท่ากันทุกตัวอักษร**
+3. **`video.decoded_frame_count`:** เป็น `null` จนกว่าจะ decode ครบทั้งไฟล์ ถ้า decode ครบแล้วไม่เท่ากับ `index_frame_count` ให้ล้มด้วย `code="frame_count_mismatch"`
+
+**ตอนนำเข้า:** แอปตรวจ (1) และ (2) กับ `VideoInfo` ถ้าไม่ตรงให้**ปฏิเสธทั้งชุด** ห้ามเลื่อนหรือปัดเฟรม
+
+**ไฟล์ทดสอบร่วม:** T13 ต้องรันชุดทดสอบกับไฟล์ทดสอบแถบรหัสเฟรมของ T05m (CFR ทั้งสองแบบและไฟล์ที่มี edit list) แล้วยืนยันว่าเฟรม N ของ CV คือภาพเฟรม N ที่อ่านจากแถบรหัส
+
+**VFR:**
+- CV ปฏิเสธด้วย `code="vfr_not_supported"` โดยใช้กฎ CFR เดียวกับ `VideoInfo.IsConstantFrameRate`: ทุกช่วง PTS เท่ากับค่ามัธยฐานภายใน ±1 tick
+- การแปลงเป็น CFR ยังไม่มีเจ้าของงาน (บันทึกเป็นงานค้างใน MASTER)
+
+## 4. ข้อความ (stdout, JSON Lines, UTF-8)
 | `type` | ฟิลด์ | เมื่อไหร่ |
 |---|---|---|
-| `started` | `contract`, `video_id`, `total_frames`, `device`, `providers`, `resume_from` | ครั้งเดียวตอนเริ่ม |
-| `progress` | `frame`, `total`, `fps`, `eta_s`, `stage` (`detect`/`track`/`team`/`write`) | อย่างน้อยทุก 2 วินาที (ใช้เป็น heartbeat ด้วย) |
-| `warning` | `code`, `message` | ทุกครั้งที่มี เช่น `provider_fallback` |
+| `progress` | `stage` = `hash` หรือ `index`, `done`, `total` (หน่วยเป็นไบต์หรือ packet) | **ก่อน `started` ได้**: ใช้ตอนคิด SHA-256 และดัชนี ไฟล์ใหญ่อาจใช้หลายนาที |
+| `started` | `contract`, `video_id`, `total_frames` (= `index_frame_count`), `device`, `providers`, `resume_from` | ครั้งเดียว |
+| `progress` | `stage` = `detect`/`track`/`team`/`write`, `frame`, `total`, `fps`, `eta_s` | หลัง `started` |
+| `warning` | `code`, `message` | ทุกครั้งที่มี |
 | `completed` | `out_dir`, `frames_done`, `elapsed_s` | จบสำเร็จ |
-| `cancelled` | `frames_done`, `resumable: true` | ถูกยกเลิก |
-| `failed` | `code`, `message`, `resumable` | ล้ม |
+| `cancelled` | `frames_done`, `resumable` | ถูกยกเลิก |
+| `failed` | `code`, `message`, `resumable` | ล้ม (รวมกรณีคำสั่งผิด เมื่อยังพิมพ์ข้อความได้) |
 
-- **stdout มีแค่ JSON Lines:** log อื่นทั้งหมดส่งไป stderr
-- **ถ้าแอปไม่ได้รับ `progress` เกิน 30 วินาที:** ถือว่าโปรเซสค้าง (T15 จัดการ)
+- **heartbeat:** ทุกช่วงต้องส่ง `progress` อย่างน้อยทุก 2 วินาที ถ้าแอปไม่ได้รับข้อความเกิน 30 วินาที ถือว่าโปรเซสค้าง
+- **stdout มีแค่ JSON Lines:** log อื่นส่งไป stderr
+- **`code` ที่กำหนดแล้ว:** `usage`, `model_hash_mismatch`, `decode_error`, `frame_count_mismatch`, `vfr_not_supported`, `rotated_video_not_supported`, `resume_mismatch`, `provider_fallback`, `internal`
 
 ## 5. ยกเลิก และรหัสออก
-- **วิธียกเลิก** (อย่างใดอย่างหนึ่ง):
-  - ส่งบรรทัด `cancel` ทาง stdin
-  - สร้างไฟล์ `<out>\cancel`
-  - Ctrl+Break
-- **พอยกเลิกแล้ว:** ต้องเขียน checkpoint และไฟล์ผลของช่วงที่ทำเสร็จแล้วให้อ่านได้ ภายใน 10 วินาที
-- **รหัสออก:** `0` สำเร็จ · `1` ล้ม · `2` ถูกยกเลิก · `64` ใช้คำสั่งผิดหรือค่าตั้งผิด
-- **ฝั่งแอป (T15):** ต้องรัน CV ใน Windows Job Object แบบ kill-on-close กันโปรเซสลูกค้าง (แนวคิดจาก v2 `ChildProcessJob.cs`)
+- **วิธียกเลิกหลัก:** ส่งบรรทัด `cancel` ทาง stdin (CvHost อาจไม่มี console ทำให้ Ctrl+Break ใช้ไม่ได้)
+- **วิธีสำรอง:** สร้างไฟล์ `<out>\cancel`
+- **พอยกเลิก:** ต้องเขียน checkpoint และไฟล์ผลของช่วงที่ทำแล้วให้อ่านได้ภายใน 10 วินาที
+- **รหัสออก:** `0` สำเร็จ · `1` ล้ม · `2` ยกเลิก · `64` คำสั่งหรือค่าตั้งผิด (ส่ง `failed` ด้วย `code="usage"` ก่อนออก ถ้าทำได้)
+- **ฝั่งแอป (T15):** รัน CV ใน Windows Job Object แบบ kill-on-close (แนวคิดจาก v2 `ChildProcessJob.cs`)
 
 ## 6. ไฟล์ผลลัพธ์ใน `--out`
-| ไฟล์ | เนื้อหา |
-|---|---|
-| `manifest.json` | ดู §7 |
-| `detections.parquet` | ผลตรวจจับดิบหลัง NMS 1 แถวต่อกล่อง |
-| `tracks.parquet` | ผลแทร็ก 1 แถวต่อ (track, frame) |
-| `teams.parquet` | (เมื่อเปิด team) 1 แถวต่อ track |
-| `ball.parquet` | (สงวนไว้ให้ T17) 1 แถวต่อเฟรม |
-| `checkpoint/` | สถานะสำหรับ `--resume` |
+ไฟล์ Parquet เขียนเป็นชิ้น (part) เพราะ Parquet ต่อท้ายไม่ได้: `<ชื่อ>/part-00000.parquet`, `part-00001.parquet`, … ผู้อ่านต้องอ่านทุกชิ้นที่ manifest ระบุไว้เท่านั้น
+| โฟลเดอร์/ไฟล์ | เนื้อหา | เรียงแถว |
+|---|---|---|
+| `manifest.json` | §7 | – |
+| `detections/` | ผลตรวจจับหลัง NMS 1 แถวต่อกล่อง | `frame`, `x1` |
+| `tracks/` | ผลแทร็ก 1 แถวต่อ (track, frame) | `frame`, `track_id` |
+| `teams/` | (เมื่อเปิด team) 1 แถวต่อ track | `track_id` |
+| `ball/` | (สงวนไว้ให้ T17) 1 แถวต่อเฟรม | `frame` |
+| `checkpoint/` | สถานะสำหรับ `--resume` | – |
 
-**คอลัมน์ (ชื่อตรงตัว ชนิด Arrow):**
+**คอลัมน์ (ชื่อตรงตัว ชนิด Arrow ไม่มีชนิด list เพื่อให้ Parquet.Net อ่านง่าย):**
+- **`detections`:** `frame` int64 · `x1, y1, x2, y2` float32 (พิกเซลของภาพขนาดแสดงผล จุดเริ่มซ้ายบน) · `score` float32 · `class` string (`person`) · `in_pitch` bool (null ได้) · `source` string (`cv`)
+- **`tracks`:** `track_id` int64 (≥ 0 ไม่ซ้ำภายใน run) · `frame` int64 · `x1, y1, x2, y2` float32 · `foot_x, foot_y` float32 (กึ่งกลางขอบล่าง) · `confidence` float32 · `source` string (`cv` / `interpolated`) · `in_pitch` bool (null ได้)
+  - แถว `interpolated`: `confidence` ≤ ค่าที่ต่ำกว่าของเฟรมจริงสองข้าง คูณ 0.9^(ระยะห่างเป็นเฟรมจากเฟรมจริงที่ใกล้ที่สุด)
+- **`teams`:**
+  - `track_id` int64
+  - `role` string (`player` / `goalkeeper` / `referee` / `other` / `unknown`)
+  - `team` string (`a` / `b` / `none` / `unknown`): กรรมการและ `other` ใช้ `none`
+  - `team_confidence` float32
+  - `team_source` string (`cv` เท่านั้น)
+  - `colour_l`, `colour_a`, `colour_b` float32 (CIELAB)
+- **`ball`:** `frame` int64 · `state` string (`visible` = เจอ / `not_visible` = มั่นใจว่ามองไม่เห็น / `unknown` = ตัวตรวจไม่เจอและไม่รู้) · `x, y` float32 (null เมื่อไม่ใช่ `visible`) · `confidence` float32 · `source` string (`cv` / `interpolated`)
 
-`detections.parquet`: `frame` int64 · `x1, y1, x2, y2` float32 (พิกเซลภาพต้นฉบับ, จุดเริ่มซ้ายบน) · `score` float32 · `class` string (`person`) · `in_pitch` bool (null เมื่อไม่มี polygon) · `source` string (`cv`)
+**ความหมายของ "ไม่มีแถว":**
+- **เฟรมใน `frames_done`:** "ตรวจแล้วไม่เจอ"
+- **เฟรมนอก `frames_done`:** "ยังไม่ได้ประมวลผล" = UNKNOWN
 
-`tracks.parquet`: `track_id` int64 (ไม่ซ้ำภายในรอบ) · `frame` int64 · `x1, y1, x2, y2` float32 · `foot_x, foot_y` float32 (กึ่งกลางขอบล่างของกล่อง) · `confidence` float32 · `source` string (`cv` หรือ `interpolated`) · `in_pitch` bool (null ได้)
-
-`teams.parquet`: `track_id` int64 · `role` string (`player`/`goalkeeper`/`referee`/`other`/`unknown`) · `team` string (`a`/`b`/`unknown`) · `team_confidence` float32 · `team_source` string (`cv`/`human`) · `colour_lab` list<float32>[3]
-
-`ball.parquet` (T17): `frame` int64 · `x, y` float32 (null เมื่อไม่เห็น) · `visible` bool · `confidence` float32 · `source` string (`cv`/`interpolated`)
-
-- **พิกัดสนาม:** CV ไม่เขียนลงไฟล์ เพราะแอปแปลงเองด้วย `Calibration` ของ domain-v1 เพื่อให้คนแก้คาลิเบรตแล้วไม่ต้องรัน CV ใหม่
-- **ค่า null:** ใช้ได้เฉพาะช่องที่ระบุว่า "null ได้" และ null หมายถึง UNKNOWN
+**พิกัดสนาม:** CV ไม่เขียน แอปแปลงเองด้วย `Calibration` เพื่อให้คนแก้คาลิเบรตได้โดยไม่ต้องรัน CV ใหม่
 
 ## 7. `manifest.json`
 ```json
 {
   "contract": "cv-io-v1",
-  "status": "completed|cancelled|failed|running",
-  "video": {"path": "...", "video_id": "<sha256>", "width": 4096, "height": 1080, "decoded_frame_count": 5958, "first_pts": 0, "fps_num": 25, "fps_den": 1},
+  "status": "running|completed|cancelled|failed",
+  "video": {"path": "...", "video_id": "<sha256>", "width": 4096, "height": 1084, "time_base": [1, 12800],
+            "index_frame_count": 5958, "decoded_frame_count": 5958, "pts_sha256": "<sha256>",
+            "fps_num": 25, "fps_den": 1},
   "frames_done": {"start": 0, "end": 5957},
-  "config_effective": {"...": "ค่าที่ใช้จริงทั้งหมด รวมค่าที่ได้จาก auto"},
+  "parts": {"detections": ["part-00000.parquet"], "tracks": ["..."], "teams": [], "ball": []},
+  "config_effective": {"...": "ค่าที่ใช้จริงทั้งหมด"},
   "models": [{"name": "yolox-m", "onnx_sha256": "...", "source_sha256": "...", "weights_license": "Apache-2.0"}],
-  "runtime": {"python": "3.12.10", "packages": {"onnxruntime-directml": "1.24.4", "trackers": "2.7.0"}, "device": "dml", "providers": ["DmlExecutionProvider", "CPUExecutionProvider"]},
+  "runtime": {"python": "3.12.10", "packages": {"onnxruntime-directml": "1.24.4", "trackers": "2.7.0"},
+              "device": "dml", "providers": ["DmlExecutionProvider", "CPUExecutionProvider"]},
   "timing": {"elapsed_s": 0, "fps": 0},
   "created_at": "ISO-8601 UTC"
 }
 ```
-- ต้องเขียน manifest แบบ atomic (เขียนไฟล์ชั่วคราวแล้วค่อยแทนที่) ทุกครั้งที่บันทึก checkpoint
+เขียนแบบ atomic (เขียนไฟล์ชั่วคราวแล้วแทนที่) ทุกครั้งที่บันทึก checkpoint
 
 ## 8. ทำต่อ (`--resume`)
-- อ่าน `checkpoint/` แล้วเริ่มต่อจากเฟรมแรกที่ยังไม่ได้ commit
-- **ห้ามเขียนช่วงเฟรมซ้ำ:** เฟรมที่ใช้อุ่นเครื่องตัวแทร็กต้องไม่ถูกเขียนออก
-- **ผลรวมต้องเท่ากับรันรวดเดียว** (T13 เกณฑ์ข้อ 1)
-- ถ้า `video_id` หรือ `config_effective` ไม่ตรงกับรอบเดิม ให้ปฏิเสธด้วย exit 64
+- **checkpoint ต้องเก็บ:**
+  - **สถานะเต็มของตัวแทร็ก:** แทร็กที่ยังเปิดอยู่, Kalman state, ตัวนับ lost และ `track_id` ถัดไป
+  - เฟรมสุดท้ายที่ commit แล้ว
+  - รายชื่อ part ที่เขียนแล้ว
+- **เมื่อทำต่อ:**
+  - โหลดสถานะตัวแทร็ก แล้วทำต่อจากเฟรมถัดไป **ไม่มีการอุ่นเครื่องใหม่**
+  - เขียนเฉพาะ part ใหม่
+  - **ผลรวมทุก part ต้องเท่ากับรันรวดเดียวทุกค่า** (T13 เกณฑ์ข้อ 1)
+- **ถ้าค่าต่อไปนี้ไม่ตรงกับรอบเดิม ให้ปฏิเสธด้วย exit 64 (`code="resume_mismatch"`):** `video_id`, `pts_sha256`, `config_effective` หรือ `--device`
 
 ## 9. การนำเข้าฝั่งแอป (T06/T15)
-- อ่าน manifest ก่อน แล้วตรวจ `contract` major version = 1, `video_id` ตรงกับวิดีโอในโปรเจกต์ และ `decoded_frame_count` ตรงกับ `VideoInfo.FrameCount`
-- ถ้าข้อใดไม่ผ่าน ให้ปฏิเสธการนำเข้าทั้งชุด
-- นำเข้าตามกติกา "คนชนะ CV" (domain-v1 §6) และเก็บ manifest ทั้งก้อนไว้ใน `CvRun.ManifestJson`
+1. อ่าน manifest แล้วตรวจ:
+   - `contract` major = 1
+   - `video_id` ตรงกับวิดีโอในโปรเจกต์
+   - `index_frame_count` และ `pts_sha256` ตรงกับ `VideoInfo` และ frame index ของแอป
+   - ถ้าไม่ผ่าน ให้ปฏิเสธทั้งชุด
+2. `status = completed`: นำเข้าได้
+3. `status = cancelled`: **นำเข้าได้เฉพาะช่วง `frames_done`** และเฟรมนอกช่วงยังเป็น UNKNOWN
+4. `status = failed` หรือ `running`: ห้ามนำเข้า
+5. นำเข้าตามกติกา "คนชนะ CV" (domain-v1 §6) และเก็บ manifest ทั้งก้อนไว้ใน `CvRun.ManifestJson`

@@ -2,10 +2,15 @@ param(
     [string]$OutDir = "",
     [int]$DurationSeconds = 600,
     [switch]$Force,
-    [switch]$SkipVerify
+    [switch]$SkipVerify,
+    # Only generate/verify these fixture file names (default: all).
+    [string[]]$Only = @()
 )
 
 $ErrorActionPreference = "Stop"
+
+# powershell -File passes "a,b" as one string; accept both forms.
+$Only = @($Only | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 
 if ([string]::IsNullOrWhiteSpace($OutDir)) {
     $dataDir = if ([string]::IsNullOrWhiteSpace($env:SPTB_DATA_DIR)) {
@@ -78,7 +83,14 @@ function Verify-Fixture {
     param(
         [string]$Path,
         [bool]$ExpectVfr,
-        [bool]$ExpectBFrames
+        [bool]$ExpectBFrames,
+        [int]$ExpectWidth = 1920,
+        [int]$ExpectHeight = 1080,
+        # Filter that turns one decoded frame into the 704x80 barcode strip in 1080p coordinates.
+        [string]$StripFilter = "crop=704:80:0:0",
+        # Barcode value expected on decoded frame 0 (non-zero when an edit list hides leading frames).
+        [int]$BarcodeOffset = 0,
+        [switch]$ExpectEditList
     )
     $name = [System.IO.Path]::GetFileName($Path)
     Write-Host "[CHK] Probing $name ..."
@@ -87,10 +99,20 @@ function Verify-Fixture {
         -show_entries "stream=width,height,codec_name,r_frame_rate,avg_frame_rate,nb_frames,duration,time_base" `
         -of json $Path | ConvertFrom-Json
     $stream = $streamJson.streams[0]
-    if ([int]$stream.width -ne 1920 -or [int]$stream.height -ne 1080) {
-        throw "$name resolution mismatch: $($stream.width)x$($stream.height)"
+    if ([int]$stream.width -ne $ExpectWidth -or [int]$stream.height -ne $ExpectHeight) {
+        throw "$name resolution mismatch: $($stream.width)x$($stream.height), expected ${ExpectWidth}x${ExpectHeight}"
     }
-    $nbFrames = [int]$stream.nb_frames
+
+    # Packets the demuxer flags as discard (D) lie outside the MP4 edit list and are never shown.
+    $packetFlags = & $ffprobeCmd.Source -v error -select_streams v:0 -show_entries "packet=flags" -of "compact=p=0:nk=1" $Path
+    $discarded = @($packetFlags | Where-Object { $_ -match 'D' }).Count
+    if ($ExpectEditList -and $discarded -lt 1) {
+        throw "$name expected packets outside the edit list (discard flag), found none"
+    }
+    if (-not $ExpectEditList -and $discarded -ne 0) {
+        throw "$name has $discarded discarded packets but no edit list was expected"
+    }
+    $nbFrames = [int]$stream.nb_frames - $discarded
 
     # Inspect first 300 frames for PTS intervals and picture types.
     $framesJson = & $ffprobeCmd.Source -v error -select_streams v:0 `
@@ -110,7 +132,10 @@ function Verify-Fixture {
     }
 
     $distinctIntervals = New-Object System.Collections.Generic.HashSet[double]
-    for ($i = 1; $i -lt $ptsList.Count; $i++) {
+    # The probe stops after 300 packets; with B-frames (and open GOPs) the last few decoded frames can be missing,
+    # so the tail of the list is not used for the interval check.
+    $usable = [Math]::Max(2, $ptsList.Count - 10)
+    for ($i = 1; $i -lt $usable; $i++) {
         $dt = [Math]::Round($ptsList[$i] - $ptsList[$i - 1], 4)
         [void]$distinctIntervals.Add($dt)
     }
@@ -131,7 +156,7 @@ function Verify-Fixture {
     # Stream raw 704x80 grayscale barcode strip for all frames and verify every decoded frame i == barcode i.
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $ffmpegCmd.Source
-    $psi.Arguments = "-v error -i `"$Path`" -vf `"crop=704:80:0:0`" -fps_mode passthrough -pix_fmt gray -f rawvideo pipe:1"
+    $psi.Arguments = "-v error -i `"$Path`" -vf `"$StripFilter`" -fps_mode passthrough -pix_fmt gray -f rawvideo pipe:1"
     $psi.UseShellExecute = $false
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
@@ -181,7 +206,7 @@ function Verify-Fixture {
                 $decoded = $decoded -bor (1 -shl $b)
             }
         }
-        if ($decoded -ne $frameIndex) {
+        if ($decoded -ne ($frameIndex + $BarcodeOffset)) {
             $mismatches++
             if ($mismatches -le 5) {
                 Write-Warning "$name frame $frameIndex barcode mismatch: decoded=$decoded"
@@ -209,40 +234,148 @@ function Verify-Fixture {
 $vfCfr = Build-BarcodeFilterChain
 $vfVfr = Build-BarcodeFilterChain -PrefixFilter "select='not(eq(mod(n,3),1))*not(eq(mod(n,7),2))'"
 
-$cfrLongGop = Invoke-FfmpegGenerate -Name "cfr-long-gop.mp4" -FfmpegArgs @(
-    "-hide_banner", "-loglevel", "error", "-y",
-    "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=25:duration=$DurationSeconds",
-    "-vf", $vfCfr,
-    "-r", "25",
-    "-c:v", "libx264", "-preset", "ultrafast", "-crf", "25", "-pix_fmt", "yuv420p",
-    "-g", "250", "-bf", "0", "-x264-params", "scenecut=0",
-    "-movflags", "+faststart"
-)
+function Test-Wanted {
+    param([string]$Name)
+    return ($Only.Count -eq 0) -or ($Only -contains $Name)
+}
 
-$cfrBframes = Invoke-FfmpegGenerate -Name "cfr-bframes.mp4" -FfmpegArgs @(
-    "-hide_banner", "-loglevel", "error", "-y",
-    "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=25:duration=$DurationSeconds",
-    "-vf", $vfCfr,
-    "-r", "25",
-    "-c:v", "libx264", "-preset", "superfast", "-crf", "25", "-pix_fmt", "yuv420p",
-    "-g", "50", "-bf", "3", "-x264-params", "scenecut=0:bframes=3",
-    "-movflags", "+faststart"
-)
+$generated = New-Object System.Collections.Generic.List[object]
 
-$vfr = Invoke-FfmpegGenerate -Name "vfr.mp4" -FfmpegArgs @(
-    "-hide_banner", "-loglevel", "error", "-y",
-    "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=50:duration=$DurationSeconds",
-    "-vf", $vfVfr,
-    "-fps_mode", "vfr",
-    "-c:v", "libx264", "-preset", "superfast", "-crf", "25", "-pix_fmt", "yuv420p",
-    "-g", "50", "-bf", "2", "-x264-params", "scenecut=0:bframes=2",
-    "-movflags", "+faststart"
-)
+if (Test-Wanted "cfr-long-gop.mp4") {
+    $p = Invoke-FfmpegGenerate -Name "cfr-long-gop.mp4" -FfmpegArgs @(
+        "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=25:duration=$DurationSeconds",
+        "-vf", $vfCfr,
+        "-r", "25",
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "25", "-pix_fmt", "yuv420p",
+        "-g", "250", "-bf", "0", "-x264-params", "scenecut=0",
+        "-movflags", "+faststart"
+    )
+    $generated.Add(@{ Path = $p; Vfr = $false; BFrames = $false })
+}
+
+if (Test-Wanted "cfr-bframes.mp4") {
+    $p = Invoke-FfmpegGenerate -Name "cfr-bframes.mp4" -FfmpegArgs @(
+        "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=25:duration=$DurationSeconds",
+        "-vf", $vfCfr,
+        "-r", "25",
+        "-c:v", "libx264", "-preset", "superfast", "-crf", "25", "-pix_fmt", "yuv420p",
+        "-g", "50", "-bf", "3", "-x264-params", "scenecut=0:bframes=3",
+        "-movflags", "+faststart"
+    )
+    $generated.Add(@{ Path = $p; Vfr = $false; BFrames = $true })
+}
+
+if (Test-Wanted "vfr.mp4") {
+    $p = Invoke-FfmpegGenerate -Name "vfr.mp4" -FfmpegArgs @(
+        "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=50:duration=$DurationSeconds",
+        "-vf", $vfVfr,
+        "-fps_mode", "vfr",
+        "-c:v", "libx264", "-preset", "superfast", "-crf", "25", "-pix_fmt", "yuv420p",
+        "-g", "50", "-bf", "2", "-x264-params", "scenecut=0:bframes=2",
+        "-movflags", "+faststart"
+    )
+    $generated.Add(@{ Path = $p; Vfr = $true; BFrames = $true })
+}
+
+# edit-list.mp4: a 60 s CFR B-frame barcode clip (GOP 50) cut with stream copy at 4.48 s (frame 112, inside the
+# GOP that starts at frame 100). The MP4 muxer keeps packets 100..111 so frame 112 can be decoded and writes an
+# edit list that hides them; the demuxer flags those packets as discard. Decoded frame 0 therefore shows barcode
+# 112 ($EditListBarcodeOffset). Tests in tests/Sptb.Media.Tests rely on this offset.
+$EditListBarcodeOffset = 112
+if (Test-Wanted "edit-list.mp4") {
+    $editTarget = Join-Path $resolvedOutDir "edit-list.mp4"
+    if ((Test-Path $editTarget) -and (-not $Force)) {
+        Write-Host "[SKIP] Already exists (use -Force to regenerate): $editTarget"
+    } else {
+        $editSource = Invoke-FfmpegGenerate -Name "edit-list-source.tmp.mp4" -FfmpegArgs @(
+            "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=25:duration=60",
+            "-vf", $vfCfr,
+            "-r", "25",
+            "-c:v", "libx264", "-preset", "superfast", "-crf", "25", "-pix_fmt", "yuv420p",
+            "-g", "50", "-bf", "3", "-x264-params", "scenecut=0:bframes=3"
+        )
+        $cutSeconds = ($EditListBarcodeOffset / 25.0).ToString([Globalization.CultureInfo]::InvariantCulture)
+        Invoke-FfmpegGenerate -Name "edit-list.mp4" -FfmpegArgs @(
+            "-hide_banner", "-loglevel", "error", "-y",
+            "-ss", $cutSeconds, "-i", $editSource,
+            "-c", "copy", "-movflags", "+faststart"
+        ) | Out-Null
+        Remove-Item -Force $editSource
+    }
+    $generated.Add(@{ Path = $editTarget; Vfr = $false; BFrames = $true; EditList = $true; Offset = $EditListBarcodeOffset })
+}
+
+# cfr-4k-60s.mp4: 3840x2160, 25 fps, 60 s (1,500 frames). The barcode is drawn in 1080p space and scaled up 2x
+# with nearest-neighbour so the same decoder (scale = min(w/1920, h/1080)) reads it.
+if (Test-Wanted "cfr-4k-60s.mp4") {
+    $p = Invoke-FfmpegGenerate -Name "cfr-4k-60s.mp4" -FfmpegArgs @(
+        "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=25:duration=60",
+        "-vf", "$vfCfr,scale=3840:2160:flags=neighbor",
+        "-r", "25",
+        "-c:v", "libx264", "-preset", "superfast", "-crf", "25", "-pix_fmt", "yuv420p",
+        "-g", "50", "-bf", "2", "-x264-params", "scenecut=0:bframes=2",
+        "-movflags", "+faststart"
+    )
+    $generated.Add(@{ Path = $p; Vfr = $false; BFrames = $true; Width = 3840; Height = 2160; Strip = "crop=1408:160:0:0,scale=704:80:flags=area" })
+}
+
+# open-gop.mp4: 60 s CFR 1080p with x264 open GOPs (GOP 50, 3 B-frames). Leading B-frames after each recovery
+# I-frame reference the previous GOP, so a decoder started at that I-frame must not show them.
+if (Test-Wanted "open-gop.mp4") {
+    $p = Invoke-FfmpegGenerate -Name "open-gop.mp4" -FfmpegArgs @(
+        "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=25:duration=60",
+        "-vf", $vfCfr,
+        "-r", "25",
+        "-c:v", "libx264", "-preset", "superfast", "-crf", "25", "-pix_fmt", "yuv420p",
+        "-g", "50", "-bf", "3", "-x264-params", "scenecut=0:bframes=3:b_adapt=0:open_gop=1",
+        "-movflags", "+faststart"
+    )
+    $generated.Add(@{ Path = $p; Vfr = $false; BFrames = $true })
+}
+
+# rotated.mp4: 2 s, 640x360, stream-copied with a 90 degree display matrix. The player must refuse it
+# (IVideoPlayer v1.1: rotated video is not supported). Checked here with ffprobe only (no barcode).
+if (Test-Wanted "rotated.mp4") {
+    $rotTarget = Join-Path $resolvedOutDir "rotated.mp4"
+    if ((Test-Path $rotTarget) -and (-not $Force)) {
+        Write-Host "[SKIP] Already exists (use -Force to regenerate): $rotTarget"
+    } else {
+        $rotSource = Invoke-FfmpegGenerate -Name "rotated-source.tmp.mp4" -FfmpegArgs @(
+            "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25:duration=2",
+            "-c:v", "libx264", "-preset", "superfast", "-pix_fmt", "yuv420p"
+        )
+        Invoke-FfmpegGenerate -Name "rotated.mp4" -FfmpegArgs @(
+            "-hide_banner", "-loglevel", "error", "-y",
+            "-display_rotation:v:0", "90", "-i", $rotSource,
+            "-c", "copy"
+        ) | Out-Null
+        Remove-Item -Force $rotSource
+    }
+    if (-not $SkipVerify) {
+        $rotation = & $ffprobeCmd.Source -v error -select_streams v:0 -show_entries "stream_side_data=rotation" -of "default=nw=1:nk=1" $rotTarget
+        if (-not ($rotation -match '90')) {
+            throw "rotated.mp4 has no 90 degree display matrix (ffprobe said: $rotation)"
+        }
+        Write-Host "[PASS] rotated.mp4: display rotation $rotation"
+    }
+}
 
 if (-not $SkipVerify) {
-    Verify-Fixture -Path $cfrLongGop -ExpectVfr $false -ExpectBFrames $false
-    Verify-Fixture -Path $cfrBframes -ExpectVfr $false -ExpectBFrames $true
-    Verify-Fixture -Path $vfr -ExpectVfr $true -ExpectBFrames $true
+    foreach ($g in $generated) {
+        $verifyArgs = @{ Path = $g.Path; ExpectVfr = $g.Vfr; ExpectBFrames = $g.BFrames }
+        if ($g.ContainsKey("Width")) { $verifyArgs.ExpectWidth = $g.Width; $verifyArgs.ExpectHeight = $g.Height }
+        if ($g.ContainsKey("Strip")) { $verifyArgs.StripFilter = $g.Strip }
+        if ($g.ContainsKey("Offset")) { $verifyArgs.BarcodeOffset = $g.Offset }
+        if ($g.ContainsKey("EditList")) { $verifyArgs.ExpectEditList = $true }
+        Verify-Fixture @verifyArgs
+    }
 }
 
 Write-Host "All frame fixtures ready in: $resolvedOutDir"

@@ -2,6 +2,11 @@
   "version": 1,
   "dependencies": {
     "net10.0-windows7.0": {
+      "FFmpeg.AutoGen": {
+        "type": "Transitive",
+        "resolved": "9.0.1.1",
+        "contentHash": "+BLh0C8VET4aMUorxr/LMZAgmKl2PYSoY7Qm4PJ4eePx/LT2gIHkxOUnlGM91QETgfsnSZajHx9rK0d67ilpgw=="
+      },
       "sptb.analytics": {
         "type": "Project",
         "dependencies": {
@@ -26,6 +31,7 @@
       "sptb.media": {
         "type": "Project",
         "dependencies": {
+          "FFmpeg.AutoGen": "[9.0.1.1, )",
           "Sptb.Domain": "[1.0.0, )"
         }
       },

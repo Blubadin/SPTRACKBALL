@@ -59,6 +59,76 @@ def build_tracker(config: TrackerConfig) -> Any:
     )
 
 
+class OnlineTracker:
+    """Frame-by-frame tracker used by `sptb_cv run` and by the T03 batch runner (same code path).
+
+    Input ordering and filtering are deterministic (score >= low_conf_threshold, sorted by descending score then
+    coordinates, capped at max_dets_per_frame). Output: tracks matched in this frame with a confirmed ID
+    (1-based, tracker id + 1), their detection boxes and detection scores. The object holds the full tracker
+    state (tracklets, Kalman filters, lost counters, next ID) and is picklable for checkpoints.
+
+    `timestamp_mode=True` passes `timestamp` (seconds) to the tracker so the Kalman step and the lost-track budget
+    follow real time; used when only every k-th frame is detected (detect_stride > 1).
+    """
+
+    def __init__(self, config: TrackerConfig, timestamp_mode: bool = False) -> None:
+        self.config = config
+        self.timestamp_mode = timestamp_mode
+        self.tracker = build_tracker(config)
+
+    def update(
+        self,
+        boxes_xyxy: np.ndarray,
+        scores: np.ndarray,
+        timestamp: float | None = None,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        config = self.config
+        if self.timestamp_mode and timestamp is None:
+            raise ValueError("timestamp is required in timestamp mode")
+        raw_boxes = np.asarray(boxes_xyxy, dtype=np.float64).reshape(-1, 4)
+        raw_scores = np.asarray(scores, dtype=np.float64).reshape(-1)
+        if len(raw_boxes) == 0:
+            det = sv.Detections.empty()
+        else:
+            keep = raw_scores >= config.low_conf_threshold
+            if not np.any(keep):
+                det = sv.Detections.empty()
+            else:
+                kept_boxes = raw_boxes[keep]
+                kept_scores = raw_scores[keep]
+                # Deterministic input ordering: descending score then coordinates
+                order = np.lexsort(
+                    (kept_boxes[:, 3], kept_boxes[:, 2], kept_boxes[:, 1], kept_boxes[:, 0], -kept_scores)
+                )
+                if config.max_dets_per_frame > 0 and len(order) > config.max_dets_per_frame:
+                    order = order[: config.max_dets_per_frame]
+                det = sv.Detections(
+                    xyxy=kept_boxes[order].astype(np.float32),
+                    confidence=kept_scores[order].astype(np.float32),
+                )
+
+        tracked = self.tracker.update(det, timestamp=timestamp if self.timestamp_mode else None)
+        empty = (
+            np.empty((0,), dtype=np.int64),
+            np.empty((0, 4), dtype=np.float64),
+            np.empty((0,), dtype=np.float64),
+        )
+        if tracked.tracker_id is None or len(tracked) == 0:
+            return empty
+        tids = np.asarray(tracked.tracker_id, dtype=np.int64)
+        valid = tids >= 0
+        if not np.any(valid):
+            return empty
+        out_ids = tids[valid] + 1  # 1-based positive MOT track IDs
+        out_boxes = np.asarray(tracked.xyxy[valid], dtype=np.float64)
+        out_scores = (
+            np.asarray(tracked.confidence[valid], dtype=np.float64)
+            if tracked.confidence is not None
+            else np.ones((len(out_ids),), dtype=np.float64)
+        )
+        return out_ids, out_boxes, out_scores
+
+
 def track_from_detections(
     detections_by_frame: dict[int, tuple[np.ndarray, np.ndarray]],
     num_frames: int,
@@ -68,48 +138,13 @@ def track_from_detections(
     if num_frames <= 0:
         raise ValueError(f"num_frames must be positive, got {num_frames}")
 
-    tracker = build_tracker(config)
+    tracker = OnlineTracker(config)
     tracks_by_frame: dict[int, tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
-
+    empty_boxes = np.empty((0, 4), dtype=np.float64)
+    empty_scores = np.empty((0,), dtype=np.float64)
     for frame_idx in range(num_frames):
-        entry = detections_by_frame.get(frame_idx)
-        if entry is None or len(entry[0]) == 0:
-            det = sv.Detections.empty()
-        else:
-            raw_boxes = np.asarray(entry[0], dtype=np.float64)
-            raw_scores = np.asarray(entry[1], dtype=np.float64)
-            keep = raw_scores >= config.low_conf_threshold
-            if not np.any(keep):
-                det = sv.Detections.empty()
-            else:
-                boxes = raw_boxes[keep]
-                scores = raw_scores[keep]
-                # Deterministic input ordering: descending score then coordinates
-                order = np.lexsort(
-                    (boxes[:, 3], boxes[:, 2], boxes[:, 1], boxes[:, 0], -scores)
-                )
-                if config.max_dets_per_frame > 0 and len(order) > config.max_dets_per_frame:
-                    order = order[: config.max_dets_per_frame]
-                det = sv.Detections(
-                    xyxy=boxes[order].astype(np.float32),
-                    confidence=scores[order].astype(np.float32),
-                )
-
-        tracked = tracker.update(det)
-        if tracked.tracker_id is None or len(tracked) == 0:
-            continue
-        tids = np.asarray(tracked.tracker_id, dtype=np.int64)
-        valid = tids >= 0
-        if not np.any(valid):
-            continue
-
-        out_ids = tids[valid] + 1  # 1-based positive MOT track IDs
-        out_boxes = np.asarray(tracked.xyxy[valid], dtype=np.float64)
-        out_scores = (
-            np.asarray(tracked.confidence[valid], dtype=np.float64)
-            if tracked.confidence is not None
-            else np.ones((len(out_ids),), dtype=np.float64)
-        )
-        tracks_by_frame[frame_idx] = (out_ids, out_boxes, out_scores)
-
+        boxes, scores = detections_by_frame.get(frame_idx, (empty_boxes, empty_scores))
+        ids, out_boxes, out_scores = tracker.update(boxes, scores)
+        if len(ids):
+            tracks_by_frame[frame_idx] = (ids, out_boxes, out_scores)
     return tracks_by_frame

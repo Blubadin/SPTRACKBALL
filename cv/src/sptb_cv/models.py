@@ -73,6 +73,49 @@ def _onnx_target_path(name: str, entry: dict[str, Any], models_dir: Path) -> Pat
     return models_dir / "onnx" / filename
 
 
+def onnx_variant_entry(name: str, variant: str = "static", registry_path: Path | None = None) -> dict[str, Any]:
+    """Registry facts of one ONNX file of a model: `static` (batch-1, T03) or `dynamic_batch` (T13)."""
+    entry = _get_entry(name, registry_path=registry_path)
+    if variant == "static":
+        return {
+            "onnx_filename": entry.get("onnx_filename") or f"{name}.onnx",
+            "onnx_sha256_local": (entry.get("onnx_sha256_local") or "").strip().lower(),
+            "export": entry.get("export", {}),
+        }
+    sub = entry.get(variant)
+    if not isinstance(sub, dict) or not sub.get("onnx_filename"):
+        raise KeyError(f"Model '{name}' has no '{variant}' ONNX in the registry")
+    return {
+        "onnx_filename": sub["onnx_filename"],
+        "onnx_sha256_local": (sub.get("onnx_sha256_local") or "").strip().lower(),
+        "export": sub.get("export", {}),
+    }
+
+
+def resolve_onnx_path(
+    name: str,
+    variant: str = "static",
+    models_dir: Path | None = None,
+    registry_path: Path | None = None,
+    verify: bool = True,
+) -> tuple[Path, str]:
+    """Return `(onnx_path, sha256)` after checking the file against the registry hash (HashMismatchError)."""
+    facts = onnx_variant_entry(name, variant, registry_path=registry_path)
+    base_dir = Path(models_dir).resolve() if models_dir is not None else get_models_dir()
+    onnx_path = base_dir / "onnx" / facts["onnx_filename"]
+    if not onnx_path.is_file():
+        raise FileNotFoundError(f"Exported ONNX model not found for '{name}' ({variant}) at {onnx_path}")
+    expected = facts["onnx_sha256_local"]
+    if not expected:
+        raise HashMismatchError(f"Registry has no onnx_sha256_local for '{name}' ({variant})")
+    actual = sha256_file(onnx_path) if verify else expected
+    if actual != expected:
+        raise HashMismatchError(
+            f"ONNX hash mismatch for '{name}' ({variant}, {onnx_path}): expected {expected}, got {actual}."
+        )
+    return onnx_path, actual
+
+
 def ensure_source(
     name: str,
     models_dir: Path | None = None,
@@ -127,8 +170,12 @@ def load_onnx(
     registry_path: Path | None = None,
     device: str | None = None,
     providers: list[str] | None = None,
+    variant: str = "static",
 ) -> Any:
     """Verify local ONNX hash (when populated) and return an onnxruntime.InferenceSession."""
+    if variant != "static":
+        path, _ = resolve_onnx_path(name, variant, models_dir=models_dir, registry_path=registry_path)
+        return create_inference_session(path, device=device, providers=providers)
     entry = _get_entry(name, registry_path=registry_path)
     base_dir = Path(models_dir).resolve() if models_dir is not None else get_models_dir()
     onnx_path = _onnx_target_path(name, entry, base_dir)

@@ -79,21 +79,38 @@ def nms_xyxy(
     scores: np.ndarray,
     iou_threshold: float = 0.5,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Run deterministic greedy NMS on `(N, 4)` `xyxy` boxes sorted by descending score."""
+    """Run deterministic greedy NMS on `(N, 4)` `xyxy` boxes sorted by descending score.
+
+    Same result as the T03 row-by-row loop (same order, same IoU formula); the IoU matrix is computed once so the
+    loop only reads rows (T13 speed-up).
+    """
     arr_boxes = np.asarray(boxes, dtype=np.float64)
     arr_scores = np.asarray(scores, dtype=np.float64)
     if arr_boxes.size == 0 or arr_scores.size == 0:
         return np.empty((0, 4), dtype=np.float64), np.empty((0,), dtype=np.float64)
 
     order = np.argsort(-arr_scores, kind="mergesort")
-    keep: list[int] = []
-    while order.size > 0:
-        best = int(order[0])
-        keep.append(best)
-        if order.size == 1:
-            break
-        ious = compute_iou_matrix(arr_boxes[best : best + 1], arr_boxes[order[1:]])[0]
-        order = order[1:][ious < iou_threshold]
+    if order.size > 4000:  # keep memory bounded: fall back to the row-by-row loop
+        keep: list[int] = []
+        while order.size > 0:
+            best = int(order[0])
+            keep.append(best)
+            if order.size == 1:
+                break
+            ious = compute_iou_matrix(arr_boxes[best : best + 1], arr_boxes[order[1:]])[0]
+            order = order[1:][ious < iou_threshold]
+        idx = np.asarray(keep, dtype=np.int64)
+        return arr_boxes[idx], arr_scores[idx]
 
-    idx = np.asarray(keep, dtype=np.int64)
+    sorted_boxes = arr_boxes[order]
+    suppress = compute_iou_matrix(sorted_boxes, sorted_boxes) >= iou_threshold
+    n = order.size
+    removed = np.zeros(n, dtype=bool)
+    kept_pos: list[int] = []
+    for i in range(n):
+        if removed[i]:
+            continue
+        kept_pos.append(i)
+        removed[i + 1 :] |= suppress[i, i + 1 :]
+    idx = order[np.asarray(kept_pos, dtype=np.int64)]
     return arr_boxes[idx], arr_scores[idx]

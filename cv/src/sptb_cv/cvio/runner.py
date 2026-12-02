@@ -1,0 +1,681 @@
+"""`python -m sptb_cv run`: detect + track a video and write cv-io-v1 files (manifest, parts, checkpoint)."""
+
+from __future__ import annotations
+
+import dataclasses
+import hashlib
+import json
+import os
+import pickle
+import platform
+import queue
+import sys
+import threading
+import time
+from datetime import datetime, timezone
+from importlib import metadata
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+import sptb_cv
+from sptb_cv import models
+from sptb_cv.cvio.config import CONTRACT, RunConfig, parse_config, resolve_batch, resolve_tiles
+from sptb_cv.cvio.errors import EXIT_CANCELLED, EXIT_OK, CvError, usage
+from sptb_cv.cvio.messages import CancelWatcher, Emitter, Throttle
+from sptb_cv.cvio.outputs import PartWriter, compute_in_pitch, detections_table, tracks_table, write_bytes_atomic, write_json_atomic
+from sptb_cv.cvio.video import FrameIndex, FrameReader, build_frame_index, classify_timing, sha256_file
+from sptb_cv.detect.batched import TILE_NMS_IOU, YOLOX_NMS_IOU, TileDetector, prepare_batch, session_layout
+from sptb_cv.detect.onnx_detector import DETECTOR_SPECS
+from sptb_cv.track.interpolate import INTERPOLATION_DECAY, interpolate_between
+from sptb_cv.track.runners import OnlineTracker, TrackerConfig
+
+RESULT_DIRS = ("detections", "tracks", "teams", "ball", "checkpoint")
+CHECKPOINT_VERSION = 1
+PROVIDER_FOR_DEVICE = {
+    "auto": "DmlExecutionProvider",
+    "dml": "DmlExecutionProvider",
+    "cuda": "CUDAExecutionProvider",
+    "cpu": "CPUExecutionProvider",
+}
+DEVICE_FOR_PROVIDER = {v: k for k, v in PROVIDER_FOR_DEVICE.items() if k != "auto"}
+PACKAGES = (
+    "onnxruntime-directml",
+    "onnxruntime-gpu",
+    "onnxruntime",
+    "numpy",
+    "av",
+    "opencv-python-headless",
+    "pyarrow",
+    "trackers",
+    "supervision",
+    "scipy",
+)
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def _packages() -> dict[str, str]:
+    out: dict[str, str] = {}
+    for name in PACKAGES:
+        try:
+            out[name] = metadata.version(name)
+        except metadata.PackageNotFoundError:
+            continue
+    return out
+
+
+def _normalise(obj: Any) -> Any:
+    return json.loads(json.dumps(obj))
+
+
+# --------------------------------------------------------------------------------------------- session / device
+
+
+def create_session(onnx_path: Path, device: str, emitter: Emitter) -> tuple[Any, str, list[str], dict[str, Any]]:
+    """ONNX Runtime session for `--device`; any provider other than the one asked for raises a warning."""
+    from sptb_cv.runtime import import_onnxruntime
+
+    ort = import_onnxruntime()
+    available = list(ort.get_available_providers())
+    want = PROVIDER_FOR_DEVICE[device]
+    if want not in available:
+        emitter.warning(
+            "provider_fallback",
+            f"--device {device} needs {want}, which this runtime does not have ({available}); running on CPU",
+        )
+        want = "CPUExecutionProvider"
+    so = ort.SessionOptions()
+    so.log_severity_level = 3
+    if want != "CPUExecutionProvider":
+        # GPU: CPU threads only feed the device, so do not let them spin (T03 setting)
+        so.add_session_config_entry("session.intra_op.allow_spinning", "0")
+        so.add_session_config_entry("session.inter_op.allow_spinning", "0")
+    provider_options: dict[str, Any] = {}
+    if want == "DmlExecutionProvider":
+        so.enable_mem_pattern = False
+        so.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+        dev_id = os.environ.get("SPTB_DML_DEVICE_ID", "").strip()
+        if dev_id:
+            provider_options = {"device_id": int(dev_id)}
+        else:
+            provider_options = {"performance_preference": "high_performance", "device_filter": "gpu"}
+        providers: list[Any] = [(want, provider_options), "CPUExecutionProvider"]
+    elif want == "CUDAExecutionProvider":
+        provider_options = {"device_id": 0, "arena_extend_strategy": "kSameAsRequested"}
+        providers = [(want, provider_options), "CPUExecutionProvider"]
+    else:
+        providers = ["CPUExecutionProvider"]
+    session = ort.InferenceSession(str(onnx_path), sess_options=so, providers=providers)
+    active = list(session.get_providers())
+    if active[0] != want:
+        emitter.warning("provider_fallback", f"asked for {want}, session runs on {active}")
+    record = {"options": provider_options}
+    if os.environ.get("SPTB_DML_DEVICE_ID", "").strip() and want == "DmlExecutionProvider":
+        record["override"] = "SPTB_DML_DEVICE_ID"
+    return session, DEVICE_FOR_PROVIDER.get(active[0], "cpu"), active, record
+
+
+# --------------------------------------------------------------------------------------------- state
+
+
+@dataclasses.dataclass
+class RunState:
+    """Everything needed to continue exactly where the last commit stopped (pickled as the checkpoint)."""
+
+    version: int
+    next_frame: int
+    frames_done_end: int | None  # last committed (finalised) frame
+    prev_detect_frame: int | None
+    prev_obs: dict[int, tuple[np.ndarray, float]]
+    tracker: OnlineTracker
+    parts: dict[str, list[str]]
+    checkpoint_seq: int
+    elapsed_s: float
+    frames_processed: int
+    decoded_through_eof: bool
+
+
+def _write_checkpoint(out: Path, state: RunState) -> tuple[str, str]:
+    data = pickle.dumps(state, protocol=pickle.HIGHEST_PROTOCOL)
+    name = f"state-{state.checkpoint_seq:05d}.pkl"
+    write_bytes_atomic(out / "checkpoint" / name, data)
+    return name, hashlib.sha256(data).hexdigest()
+
+
+def _load_checkpoint(out: Path, ref: dict[str, Any]) -> RunState:
+    path = out / "checkpoint" / ref["file"]
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != ref["sha256"]:
+        raise CvError("resume_mismatch", f"checkpoint {path} does not match the manifest hash")
+    state = pickle.loads(data)
+    if not isinstance(state, RunState) or state.version != CHECKPOINT_VERSION:
+        raise CvError("resume_mismatch", f"checkpoint {path} has an unknown format")
+    return state
+
+
+def _clean_unlisted(out: Path, manifest: dict[str, Any] | None) -> None:
+    """Delete parts and checkpoints that the manifest does not list (leftovers of a killed run)."""
+    parts = (manifest or {}).get("parts", {})
+    keep_ckpt = ((manifest or {}).get("checkpoint") or {}).get("file")
+    for name in ("detections", "tracks", "teams", "ball"):
+        d = out / name
+        if not d.is_dir():
+            continue
+        listed = set(parts.get(name, []))
+        for f in d.iterdir():
+            if f.is_file() and f.name not in listed:
+                f.unlink()
+    d = out / "checkpoint"
+    if d.is_dir():
+        for f in d.iterdir():
+            if f.is_file() and f.name != keep_ckpt:
+                f.unlink()
+
+
+def _has_results(out: Path) -> bool:
+    if (out / "manifest.json").exists():
+        return True
+    return any((out / d).is_dir() and any((out / d).iterdir()) for d in RESULT_DIRS)
+
+
+# --------------------------------------------------------------------------------------------- main
+
+
+class Run:
+    def __init__(self, args: Any, emitter: Emitter) -> None:
+        self.args = args
+        self.emitter = emitter
+        self.t0 = time.monotonic()
+        self.manifest: dict[str, Any] | None = None
+        self.state: RunState | None = None
+        self.out: Path | None = None
+        self.pending_det: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
+        self.pending_trk: list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, list[str]]] = []
+        self.session_elapsed_base = 0.0
+
+    # ---- setup -----------------------------------------------------------------------------------------------
+
+    def _paths(self) -> tuple[Path, Path, Path]:
+        a = self.args
+        for label, value in (("--video", a.video), ("--out", a.out), ("--config", a.config)):
+            if not value or not os.path.isabs(value):
+                raise usage(f"{label} must be an absolute path, got {value!r}")
+        video, out, cfg = Path(a.video), Path(a.out), Path(a.config)
+        if not video.is_file():
+            raise usage(f"video not found: {video}")
+        if not cfg.is_file():
+            raise usage(f"config not found: {cfg}")
+        if out.exists() and not out.is_dir():
+            raise usage(f"--out is a file: {out}")
+        return video, out, cfg
+
+    def _read_config(self, path: Path) -> RunConfig:
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8-sig"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise usage(f"cannot read config {path}: {exc}") from exc
+        return parse_config(raw)
+
+    def execute(self) -> int:
+        args = self.args
+        video, out, cfg_path = self._paths()
+        cfg = self._read_config(cfg_path)
+        if cfg.detector.model not in DETECTOR_SPECS:
+            raise usage(f"detector.model {cfg.detector.model!r} is not supported; expected one of {sorted(DETECTOR_SPECS)}")
+        try:
+            reg_entry = models.load_registry()[cfg.detector.model]
+        except KeyError as exc:
+            raise usage(f"detector.model {cfg.detector.model!r} is not in models/registry.json") from exc
+
+        if _has_results(out) and not args.resume:
+            raise usage(f"{out} already holds results; pass --resume or use an empty folder")
+        out.mkdir(parents=True, exist_ok=True)
+        self.out = out
+        cancel_file = out / "cancel"
+        cancel_file.unlink(missing_ok=True)
+        stdin_fd = _stdin_fd()
+        self.cancel = CancelWatcher(cancel_file, stdin_fd)
+        self.emitter.start_heartbeat()
+
+        # ---- video identity (cv-io-v1 §3) -------------------------------------------------------------------
+        thr = Throttle(0.5)
+        video_id = sha256_file(
+            video,
+            progress=lambda d, t: thr.ready(force=d == t) and self.emitter.progress(stage="hash", done=d, total=t),
+        )
+        thr = Throttle(0.5)
+        index = build_frame_index(
+            video,
+            progress=lambda d, t: thr.ready() and self.emitter.progress(stage="index", done=d, total=t),
+        )
+        self.emitter.progress(stage="index", done=index.packet_count, total=index.packet_count)
+        timing = classify_timing(index.frame_pts, index.time_base)
+        if not timing.is_constant:
+            raise CvError(
+                "vfr_not_supported",
+                f"variable frame rate: PTS steps {timing.min_step}..{timing.max_step} ticks, "
+                f"lower median {timing.median_step}; convert the video to constant frame rate first",
+            )
+        last = index.index_frame_count - 1
+        start = cfg.frames_start
+        end = last if cfg.frames_end is None else cfg.frames_end
+        if start > last or end > last:
+            raise usage(f"frames {start}..{end} outside the video (frames 0..{last})")
+
+        # ---- model, tiles, batch, session -------------------------------------------------------------------
+        spec = DETECTOR_SPECS[cfg.detector.model]
+        tiles = resolve_tiles(cfg.detector.tiles, cfg.detector.strategy, index.width, index.height,
+                              (spec.input_height, spec.input_width))
+        batch = resolve_batch(cfg.detector.batch, len(tiles.boxes), "dynamic_batch" in reg_entry)
+        try:
+            onnx_path, onnx_sha = models.resolve_onnx_path(cfg.detector.model, batch.onnx_variant)
+        except models.HashMismatchError as exc:
+            raise CvError("model_hash_mismatch", str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise CvError("model_hash_mismatch", f"model file missing: {exc}") from exc
+        session, device, providers, provider_record = create_session(onnx_path, args.device, self.emitter)
+        self.index_pts = index.frame_pts
+        self.cfg_polygon = cfg.pitch_polygon
+        detector = TileDetector(session, spec, tiles.boxes, batch.batch_size, cfg.detector.min_score)
+        self.layout = session_layout(session)
+
+        fps = timing.fps_num / timing.fps_den
+        stride = cfg.detector.detect_stride
+        tcfg = TrackerConfig(
+            tracker_type=cfg.tracker.name,  # type: ignore[arg-type]
+            fps=fps,
+            low_conf_threshold=cfg.tracker.low_conf_threshold,
+            operating_score_threshold=cfg.tracker.op_threshold,
+            lost_track_buffer=cfg.tracker.lost_buffer,
+            track_activation_threshold=cfg.tracker.op_threshold,
+            high_conf_det_threshold=cfg.tracker.op_threshold,
+            minimum_consecutive_frames=cfg.tracker.min_consec,
+        )
+        config_effective = _normalise(self._config_effective(cfg, spec, tiles, batch, tcfg, start, end, stride))
+        model_record = {
+            "name": cfg.detector.model,
+            "variant": batch.onnx_variant,
+            "onnx_filename": onnx_path.name,
+            "onnx_sha256": onnx_sha,
+            "source_sha256": reg_entry.get("source_sha256"),
+            "weights_license": reg_entry.get("weights_license"),
+            "input_size": [spec.input_height, spec.input_width],
+        }
+
+        # ---- fresh run or resume (cv-io-v1 §8) ----------------------------------------------------------------
+        old = None
+        mpath = out / "manifest.json"
+        if args.resume and mpath.exists():
+            try:
+                old = json.loads(mpath.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise CvError("resume_mismatch", f"cannot read {mpath}: {exc}") from exc
+            mismatches = []
+            if old.get("video", {}).get("video_id") != video_id:
+                mismatches.append("video_id")
+            if old.get("video", {}).get("pts_sha256") != index.pts_sha256:
+                mismatches.append("pts_sha256")
+            if old.get("config_effective") != config_effective:
+                mismatches.append("config_effective")
+            if old.get("runtime", {}).get("device_requested") != args.device:
+                mismatches.append("--device")
+            if mismatches:
+                raise CvError("resume_mismatch", f"--resume does not match the earlier run: {', '.join(mismatches)}")
+
+        state: RunState | None = None
+        if old is not None and old.get("checkpoint"):
+            _clean_unlisted(out, old)
+            state = _load_checkpoint(out, old["checkpoint"])
+            self.manifest = old
+        else:
+            _clean_unlisted(out, None)
+        if state is None:
+            state = RunState(
+                version=CHECKPOINT_VERSION,
+                next_frame=start,
+                frames_done_end=None,
+                prev_detect_frame=None,
+                prev_obs={},
+                tracker=OnlineTracker(tcfg, timestamp_mode=stride > 1),
+                parts={"detections": [], "tracks": [], "teams": [], "ball": []},
+                checkpoint_seq=0,
+                elapsed_s=0.0,
+                frames_processed=0,
+                decoded_through_eof=False,
+            )
+        self.state = state
+        self.session_elapsed_base = state.elapsed_s
+        created_at = (old or {}).get("created_at") or _utc_now()
+        self.manifest = {
+            "contract": CONTRACT,
+            "contract_revision": "1.1",
+            "status": "running",
+            "video": {
+                "path": str(video),
+                "video_id": video_id,
+                "width": index.width,
+                "height": index.height,
+                "time_base": list(index.time_base),
+                "index_frame_count": index.index_frame_count,
+                "decoded_frame_count": None,
+                "pts_sha256": index.pts_sha256,
+                "fps_num": timing.fps_num,
+                "fps_den": timing.fps_den,
+                "stream_index": index.stream_index,
+                "codec": index.codec,
+                "pts_step_ticks": {"min": timing.min_step, "median": timing.median_step, "max": timing.max_step},
+                "discarded_packets": len(index.discarded_pts),
+            },
+            "frames_requested": {"start": start, "end": end},
+            "frames_done": None,
+            "detection_coverage": (
+                "detector runs on frames start + i*detect_stride and on the last requested frame; with "
+                "detect_stride > 1 the other frames have no detections rows and their track rows are "
+                "source=interpolated"
+            ),
+            "parts": state.parts,
+            "config_requested": cfg.as_dict(),
+            "config_effective": config_effective,
+            "models": [model_record],
+            "runtime": {
+                "python": platform.python_version(),
+                "sptb_cv": sptb_cv.__version__,
+                "packages": _packages(),
+                "ffmpeg_libs": {k: ".".join(map(str, v)) for k, v in _av_versions().items()},
+                "device_requested": args.device,
+                "device": device,
+                "providers": providers,
+                "provider_options": provider_record,
+            },
+            "timing": {"elapsed_s": round(state.elapsed_s, 3), "fps": 0.0},
+            "checkpoint": (old or {}).get("checkpoint"),
+            "created_at": created_at,
+            "updated_at": _utc_now(),
+        }
+        self._apply_frames_done()
+        if state.decoded_through_eof and start == 0 and end == last:
+            self.manifest["video"]["decoded_frame_count"] = index.index_frame_count
+        if old is not None and old.get("status") == "completed" and state.next_frame > end:
+            self.emitter.emit(self._started(video_id, index, device, providers, state.next_frame))
+            self.emitter.emit({"type": "completed", "out_dir": str(out), "frames_done": end - start + 1,
+                               "elapsed_s": round(state.elapsed_s, 3)})
+            return EXIT_OK
+        write_json_atomic(mpath, self.manifest)
+        self.emitter.emit(self._started(video_id, index, device, providers, state.next_frame))
+
+        # ---- process -------------------------------------------------------------------------------------------
+        return self._process(video, index, detector, spec, tiles.boxes, cfg, start, end, stride)
+
+    def _started(self, video_id: str, index: FrameIndex, device: str, providers: list[str], resume_from: int) -> dict:
+        return {
+            "type": "started",
+            "contract": CONTRACT,
+            "video_id": video_id,
+            "total_frames": index.index_frame_count,
+            "device": device,
+            "providers": providers,
+            "resume_from": resume_from,
+        }
+
+    def _config_effective(self, cfg, spec, tiles, batch, tcfg, start, end, stride) -> dict[str, Any]:
+        return {
+            "contract": CONTRACT,
+            "detector": {
+                "model": cfg.detector.model,
+                "family": spec.family,
+                "input_size": [spec.input_height, spec.input_width],
+                "person_class_id": spec.person_class_id,
+                "strategy": cfg.detector.strategy,
+                "tiles": {**tiles.as_dict(), "requested": cfg.detector.tiles},
+                "min_score": cfg.detector.min_score,
+                "batch": batch.as_dict(),
+                "onnx_variant": batch.onnx_variant,
+                "input_layout": "uint8 NHWC (cast/transpose in the graph)" if batch.onnx_variant == "dynamic_batch" else "float32 NCHW",
+                "detect_stride": stride,
+                "tile_nms_iou": TILE_NMS_IOU,
+                "yolox_nms_iou": YOLOX_NMS_IOU if spec.family == "yolox" else None,
+            },
+            "tracker": {
+                "name": cfg.tracker.name,
+                "op_threshold": cfg.tracker.op_threshold,
+                "low_conf_threshold": cfg.tracker.low_conf_threshold,
+                "lost_buffer": cfg.tracker.lost_buffer,
+                "min_consec": cfg.tracker.min_consec,
+                "library": "trackers==2.7.0",
+                "internal": dataclasses.asdict(tcfg),
+                "time_mode": "timestamp (PTS seconds)" if stride > 1 else "fixed_rate (one step per frame)",
+                "output_rule": (
+                    "a row per detection matched to a confirmed track in that frame (box and score of the "
+                    "detection); frames before confirmation and lost-track predictions are not written"
+                ),
+                "interpolation": (
+                    {
+                        "rule": "linear box between consecutive detected frames for tracks seen at both",
+                        "confidence": f"min(both ends) * {INTERPOLATION_DECAY} ** distance to nearest detected frame",
+                    }
+                    if stride > 1
+                    else None
+                ),
+            },
+            "pitch_polygon": cfg.pitch_polygon,
+            "in_pitch_rule": "foot point ((x1+x2)/2, y2) inside or on pitch_polygon; null when no polygon",
+            "team": {"enabled": cfg.team_enabled, "references": cfg.team_references},
+            "frames": {"start": start, "end": end},
+            "checkpoint_every": cfg.checkpoint_every,
+        }
+
+    # ---- loop --------------------------------------------------------------------------------------------------
+
+    def _process(self, video, index, detector, spec, regions, cfg, start, end, stride) -> int:
+        state = self.state
+        assert state is not None and self.out is not None
+        out = self.out
+        last = index.index_frame_count - 1
+        pts0 = int(index.frame_pts[start])
+        tb_num, tb_den = index.time_base
+
+        def is_detect(f: int) -> bool:
+            return (f - start) % stride == 0 or f == end
+
+        if state.next_frame > end:
+            return self._finish(index, start, end, "completed")
+
+        q: queue.Queue = queue.Queue(maxsize=6)
+        stop = threading.Event()
+        reader = FrameReader(video, index, state.next_frame, end, to_bgr=True, want=is_detect)
+
+        def produce() -> None:
+            try:
+                for f, img in reader:
+                    if stop.is_set():
+                        return
+                    item = (f, None) if img is None else (f, prepare_batch(img, spec, regions, layout=self.layout))
+                    while not stop.is_set():
+                        try:
+                            q.put(item, timeout=0.2)
+                            break
+                        except queue.Full:
+                            continue
+                q.put(("eof", reader.reached_clean_eof))
+            except BaseException as exc:  # noqa: BLE001 - handed to the main thread
+                q.put(("error", exc))
+
+        producer = threading.Thread(target=produce, name="cvio-decode", daemon=True)
+        producer.start()
+        thr = Throttle(0.5)
+        t_session = time.monotonic()
+        processed_session = 0
+        last_flush_end = state.frames_done_end if state.frames_done_end is not None else start - 1
+        try:
+            while True:
+                if self.cancel.requested():
+                    stop.set()
+                    self._flush(index, start, end)
+                    self._set_status("cancelled", index, start, end)
+                    done = 0 if state.frames_done_end is None else state.frames_done_end - start + 1
+                    self.emitter.emit({"type": "cancelled", "frames_done": done, "resumable": True})
+                    return EXIT_CANCELLED
+                try:
+                    item = q.get(timeout=0.2)
+                except queue.Empty:
+                    continue
+                if item[0] == "error":
+                    raise item[1]
+                if item[0] == "eof":
+                    state.decoded_through_eof = bool(item[1])
+                    break
+                f, payload = item
+                processed_session += 1
+                state.frames_processed += 1
+                state.next_frame = f + 1
+                if payload is not None:
+                    batch, metas = payload
+                    boxes, scores = detector.run(batch, metas)
+                    self._handle_detect_frame(f, boxes, scores, cfg, pts0, tb_num, tb_den)
+                    if f - last_flush_end >= cfg.checkpoint_every or f == end:
+                        self._flush(index, start, end)
+                        last_flush_end = f
+                if thr.ready():
+                    el = time.monotonic() - t_session
+                    rate = processed_session / el if el > 0 else 0.0
+                    self.emitter.progress(
+                        stage="detect", frame=f, total=end + 1, fps=round(rate, 3),
+                        eta_s=round((end - f) / rate, 1) if rate > 0 else None,
+                    )
+        except CvError as exc:
+            stop.set()
+            self._fail(exc, index, start, end)
+            raise
+        except BaseException as exc:
+            stop.set()
+            self._fail(CvError("internal", f"{type(exc).__name__}: {exc}"), index, start, end)
+            raise
+        finally:
+            stop.set()
+        producer.join(timeout=5)
+        self._flush(index, start, end)
+        if state.decoded_through_eof and start == 0 and end == last:
+            self.manifest["video"]["decoded_frame_count"] = index.index_frame_count
+        return self._finish(index, start, end, "completed")
+
+    def _handle_detect_frame(self, f, boxes, scores, cfg, pts0, tb_num, tb_den) -> None:
+        state = self.state
+        n = len(boxes)
+        self.pending_det.append((np.full((n,), f, dtype=np.int64), boxes, scores))
+        timestamp = (int(self.index_pts[f]) - pts0) * tb_num / tb_den if state.tracker.timestamp_mode else None
+        ids, tboxes, tconf = state.tracker.update(boxes, scores, timestamp=timestamp)
+        if state.prev_detect_frame is not None and f - state.prev_detect_frame > 1:
+            fr, iid, ib, ic = interpolate_between(state.prev_detect_frame, state.prev_obs, f, ids, tboxes, tconf)
+            if len(fr):
+                self.pending_trk.append((iid, fr, ib, ic, ["interpolated"] * len(fr)))
+        if len(ids):
+            self.pending_trk.append((ids, np.full((len(ids),), f, dtype=np.int64), tboxes, tconf, ["cv"] * len(ids)))
+        state.prev_obs = {int(i): (np.asarray(b, dtype=np.float64), float(c)) for i, b, c in zip(ids, tboxes, tconf)}
+        state.prev_detect_frame = f
+        state.frames_done_end = f
+
+    def _flush(self, index, start, end) -> None:
+        """Commit finalised rows: write parts, then the checkpoint, then the manifest (all atomic)."""
+        state = self.state
+        out = self.out
+        poly = self.cfg_polygon
+        if self.pending_det:
+            frames = np.concatenate([p[0] for p in self.pending_det])
+            boxes = np.vstack([np.asarray(p[1], dtype=np.float64).reshape(-1, 4) for p in self.pending_det])
+            scores = np.concatenate([np.asarray(p[2], dtype=np.float64) for p in self.pending_det])
+            if len(frames):
+                table = detections_table(frames, boxes, scores, compute_in_pitch(boxes, poly))
+                state.parts["detections"].append(PartWriter(out, "detections", state.parts["detections"]).write(table))
+            self.pending_det = []
+        if self.pending_trk:
+            ids = np.concatenate([p[0] for p in self.pending_trk])
+            frames = np.concatenate([p[1] for p in self.pending_trk])
+            boxes = np.vstack([np.asarray(p[2], dtype=np.float64).reshape(-1, 4) for p in self.pending_trk])
+            conf = np.concatenate([np.asarray(p[3], dtype=np.float64) for p in self.pending_trk])
+            src = [s for p in self.pending_trk for s in p[4]]
+            if len(ids):
+                table = tracks_table(ids, frames, boxes, conf, src, compute_in_pitch(boxes, poly))
+                state.parts["tracks"].append(PartWriter(out, "tracks", state.parts["tracks"]).write(table))
+            self.pending_trk = []
+        state.elapsed_s = self.session_elapsed_base + (time.monotonic() - self.t0)
+        if state.frames_done_end is None:
+            return
+        state.checkpoint_seq += 1
+        name, sha = _write_checkpoint(out, state)
+        previous = (self.manifest.get("checkpoint") or {}).get("file")
+        self.manifest["checkpoint"] = {"file": name, "sha256": sha, "frame": state.frames_done_end,
+                                       "next_frame": state.frames_done_end + 1}
+        self.manifest["parts"] = state.parts
+        self._apply_frames_done()
+        self._write_manifest()
+        if previous and previous != name:
+            (out / "checkpoint" / previous).unlink(missing_ok=True)
+
+    def _apply_frames_done(self) -> None:
+        state = self.state
+        start = self.manifest["frames_requested"]["start"]
+        self.manifest["frames_done"] = (
+            None if state.frames_done_end is None else {"start": start, "end": state.frames_done_end}
+        )
+        done = 0 if state.frames_done_end is None else state.frames_done_end - start + 1
+        el = max(state.elapsed_s, 1e-9)
+        self.manifest["timing"] = {"elapsed_s": round(state.elapsed_s, 3), "fps": round(done / el, 3)}
+
+    def _write_manifest(self) -> None:
+        self.manifest["updated_at"] = _utc_now()
+        write_json_atomic(self.out / "manifest.json", self.manifest)
+
+    def _set_status(self, status: str, index, start, end) -> None:
+        self.state.elapsed_s = self.session_elapsed_base + (time.monotonic() - self.t0)
+        self.manifest["status"] = status
+        self._apply_frames_done()
+        self._write_manifest()
+
+    def _finish(self, index, start, end, status: str) -> int:
+        self._set_status(status, index, start, end)
+        self.emitter.emit({
+            "type": "completed",
+            "out_dir": str(self.out),
+            "frames_done": end - start + 1,
+            "elapsed_s": round(self.state.elapsed_s, 3),
+        })
+        return EXIT_OK
+
+    def _fail(self, exc: CvError, index, start, end) -> None:
+        if self.manifest is None or self.state is None:
+            return
+        try:
+            self._flush(index, start, end)
+        except Exception:  # noqa: BLE001 - best effort, the failure itself is reported
+            pass
+        exc.resumable = exc.code == "internal" and bool(self.manifest.get("checkpoint"))
+        try:
+            self.manifest["error"] = {"code": exc.code, "message": exc.message}
+            self._set_status("failed", index, start, end)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _stdin_fd() -> int | None:
+    try:
+        if sys.stdin is None:
+            return None
+        return os.dup(sys.stdin.fileno())
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def _av_versions() -> dict[str, tuple[int, ...]]:
+    try:
+        import av
+
+        return dict(av.library_versions)
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+__all__ = ["Run", "create_session"]

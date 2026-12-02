@@ -169,3 +169,30 @@ def test_cfr_fixture_is_constant_25fps() -> None:
     index = build_frame_index(fixture_path("edit-list.mp4"))
     t = classify_timing(index.frame_pts, index.time_base)
     assert t.is_constant and (t.fps_num, t.fps_den) == (25, 1)
+
+
+# VideoInfo printed by the T05m .NET player (Sptb.Media FfmpegVideoPlayer.OpenAsync) on this machine, 2026-12-02,
+# with cv/benchmarks/T13/dotnet_crosscheck (raw output: dotnet_pts.tsv). The Python index must match it exactly.
+DOTNET_VIDEOINFO = {
+    "edit-list.mp4": (1388, "82cc6c90a2e1e12fea0ab436be569e84bdd37a0c66d93e7e9e2c4bd51e808331", (1, 12800), (1920, 1080)),
+    "cfr-bframes.mp4": (15000, "5e87b24afc45dfdc35089af144eb623e3d7a13a30e94659234e54666d564cf3c", (1, 12800), (1920, 1080)),
+    "cfr-long-gop.mp4": (15000, "5e87b24afc45dfdc35089af144eb623e3d7a13a30e94659234e54666d564cf3c", (1, 12800), (1920, 1080)),
+    "cfr-4k-60s.mp4": (1500, "68eb1dd380bff49d6ec1a11bd31c38646cc2e592fc333fb9b7f9972794cf6856", (1, 12800), (3840, 2160)),
+    "132877.mp4": (5958, "a660426e4d95a47a76087a71aa5d22ceeee51a77468c3f177b3e58daa3c805f9", (1, 90000), (4096, 1084)),
+    "118578.mp4": (6000, "c30f6e9e9b559864dee4154a950a9c5076c288976f90b2bb9b2eca09f1df0c99", (1, 90000), (4096, 1080)),
+}
+
+
+@pytest.mark.parametrize("name", sorted(DOTNET_VIDEOINFO))
+def test_index_equals_dotnet_videoinfo(name: str) -> None:
+    from conftest import SOCCERTRACK_CLIPS
+
+    path = SOCCERTRACK_CLIPS / name if name[0].isdigit() else fixture_path(name)
+    if not path.is_file():
+        pytest.skip(f"missing {path}")
+    count, sha, tb, size = DOTNET_VIDEOINFO[name]
+    index = build_frame_index(path)
+    assert index.index_frame_count == count
+    assert index.pts_sha256 == sha
+    assert index.time_base == tb
+    assert (index.width, index.height) == size

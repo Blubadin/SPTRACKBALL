@@ -325,18 +325,40 @@ def build_yolox(variant: Literal["yolox-s", "yolox-m"], source_pth: Path) -> YOL
     return model
 
 
+class Uint8NhwcInput(nn.Module):
+    """Takes uint8 `(B, H, W, 3)` BGR pixels and feeds `float32 (B, 3, H, W)` to YOLOX (exact: 0..255 -> float)."""
+
+    def __init__(self, model: nn.Module) -> None:
+        super().__init__()
+        self.model = model
+
+    def forward(self, x: Tensor) -> Tensor:
+        return self.model(x.permute(0, 3, 1, 2).float())
+
+
 def export_yolox_onnx(
     variant: Literal["yolox-s", "yolox-m"],
     source_pth: Path,
     output_onnx: Path,
     input_size: tuple[int, int] = (640, 640),
     opset: int = 11,
+    dynamic_batch: bool = False,
+    uint8_nhwc_input: bool = False,
 ) -> Path:
-    """Export YOLOX PyTorch model to static batch-1 ONNX `(1, 3, H, W) -> (1, N, 85)`."""
+    """Export YOLOX PyTorch model to ONNX `(B, 3, H, W) -> (B, N, 85)`.
+
+    `dynamic_batch=False` gives the static batch-1 model of T03; `True` makes the batch axis dynamic so all tiles of
+    a frame run in one call (T13). `uint8_nhwc_input=True` makes the input uint8 `(B, H, W, 3)` (cast and
+    transpose run inside the graph, on the GPU).
+    """
     model = build_yolox(variant, source_pth)
     out_path = Path(output_onnx).resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    dummy = torch.zeros(1, 3, input_size[0], input_size[1], dtype=torch.float32)
+    if uint8_nhwc_input:
+        model = Uint8NhwcInput(model).eval()
+        dummy = torch.zeros(1, input_size[0], input_size[1], 3, dtype=torch.uint8)
+    else:
+        dummy = torch.zeros(1, 3, input_size[0], input_size[1], dtype=torch.float32)
 
     torch.onnx.export(
         model,
@@ -344,6 +366,7 @@ def export_yolox_onnx(
         str(out_path),
         input_names=["images"],
         output_names=["output"],
+        dynamic_axes={"images": {0: "batch"}, "output": {0: "batch"}} if dynamic_batch else None,
         opset_version=opset,
         export_params=True,
         do_constant_folding=True,

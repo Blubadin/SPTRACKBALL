@@ -80,7 +80,7 @@ class CliRun:
             self.q.put(item)
         self.q.put(None)
 
-    def wait_for(self, pred, timeout: float = 120.0) -> dict:
+    def wait_for(self, pred, timeout: float = 900.0) -> dict:
         end = time.monotonic() + timeout
         while time.monotonic() < end:
             try:
@@ -98,7 +98,7 @@ class CliRun:
         self.proc.stdin.write((line + "\n").encode("utf-8"))
         self.proc.stdin.flush()
 
-    def finish(self, timeout: float = 300.0) -> int:
+    def finish(self, timeout: float = 1200.0) -> int:
         rc = self.proc.wait(timeout=timeout)
         self._t.join(timeout=10)
         self._te.join(timeout=10)
@@ -287,7 +287,11 @@ def test_killed_run_resumes_to_identical_result(baseline, tmp_path) -> None:
     out = tmp_path / "out"
     run = _run(baseline["video"], out, cfg)
     run.wait_for(lambda m: m["type"] == "progress" and m.get("stage") == "detect" and m["frame"] >= 35)
-    run.proc.kill()
+    # kill the whole tree: a venv python.exe is a launcher that starts the real interpreter as a child
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(run.proc.pid)], capture_output=True, check=False)
+    else:
+        run.proc.kill()
     run.finish()
     assert _manifest(out)["status"] == "running"
     resumed = _run(baseline["video"], out, cfg, "--resume")

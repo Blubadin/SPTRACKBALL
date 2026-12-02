@@ -129,8 +129,13 @@ class TestBatch:
         b = resolve_batch("auto", num_regions=8, has_dynamic_variant=True)
         assert b.batch_size == 8 and b.onnx_variant == "dynamic_batch"
 
-    def test_off_uses_static_model(self) -> None:
+    def test_off_runs_tile_by_tile_on_the_same_model(self) -> None:
+        # only the batching differs between batch on and off (fair speed comparison)
         b = resolve_batch(False, num_regions=8, has_dynamic_variant=True)
+        assert b.batch_size == 1 and b.onnx_variant == "dynamic_batch"
+
+    def test_off_without_dynamic_variant_uses_static_model(self) -> None:
+        b = resolve_batch(False, num_regions=8, has_dynamic_variant=False)
         assert b.batch_size == 1 and b.onnx_variant == "static"
 
     def test_auto_without_dynamic_variant_is_off(self) -> None:

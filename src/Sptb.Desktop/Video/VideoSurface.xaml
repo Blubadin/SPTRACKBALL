@@ -38,7 +38,7 @@
 
                 <TextBlock Text="{loc:Tr Video_Speed}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                 <ComboBox AutomationProperties.AutomationId="Video.Speed" ItemsSource="{Binding Speeds}" SelectedItem="{Binding SelectedSpeed}" DisplayMemberPath="Text"
-                          AutomationProperties.Name="{loc:Tr Video_Speed}" MinWidth="84" Margin="0,0,16,0"/>
+                          AutomationProperties.Name="{loc:Tr Video_Speed}" IsEnabled="{Binding HasVideo}" MinWidth="84" Margin="0,0,16,0"/>
 
                 <TextBlock Text="{loc:Tr Video_GoToFrame}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                 <TextBox AutomationProperties.AutomationId="Video.FrameInput" Text="{Binding FrameInput, UpdateSourceTrigger=PropertyChanged}" MinWidth="96"
@@ -50,6 +50,12 @@
                 <Button AutomationProperties.AutomationId="Video.Go" Content="{loc:Tr Video_Go}" Command="{Binding GoToFrameCommand}" Margin="0,0,12,0"/>
                 <TextBlock AutomationProperties.AutomationId="Video.InputError" Text="{Binding InputError}" Style="{StaticResource TextStyle.Value}"
                            Foreground="{DynamicResource Status.Error}" VerticalAlignment="Center"/>
+                <StackPanel VerticalAlignment="Center" Margin="12,0,0,0">
+                    <TextBlock AutomationProperties.AutomationId="Video.Error" Text="{Binding ErrorText}" Style="{StaticResource TextStyle.Value}"
+                               Foreground="{DynamicResource Status.Error}" Margin="0"/>
+                    <TextBlock AutomationProperties.AutomationId="Video.ErrorDetail" Text="{Binding ErrorDetail}" Style="{StaticResource TextStyle.Secondary}"
+                               FontSize="{DynamicResource Font.Size.Caption}"/>
+                </StackPanel>
             </WrapPanel>
         </Border>
     </Grid>

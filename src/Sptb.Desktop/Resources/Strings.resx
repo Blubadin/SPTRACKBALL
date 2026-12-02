@@ -118,7 +118,7 @@
     <value>Cancelled. Nothing was opened.</value>
   </data>
   <data name="Import_Failed" xml:space="preserve">
-    <value>Could not open the file: {0}</value>
+    <value>Could not open the file. Nothing was opened.</value>
   </data>
   <data name="Import_SimulatedNote" xml:space="preserve">
     <value>Test player: size, frame rate and frame count are simulated until the real player (T05m) is connected. The video ID is the real SHA-256 of the file.</value>
@@ -212,6 +212,9 @@
   </data>
   <data name="Video_BadFrame" xml:space="preserve">
     <value>Type a frame number from 0 to {0}.</value>
+  </data>
+  <data name="Video_Error" xml:space="preserve">
+    <value>The video player reported a problem.</value>
   </data>
   <data name="Video_Overlay_TeamA" xml:space="preserve">
     <value>Team A</value>

@@ -37,25 +37,48 @@ public sealed class FrameMailbox
     {
         ArgumentNullException.ThrowIfNull(frame);
         var length = frame.Stride * frame.Height;
+
+        // 1) Reserve a buffer under the lock: the spare, else the pending frame nobody took yet (it is about to be replaced anyway, so it is taken out of the
+        //    mailbox first); never the one the UI holds. Nobody else can see the reserved buffer while it is written.
+        FrameBuffer buffer;
         lock (_gate)
         {
-            // Reuse the spare, else the pending frame nobody took yet (it is about to be replaced anyway); never the one the UI holds.
-            var buffer = _spare ?? _pending ?? new FrameBuffer();
-            if (ReferenceEquals(buffer, _spare))
+            if (_spare is not null)
             {
-                _spare = _pending;
+                buffer = _spare;
+                _spare = null;
+            }
+            else if (_pending is not null)
+            {
+                buffer = _pending;
+                _pending = null;
+            }
+            else
+            {
+                buffer = new FrameBuffer();
+            }
+        }
+
+        // 2) Copy outside the lock (a 4K frame is ~33 MB), so the UI thread's TryTake/Return never waits for it.
+        if (buffer.Pixels.Length < length)
+        {
+            buffer.Pixels = new byte[length];
+        }
+
+        frame.Bgra.Span[..Math.Min(length, frame.Bgra.Length)].CopyTo(buffer.Pixels);
+        buffer.Index = frame.FrameIndex;
+        buffer.Width = frame.Width;
+        buffer.Height = frame.Height;
+        buffer.Stride = frame.Stride;
+
+        // 3) Publish it; a frame published meanwhile by another thread becomes the spare.
+        lock (_gate)
+        {
+            if (_pending is not null)
+            {
+                _spare ??= _pending;
             }
 
-            if (buffer.Pixels.Length < length)
-            {
-                buffer.Pixels = new byte[length];
-            }
-
-            frame.Bgra.Span[..Math.Min(length, frame.Bgra.Length)].CopyTo(buffer.Pixels);
-            buffer.Index = frame.FrameIndex;
-            buffer.Width = frame.Width;
-            buffer.Height = frame.Height;
-            buffer.Stride = frame.Stride;
             _pending = buffer;
         }
     }

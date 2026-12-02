@@ -96,6 +96,8 @@ public sealed class VideoViewModelTests : IDisposable
         using var player = new FakeVideoPlayer(320, 180, 200, 25, 1);
         using var video = new VideoViewModel(player, new DispatcherUiDispatcher(Sta.Dispatcher));
         var info = await player.OpenAsync(_file, CancellationToken.None);
+        await video.OnOpenedAsync(info); // frames of a video the view model did not open are ignored
+        await Sta.DrainAsync();
 
         // The UI thread is blocked while the player delivers a frame: a handler that used Dispatcher.Invoke would deadlock here.
         var seek = Task.Run(() => player.SeekAsync(3, CancellationToken.None));

@@ -35,6 +35,9 @@ public enum ShortcutKind
 
     /// <summary>Play or pause the video.</summary>
     PlayPause,
+
+    /// <summary>A held (auto-repeated) shell key: nothing happens, but the key is still kept from the focused control.</summary>
+    Consume,
 }
 
 /// <summary>A resolved shortcut.</summary>
@@ -53,7 +56,14 @@ public static class ShellShortcuts
     /// <param name="key">The virtual key (for Alt combinations pass <c>KeyEventArgs.SystemKey</c>).</param>
     /// <param name="modifiers">The modifiers held.</param>
     /// <param name="textInputFocused">True while a text box has keyboard focus.</param>
-    public static ShortcutAction Resolve(Key key, ModifierKeys modifiers, bool textInputFocused)
+    /// <param name="isRepeat">True for an auto-repeated key press (key held down): a toggle must not flip again.</param>
+    public static ShortcutAction Resolve(Key key, ModifierKeys modifiers, bool textInputFocused, bool isRepeat = false)
+    {
+        var action = Match(key, modifiers, textInputFocused);
+        return isRepeat && action.Kind != ShortcutKind.None ? new ShortcutAction(ShortcutKind.Consume) : action;
+    }
+
+    private static ShortcutAction Match(Key key, ModifierKeys modifiers, bool textInputFocused)
     {
         if (modifiers == ModifierKeys.Control && WorkspaceOf(key) is { } workspace)
         {

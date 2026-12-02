@@ -9,7 +9,6 @@
 
     <SolidColorBrush x:Key="Text.Primary" Color="#EDEDED"/>
     <SolidColorBrush x:Key="Text.Secondary" Color="#A8A8A8"/>
-    <SolidColorBrush x:Key="Text.Tertiary" Color="#7A7A7A"/>
     <SolidColorBrush x:Key="Text.Disabled" Color="#5E5E5E"/>
     <SolidColorBrush x:Key="Text.OnAccent" Color="#141414"/>
     <SolidColorBrush x:Key="Text.OnVideo" Color="#E6E6E6"/>

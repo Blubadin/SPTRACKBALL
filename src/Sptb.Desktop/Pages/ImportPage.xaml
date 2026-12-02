@@ -38,6 +38,8 @@
                     </Style>
                 </TextBlock.Style>
             </TextBlock>
+            <TextBlock AutomationProperties.AutomationId="Import.ErrorDetail" Text="{Binding ErrorDetail}" Style="{StaticResource TextStyle.Secondary}"
+                       Margin="0,-12,0,16" Visibility="{Binding HasError, Converter={StaticResource Visible}}"/>
 
             <Border Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
                     CornerRadius="{DynamicResource Radius.Card}" Padding="16,12"

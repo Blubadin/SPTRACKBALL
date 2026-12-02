@@ -19,6 +19,7 @@ public sealed record SpeedOption(double Value, string Text);
 /// State of the video area shared by the Tag and Review Tracks pages (one player, one picture). Frames arrive on the player's background thread: the handler only copies
 /// them (<see cref="FrameMailbox"/>) and queues a paint with BeginInvoke; the paint writes the <see cref="WriteableBitmap"/> on the UI thread and only then sets
 /// <see cref="PresentedFrame"/>. Tagging (T08) must read <see cref="PresentedFrame"/>, never <see cref="IVideoPlayer.CurrentFrame"/> (contract review R1).
+/// Every player failure is caught here and shown (<see cref="ErrorText"/> + <see cref="ErrorDetail"/>); nothing is lost in a discarded task.
 /// </summary>
 public sealed class VideoViewModel : LocalizedObject, IDisposable
 {
@@ -36,10 +37,12 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
     private int _paintQueued;
     private WriteableBitmap? _bitmap;
     private long _presentedFrame = -1;
+    private long? _pendingTarget;
     private VideoInfo? _info;
     private bool _isPlaying;
     private string _frameInput = string.Empty;
     private (string Key, long Max)? _inputError;
+    private string? _errorDetail;
     private SpeedOption _selectedSpeed;
     private bool _disposed;
 
@@ -54,6 +57,8 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
         _overlays = overlays;
         Speeds = [.. SpeedValues.Select(v => new SpeedOption(v, string.Create(CultureInfo.InvariantCulture, $"{v:0.##}×")))];
         _selectedSpeed = Speeds[2];
+
+        // The step/go tasks are discarded here on purpose: StepAsync and GoToFrameAsync catch every failure themselves and show it.
         PlayPauseCommand = new RelayCommand(_ => TogglePlay(), _ => HasVideo);
         StepBackCommand = new RelayCommand(_ => _ = StepAsync(-1), _ => HasVideo);
         StepForwardCommand = new RelayCommand(_ => _ = StepAsync(1), _ => HasVideo);
@@ -66,7 +71,10 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
     /// <summary>Gets the picture last painted (null before the first frame).</summary>
     public ImageSource? Frame => _bitmap;
 
-    /// <summary>Gets the frame index of the picture that was last painted on the UI thread; -1 before the first paint (UNKNOWN).</summary>
+    /// <summary>
+    /// Gets the frame index of the picture that was last painted; -1 before the first paint (UNKNOWN). It is set on the UI thread right after
+    /// <see cref="WriteableBitmap.WritePixels(Int32Rect, Array, int, int)"/>, i.e. about one vsync before WPF composes that picture on the monitor.
+    /// </summary>
     public long PresentedFrame
     {
         get => _presentedFrame;
@@ -129,18 +137,24 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
     /// <summary>Gets the message for a typed frame number that cannot be shown, or null.</summary>
     public string? InputError => _inputError is { } e ? Text.Format(e.Key, e.Max.ToString(CultureInfo.InvariantCulture)) : null;
 
+    /// <summary>Gets the translated message of the last player failure, or null.</summary>
+    public string? ErrorText => _errorDetail is null ? null : Text[Strings.VideoError];
+
+    /// <summary>Gets the technical detail of the last player failure (the exception message, not translated), or null.</summary>
+    public string? ErrorDetail => _errorDetail;
+
     /// <summary>Gets the speed choices.</summary>
     public IReadOnlyList<SpeedOption> Speeds { get; }
 
-    /// <summary>Gets or sets the playback speed.</summary>
+    /// <summary>Gets or sets the playback speed. Chosen before a video is open, it is applied when one opens (the player refuses it before).</summary>
     public SpeedOption SelectedSpeed
     {
         get => _selectedSpeed;
         set
         {
-            if (value is not null && SetProperty(ref _selectedSpeed, value))
+            if (value is not null && SetProperty(ref _selectedSpeed, value) && HasVideo)
             {
-                _player.Speed = value.Value;
+                Guard(() => _player.Speed = value.Value);
             }
         }
     }
@@ -166,12 +180,14 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
     /// <summary>Gets the go-to-typed-frame command.</summary>
     public RelayCommand GoToFrameCommand { get; }
 
-    /// <summary>Takes a newly opened video and shows its first frame.</summary>
+    /// <summary>Takes a newly opened video, applies the chosen speed and shows its first frame.</summary>
     public async Task OnOpenedAsync(VideoInfo info)
     {
         ArgumentNullException.ThrowIfNull(info);
         _info = info;
         _inputError = null;
+        _errorDetail = null;
+        _pendingTarget = null;
         Overlays.Clear();
         foreach (var box in _overlays?.Invoke(info) ?? [])
         {
@@ -180,10 +196,28 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
 
         OnPropertyChanged(string.Empty);
         RaiseCommands();
+        Guard(() => _player.Speed = _selectedSpeed.Value);
         await GoToFrameAsync(0).ConfigureAwait(true);
     }
 
-    /// <summary>Moves by <paramref name="delta"/> frames from the decoder's frame, stopping at the first and last frame. Pauses first.</summary>
+    /// <summary>Forgets the video (after a failed open, so an old picture never stands for a file that did not open).</summary>
+    public void Clear()
+    {
+        _info = null;
+        _bitmap = null;
+        _pendingTarget = null;
+        _inputError = null;
+        Overlays.Clear();
+        PresentedFrame = -1;
+        IsPlaying = false;
+        OnPropertyChanged(string.Empty);
+        RaiseCommands();
+    }
+
+    /// <summary>
+    /// Moves by <paramref name="delta"/> frames, stopping at the first and last frame. Steps from the frame still on its way (a step requested but not painted yet),
+    /// else from the presented frame, so quick repeated clicks add up. Pauses first.
+    /// </summary>
     public Task StepAsync(int delta)
     {
         if (_info is not { } info)
@@ -191,12 +225,12 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
             return Task.CompletedTask;
         }
 
-        var from = Math.Max(0, _player.CurrentFrame);
+        var from = _pendingTarget ?? (PresentedFrame >= 0 ? PresentedFrame : Math.Max(0, _player.CurrentFrame));
         var target = Math.Clamp(from + delta, 0, info.FrameCount - 1);
         return GoToFrameAsync(target);
     }
 
-    /// <summary>Shows exactly <paramref name="frame"/> (ignored when outside the video).</summary>
+    /// <summary>Shows exactly <paramref name="frame"/> (ignored when outside the video). Never throws: a failure is shown in <see cref="ErrorText"/>.</summary>
     public async Task GoToFrameAsync(long frame)
     {
         if (_info is not { } info || frame < 0 || frame >= info.FrameCount)
@@ -204,19 +238,28 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
             return;
         }
 
-        if (_player.IsPlaying)
-        {
-            _player.Pause();
-            IsPlaying = false;
-        }
-
+        _pendingTarget = frame;
         try
         {
+            if (_player.IsPlaying)
+            {
+                _player.Pause();
+                IsPlaying = false;
+            }
+
             await _player.SeekAsync(frame, CancellationToken.None).ConfigureAwait(true);
+            SetError(null);
         }
         catch (OperationCanceledException)
         {
             // superseded by a newer seek (IVideoPlayer v1.1 rule): the newer one shows its frame
+            ClearPending(frame);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            // UI boundary: any player failure is shown, never lost.
+            ClearPending(frame);
+            SetError(error);
         }
     }
 
@@ -248,14 +291,18 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
             return;
         }
 
-        if (_player.IsPlaying)
+        _pendingTarget = null;
+        Guard(() =>
         {
-            _player.Pause();
-        }
-        else
-        {
-            _player.Play();
-        }
+            if (_player.IsPlaying)
+            {
+                _player.Pause();
+            }
+            else
+            {
+                _player.Play();
+            }
+        });
 
         // After the T00 v1.1 merge this follows IVideoPlayer.PlaybackStateChanged; until then the state is read back here and on every paint.
         IsPlaying = _player.IsPlaying;
@@ -287,13 +334,18 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
     {
         Volatile.Write(ref _paintQueued, 0);
         var frame = _mailbox.TryTake();
-        if (frame is null || _disposed)
+        if (frame is null)
         {
             return;
         }
 
         try
         {
+            if (_disposed || _info is null)
+            {
+                return; // a late frame of a video that is no longer open
+            }
+
             var sizeChanged = _bitmap is null || _bitmap.PixelWidth != frame.Width || _bitmap.PixelHeight != frame.Height;
             if (sizeChanged)
             {
@@ -309,12 +361,47 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
             }
 
             PresentedFrame = frame.Index;
+            ClearPending(frame.Index);
             IsPlaying = _player.IsPlaying;
         }
         finally
         {
             _mailbox.Return(frame);
         }
+    }
+
+    private void ClearPending(long frame)
+    {
+        if (_pendingTarget == frame)
+        {
+            _pendingTarget = null;
+        }
+    }
+
+    private void Guard(Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            // UI boundary: any player failure is shown, never lost.
+            SetError(error);
+        }
+    }
+
+    private void SetError(Exception? error)
+    {
+        var detail = error?.Message;
+        if (detail == _errorDetail)
+        {
+            return;
+        }
+
+        _errorDetail = detail;
+        OnPropertyChanged(nameof(ErrorText));
+        OnPropertyChanged(nameof(ErrorDetail));
     }
 
     private void RaiseCommands()

@@ -100,6 +100,7 @@ public sealed class ShellViewModel : LocalizedObject
         {
             _theme.Apply(_theme.Current == ThemeKind.Dark ? ThemeKind.Light : ThemeKind.Dark);
             OnPropertyChanged(nameof(ThemeToggleText));
+            OnPropertyChanged(nameof(CurrentTheme));
         });
         ToggleLanguageCommand = new RelayCommand(_ => Loc.Instance.Language = Loc.Instance.Language == AppLanguage.Thai ? AppLanguage.English : AppLanguage.Thai);
         Video.PropertyChanged += OnVideoChanged;
@@ -122,6 +123,9 @@ public sealed class ShellViewModel : LocalizedObject
 
     /// <summary>Gets the app title.</summary>
     public string AppTitle => Text[Strings.AppTitle];
+
+    /// <summary>Gets the theme in use (the window follows it with its title bar).</summary>
+    public ThemeKind CurrentTheme => _theme.Current;
 
     /// <summary>Gets the label of the theme switch (names the theme it switches to).</summary>
     public string ThemeToggleText => Text[_theme.Current == ThemeKind.Dark ? Strings.ShellThemeToLight : Strings.ShellThemeToDark];
@@ -196,6 +200,8 @@ public sealed class ShellViewModel : LocalizedObject
                 return true;
             case ShortcutKind.PlayPause:
                 Video.TogglePlay();
+                return true;
+            case ShortcutKind.Consume:
                 return true;
             default:
                 return false;

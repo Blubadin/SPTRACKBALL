@@ -118,7 +118,7 @@
     <value>ยกเลิกแล้ว ไม่ได้เปิดไฟล์</value>
   </data>
   <data name="Import_Failed" xml:space="preserve">
-    <value>เปิดไฟล์ไม่ได้: {0}</value>
+    <value>เปิดไฟล์ไม่ได้ จึงไม่ได้เปิดวิดีโอใด</value>
   </data>
   <data name="Import_SimulatedNote" xml:space="preserve">
     <value>ตัวเล่นทดสอบ: ขนาด เฟรมเรต และจำนวนเฟรมเป็นค่าจำลองจนกว่าจะต่อกับตัวเล่นจริง (T05m) ส่วน video ID เป็น SHA-256 จริงของไฟล์</value>
@@ -212,6 +212,9 @@
   </data>
   <data name="Video_BadFrame" xml:space="preserve">
     <value>พิมพ์เลขเฟรมตั้งแต่ 0 ถึง {0}</value>
+  </data>
+  <data name="Video_Error" xml:space="preserve">
+    <value>ตัวเล่นวิดีโอแจ้งว่ามีปัญหา</value>
   </data>
   <data name="Video_Overlay_TeamA" xml:space="preserve">
     <value>ทีม A</value>

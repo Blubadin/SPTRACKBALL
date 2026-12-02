@@ -38,8 +38,8 @@ public sealed class ImportPageViewModel : LocalizedObject
     private CancellationTokenSource? _opening;
     private string? _path;
     private VideoInfo? _info;
-    private (string Key, string? Detail) _status = (Strings.ImportNoFile, null);
-    private bool _hasError;
+    private string _statusKey = Strings.ImportNoFile;
+    private string? _errorDetail;
 
     /// <summary>Creates the page.</summary>
     /// <param name="player">The player that reads the file.</param>
@@ -52,7 +52,7 @@ public sealed class ImportPageViewModel : LocalizedObject
         _picker = picker ?? throw new ArgumentNullException(nameof(picker));
         _video = video ?? throw new ArgumentNullException(nameof(video));
         ShowSimulatedNote = simulatedPlayer;
-        ChooseFileCommand = new AsyncRelayCommand(ChooseFileAsync, () => !IsBusy);
+        ChooseFileCommand = new AsyncRelayCommand(ChooseFileAsync, ShowFailure, () => !IsBusy);
         CancelCommand = new RelayCommand(_ => _opening?.Cancel(), _ => IsBusy);
     }
 
@@ -72,10 +72,13 @@ public sealed class ImportPageViewModel : LocalizedObject
     public bool HasInfo => _info is not null;
 
     /// <summary>Gets a value indicating whether the last attempt failed.</summary>
-    public bool HasError => _hasError;
+    public bool HasError => _errorDetail is not null;
 
-    /// <summary>Gets the status line.</summary>
-    public string StatusText => _status.Detail is null ? Text[_status.Key] : Text.Format(_status.Key, _status.Detail);
+    /// <summary>Gets the technical detail of the last failure (the exception message, not translated; shown as a second line), or null.</summary>
+    public string? ErrorDetail => _errorDetail;
+
+    /// <summary>Gets the status line (translated).</summary>
+    public string StatusText => Text[_statusKey];
 
     /// <summary>Gets the opened file path.</summary>
     public string FileText => _path ?? string.Empty;
@@ -122,8 +125,8 @@ public sealed class ImportPageViewModel : LocalizedObject
         _opening?.Cancel();
         using var cts = new CancellationTokenSource();
         _opening = cts;
-        _hasError = false;
-        _status = (Strings.ImportOpening, null);
+        _errorDetail = null;
+        _statusKey = Strings.ImportOpening;
         Refresh();
         try
         {
@@ -131,17 +134,17 @@ public sealed class ImportPageViewModel : LocalizedObject
             var info = await _player.OpenAsync(absolutePath, cts.Token).ConfigureAwait(true);
             _path = absolutePath;
             _info = info;
-            _status = (Strings.ImportOpened, null);
+            _statusKey = Strings.ImportOpened;
             await _video.OnOpenedAsync(info).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
-            _status = (Strings.ImportCancelled, null);
+            _statusKey = Strings.ImportCancelled;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or InvalidDataException or InvalidOperationException)
+        catch (Exception error) when (error is not OperationCanceledException)
         {
-            _hasError = true;
-            _status = (Strings.ImportFailed, error.Message);
+            // UI boundary: whatever the player throws (decoder, I/O, format, rotation...) is shown, never lost.
+            ShowFailure(error);
         }
         finally
         {
@@ -152,6 +155,16 @@ public sealed class ImportPageViewModel : LocalizedObject
 
             Refresh();
         }
+    }
+
+    private void ShowFailure(Exception error)
+    {
+        _errorDetail = error.Message;
+        _statusKey = Strings.ImportFailed;
+        _path = null;
+        _info = null;
+        _video.Clear();
+        Refresh();
     }
 
     private static string N(long value) => value.ToString(CultureInfo.InvariantCulture);

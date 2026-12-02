@@ -77,6 +77,9 @@ public static partial class AutomationIds
     /// <summary>Import: status line.</summary>
     public const string ImportStatus = "Import.Status";
 
+    /// <summary>Import: technical detail of a failure (second line, not translated).</summary>
+    public const string ImportErrorDetail = "Import.ErrorDetail";
+
     /// <summary>Import: note that the player is simulated.</summary>
     public const string ImportSimulatedNote = "Import.SimulatedNote";
 
@@ -136,6 +139,12 @@ public static partial class AutomationIds
 
     /// <summary>Video: message for a typed frame that cannot be shown.</summary>
     public const string VideoInputError = "Video.InputError";
+
+    /// <summary>Video: translated message of a player failure.</summary>
+    public const string VideoError = "Video.Error";
+
+    /// <summary>Video: technical detail of a player failure.</summary>
+    public const string VideoErrorDetail = "Video.ErrorDetail";
 
     /// <summary>Gets the registered areas (first part of every id).</summary>
     public static IReadOnlyList<string> Areas { get; } = ["Shell", "Nav", "Status", "Page", "Import", "Video"];

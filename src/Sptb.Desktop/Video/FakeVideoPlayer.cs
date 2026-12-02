@@ -57,6 +57,7 @@ public sealed class FakeVideoPlayer : IVideoPlayer
         get => _speed;
         set
         {
+            EnsureOpen(); // like the real player: no speed before a file is open
             ArgumentOutOfRangeException.ThrowIfLessThan(value, 0.25);
             ArgumentOutOfRangeException.ThrowIfGreaterThan(value, 2.0);
             _speed = value;

@@ -22,6 +22,12 @@ public partial class App : Application
         return [new OverlayBox(OverlayKind.TeamA, a.X, a.Y, a.Width, a.Height), new OverlayBox(OverlayKind.TeamB, b.X, b.Y, b.Width, b.Height)];
     }
 
+    /// <summary>True when <paramref name="player"/> is the test player. The one switch: the UI notes and the marker overlays follow from the player itself.</summary>
+    public static bool IsSimulated(IVideoPlayer player) => player is FakeVideoPlayer;
+
+    /// <summary>The overlay source for <paramref name="player"/>: the test player's marker boxes, or none for a real player (T18 brings real tracks).</summary>
+    public static Func<VideoInfo, IReadOnlyList<OverlayBox>>? OverlaysFor(IVideoPlayer player) => IsSimulated(player) ? SimulatedOverlays : null;
+
     /// <summary>Builds the shell: theme, language, player, pages, main window.</summary>
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -29,17 +35,21 @@ public partial class App : Application
         var theme = new ApplicationThemeService(Resources, ThemeKind.Dark);
         Loc.Instance.Language = Loc.DefaultFor(CultureInfo.CurrentUICulture);
 
-        // T05m (the real FFmpeg player) is built in parallel; until it is merged the shell runs on the test player and says so in the UI.
-        var fake = new FakeVideoPlayer();
-        var video = new VideoViewModel(fake, new DispatcherUiDispatcher(Dispatcher), SimulatedOverlays);
+        // T05m (the real FFmpeg player) is built in parallel. Wiring it = changing this one line; everything that depends on "is this the test player" follows from it.
+        var player = CreatePlayer();
+        var simulated = IsSimulated(player);
+        var video = new VideoViewModel(player, new DispatcherUiDispatcher(Dispatcher), OverlaysFor(player));
         Exit += (_, _) =>
         {
             video.Dispose();
-            fake.Dispose();
+            player.Dispose();
         };
-        var import = new ImportPageViewModel(fake, new WpfFilePicker(), video, simulatedPlayer: true);
-        var shell = new ShellViewModel(video, import, theme, simulatedPlayer: true);
+        var import = new ImportPageViewModel(player, new WpfFilePicker(), video, simulated);
+        var shell = new ShellViewModel(video, import, theme, simulated);
         MainWindow = new MainWindow { DataContext = shell };
         MainWindow.Show();
     }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1859", Justification = "Returns the contract on purpose: wiring the real player (T05m) is this one line.")]
+    private static IVideoPlayer CreatePlayer() => new FakeVideoPlayer();
 }

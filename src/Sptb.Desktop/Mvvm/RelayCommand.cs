@@ -31,19 +31,21 @@ public sealed class RelayCommand : ICommand
 }
 
 /// <summary>
-/// An <see cref="ICommand"/> over an async method (no <c>async void</c>). While a run is in progress the command cannot execute again. The async method handles its own
-/// expected failures (it shows them to the user); cancellation is not a failure.
+/// An <see cref="ICommand"/> over an async method (no <c>async void</c>). While a run is in progress the command cannot execute again. A failure is never swallowed:
+/// it goes to the required <c>onError</c> callback, which shows it; cancellation is not a failure.
 /// </summary>
 public sealed class AsyncRelayCommand : ICommand
 {
     private readonly Func<Task> _execute;
+    private readonly Action<Exception> _onError;
     private readonly Func<bool>? _canExecute;
     private Task? _running;
 
     /// <summary>Creates the command.</summary>
-    public AsyncRelayCommand(Func<Task> execute, Func<bool>? canExecute = null)
+    public AsyncRelayCommand(Func<Task> execute, Action<Exception> onError, Func<bool>? canExecute = null)
     {
         _execute = execute ?? throw new ArgumentNullException(nameof(execute));
+        _onError = onError ?? throw new ArgumentNullException(nameof(onError));
         _canExecute = canExecute;
     }
 
@@ -57,9 +59,9 @@ public sealed class AsyncRelayCommand : ICommand
     public bool CanExecute(object? parameter) => !IsRunning && (_canExecute is null || _canExecute());
 
     /// <inheritdoc/>
-    public void Execute(object? parameter) => _ = ExecuteAsync();
+    public void Execute(object? parameter) => _ = ExecuteAsync(); // ExecuteAsync never faults: failures go to onError
 
-    /// <summary>Runs the command and completes when it is done.</summary>
+    /// <summary>Runs the command and completes when it is done; never throws (failures go to the error callback).</summary>
     public Task ExecuteAsync()
     {
         if (IsRunning)
@@ -84,6 +86,11 @@ public sealed class AsyncRelayCommand : ICommand
         catch (OperationCanceledException)
         {
             // Cancelled or superseded by a newer request: not an error.
+        }
+        catch (Exception error)
+        {
+            // UI boundary: hand every failure to the callback that shows it.
+            _onError(error);
         }
         finally
         {

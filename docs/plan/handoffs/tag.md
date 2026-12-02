@@ -1,5 +1,36 @@
 # Handoffs — lane tag (ใหม่สุดอยู่บนสุด)
 
+## Handoff — 2026-12-02 — T05 (แก้ตามรีวิวอิสระ รอบ 1) — Claude Opus 5.5 (Ar)
+
+### ทำแล้ว (ยังอยู่บน IVideoPlayer v1.0, commit ใหม่เท่านั้น)
+1. **ความเร็วก่อนเปิดวิดีโอ:** ช่องความเร็ว `IsEnabled="{Binding HasVideo}"` · `VideoViewModel` ไม่ส่งความเร็วให้ player จนกว่าจะเปิดไฟล์ แล้วใส่ค่าที่เลือกไว้ให้ตอน `OnOpenedAsync` · `FakeVideoPlayer.Speed` โยน `InvalidOperationException` ก่อน Open เหมือนตัวจริง
+2. **ข้อผิดพลาดไม่หายเงียบ:** หน้านำเข้าจับ**ทุก** exception ที่ไม่ใช่การยกเลิก แสดงข้อความแปล (TH/EN) + รายละเอียดทางเทคนิคเป็นบรรทัดที่สอง (`Import.ErrorDetail`) และล้างวิดีโอเดิมออก (`VideoViewModel.Clear`) เมื่อเปิดไฟล์ใหม่ไม่สำเร็จ · `AsyncRelayCommand` ต้องมี `onError` และส่งทุกความล้มเหลวไปที่นั่น · ปุ่มเดิน/ไป/เล่น จับ error ของ player แล้วแสดงใน `Video.Error` + `Video.ErrorDetail` (key ใหม่ `Video_Error`; `Import_Failed` ไม่มี `{0}` แล้ว) · เฟรมที่มาช้าจากวิดีโอที่ปิดไปแล้วจะไม่ถูกวาด
+3. **ไม่รั่ว handler:** `VideoSurface` ฟัง `Loc.LanguageChanged` และ view model เฉพาะช่วง Loaded→Unloaded · `MainWindow` เลิกฟังตอน Closed
+4. **กดเดินเร็ว ๆ ไม่หาย:** เก็บเป้าหมายที่ขอแล้วแต่ยังไม่ได้วาด (`_pendingTarget`) และเดินต่อจาก `pendingTarget ?? PresentedFrame`
+5. **สวิตช์ตัวเล่นทดสอบจุดเดียว:** `App.IsSimulated(player) => player is FakeVideoPlayer` และ `App.OverlaysFor(player)` ได้มาจากตัว player เอง · การต่อตัวจริงแก้บรรทัดเดียว (`App.CreatePlayer`)
+- Nits: `FrameMailbox` จองบัฟเฟอร์ใต้ lock แล้วคัดลอกนอก lock · คีย์ที่กดค้าง (auto-repeat) ของ Space/Ctrl+N ไม่สลับซ้ำ แต่ยังกันไม่ให้ไปกดปุ่มที่โฟกัส (`ShortcutKind.Consume`) · title bar มืดตามธีม (`DwmSetWindowAttribute` DWMWA_USE_IMMERSIVE_DARK_MODE=20) · ลบ token `Text.Tertiary` ที่ไม่ได้ใช้ · เขียนใน doc ว่า `PresentedFrame` ถูกตั้งหลัง `WritePixels` (ก่อนภาพขึ้นจอประมาณ 1 vsync)
+
+### ไฟล์ที่เปลี่ยน
+- `src/Sptb.Desktop/{App.xaml.cs, MainWindow.xaml.cs, Mvvm/RelayCommand.cs, Pages/ImportPage.xaml, Pages/ImportPageViewModel.cs, Resources/Strings*.{cs,resx}, Shell/AutomationIds.cs, Shell/ShellShortcuts.cs, Shell/ShellViewModel.cs, Theming/Tokens.{Dark,Light}.xaml, Video/FakeVideoPlayer.cs, Video/FrameMailbox.cs, Video/VideoSurface.xaml(.cs), Video/VideoViewModel.cs}`
+- `tests/Sptb.Desktop.Tests/ReviewFixTests.cs` (ใหม่ 12 เทสต์), `VideoViewModelTests.cs` (เทสต์ handler ต้องเปิดวิดีโอผ่าน view model ก่อน เพราะเฟรมของวิดีโอที่ไม่ได้เปิดจะไม่ถูกวาดแล้ว)
+- `docs/plan/handoffs/tag.md`
+
+### ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| Red-first: `ReviewFixTests` กับ stub (สมาชิกใหม่คืนค่าว่าง) | Win11 | **FAIL ตามคาด** 11/12 ล้มที่ assertion (ข้อที่ผ่านคือ speed-before-open เพราะ fake ยังไม่โยน ณ ตอนนั้น) |
+| `dotnet test tests/Sptb.Desktop.Tests` หลังแก้ | Win11 | **PASS** 150/150 · เทสต์ที่ขึ้นกับจังหวะเวลา (ReviewFix/VideoViewModel/FrameMailbox/FakeVideoPlayer) รันซ้ำ 5 รอบ ผ่าน 30/30 ทุกรอบ |
+| `powershell -NoProfile -File scripts/verify.ps1` | Win11 | **PASS** — Debug/Release 0 Warning 0 Error, Foundation 3/3, Desktop 150/150 (`C:\SPTRACKBALL\data\reports\T05\verify-fix1.log`) |
+| exe จริง + UI Automation (`t05-capture.ps1`) | Win11 | **PASS** — `C:\SPTRACKBALL\data\reports\T05\fix1\` (title bar มืดในธีมมืด, ช่องความเร็วปิดก่อนเปิดวิดีโอ) |
+
+### เกณฑ์ผ่านในแคปซูล
+- ข้อ 1–4 ยังเป็นตาม handoff T05 ข้างล่าง (หลักฐานอัปเดต: 150 เทสต์, verify-fix1.log) · ข้อ 5 **NOT RUN (รอ T05m)**
+
+### งานค้าง
+- เหมือนเดิม: v1.1 (progress ของ OpenAsync, TimeBase, PlaybackStateChanged) ทำหลัง merge T00/T05m
+
+---
+
 ## Handoff — 2026-12-02 — T05 — Claude Opus 5.5 (Ar)
 
 ### ทำแล้ว

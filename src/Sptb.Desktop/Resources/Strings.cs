@@ -111,7 +111,7 @@ public static class Strings
     /// <summary>Key of "Cancelled. Nothing was opened.".</summary>
     public const string ImportCancelled = "Import_Cancelled";
 
-    /// <summary>Key of "Could not open the file: {0}".</summary>
+    /// <summary>Key of "Could not open the file. Nothing was opened.".</summary>
     public const string ImportFailed = "Import_Failed";
 
     /// <summary>Key of "Test player: size, frame rate and frame count are simulated until the real player (T05m) is connected. The video ID is the real SHA-256 of the file.".</summary>
@@ -206,6 +206,9 @@ public static class Strings
 
     /// <summary>Key of "Type a frame number from 0 to {0}.".</summary>
     public const string VideoBadFrame = "Video_BadFrame";
+
+    /// <summary>Key of "The video player reported a problem.".</summary>
+    public const string VideoError = "Video_Error";
 
     /// <summary>Key of "Team A".</summary>
     public const string VideoOverlayTeamA = "Video_Overlay_TeamA";

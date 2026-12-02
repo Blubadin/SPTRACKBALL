@@ -1,0 +1,202 @@
+[
+  {
+    "backend": "cuda",
+    "model": "rf-detr-n",
+    "strategy": "full_frame",
+    "frames": 300,
+    "decode_ms": 11.468,
+    "infer_ms": 42.034,
+    "infer_fps": 23.79,
+    "track_bytetrack_ms": 1.677,
+    "track_botsort_ms": 2.106,
+    "total_bytetrack_ms": 55.179,
+    "total_bytetrack_fps": 18.12,
+    "total_botsort_ms": 55.608,
+    "total_botsort_fps": 17.98,
+    "providers": [
+      "CUDAExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  },
+  {
+    "backend": "cuda",
+    "model": "rf-detr-n",
+    "strategy": "tiled",
+    "frames": 300,
+    "decode_ms": 10.732,
+    "infer_ms": 211.36,
+    "infer_fps": 4.73,
+    "track_bytetrack_ms": 3.252,
+    "track_botsort_ms": 4.237,
+    "total_bytetrack_ms": 225.344,
+    "total_bytetrack_fps": 4.44,
+    "total_botsort_ms": 226.329,
+    "total_botsort_fps": 4.42,
+    "providers": [
+      "CUDAExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  },
+  {
+    "backend": "cuda",
+    "model": "rf-detr-s",
+    "strategy": "full_frame",
+    "frames": 300,
+    "decode_ms": 11.163,
+    "infer_ms": 100.553,
+    "infer_fps": 9.94,
+    "track_bytetrack_ms": 8.926,
+    "track_botsort_ms": 6.897,
+    "total_bytetrack_ms": 120.642,
+    "total_bytetrack_fps": 8.29,
+    "total_botsort_ms": 118.613,
+    "total_botsort_fps": 8.43,
+    "providers": [
+      "CUDAExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  },
+  {
+    "backend": "cuda",
+    "model": "rf-detr-s",
+    "strategy": "tiled",
+    "frames": 300,
+    "decode_ms": 16.206,
+    "infer_ms": 253.708,
+    "infer_fps": 3.94,
+    "track_bytetrack_ms": 2.316,
+    "track_botsort_ms": 3.405,
+    "total_bytetrack_ms": 272.23,
+    "total_bytetrack_fps": 3.67,
+    "total_botsort_ms": 273.319,
+    "total_botsort_fps": 3.66,
+    "providers": [
+      "CUDAExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  },
+  {
+    "backend": "cuda",
+    "model": "rf-detr-m",
+    "strategy": "full_frame",
+    "frames": 300,
+    "decode_ms": 10.605,
+    "infer_ms": 60.144,
+    "infer_fps": 16.63,
+    "track_bytetrack_ms": 2.145,
+    "track_botsort_ms": 3.958,
+    "total_bytetrack_ms": 72.894,
+    "total_bytetrack_fps": 13.72,
+    "total_botsort_ms": 74.708,
+    "total_botsort_fps": 13.39,
+    "providers": [
+      "CUDAExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  },
+  {
+    "backend": "cuda",
+    "model": "rf-detr-m",
+    "strategy": "tiled",
+    "frames": 300,
+    "decode_ms": 10.593,
+    "infer_ms": 375.347,
+    "infer_fps": 2.66,
+    "track_bytetrack_ms": 3.343,
+    "track_botsort_ms": 4.436,
+    "total_bytetrack_ms": 389.283,
+    "total_bytetrack_fps": 2.57,
+    "total_botsort_ms": 390.375,
+    "total_botsort_fps": 2.56,
+    "providers": [
+      "CUDAExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  },
+  {
+    "backend": "cuda",
+    "model": "yolox-s",
+    "strategy": "full_frame",
+    "frames": 300,
+    "decode_ms": 35.823,
+    "infer_ms": 29.153,
+    "infer_fps": 34.3,
+    "track_bytetrack_ms": 1.022,
+    "track_botsort_ms": 0.952,
+    "total_bytetrack_ms": 65.999,
+    "total_bytetrack_fps": 15.15,
+    "total_botsort_ms": 65.928,
+    "total_botsort_fps": 15.17,
+    "providers": [
+      "CUDAExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  },
+  {
+    "backend": "cuda",
+    "model": "yolox-s",
+    "strategy": "tiled",
+    "frames": 300,
+    "decode_ms": 10.985,
+    "infer_ms": 248.419,
+    "infer_fps": 4.03,
+    "track_bytetrack_ms": 12.427,
+    "track_botsort_ms": 12.799,
+    "total_bytetrack_ms": 271.831,
+    "total_bytetrack_fps": 3.68,
+    "total_botsort_ms": 272.203,
+    "total_botsort_fps": 3.67,
+    "providers": [
+      "CUDAExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  },
+  {
+    "backend": "cuda",
+    "model": "yolox-m",
+    "strategy": "full_frame",
+    "frames": 300,
+    "decode_ms": 23.012,
+    "infer_ms": 75.427,
+    "infer_fps": 13.26,
+    "track_bytetrack_ms": 2.803,
+    "track_botsort_ms": 2.49,
+    "total_bytetrack_ms": 101.242,
+    "total_bytetrack_fps": 9.88,
+    "total_botsort_ms": 100.929,
+    "total_botsort_fps": 9.91,
+    "providers": [
+      "CUDAExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  },
+  {
+    "backend": "cuda",
+    "model": "yolox-m",
+    "strategy": "tiled",
+    "frames": 300,
+    "decode_ms": 17.174,
+    "infer_ms": 313.773,
+    "infer_fps": 3.19,
+    "track_bytetrack_ms": 3.575,
+    "track_botsort_ms": 5.468,
+    "total_bytetrack_ms": 334.522,
+    "total_bytetrack_fps": 2.99,
+    "total_botsort_ms": 336.415,
+    "total_botsort_fps": 2.97,
+    "providers": [
+      "CUDAExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "status": "OK"
+  }
+]

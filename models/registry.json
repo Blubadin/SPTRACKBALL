@@ -18,7 +18,7 @@
         }
       },
       "onnx_filename": "rf-detr-n.onnx",
-      "onnx_sha256_local": null
+      "onnx_sha256_local": "af42c866b8dd541e04a02dee85f1fb97d7b216f7f09ff8877870ab3d272a48a2"
     },
     "rf-detr-s": {
       "name": "rf-detr-s",
@@ -37,7 +37,7 @@
         }
       },
       "onnx_filename": "rf-detr-s.onnx",
-      "onnx_sha256_local": null
+      "onnx_sha256_local": "277375b013e0a23f6877b900fc16ab62623d0eb9e1c9165ecce5b8e0a0e31c50"
     },
     "rf-detr-m": {
       "name": "rf-detr-m",
@@ -56,7 +56,7 @@
         }
       },
       "onnx_filename": "rf-detr-m.onnx",
-      "onnx_sha256_local": null
+      "onnx_sha256_local": "a9b75419a303d105f8101d79ddc1e35d42e5bca55b3681b2f70e33faf6842066"
     },
     "yolox-s": {
       "name": "yolox-s",
@@ -73,7 +73,7 @@
         }
       },
       "onnx_filename": "yolox-s.onnx",
-      "onnx_sha256_local": null
+      "onnx_sha256_local": "e5dcd910b567c58c23ab1767b6ac9ac4e890a6640a87963949f8079699036ec9"
     },
     "yolox-m": {
       "name": "yolox-m",
@@ -90,7 +90,7 @@
         }
       },
       "onnx_filename": "yolox-m.onnx",
-      "onnx_sha256_local": null
+      "onnx_sha256_local": "18f44a4a2982473cf901c3cab1e0a5cfa926c5263fd8a9619dd2957a06e8373c"
     }
   }
 }

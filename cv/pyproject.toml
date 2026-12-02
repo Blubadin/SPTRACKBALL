@@ -38,6 +38,8 @@ cuda = [
 dev = [
     "pytest",
     "pipdeptree",
+    "trackeval",
+    "pycocotools",
 ]
 
 [tool.setuptools.packages.find]

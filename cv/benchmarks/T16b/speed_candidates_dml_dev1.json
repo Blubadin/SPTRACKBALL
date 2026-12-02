@@ -1,0 +1,400 @@
+{
+ "video": "C:\\SPTRACKBALL\\data\\soccertrack-v2\\videos\\117093\\117093_panorama_1st_half.mp4",
+ "mode": "label_free_speed_and_candidates",
+ "backend": "dml_dev1",
+ "n_frames_evaluated": 200,
+ "frame_size": [
+  4096,
+  1080
+ ],
+ "tiles_1x8": [
+  [
+   0,
+   64,
+   608,
+   843
+  ],
+  [
+   498,
+   64,
+   1106,
+   843
+  ],
+  [
+   997,
+   64,
+   1605,
+   843
+  ],
+  [
+   1495,
+   64,
+   2103,
+   843
+  ],
+  [
+   1993,
+   64,
+   2601,
+   843
+  ],
+  [
+   2491,
+   64,
+   3099,
+   843
+  ],
+  [
+   2990,
+   64,
+   3598,
+   843
+  ],
+  [
+   3488,
+   64,
+   4096,
+   843
+  ]
+ ],
+ "thresholds": [
+  0.05,
+  0.1,
+  0.2,
+  0.3,
+  0.5
+ ],
+ "python": "3.12.10",
+ "rows": [
+  {
+   "model": "rf-detr-n",
+   "strategy": "full_frame",
+   "fps": 6.242126396354132,
+   "ms_per_frame": 160.20181849955407,
+   "candidates": [
+    {
+     "score_thr": 0.05,
+     "dets_per_frame": 11.49,
+     "frames_with_detection_pct": 100.0
+    },
+    {
+     "score_thr": 0.1,
+     "dets_per_frame": 3.51,
+     "frames_with_detection_pct": 81.5
+    },
+    {
+     "score_thr": 0.2,
+     "dets_per_frame": 1.12,
+     "frames_with_detection_pct": 49.0
+    },
+    {
+     "score_thr": 0.3,
+     "dets_per_frame": 0.365,
+     "frames_with_detection_pct": 27.5
+    },
+    {
+     "score_thr": 0.5,
+     "dets_per_frame": 0.005,
+     "frames_with_detection_pct": 0.5
+    }
+   ]
+  },
+  {
+   "model": "rf-detr-n",
+   "strategy": "tiled",
+   "fps": 1.2866477900422137,
+   "ms_per_frame": 777.2134750001715,
+   "candidates": [
+    {
+     "score_thr": 0.05,
+     "dets_per_frame": 94.69,
+     "frames_with_detection_pct": 100.0
+    },
+    {
+     "score_thr": 0.1,
+     "dets_per_frame": 26.51,
+     "frames_with_detection_pct": 100.0
+    },
+    {
+     "score_thr": 0.2,
+     "dets_per_frame": 12.14,
+     "frames_with_detection_pct": 100.0
+    },
+    {
+     "score_thr": 0.3,
+     "dets_per_frame": 8.085,
+     "frames_with_detection_pct": 100.0
+    },
+    {
+     "score_thr": 0.5,
+     "dets_per_frame": 5.385,
+     "frames_with_detection_pct": 100.0
+    }
+   ]
+  },
+  {
+   "model": "rf-detr-s",
+   "strategy": "full_frame",
+   "fps": 6.631875010327315,
+   "ms_per_frame": 150.78691899994737,
+   "candidates": [
+    {
+     "score_thr": 0.05,
+     "dets_per_frame": 23.225,
+     "frames_with_detection_pct": 100.0
+    },
+    {
+     "score_thr": 0.1,
+     "dets_per_frame": 9.525,
+     "frames_with_detection_pct": 100.0
+    },
+    {
+     "score_thr": 0.2,
+     "dets_per_frame": 2.66,
+     "frames_with_detection_pct": 100.0
+    },
+    {
+     "score_thr": 0.3,
+     "dets_per_frame": 1.56,
+     "frames_with_detection_pct": 96.5
+    },
+    {
+     "score_thr": 0.5,
+     "dets_per_frame": 0.205,
+     "frames_with_detection_pct": 20.5
+    }
+   ]
+  },
+  {
+   "model": "rf-detr-s",
+   "strategy": "tiled",
+   "fps": 0.9382595069970341,
+   "ms_per_frame": 1065.8032159999857,
+   "candidates": [
+    {
+     "score_thr": 0.05,
+     "dets_per_frame": 90.115,
+     "frames_with_detection_pct": 100.0
+    },
+    {
+     "score_thr": 0.1,
+     "dets_per_frame": 29.115,
+     "frames_with_detection_pct": 100.0
+    },
+    {
+     "score_thr": 0.2,
+     "dets_per_frame": 14.695,
+     "frames_with_detection_pct": 100.0
+    },
+    {
+     "score_thr": 0.3,
+     "dets_per_frame": 9.49,
+     "frames_with_detection_pct": 100.0
+    },
+    {
+     "score_thr": 0.5,
+     "dets_per_frame": 5.93,
+     "frames_with_detection_pct": 100.0
+    }
+   ]
+  },
+  {
+   "model": "rf-detr-m",
+   "strategy": "full_frame",
+   "fps": 3.5874301562992703,
+   "ms_per_frame": 278.75107150004624,
+   "candidates": [
+    {
+     "score_thr": 0.05,
+     "dets_per_frame": 26.135,
+     "frames_with_detection_pct": 100.0
+    },
+    {
+     "score_thr": 0.1,
+     "dets_per_frame": 11.58,
+     "frames_with_detection_pct": 100.0
+    },
+    {
+     "score_thr": 0.2,
+     "dets_per_frame": 3.905,
+     "frames_with_detection_pct": 98.0
+    },
+    {
+     "score_thr": 0.3,
+     "dets_per_frame": 2.265,
+     "frames_with_detection_pct": 92.5
+    },
+    {
+     "score_thr": 0.5,
+     "dets_per_frame": 0.32,
+     "frames_with_detection_pct": 27.0
+    }
+   ]
+  },
+  {
+   "model": "rf-detr-m",
+   "strategy": "tiled",
+   "fps": 0.9127787605740499,
+   "ms_per_frame": 1095.5557284999668,
+   "candidates": [
+    {
+     "score_thr": 0.05,
+     "dets_per_frame": 82.54,
+     "frames_with_detection_pct": 100.0
+    },
+    {
+     "score_thr": 0.1,
+     "dets_per_frame": 30.55,
+     "frames_with_detection_pct": 100.0
+    },
+    {
+     "score_thr": 0.2,
+     "dets_per_frame": 13.9,
+     "frames_with_detection_pct": 100.0
+    },
+    {
+     "score_thr": 0.3,
+     "dets_per_frame": 8.765,
+     "frames_with_detection_pct": 100.0
+    },
+    {
+     "score_thr": 0.5,
+     "dets_per_frame": 5.505,
+     "frames_with_detection_pct": 100.0
+    }
+   ]
+  },
+  {
+   "model": "yolox-s",
+   "strategy": "full_frame",
+   "fps": 9.092618172462608,
+   "ms_per_frame": 109.97932400026912,
+   "candidates": [
+    {
+     "score_thr": 0.05,
+     "dets_per_frame": 0.01,
+     "frames_with_detection_pct": 1.0
+    },
+    {
+     "score_thr": 0.1,
+     "dets_per_frame": 0.0,
+     "frames_with_detection_pct": 0.0
+    },
+    {
+     "score_thr": 0.2,
+     "dets_per_frame": 0.0,
+     "frames_with_detection_pct": 0.0
+    },
+    {
+     "score_thr": 0.3,
+     "dets_per_frame": 0.0,
+     "frames_with_detection_pct": 0.0
+    },
+    {
+     "score_thr": 0.5,
+     "dets_per_frame": 0.0,
+     "frames_with_detection_pct": 0.0
+    }
+   ]
+  },
+  {
+   "model": "yolox-s",
+   "strategy": "tiled",
+   "fps": 3.4683717635411093,
+   "ms_per_frame": 288.3197270003802,
+   "candidates": [
+    {
+     "score_thr": 0.05,
+     "dets_per_frame": 7.51,
+     "frames_with_detection_pct": 100.0
+    },
+    {
+     "score_thr": 0.1,
+     "dets_per_frame": 5.99,
+     "frames_with_detection_pct": 100.0
+    },
+    {
+     "score_thr": 0.2,
+     "dets_per_frame": 5.075,
+     "frames_with_detection_pct": 100.0
+    },
+    {
+     "score_thr": 0.3,
+     "dets_per_frame": 4.48,
+     "frames_with_detection_pct": 100.0
+    },
+    {
+     "score_thr": 0.5,
+     "dets_per_frame": 3.47,
+     "frames_with_detection_pct": 100.0
+    }
+   ]
+  },
+  {
+   "model": "yolox-m",
+   "strategy": "full_frame",
+   "fps": 19.572074212370964,
+   "ms_per_frame": 51.09320499959722,
+   "candidates": [
+    {
+     "score_thr": 0.05,
+     "dets_per_frame": 0.0,
+     "frames_with_detection_pct": 0.0
+    },
+    {
+     "score_thr": 0.1,
+     "dets_per_frame": 0.0,
+     "frames_with_detection_pct": 0.0
+    },
+    {
+     "score_thr": 0.2,
+     "dets_per_frame": 0.0,
+     "frames_with_detection_pct": 0.0
+    },
+    {
+     "score_thr": 0.3,
+     "dets_per_frame": 0.0,
+     "frames_with_detection_pct": 0.0
+    },
+    {
+     "score_thr": 0.5,
+     "dets_per_frame": 0.0,
+     "frames_with_detection_pct": 0.0
+    }
+   ]
+  },
+  {
+   "model": "yolox-m",
+   "strategy": "tiled",
+   "fps": 2.6106674291221443,
+   "ms_per_frame": 383.04381050031225,
+   "candidates": [
+    {
+     "score_thr": 0.05,
+     "dets_per_frame": 7.835,
+     "frames_with_detection_pct": 100.0
+    },
+    {
+     "score_thr": 0.1,
+     "dets_per_frame": 5.75,
+     "frames_with_detection_pct": 100.0
+    },
+    {
+     "score_thr": 0.2,
+     "dets_per_frame": 4.45,
+     "frames_with_detection_pct": 100.0
+    },
+    {
+     "score_thr": 0.3,
+     "dets_per_frame": 3.995,
+     "frames_with_detection_pct": 100.0
+    },
+    {
+     "score_thr": 0.5,
+     "dets_per_frame": 3.445,
+     "frames_with_detection_pct": 100.0
+    }
+   ]
+  }
+ ]
+}

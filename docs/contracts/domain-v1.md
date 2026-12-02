@@ -50,8 +50,8 @@
 | `CodeButton` | `TemplateId`, `Code` (ASCII ไม่มีช่องว่าง), `LabelTh`, `LabelEn`, `Kind` (`Instant`/`Duration`), `LeadMs`, `LagMs` (แปลงเป็นเฟรมต่อวิดีโอตอนใช้), `RequiresLocation`, `AllowsEndLocation`, `Outcomes[]`, `Descriptors[]`, `SpadlType` (Known), `Hotkey`, `PadBinding` | |
 | `Event` | `Id` (GUID), `CommandId` (GUID ไม่ซ้ำ กันบันทึกซ้ำ), `MatchId`, `VideoId`, `TemplateId`, `TemplateVersion`, `Code`, `Span` (Instant: Start=End), `TeamId` (Known), `PlayerId` (Known), `Location` (Known PitchPoint), `EndLocation` (Known), `Outcome` (Known), `Descriptors` (map), `TimeQuality`, `LocationSource` (`Human`/`Inferred`/UNKNOWN), `LocationTrackId` (Known), `LocationFrame` (Known), `LocationConfidence` (Known 0–1), `Source`, `Confidence` (ของตัว Event เอง), `CreatedBy`, `CreatedAt` | ตำแหน่งที่ CV เติมต้องมี 3 ฟิลด์ `Location*` ครบ และค่าความมั่นใจของตำแหน่งแยกจากของ Event |
 | `TimeQuality` | `VideoTagged` (แท็กจากวิดีโอ แต่ยังไม่ได้ยืนยันระดับเฟรม), `FrameVerified` (คนยืนยันเฟรมแล้ว), หรือ UNKNOWN | ลอกแนวคิดมาจาก v2 `docs/contracts/time-quality.md` |
-| `CvRun` | `Id`, `VideoId`, `ManifestJson` (ทั้งก้อน), `ContractVersion`, `ImportedAt`, `Status` | หนึ่งแถวต่อการนำเข้าผล CV หนึ่งครั้ง |
-| `Track` | `Id`, `CvRunId` (null ถ้าคนสร้าง), `Role` (Known: `Player`/`Goalkeeper`/`Referee`/`Other`), `TeamId` (Known), `PlayerId` (Known), `Source`, `Confidence` | `TrackId ≠ PlayerId` ตัวตนของแทร็กต้องให้คนยืนยันก่อนใช้ในสถิติรายคน |
+| `CvRun` | `Id`, `VideoId`, `ManifestJson` (ทั้งก้อน), `ContractVersion`, `ImportedAt`, `Status`, `TeamMapping` (`a`→TeamId, `b`→TeamId; แอปกำหนดตอนสร้างค่าตั้ง) | หนึ่งแถวต่อการนำเข้าผล CV หนึ่งครั้ง |
+| `Track` | `Id`, `CvRunId` (null ถ้าคนสร้าง), `IsPinned`, `Role` (Known: `Player`/`Goalkeeper`/`Referee`/`Other`), `TeamId` (Known), `TeamConfidence` (Known), `KitColourLab` (Known L,a,b), `PlayerId` (Known), `Source`, `Confidence` | `TrackId ≠ PlayerId` ตัวตนของแทร็กต้องให้คนยืนยันก่อนใช้ในสถิติรายคน |
 | `TrackPoint` | `TrackId`, `Frame`, `BBox` (ImagePoint × 2), `Foot` (ImagePoint), `Pitch` (Known PitchPoint), `InPitch` (Known bool), `Source`, `Confidence` | |
 | `BallPoint` | `VideoId`, `Frame`, `State` (`Visible`/`NotVisible`/UNKNOWN), `Image` (Known), `Pitch` (Known), `Source`, `Confidence` | จาก T17 (`ball/` ของ cv-io-v1) หรือคนแก้ "ตรวจไม่เจอ" ต้องเป็น UNKNOWN ไม่ใช่ `NotVisible` |
 | `BallInPlay` | `MatchId`, `VideoId`, `Span`, `Source`, `Confidence` | ช่วงที่บอลอยู่ในการเล่น ได้จากการแท็ก (หยุด/เริ่มเล่น) หรือคนกำหนด ใช้คิดครองบอล (T27) ถ้าไม่มี การครองบอลจะเป็น UNKNOWN |
@@ -67,6 +67,10 @@
   - **ห้ามให้ CV เติมทับ** ยกเว้นคนเลือกเอง
 - **ปุ่มอื่น:** CV เติมตำแหน่งได้ (T19) โดยติด `LocationSource=Inferred`, `Confidence` และอ้างอิง track/frame ถ้าหาไม่เจอให้เป็น UNKNOWN พร้อมเหตุผล
 - **ผู้เล่นไม่บังคับ (F-11):** `PlayerId = Unknown(NotTagged)` ได้เสมอ ส่วน CV "เสนอผู้เล่นใกล้บอล" ได้แค่เป็นข้อเสนอ ต้องให้คนกดยืนยันก่อนจึงจะกลายเป็น `Source=Human`
+- **คำสั่งที่เปลี่ยน Event:** `CreateEvent`, `EditEvent` (แก้ทีม/ผู้เล่น/ผล/ตำแหน่ง/descriptor/เวลา), `DeleteEvent`
+  - ทุกคำสั่งมี `CommandId` (GUID ไม่ซ้ำ ใช้กันบันทึกซ้ำ) และ `UndoGroupId`
+  - คำสั่งที่มี `UndoGroupId` เดียวกัน undo/redo พร้อมกัน
+  - ทุกคำสั่งเขียน AuditEntry
 - **ลบ Event เป็น soft delete** (เก็บไว้ใน AuditEntry) เพื่อให้ undo ได้
 
 ## 6. การนำเข้าผล CV ซ้ำ (คนชนะ CV)
@@ -79,8 +83,9 @@
    - จับคู่แทร็กที่ปักหมุดกับแทร็กรอบใหม่ด้วยค่า IoU เฉลี่ยของกรอบในเฟรมที่มีทั้งคู่ ≥ 0.5 และจำนวนเฟรมที่มีทั้งคู่ ≥ 50% ของ**แทร็กที่สั้นกว่า**
    - ถ้าคู่เดียวชัดเจน: เสนอให้คนยืนยันการย้ายตัวตน
    - ถ้าไม่มีคู่หรือมีหลายคู่: ห้ามเดา ให้ติดธง "ต้องตรวจ" ในหน้า T18
-4. **การนำเข้าบางส่วน:** ถ้านำเข้าผลที่ถูกยกเลิกกลางทาง (cv-io-v1 §9) จะแทนที่เฉพาะช่วง `frames_done`
-5. **บันทึก:** ทุกการนำเข้าต้องเขียน AuditEntry
+4. **ตำแหน่ง Event ที่อ้างแทร็กที่ถูกแทนที่:** Event ที่ `LocationSource=Inferred` และอ้าง `LocationTrackId` ของแทร็กที่ไม่ได้ปักหมุดแล้วถูกแทนที่ ให้ตั้ง `Location = Unknown(MissingData)` และส่งเข้าคิวให้ T19 คิดใหม่ ห้ามเก็บค่าที่อ้างแทร็กที่ไม่มีอยู่แล้ว
+5. **การนำเข้าบางส่วน:** ถ้านำเข้าผลที่ถูกยกเลิกกลางทาง (cv-io-v1 §9) จะแทนที่เฉพาะช่วง `frames_done`
+6. **บันทึก:** ทุกการนำเข้าต้องเขียน AuditEntry
 
 ## 7. ไม่อยู่ในสัญญานี้
 รูปแบบไฟล์ผลลัพธ์ของ CV (อยู่ใน `cv-io-v1.md`), ผังปุ่มและเทมเพลต (อยู่ใน `docs/specs/tagging-and-gamepad.md`), schema SQLite จริง (T06 ออกแบบจากตารางนี้)

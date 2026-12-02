@@ -11,6 +11,7 @@ namespace Sptb.Media.Playback;
 /// <param name="FrameRateDenominator">Frame rate denominator derived from the median PTS step.</param>
 /// <param name="IsConstantFrameRate">True when every PTS step equals the median step within ±1 time-base tick (same rule as cv-io-v1 §3).</param>
 /// <param name="Duration">Duration of the primary video stream.</param>
+/// <param name="PtsSha256">Lower-case hex SHA-256 of the index PTS values in frame order, written as decimal integers each followed by a line feed (cv-io-v1 §3).</param>
 public sealed record VideoInfo(
     string VideoId,
     int Width,
@@ -21,7 +22,8 @@ public sealed record VideoInfo(
     int FrameRateNumerator,
     int FrameRateDenominator,
     bool IsConstantFrameRate,
-    TimeSpan Duration);
+    TimeSpan Duration,
+    string PtsSha256);
 
 /// <summary>
 /// One displayed frame as a top-down BGRA32 buffer. The buffer is owned by the player and is only

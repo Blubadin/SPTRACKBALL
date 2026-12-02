@@ -1,0 +1,12 @@
+{"clip": "132877", "seed": 1, "box_sigma": 0.05, "score_sigma": 0.001, "hota": 0.433298, "idf1": 0.375795, "idsw": 231}
+{"clip": "132877", "seed": 2, "box_sigma": 0.05, "score_sigma": 0.001, "hota": 0.437695, "idf1": 0.390211, "idsw": 223}
+{"clip": "132877", "seed": 3, "box_sigma": 0.05, "score_sigma": 0.001, "hota": 0.442336, "idf1": 0.389559, "idsw": 223}
+{"clip": "132877", "seed": 6, "box_sigma": 0.05, "score_sigma": 0.001, "hota": 0.448906, "idf1": 0.403523, "idsw": 229}
+{"clip": "132877", "seed": 5, "box_sigma": 0.05, "score_sigma": 0.001, "hota": 0.440106, "idf1": 0.389349, "idsw": 228}
+{"clip": "132877", "seed": 4, "box_sigma": 0.05, "score_sigma": 0.001, "hota": 0.439245, "idf1": 0.389347, "idsw": 227}
+{"clip": "132877", "seed": 0, "box_sigma": 0.0, "score_sigma": 0.0, "hota": 0.437592, "idf1": 0.389468, "idsw": 226}
+{"clip": "132877", "source": "C:/SPTRACKBALL/data/runs/T13/run_132877_s1", "seed": 2, "box_sigma": 0.05, "score_sigma": 0.001, "hota": 0.436981, "idf1": 0.389447, "idsw": 229}
+{"clip": "132877", "source": "C:/SPTRACKBALL/data/runs/T13/run_132877_s1", "seed": 0, "box_sigma": 0.0, "score_sigma": 0.0, "hota": 0.43194, "idf1": 0.374701, "idsw": 228}
+{"clip": "132877", "source": "C:/SPTRACKBALL/data/runs/T13/run_132877_s1", "seed": 3, "box_sigma": 0.05, "score_sigma": 0.001, "hota": 0.447671, "idf1": 0.403244, "idsw": 223}
+{"clip": "132877", "source": "C:/SPTRACKBALL/data/runs/T13/run_132877_s1", "seed": 4, "box_sigma": 0.05, "score_sigma": 0.001, "hota": 0.441876, "idf1": 0.389012, "idsw": 230}
+{"clip": "132877", "source": "C:/SPTRACKBALL/data/runs/T13/run_132877_s1", "seed": 1, "box_sigma": 0.05, "score_sigma": 0.001, "hota": 0.436847, "idf1": 0.389273, "idsw": 227}

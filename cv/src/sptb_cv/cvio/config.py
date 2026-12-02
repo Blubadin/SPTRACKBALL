@@ -294,8 +294,12 @@ class BatchPlan:
         return asdict(self)
 
 
-def resolve_batch(batch: Any, num_regions: int, has_dynamic_variant: bool) -> BatchPlan:
-    """`auto`: one inference call for all tiles of a frame when a dynamic-batch ONNX exists, else tile by tile."""
+def resolve_batch(batch: Any, num_regions: int, has_dynamic_variant: bool, device: str | None = None) -> BatchPlan:
+    """`auto`: one inference call for all tiles of a frame when a dynamic-batch ONNX exists and the session runs on
+    a GPU; tile by tile on CPU (T13 speed table: batch 8 was 2.4x slower than batch 1 on CPUExecutionProvider)."""
+    if batch == "auto" and device == "cpu":
+        variant = "dynamic_batch" if has_dynamic_variant else "static"
+        return BatchPlan(batch, 1, variant, "auto on CPU: one call per tile (batching measured 2.4x slower on CPU in T13)")
     if batch is False:
         if has_dynamic_variant:
             return BatchPlan(batch, 1, "dynamic_batch", "batch=false: same ONNX as batch on, one call per tile")

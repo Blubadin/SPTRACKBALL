@@ -92,7 +92,12 @@ def main(argv=None) -> int:
         ("all_frame", gt, all_tracks, _by_frame_dets(dets)),
         ("in_pitch", gt_pitch, pitch_tracks, _by_frame_dets(dets, det_ip)),
     ):
-        dm = evaluate_detection({f: b for f, (_, b) in gt_t.items()}, dd, iou_threshold=0.5, score_threshold=op)
+        # with detect_stride k the detector only ran on frames 0, k, 2k, ... and the last frame: AP50 is scored on
+        # those frames only (skipped frames have no detections by design, see manifest detection_coverage)
+        k = ce["detector"]["detect_stride"]
+        detected = set(range(0, n, k)) | {n - 1}
+        dm = evaluate_detection({f: b for f, (_, b) in gt_t.items() if f in detected}, dd, iou_threshold=0.5,
+                                score_threshold=op)
         tm = evaluate_tracking(gt_t, tr, num_frames=n, width=v["width"], height=v["height"], fps=fps,
                                seq_name=f"{args.clip}_{scope}", tracker_name=f"t13_{args.label or 'run'}")
         row = {
@@ -100,6 +105,7 @@ def main(argv=None) -> int:
             "model": ce["detector"]["model"], "strategy": ce["detector"]["strategy"], "tracker": ce["tracker"]["name"],
             "detect_stride": ce["detector"]["detect_stride"], "batch_size": ce["detector"]["batch"]["batch_size"],
             "device": m["runtime"]["device"], "elapsed_s": m["timing"]["elapsed_s"],
+            "ap50_frames": "detected frames only" if k > 1 else "all frames",
             "ap50": round(dm.ap50, 6), "precision": round(dm.precision, 6), "recall": round(dm.recall, 6),
             "hota": round(tm.hota, 6), "deta": round(tm.deta, 6), "assa": round(tm.assa, 6), "idf1": round(tm.idf1, 6),
             "idsw": tm.idsw, "mota": round(tm.mota, 6),

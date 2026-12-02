@@ -147,6 +147,12 @@ class TestBatch:
             resolve_batch(True, num_regions=8, has_dynamic_variant=False)
         assert err.value.code == "usage"
 
+    def test_auto_is_tile_by_tile_on_cpu(self) -> None:
+        # T13 speed table: on CPUExecutionProvider batch 8 was 2.4x slower than batch 1
+        b = resolve_batch("auto", num_regions=8, has_dynamic_variant=True, device="cpu")
+        assert b.batch_size == 1 and b.onnx_variant == "dynamic_batch"
+        assert resolve_batch("auto", num_regions=8, has_dynamic_variant=True, device="dml").batch_size == 8
+
     def test_integer_batch(self) -> None:
         b = resolve_batch(4, num_regions=8, has_dynamic_variant=True)
         assert b.batch_size == 4 and b.onnx_variant == "dynamic_batch"

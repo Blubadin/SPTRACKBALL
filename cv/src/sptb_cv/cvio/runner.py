@@ -278,6 +278,7 @@ class Run:
         except FileNotFoundError as exc:
             raise CvError("model_hash_mismatch", f"model file missing: {exc}") from exc
         session, device, providers, provider_record = create_session(onnx_path, args.device, self.emitter)
+        batch = resolve_batch(cfg.detector.batch, len(tiles.boxes), "dynamic_batch" in reg_entry, device=device)
         self.index_pts = index.frame_pts
         self.cfg_polygon = cfg.pitch_polygon
         detector = TileDetector(session, spec, tiles.boxes, batch.batch_size, cfg.detector.min_score)

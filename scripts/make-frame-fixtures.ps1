@@ -321,6 +321,34 @@ if (Test-Wanted "cfr-4k-60s.mp4") {
     $generated.Add(@{ Path = $p; Vfr = $false; BFrames = $true; Width = 3840; Height = 2160; Strip = "crop=1408:160:0:0,scale=704:80:flags=area" })
 }
 
+# rotated.mp4: 2 s, 640x360, stream-copied with a 90 degree display matrix. The player must refuse it
+# (IVideoPlayer v1.1: rotated video is not supported). Checked here with ffprobe only (no barcode).
+if (Test-Wanted "rotated.mp4") {
+    $rotTarget = Join-Path $resolvedOutDir "rotated.mp4"
+    if ((Test-Path $rotTarget) -and (-not $Force)) {
+        Write-Host "[SKIP] Already exists (use -Force to regenerate): $rotTarget"
+    } else {
+        $rotSource = Invoke-FfmpegGenerate -Name "rotated-source.tmp.mp4" -FfmpegArgs @(
+            "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25:duration=2",
+            "-c:v", "libx264", "-preset", "superfast", "-pix_fmt", "yuv420p"
+        )
+        Invoke-FfmpegGenerate -Name "rotated.mp4" -FfmpegArgs @(
+            "-hide_banner", "-loglevel", "error", "-y",
+            "-display_rotation:v:0", "90", "-i", $rotSource,
+            "-c", "copy"
+        ) | Out-Null
+        Remove-Item -Force $rotSource
+    }
+    if (-not $SkipVerify) {
+        $rotation = & $ffprobeCmd.Source -v error -select_streams v:0 -show_entries "stream_side_data=rotation" -of "default=nw=1:nk=1" $rotTarget
+        if (-not ($rotation -match '90')) {
+            throw "rotated.mp4 has no 90 degree display matrix (ffprobe said: $rotation)"
+        }
+        Write-Host "[PASS] rotated.mp4: display rotation $rotation"
+    }
+}
+
 if (-not $SkipVerify) {
     foreach ($g in $generated) {
         $verifyArgs = @{ Path = $g.Path; ExpectVfr = $g.Vfr; ExpectBFrames = $g.BFrames }

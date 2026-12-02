@@ -1,5 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Sptb.Domain\Sptb.Domain.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- MIT bindings; the LGPL FFmpeg DLLs are loaded at run time from SPTB_FFMPEG_DIR / %SPTB_DATA_DIR%\tools\ffmpeg-lgpl (T05m). -->
+    <PackageReference Include="FFmpeg.AutoGen" Version="9.0.1.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sptb.Media.Tests" />
   </ItemGroup>
 </Project>

@@ -22,6 +22,12 @@ public sealed class BoundaryTests
         .. DomainPeers,
     ];
 
+    // T05m: FFmpeg.AutoGen (MIT bindings to the LGPL FFmpeg DLLs) is allowed in Sptb.Media only.
+    private static readonly Dictionary<string, string[]> AllowedSourcePackages = new(StringComparer.Ordinal)
+    {
+        ["Sptb.Media"] = ["FFmpeg.AutoGen"],
+    };
+
     private static readonly string[] AllowedTestPackages =
     [
         "Microsoft.NET.Test.Sdk",
@@ -72,7 +78,10 @@ public sealed class BoundaryTests
         {
             var project = XDocument.Load(path);
             var packages = GetPackageReferences(project);
-            Assert.True(packages.Length == 0, $"{name} must not declare PackageReference entries, found: {string.Join(", ", packages)}");
+            var allowed = AllowedSourcePackages.TryGetValue(name, out var list) ? list : [];
+            Assert.True(
+                packages.OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(allowed.OrderBy(x => x, StringComparer.Ordinal)),
+                $"{name} may declare only [{string.Join(", ", allowed)}] as PackageReference, found: [{string.Join(", ", packages)}]");
         }
 
         var testFiles = GetProjectFiles("tests");
@@ -84,7 +93,7 @@ public sealed class BoundaryTests
             Assert.DoesNotContain(project.Descendants(), x => x.Name.LocalName is "UseWPF" or "UseWindowsForms" or "UseWinUI");
 
             var packages = GetPackageReferences(project);
-            if (name == "Sptb.Foundation.Tests")
+            if (name is "Sptb.Foundation.Tests" or "Sptb.Media.Tests")
             {
                 Assert.Equal(AllowedTestPackages.OrderBy(x => x, StringComparer.Ordinal), packages.OrderBy(x => x, StringComparer.Ordinal));
             }

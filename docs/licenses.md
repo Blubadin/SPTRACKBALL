@@ -39,3 +39,8 @@
 | trackeval | 1.3.0 | cv (dev/eval — MOTChallenge metrics) | MIT | – | https://pypi.org/project/trackeval/1.3.0/ | Anti-Gravity (T03) 2026-12-02 |
 | pycocotools | 2.0.11 | cv (dev/eval — ตรวจสอบ COCO AP50 เทียบเคียง) | BSD-2-Clause (PyPI metadata: FreeBSD) | – | https://pypi.org/project/pycocotools/2.0.11/ | Anti-Gravity (T03) 2026-12-02 |
 | YOLOX ONNX exporter (`sptb_cv.detect.yolox_export`) | 0.1.1rc0 arch | cv (cuda — export ONNX จาก `.pth`) | Apache-2.0 | Apache-2.0 | https://github.com/Megvii-BaseDetection/YOLOX | Anti-Gravity (T03) 2026-12-02 |
+| FFmpeg.AutoGen (NuGet) | 9.0.1.1 | src/Sptb.Media (runtime, แจกจ่าย) | MIT (`LICENSE.txt` ใน `.nupkg`; SHA-256 `.nupkg` เดียวกับแถว T04 ด้านบน) | – | https://www.nuget.org/packages/FFmpeg.AutoGen/9.0.1.1 | Claude (T05m) 2026-12-02 |
+| FFmpeg LGPL Shared DLLs (BtbN `n9.0.2-982-g836df4e858-win64-lgpl-shared-9.0`) | 9.0.2 (build/hash เดียวกับแถว T04 ด้านบน) | src/Sptb.Media โหลดตอนรันจาก `SPTB_FFMPEG_DIR` หรือ `%SPTB_DATA_DIR%\tools\ffmpeg-lgpl` (dynamic DLL; โค้ดปฏิเสธ build ที่มี `--enable-gpl`/`--enable-nonfree` หรือ license ไม่ใช่ LGPL) | LGPL-3.0-or-later (ดูแถว T04 สำหรับแหล่ง source และข้อกำหนดการแจกจ่าย) | – | https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-11-26-12-56 | Claude (T05m) 2026-12-02 |
+| Microsoft.NET.Test.Sdk | 17.14.1 | tests/Sptb.Media.Tests | MIT | – | https://github.com/microsoft/vstest | Claude (T05m) 2026-12-02 |
+| xunit | 2.9.3 | tests/Sptb.Media.Tests | Apache-2.0 | – | https://github.com/xunit/xunit | Claude (T05m) 2026-12-02 |
+| xunit.runner.visualstudio | 3.1.5 | tests/Sptb.Media.Tests | Apache-2.0 | – | https://github.com/xunit/visualstudio.xunit | Claude (T05m) 2026-12-02 |

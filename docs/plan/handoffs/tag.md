@@ -1,5 +1,40 @@
 # Handoffs — lane tag (ใหม่สุดอยู่บนสุด)
 
+## Handoff — 2026-12-02 — T05m (แก้ตามรีวิวอิสระ S1–S5 + nits) — Claude Opus 5.5
+
+### ทำแล้ว
+- **S1 Dispose ค้าง:** `VerifyDecodedFrameCountAsync` ผูก token กับ `_lifetime` และเช็กทุกเฟรม → Dispose ระหว่าง verify กลับใน **11 ms** (เทสต์กำหนด < 1.5 s)
+- **S2 open GOP:** `VideoDecoder.TryDecodeNext` ทิ้งเฟรมที่ PTS < PTS ของ keyframe ที่เริ่ม decode (leading frame ที่ภาพอาจเสีย) ไม่ส่งออกและไม่เข้า cache, `DecodeSequenceChecker` ต้องได้เฟรมแรก**ตรงกับ**ที่คาดเท่านั้น, เฟรมที่มี `AV_FRAME_FLAG_CORRUPT` → `InvalidDataException` · เพิ่มไฟล์ทดสอบ `open-gop.mp4` (x264 `open_gop=1:b_adapt=0`, 1,500 เฟรม, มี leading B-frame หลัง keyframe 29 ตัว, บาร์โค้ดตรวจ 1500/1500)
+- **S3 เล่นแล้วพัง:** `PlaybackAsync` จับทุก exception → เก็บใน `LastPlaybackError`, รีเซ็ต IsPlaying, ส่ง `PlaybackStateChanged(false,false)`, task ไม่ fault · ทุก exception ระหว่าง decode (seek/step/เล่น/verify) เรียก `VideoDecoder.Invalidate()` บังคับ seek ใหม่ครั้งถัดไป · มี hook `FaultInjection` (internal) สำหรับเทสต์
+- **S4 videoId:** (ก) fingerprint = path + ขนาด + LastWriteTime + NTFS ChangeTime + FileId 128 บิต + volume serial (`GetFileInformationByHandleEx`) + SHA-256 ของ 1 MiB แรกและสุดท้าย ถ้าระบบไฟล์ไม่ให้ id → hash ทั้งไฟล์ทุกครั้ง (ข) `VerifyVideoIdAsync(ct)` hash ทั้งไฟล์ ถ้าตรง `VideoIdFullyVerified=true` ถ้าไม่ตรงลบ entry ของ fingerprint แล้วโยน `VideoIdMismatchException` (ค) `VideoIdFullyVerified` = false เมื่อ id มาจาก fingerprint
+- **S5:** ข้อมูลไฟล์ที่เปิดอยู่รวมเป็น `Session` (immutable) สลับครั้งเดียวตอน Open, Export อ่านครั้งเดียว (เทสต์: export ระหว่างเปิดไฟล์อื่นยังได้บาร์โค้ด 123..247)
+- **Nits:** cap หน้าต่าง cache ถอยหลังที่ `FrameCacheBytes / ขนาดเฟรม` (4K 3840x2160 = 16 เฟรม), `_playCts` ถูก dispose โดย task เล่นเอง, header ของ index cache เก็บเวอร์ชัน avformat/avcodec/build (cache v2) ถ้าเปลี่ยน → สร้างใหม่, เทสต์ถอยทีละเฟรมเริ่ม ≥ 100 เสมอ, median คงเป็น lower median
+- สคริปต์ fixture: การตรวจ interval ไม่ใช้ 10 เฟรมท้าย (probe หยุดที่ 300 packet ทำให้ open GOP ขาดเฟรมท้าย) ไฟล์ยังเป็น ASCII + CRLF
+
+### ไฟล์ที่เปลี่ยน
+- `src/Sptb.Media/Playback/FfmpegVideoPlayer.cs`, `VideoIdMismatchException.cs` (ใหม่), `FfmpegPlayerOptions.cs`
+- `src/Sptb.Media/Ffmpeg/VideoDecoder.cs`, `FfmpegLibrary.cs` · `src/Sptb.Media/Indexing/DecodeSequenceChecker.cs`, `FrameIndexCache.cs`, `NativeFileInfo.cs` (ใหม่)
+- `tests/Sptb.Media.Tests/ReviewFixTests.cs` (ใหม่), `IndexCacheTests.cs`, `DecodeSequenceCheckerTests.cs`, `FrameAccuracyTests.cs`, `VideoBehaviourTests.cs`
+- `scripts/make-frame-fixtures.ps1`, `docs/plan/handoffs/tag.md`
+
+### ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| Red-first: เทสต์ใหม่/ที่แก้ (checker แบบเข้ม, fingerprint/FileIdentity, cache version, backward window, ReviewFixTests) กับ stub | Win11 7735HS | FAIL 16 / PASS 8 ตามคาด แล้วเขียนจริง → PASS |
+| `powershell -NoProfile -File scripts/verify.ps1` | Win11 | PASS: 0 Warning 0 Error, Foundation 3/3, Media 97 passed + 2 skipped (เทสต์ช้า) ใน 2 นาที 38 วินาที |
+| `SPTB_MEDIA_SLOW_TESTS=1` (Release) | Win11 | PASS 2/2: decode ทั้งไฟล์ = index ครบ 5 ไฟล์ (1388/1500/15000/17142/15000) · 117093 เปิดครั้งแรก 4,202 ms (hash 3,194 / scan 3,793 / edge 247), ครั้งที่สอง **138 ms**, บังคับ hash ใหม่ 3,167 ms (file cache อุ่น) |
+| open-GOP | Win11 | seek 200/200 (p50 41.8 / p95 72.5 ms), ถอย 1000/1000 |
+| `make-frame-fixtures.ps1 -Only open-gop.mp4` | Win11 | PASS 1500/1500 |
+
+### เกณฑ์ผ่านในแคปซูล
+- ข้อ 1–5 เหมือน handoff ก่อนหน้า และผ่านอีกครั้งในรอบ verify นี้ เพิ่มเติม open-GOP 200/200 และ 1000/1000
+
+### คำถามถึง Claude/บลู
+- **T06 ต้องทำ:** ก่อนผูก videoId ลงโปรเจกต์ถาวร หรือก่อนนำเข้าผล CV ต้องเรียก `FfmpegVideoPlayer.VerifyVideoIdAsync` (หรือเช็กว่า `VideoIdFullyVerified == true`) ถ้าได้ `VideoIdMismatchException` ให้เปิดไฟล์ใหม่ ห้ามใช้ id เดิม
+- merge commit `48a6d15` จากรอบก่อนยังอยู่ (ไม่ได้แก้ประวัติตามกฎข้อ 3)
+
+---
+
 ## Handoff — 2026-12-02 — T05m — Claude Opus 5.5
 
 ### ทำแล้ว

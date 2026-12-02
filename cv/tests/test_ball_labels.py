@@ -126,3 +126,35 @@ def test_decode_yolox_class_uses_class_score_not_argmax() -> None:
     assert len(s) == 1 and abs(s[0] - 0.36) < 1e-6
     # ratio 0.5: centre (100,100)/0.5 = (200,200), box 10/0.5 = 20 wide
     assert np.allclose(boxes_to_points(b, s)[0, :2], [200.0, 200.0])
+
+
+# ---- seek vs sequential decode self-check ------------------------------------------------------------
+
+from sptb_cv.ball.seekcheck import check_seek, pick_frames  # noqa: E402
+
+
+def test_pick_frames_deterministic_distinct_in_range() -> None:
+    a = pick_frames(1000, 10, seed=3)
+    assert a == pick_frames(1000, 10, seed=3) and len(set(a)) == 10 and a == sorted(a)
+    assert all(0 <= f < 1000 for f in a)
+    assert all(f < 50 for f in pick_frames(1000, 10, seed=3, max_frame=50))
+    assert len(pick_frames(5, 10, seed=1)) == 5
+
+
+def test_check_seek_matches_sequential_on_synthetic_gop_video(tmp_path: Path) -> None:
+    import cv2
+
+    path = tmp_path / "t.mp4"
+    w = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 25.0, (64, 48))
+    if not w.isOpened():
+        pytest.skip("mp4v writer not available in this OpenCV build")
+    for i in range(60):
+        img = np.zeros((48, 64, 3), dtype=np.uint8)
+        img[:, :, 0] = (i * 4) % 256
+        cv2.putText(img, str(i), (2, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
+        w.write(img)
+    w.release()
+    res = check_seek(path, [0, 7, 31, 59])
+    assert [r["frame"] for r in res] == [0, 7, 31, 59]
+    assert all(r["match"] and r["fresh_match"] and r["reused_capture_match"] for r in res)
+    assert len({r["sequential_sha256"] for r in res}) == 4  # different frames -> different hashes

@@ -216,6 +216,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--start", type=int, default=0)
     ap.add_argument("--step", type=int, default=5)
     ap.add_argument("--print-frames", action="store_true", help="only print the frame list and exit")
+    ap.add_argument("--check-seek", type=int, default=0, metavar="N",
+                    help="compare seeked vs sequentially decoded pixels (SHA-256) on N random frames and exit")
+    ap.add_argument("--check-max-frame", type=int, default=None, help="restrict --check-seek frames to [0, M)")
     ap.add_argument("--selftest", action="store_true", help="open the window, simulate a click, exit (no label saved)")
     args = ap.parse_args(argv)
 
@@ -224,6 +227,16 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Cannot open {args.video}", file=sys.stderr)
         return 2
     n_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    if args.check_seek:
+        import json
+
+        from sptb_cv.ball.seekcheck import check_seek, pick_frames
+
+        res = check_seek(args.video, pick_frames(n_frames, args.check_seek, args.seed, args.check_max_frame))
+        print(json.dumps(res, indent=1))
+        ok = all(r["match"] for r in res)
+        print("SEEK CHECK", "PASS" if ok else "FAIL", f"{sum(r['match'] for r in res)}/{len(res)} frames identical")
+        return 0 if ok else 1
     frames = build_frame_list(n_frames, args.sample, args.seed, args.start, args.step)
     if args.print_frames:
         print(",".join(map(str, frames)))

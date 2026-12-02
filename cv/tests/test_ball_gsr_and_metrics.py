@@ -153,3 +153,22 @@ def test_recall_and_fp_per_frame_hand_case() -> None:
 
 def test_recall_at_returns_nan_without_gt_frames() -> None:
     assert math.isnan(recall_at([FrameResult(gt=None, dets=np.empty((0, 3)))], 10.0, 0.1))
+
+
+@pytest.mark.parametrize("chunk", [1, 2, 3, 4, 5])
+def test_iter_json_array_numbers_split_across_chunks(chunk: int) -> None:
+    import io
+
+    data = b" 1.5, 2 , -3.25e-2, 1e5, 1E+3 , -0, 0.125 , 7 ]"
+    out = list(iter_json_array(io.BytesIO(data), chunk_size=chunk))
+    assert out == [1.5, 2, -3.25e-2, 1e5, 1e3, 0, 0.125, 7]
+    assert [type(x) for x in out[:2]] == [float, int]
+
+
+@pytest.mark.parametrize("chunk", [1, 2, 3])
+def test_iter_json_array_number_directly_before_bracket_and_comma(chunk: int) -> None:
+    import io
+
+    assert list(iter_json_array(io.BytesIO(b"1.5,2]"), chunk_size=chunk)) == [1.5, 2]
+    assert list(iter_json_array(io.BytesIO(b"[1.5,2]"[1:]), chunk_size=chunk)) == [1.5, 2]
+    assert list(iter_json_array(io.BytesIO(b"12345]"), chunk_size=chunk)) == [12345]

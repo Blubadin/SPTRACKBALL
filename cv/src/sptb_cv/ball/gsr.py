@@ -16,6 +16,7 @@ from typing import IO, Any, Iterable, Iterator
 
 _DEFAULT_CHUNK = 8 * 1024 * 1024
 _WS = " \t\r\n"
+_NUMBER_CONT = "0123456789.eE+-"
 _DECODER = json.JSONDecoder()
 
 
@@ -82,10 +83,12 @@ def iter_json_array(fh: IO[bytes], chunk_size: int = _DEFAULT_CHUNK) -> Iterator
                 if fill():
                     continue
                 raise ValueError("Unexpected end of JSON stream or malformed element") from None
-            # A scalar ending exactly at the buffer end could still be growing (12|345).
-            if end == len(buf) and not eof and not isinstance(value, (dict, list, str)):
-                if fill():
-                    continue
+            # A number can still be growing when the buffer ends inside it (12|345, 1|.5, 1e|5): it is
+            # complete only if a character that cannot continue a number follows it.
+            if not isinstance(value, (dict, list, str)) and not eof:
+                if end == len(buf) or buf[end] in _NUMBER_CONT:
+                    if fill():
+                        continue
             pos = end
             break
         yield value

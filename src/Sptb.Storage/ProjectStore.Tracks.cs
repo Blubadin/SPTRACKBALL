@@ -1,0 +1,165 @@
+using Microsoft.Data.Sqlite;
+using Sptb.Domain;
+using Sptb.Storage.Sqlite;
+
+namespace Sptb.Storage;
+
+/// <summary>A proposed identity transfer from a pinned track to a track of a newer CV run (domain-v1 §6.3). A person confirms it in T18.</summary>
+/// <param name="PinnedTrackId">The pinned track.</param>
+/// <param name="NewTrackId">The track of the new run.</param>
+/// <param name="CvRunId">The new run.</param>
+/// <param name="MeanIoU">Mean IoU over the frames both tracks have.</param>
+/// <param name="OverlapFrames">Frames both tracks have.</param>
+public sealed record TrackIdentityProposal(Guid PinnedTrackId, Guid NewTrackId, Guid CvRunId, double MeanIoU, long OverlapFrames);
+
+/// <summary>Tracks, track points, ball points and the human edits that pin a track (domain-v1 §6.2).</summary>
+public sealed partial class ProjectStore
+{
+    /// <summary>Tracks of a video (pinned and current CV tracks).</summary>
+    public IReadOnlyList<Track> ListTracks(VideoId videoId) => _db.Read((c, t) =>
+        Sql.Query(c, t, "select * from tracks where video_id = $p0 order by cv_run_id, cv_track_id, id", videoId.Hex).Select(ToTrack).ToList());
+
+    /// <summary>One track, or null.</summary>
+    public Track? GetTrack(Guid trackId) => _db.Read((c, t) => ReadTrack(c, t, trackId));
+
+    /// <summary>Points of a track in frame order.</summary>
+    public IReadOnlyList<TrackPoint> ListTrackPoints(Guid trackId) => _db.Read((c, t) =>
+        Sql.Query(c, t, "select * from track_points where track_id = $p0 order by frame", Sql.Id(trackId)).Select(ToTrackPoint).ToList());
+
+    /// <summary>Ball points of a video in frame order. A frame without a row is UNKNOWN.</summary>
+    public IReadOnlyList<BallPoint> ListBallPoints(VideoId videoId) => _db.Read((c, t) =>
+        Sql.Query(c, t, "select * from ball_points where video_id = $p0 order by frame", videoId.Hex).Select(ToBallPoint).ToList());
+
+    /// <summary>Identity proposals waiting for a person.</summary>
+    public IReadOnlyList<TrackIdentityProposal> ListIdentityProposals(VideoId videoId) => _db.Read((c, t) =>
+        Sql.Query(c, t,
+            "select p.* from track_identity_proposals p join tracks k on k.id = p.pinned_track_id where k.video_id = $p0 and p.status = 'Proposed' order by p.pinned_track_id",
+            videoId.Hex).Select(r => new TrackIdentityProposal(r.Guid("pinned_track_id"), r.Guid("new_track_id"), r.Guid("cv_run_id"), r.Dbl("mean_iou"), r.Long("overlap_frames"))).ToList());
+
+    /// <summary>Events whose inferred location pointed at a replaced track; T19 recomputes them.</summary>
+    public IReadOnlyList<Guid> ListRelocationQueue() => _db.Read((c, t) =>
+        Sql.Query(c, t, "select event_id from relocation_queue order by queued_at, event_id").Select(r => r.Guid("event_id")).ToList());
+
+    /// <summary>A person draws or moves the box of a track in one frame: the point becomes <c>Source=Human</c> and the whole track is pinned.</summary>
+    public void SetTrackPoint(Guid trackId, long frame, ImageBox box, ImagePoint foot, string actor)
+    {
+        RequireActor(actor);
+        ArgumentOutOfRangeException.ThrowIfNegative(frame);
+        _db.Write((c, t) =>
+        {
+            RequireTrack(c, t, trackId);
+            var id = Sql.Id(trackId);
+            var before = PointSnapshot(c, t, id, frame);
+            Upsert(c, t, "track_points", ["track_id", "frame"], new Cols
+            {
+                ["track_id"] = id,
+                ["frame"] = frame,
+                ["x1"] = box.X1,
+                ["y1"] = box.Y1,
+                ["x2"] = box.X2,
+                ["y2"] = box.Y2,
+                ["foot_x"] = foot.X,
+                ["foot_y"] = foot.Y,
+                ["pitch_x"] = null,
+                ["pitch_y"] = null,
+                ["pitch_unk"] = nameof(UnknownReason.NoCalibration),
+                ["in_pitch"] = null,
+                ["in_pitch_unk"] = nameof(UnknownReason.NotApplicable),
+                ["source"] = nameof(Source.Human),
+                ["confidence"] = null,
+                ["confidence_unk"] = nameof(UnknownReason.NotApplicable),
+            });
+            Pin(c, t, id);
+            Audit(c, t, actor, "SetTrackPoint", Guid.NewGuid(), null, id, before, PointSnapshot(c, t, id, frame));
+            return 0;
+        });
+    }
+
+    /// <summary>A person sets role / team / player of a track: identity becomes <c>Source=Human</c> and the track is pinned.</summary>
+    public void SetTrackIdentity(Guid trackId, Known<TrackRole> role, Known<Guid> teamId, Known<Guid> playerId, string actor)
+    {
+        RequireActor(actor);
+        _db.Write((c, t) =>
+        {
+            RequireTrack(c, t, trackId);
+            var id = Sql.Id(trackId);
+            var before = Snapshot(c, t, "tracks", "id", id);
+            Sql.Exec(c, t,
+                "update tracks set role = $p1, role_unk = $p2, team_id = $p3, team_id_unk = $p4, player_id = $p5, player_id_unk = $p6, identity_source = 'Human', is_pinned = 1 where id = $p0",
+                id, Sql.Value(role), Sql.Unk(role), Sql.Value(teamId), Sql.Unk(teamId), Sql.Value(playerId), Sql.Unk(playerId));
+            Audit(c, t, actor, "SetTrackIdentity", Guid.NewGuid(), null, id, before, Snapshot(c, t, "tracks", "id", id));
+            return 0;
+        });
+    }
+
+    /// <summary>Pins a track without changing it (for example after merge/split in T18).</summary>
+    public void PinTrack(Guid trackId, string actor)
+    {
+        RequireActor(actor);
+        _db.Write((c, t) =>
+        {
+            RequireTrack(c, t, trackId);
+            var id = Sql.Id(trackId);
+            Pin(c, t, id);
+            Audit(c, t, actor, "PinTrack", Guid.NewGuid(), null, id, null, null);
+            return 0;
+        });
+    }
+
+    private static void Pin(SqliteConnection c, SqliteTransaction t, string trackId) => Sql.Exec(c, t, "update tracks set is_pinned = 1 where id = $p0", trackId);
+
+    private static void RequireTrack(SqliteConnection c, SqliteTransaction t, Guid trackId)
+    {
+        if (ReadTrack(c, t, trackId) is null) throw new StorageException(StorageErrorCodes.NotFound, "No track with that id.");
+    }
+
+    private static string? PointSnapshot(SqliteConnection c, SqliteTransaction t, string trackId, long frame)
+    {
+        var rows = Sql.Query(c, t, "select * from track_points where track_id = $p0 and frame = $p1", trackId, frame);
+        return rows.Count == 0 ? null : Json(rows[0].Columns.ToDictionary(k => k, k => rows[0][k]));
+    }
+
+    private static Track? ReadTrack(SqliteConnection c, SqliteTransaction t, Guid id) =>
+        Sql.Query(c, t, "select * from tracks where id = $p0", Sql.Id(id)).Select(ToTrack).SingleOrDefault();
+
+    private static Track ToTrack(Row r) => new()
+    {
+        Id = r.Guid("id"),
+        VideoId = VideoId.Parse(r.Str("video_id")),
+        CvRunId = r.GuidOrNull("cv_run_id"),
+        CvTrackId = r.LongOrNull("cv_track_id"),
+        IsPinned = r.Bool("is_pinned"),
+        NeedsReview = r.Bool("needs_review"),
+        Role = r.Known("role", r.Enum<TrackRole>),
+        TeamId = r.Known("team_id", r.Guid),
+        TeamConfidence = r.Known("team_confidence", r.Dbl),
+        KitColourLab = r.Known("kit_l", _ => new LabColour(r.Dbl("kit_l"), r.Dbl("kit_a"), r.Dbl("kit_b")), "kit_unk"),
+        PlayerId = r.Known("player_id", r.Guid),
+        IdentitySource = r.Enum<Source>("identity_source"),
+        Source = r.Enum<Source>("source"),
+        Confidence = r.Known("confidence", r.Dbl),
+    };
+
+    private static TrackPoint ToTrackPoint(Row r) => new()
+    {
+        TrackId = r.Guid("track_id"),
+        Frame = r.Long("frame"),
+        BBox = new ImageBox(r.Dbl("x1"), r.Dbl("y1"), r.Dbl("x2"), r.Dbl("y2")),
+        Foot = new ImagePoint(r.Dbl("foot_x"), r.Dbl("foot_y")),
+        Pitch = r.Known("pitch_x", _ => new PitchPoint(r.Dbl("pitch_x"), r.Dbl("pitch_y")), "pitch_unk"),
+        InPitch = r.Known("in_pitch", r.Bool),
+        Source = r.Enum<Source>("source"),
+        Confidence = r.Known("confidence", r.Dbl),
+    };
+
+    private static BallPoint ToBallPoint(Row r) => new()
+    {
+        VideoId = VideoId.Parse(r.Str("video_id")),
+        Frame = r.Long("frame"),
+        State = r.Known("state", r.Enum<BallState>),
+        Image = r.Known("img_x", _ => new ImagePoint(r.Dbl("img_x"), r.Dbl("img_y")), "img_unk"),
+        Pitch = r.Known("pitch_x", _ => new PitchPoint(r.Dbl("pitch_x"), r.Dbl("pitch_y")), "pitch_unk"),
+        Source = r.Enum<Source>("source"),
+        Confidence = r.Known("confidence", r.Dbl),
+    };
+}

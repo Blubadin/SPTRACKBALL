@@ -1,5 +1,33 @@
 # Handoffs — lane core (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-02 — T06 — Claude Opus 5.5 — WIP (paused)
+
+**สถานะ: หยุดชั่วคราวตามที่บลูสั่ง (WIP commit บน `task/t06-storage`) ยังไม่ได้รัน verify.ps1 / ยังไม่ได้รันเทสต์ (NOT RUN: หยุดก่อน) โซลูชันยัง build ไม่ผ่านทั้งชุด เพราะ FaultHelper ยังไม่มี Program.cs**
+
+## ทำแล้ว
+- `src/Sptb.Domain`: `Known<T>`/`UnknownReason`/`Source`, `VideoId`, `FrameSpan`, `PitchPoint`/`ImagePoint`/`ImageBox` (IoU), `Rgb`, `LabColour`, entity ทั้งหมดของ domain-v1 §4, `VerifiedVideo` (constructor เป็น internal; `InternalsVisibleTo` ให้ Sptb.Media และ Sptb.Storage.Tests เท่านั้น) — build ผ่าน 0 warning
+- `src/Sptb.Storage` (build ผ่าน 0 warning ตอนลองครั้งล่าสุด):
+  - แพ็กเกจ `Microsoft.Data.Sqlite` 10.0.15 และ `Parquet.Net` 6.1.0 + lock files (Desktop lock เปลี่ยนตามเพราะอ้าง Storage)
+  - `Sqlite/`: ProjectDatabase (WAL, synchronous=FULL, foreign_keys, BEGIN IMMEDIATE, ผลเขียน 3 แบบ, precheck แบบ read-only, migration ทีละขั้นใน transaction + สำรอง `<name>.sptb.bak-<ver>` ผ่าน backup API + integrity_check), ProjectLock, StorageLocationPolicy (ลอกจาก v2), SqliteVersionPolicy, AtomicFile, Sql helpers
+  - `Schema/Migrations/0001_initial.sql` (ทุกตารางของ domain-v1 + audit_entries, relocation_queue, track_identity_proposals; CHECK ให้ค่า Known ต้องมีค่าหรือเหตุผล UNKNOWN อย่างใดอย่างหนึ่ง)
+  - `ProjectStore` (public API): Create/Open, BindVideo(VerifiedVideo), Save/List ของ entity อื่น, Event Create/Edit/Delete (กันส่งซ้ำด้วย CommandId) + Undo/Redo ตาม UndoGroupId, ImportCvRunAsync (ตรวจ manifest/video/decoded count/parts ก่อนเขียน แล้วเขียนใน transaction เดียว; ปักหมุด, IoU proposal/ธงต้องตรวจ, ตำแหน่ง inferred ที่อ้างแทร็กที่ถูกแทนที่ → UNKNOWN + คิว), human edit (SetTrackPoint/SetTrackIdentity/PinTrack)
+  - `StorageErrorCodes` + `StorageErrorText` (ข้อความไทย/อังกฤษสำหรับ OneDrive/ไดรฟ์เครือข่าย/เปิดซ้ำ)
+- `tests/Sptb.Storage.Tests`: csproj, TestKit (temp folder, seed, ตัวเขียน CV run สังเคราะห์ด้วย Parquet.Net), DomainTests, ProjectStoreTests (ยังไม่ได้รัน)
+- `SPTRACKBALL.slnx` เพิ่ม 2 โปรเจกต์เทสต์
+
+## ยังเหลือ
+1. `tests/Sptb.Storage.Tests/FaultHelper/Program.cs` (โหมด `events` เขียน Event ทีละรายการแล้วพิมพ์ `ACK <id>`, โหมด `gate` pre/post-commit ผ่าน `ProjectDatabase.BeforeCommit/AfterCommit`, โหมด `hold` ถือโปรเจกต์ค้าง)
+2. เทสต์: KillTests (เกณฑ์ 2: ฆ่า 20 รอบ, ACK ทุกตัวต้องอยู่, integrity_check ok), MigrationTests (เกณฑ์ 3: plan ทดสอบ 1→2 + ไฟล์ .bak-1), CvImportTests (เกณฑ์ 4: นำเข้า 2 รอบ, แทร็กปักหมุด/แถว Human ไม่เปลี่ยน, pts_sha256 ต่าง → ปฏิเสธทั้งชุด; + cancelled/decoded/width), OpenSafetyTests (เกณฑ์ 5 สองโปรเซส → ST-LOCKED; OneDrive/UNC ด้วย fake env → ปฏิเสธ; schema ใหม่กว่า/ไม่ใช่โปรเจกต์)
+3. `tests/Sptb.Foundation.Tests/BoundaryTests.cs`: อนุญาต PackageReference `Microsoft.Data.Sqlite` + `Parquet.Net` เฉพาะ Sptb.Storage (ตอนนี้เทสต์นี้จะล้ม)
+4. `docs/licenses.md`: เพิ่มแถว Microsoft.Data.Sqlite(.Core) 10.0.15 MIT, SQLitePCLRaw.* 2.1.13 Apache-2.0 (SQLite = public domain), Parquet.Net 6.1.0 MIT, CommunityToolkit.HighPerformance 8.4.2 MIT, K4os.Compression.LZ4 1.3.8 MIT, Microsoft.IO.RecyclableMemoryStream 3.0.1 MIT, Snappier 1.3.1 BSD-3-Clause, ZstdSharp.Port 0.8.8 MIT
+5. รายงานรุ่น SQLite จริงที่ bundle มากับ SQLitePCLRaw 2.1.13 เทียบเกณฑ์ ≥ 3.51.3 (ยังไม่ได้วัด)
+6. รัน `scripts/verify.ps1` (ต้อง 0 warning), mutation check เล็กน้อยเพื่อยืนยันว่าเทสต์จับบั๊กได้ (red-first ทำไม่ครบ: เขียนโค้ดก่อนเทสต์ ต้องรายงานตรง ๆ), เขียน handoff ฉบับเต็มแทนข้อความ WIP นี้
+
+## ขั้นถัดไปที่ต้องทำทันที
+เขียน `tests/Sptb.Storage.Tests/FaultHelper/Program.cs` แล้ว build ทั้งโซลูชันด้วย `%LOCALAPPDATA%\SportScoutTools\dotnet\dotnet.exe build SPTRACKBALL.slnx` (dotnet บน PATH ไม่มี SDK 10.0.401) และแก้ error/analyzer ที่เจอ
+
+---
+
 # Handoff — 2026-12-02 — T00 — Claude Opus 5.5
 
 ## ทำแล้ว

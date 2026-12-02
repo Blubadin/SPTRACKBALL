@@ -1,2 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <!-- VerifiedVideo can only be built by the code that really hashed the whole file and checked its frame index (Sptb.Media, T05m) and by tests. -->
+    <InternalsVisibleTo Include="Sptb.Media" />
+    <InternalsVisibleTo Include="Sptb.Storage.Tests" />
+  </ItemGroup>
 </Project>

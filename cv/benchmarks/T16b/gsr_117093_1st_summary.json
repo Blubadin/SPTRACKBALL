@@ -1,0 +1,209 @@
+{
+  "file": "C:\\SPTRACKBALL\\data\\soccertrack-v2\\gsr\\117093\\117093_1st.json",
+  "size_bytes": 2712752520,
+  "info": {
+    "version": "1.3",
+    "game_id": "7",
+    "id": "903",
+    "num_tracklets": "23",
+    "action_position": "0",
+    "action_class": "Unknown",
+    "visibility": "visible",
+    "game_time_start": "1 - 00:00",
+    "game_time_stop": "1 - 45:05",
+    "clip_start": "0",
+    "clip_stop": "2705000",
+    "name": "CLPD-117093-1st",
+    "im_dir": "img1",
+    "frame_rate": 25,
+    "seq_length": 67625,
+    "im_ext": ".jpg"
+  },
+  "categories": [
+    {
+      "supercategory": "object",
+      "id": 1,
+      "name": "player"
+    },
+    {
+      "supercategory": "object",
+      "id": 2,
+      "name": "goalkeeper"
+    },
+    {
+      "supercategory": "object",
+      "id": 3,
+      "name": "referee"
+    },
+    {
+      "supercategory": "object",
+      "id": 4,
+      "name": "ball"
+    },
+    {
+      "supercategory": "pitch",
+      "id": 5,
+      "name": "pitch",
+      "lines": [
+        "Big rect. left bottom",
+        "Big rect. left main",
+        "Big rect. left top",
+        "Big rect. right bottom",
+        "Big rect. right main",
+        "Big rect. right top",
+        "Circle central",
+        "Circle left",
+        "Circle right",
+        "Goal left crossbar",
+        "Goal left post left",
+        "Goal left post right",
+        "Goal right crossbar",
+        "Goal right post left",
+        "Goal right post right",
+        "Middle line",
+        "Side line bottom",
+        "Side line left",
+        "Side line right",
+        "Side line top",
+        "Small rect. left bottom",
+        "Small rect. left main",
+        "Small rect. left top",
+        "Small rect. right bottom",
+        "Small rect. right main",
+        "Small rect. right top"
+      ]
+    },
+    {
+      "supercategory": "camera",
+      "id": 6,
+      "name": "camera"
+    },
+    {
+      "supercategory": "object",
+      "id": 7,
+      "name": "other"
+    }
+  ],
+  "n_images": 67625,
+  "image_keys": {
+    "is_labeled": 67625,
+    "image_id": 67625,
+    "file_name": 67625,
+    "height": 67625,
+    "width": 67625,
+    "has_labeled_person": 67625,
+    "has_labeled_pitch": 67625,
+    "has_labeled_camera": 67625,
+    "ignore_regions_y": 67625,
+    "ignore_regions_x": 67625
+  },
+  "image_bool_flag_counts": {
+    "is_labeled=True": 67625,
+    "has_labeled_person=True": 67625,
+    "has_labeled_pitch=True": 67625,
+    "has_labeled_camera=True": 67625
+  },
+  "image_sizes": {
+    "4096x1080": 67625
+  },
+  "first_file_name": "000001.jpg",
+  "last_file_name": "067625.jpg",
+  "file_name_numbers_contiguous": true,
+  "first_file_number": 1,
+  "n_annotations": 1555334,
+  "annotations_by_category": {
+    "pitch": 67625,
+    "player": 1352459,
+    "goalkeeper": 135250
+  },
+  "annotation_keys_by_category": {
+    "pitch": {
+      "id": 67625,
+      "image_id": 67625,
+      "video_id": 67625,
+      "supercategory": 67625,
+      "category_id": 67625,
+      "lines": 67625
+    },
+    "player": {
+      "id": 1352459,
+      "image_id": 1352459,
+      "track_id": 1352459,
+      "supercategory": 1352459,
+      "category_id": 1352459,
+      "attributes": 1352459,
+      "bbox_image": 1352459,
+      "bbox_pitch": 1352459,
+      "bbox_pitch_raw": 1352459
+    },
+    "goalkeeper": {
+      "id": 135250,
+      "image_id": 135250,
+      "track_id": 135250,
+      "supercategory": 135250,
+      "category_id": 135250,
+      "attributes": 135250,
+      "bbox_image": 135250,
+      "bbox_pitch": 135250,
+      "bbox_pitch_raw": 135250
+    }
+  },
+  "attribute_keys_by_category": {
+    "player": {
+      "role": 1352459,
+      "jersey": 1352459,
+      "team": 1352459,
+      "player_id": 1352459
+    },
+    "goalkeeper": {
+      "role": 135250,
+      "jersey": 135250,
+      "team": 135250,
+      "player_id": 135250
+    }
+  },
+  "attribute_values_by_category": {
+    "player": {
+      "role=player": 1352459,
+      "team=left": 676250,
+      "team=right": 676209
+    },
+    "goalkeeper": {
+      "role=goalkeeper": 135250,
+      "team=left": 67625,
+      "team=right": 67625
+    }
+  },
+  "bbox_image_keys_by_category": {
+    "player": {
+      "x": 1352459,
+      "y": 1352459,
+      "x_center": 1352459,
+      "y_center": 1352459,
+      "w": 1352459,
+      "h": 1352459
+    },
+    "goalkeeper": {
+      "x": 135250,
+      "y": 135250,
+      "x_center": 135250,
+      "y_center": 135250,
+      "w": 135250,
+      "h": 135250
+    }
+  },
+  "annotations_with_unknown_image_id": 0,
+  "ball_annotation_samples": [],
+  "ball_annotation_count": 0,
+  "ball_frames_with_annotation": 0,
+  "ball_coverage_pct_of_images": 0.0,
+  "ball_annotations_per_frame_hist": {},
+  "ball_first_frame0": null,
+  "ball_last_frame0": null,
+  "ball_w_stats": null,
+  "ball_h_stats": null,
+  "ball_x_stats": null,
+  "ball_y_stats": null,
+  "ball_pitch_coord_samples": [],
+  "elapsed_s": 40.445526123046875
+}

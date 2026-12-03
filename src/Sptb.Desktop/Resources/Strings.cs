@@ -54,7 +54,7 @@ public static class Strings
     /// <summary>Key of "Project: {0}".</summary>
     public const string StatusProject = "Status_Project";
 
-    /// <summary>Key of "No project yet (T06)".</summary>
+    /// <summary>Key of "No project open".</summary>
     public const string StatusNoProject = "Status_NoProject";
 
     /// <summary>Key of "Frame {0}".</summary>
@@ -245,4 +245,156 @@ public static class Strings
 
     /// <summary>Key of "Team B".</summary>
     public const string VideoOverlayTeamB = "Video_Overlay_TeamB";
+    /// <summary>Key of "Project".</summary>
+    public const string ProjectTitle = "Project_Title";
+
+    /// <summary>Key of "A project is one .sptb file. It holds the videos you add, the match se".</summary>
+    public const string ProjectHint = "Project_Hint";
+
+    /// <summary>Key of "New project…".</summary>
+    public const string ProjectNew = "Project_New";
+
+    /// <summary>Key of "Open project…".</summary>
+    public const string ProjectOpen = "Project_Open";
+
+    /// <summary>Key of "Close project".</summary>
+    public const string ProjectClose = "Project_Close";
+
+    /// <summary>Key of "Cancel".</summary>
+    public const string ProjectCancel = "Project_Cancel";
+
+    /// <summary>Key of "Name".</summary>
+    public const string ProjectLabelName = "Project_Label_Name";
+
+    /// <summary>Key of "File".</summary>
+    public const string ProjectLabelFile = "Project_Label_File";
+
+    /// <summary>Key of "Recent projects".</summary>
+    public const string ProjectRecent = "Project_Recent";
+
+    /// <summary>Key of "No recent projects yet.".</summary>
+    public const string ProjectRecentNone = "Project_RecentNone";
+
+    /// <summary>Key of "Creating the project…".</summary>
+    public const string ProjectCreating = "Project_Creating";
+
+    /// <summary>Key of "Opening the project…".</summary>
+    public const string ProjectOpening = "Project_Opening";
+
+    /// <summary>Key of "Project created and open.".</summary>
+    public const string ProjectCreated = "Project_Created";
+
+    /// <summary>Key of "Project open.".</summary>
+    public const string ProjectOpened = "Project_Opened";
+
+    /// <summary>Key of "Project closed.".</summary>
+    public const string ProjectClosed = "Project_Closed";
+
+    /// <summary>Key of "Cancelled. Nothing was saved.".</summary>
+    public const string ProjectCancelled = "Project_Cancelled";
+
+    /// <summary>Key of "New project".</summary>
+    public const string ProjectDialogNewTitle = "Project_Dialog_NewTitle";
+
+    /// <summary>Key of "Open project".</summary>
+    public const string ProjectDialogOpenTitle = "Project_Dialog_OpenTitle";
+
+    /// <summary>Key of "Find the moved video".</summary>
+    public const string ProjectDialogLocateTitle = "Project_Dialog_LocateTitle";
+
+    /// <summary>Key of "SPTRACKBALL project (*.sptb)|*.sptb|All files|*.*".</summary>
+    public const string ProjectDialogFilter = "Project_Dialog_Filter";
+
+    /// <summary>Key of "New match".</summary>
+    public const string ProjectDefaultFileName = "Project_DefaultFileName";
+
+    /// <summary>Key of "The project file cannot be kept in a cloud-sync folder (OneDrive, Drop".</summary>
+    public const string ProjectErrorSyncFolder = "Project_Error_SyncFolder";
+
+    /// <summary>Key of "The project file cannot be kept on a network drive. If the network dro".</summary>
+    public const string ProjectErrorNetworkPath = "Project_Error_NetworkPath";
+
+    /// <summary>Key of "This project is already open in another SPTRACKBALL window. Close it t".</summary>
+    public const string ProjectErrorLocked = "Project_Error_Locked";
+
+    /// <summary>Key of "The project file was not found. It may have been moved or deleted.".</summary>
+    public const string ProjectErrorMissing = "Project_Error_Missing";
+
+    /// <summary>Key of "A project with that name already exists in that folder. Choose another".</summary>
+    public const string ProjectErrorExists = "Project_Error_Exists";
+
+    /// <summary>Key of "The project could not be created or opened. Nothing was changed.".</summary>
+    public const string ProjectErrorGeneric = "Project_Error_Generic";
+
+    /// <summary>Key of "Suggested folder, outside OneDrive: {0}".</summary>
+    public const string ProjectSuggestion = "Project_Suggestion";
+
+    /// <summary>Key of "Create it in the suggested folder".</summary>
+    public const string ProjectUseSuggested = "Project_UseSuggested";
+
+    /// <summary>Key of "Warning: the program could not tell whether this project's folder is s".</summary>
+    public const string ProjectLocationUnknown = "Project_LocationUnknown";
+
+    /// <summary>Key of "Videos in this project".</summary>
+    public const string ProjectVideos = "Project_Videos";
+
+    /// <summary>Key of "No video added yet. Choose a video file below and press Add to project".</summary>
+    public const string ProjectNoVideos = "Project_NoVideos";
+
+    /// <summary>Key of "Add to project".</summary>
+    public const string ProjectAdd = "Project_Add";
+
+    /// <summary>Key of "Choose a video file first.".</summary>
+    public const string ProjectAddNeedsFile = "Project_Add_NeedsFile";
+
+    /// <summary>Key of "Create or open a project first, then add this video.".</summary>
+    public const string ProjectAddNeedsProject = "Project_Add_NeedsProject";
+
+    /// <summary>Key of "Adding videos is not available with the test player (it cannot check a".</summary>
+    public const string ProjectAddNotAvailable = "Project_Add_NotAvailable";
+
+    /// <summary>Key of "This video is already in the project.".</summary>
+    public const string ProjectAddAlready = "Project_Add_Already";
+
+    /// <summary>Key of "Checking the video: the whole file is read to get its ID, then every f".</summary>
+    public const string ProjectChecking = "Project_Checking";
+
+    /// <summary>Key of "Reading the whole file for its ID: {0}%".</summary>
+    public const string ProjectCheckHashing = "Project_Check_Hashing";
+
+    /// <summary>Key of "Counting every frame: {0}%".</summary>
+    public const string ProjectCheckCounting = "Project_Check_Counting";
+
+    /// <summary>Key of "Video added to the project. Its ID and frame count were checked on the".</summary>
+    public const string ProjectVideoAdded = "Project_VideoAdded";
+
+    /// <summary>Key of "This video has a variable frame rate (VFR). You can tag it, but CV wil".</summary>
+    public const string ProjectVfrWarning = "Project_VfrWarning";
+
+    /// <summary>Key of "The file is not the same as the one that was shown (its ID changed whi".</summary>
+    public const string ProjectErrorFileChanged = "Project_Error_FileChanged";
+
+    /// <summary>Key of "That file is not the same video: its ID differs from the one in the pr".</summary>
+    public const string ProjectErrorWrongFile = "Project_Error_WrongFile";
+
+    /// <summary>Key of "The video could not be checked, so nothing was added or changed.".</summary>
+    public const string ProjectErrorCheckFailed = "Project_Error_CheckFailed";
+
+    /// <summary>Key of "File found".</summary>
+    public const string ProjectRowFound = "Project_Row_Found";
+
+    /// <summary>Key of "File not found at the saved location. Press Locate file and choose whe".</summary>
+    public const string ProjectRowMissing = "Project_Row_Missing";
+
+    /// <summary>Key of "Open".</summary>
+    public const string ProjectRowOpen = "Project_Row_Open";
+
+    /// <summary>Key of "Locate file…".</summary>
+    public const string ProjectRowLocate = "Project_Row_Locate";
+
+    /// <summary>Key of "{0} x {1}, {2} fps, {3} frames, {4}".</summary>
+    public const string ProjectRowSummary = "Project_Row_Summary";
+
+    /// <summary>Key of "File found again: its ID matches the video in the project.".</summary>
+    public const string ProjectRelocated = "Project_Relocated";
 }

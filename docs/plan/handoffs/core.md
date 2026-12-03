@@ -1,5 +1,76 @@
 # Handoffs — lane core (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-03 — T31 (Project flow: สร้าง/เปิด/บันทึกโปรเจกต์ + นำเข้าวิดีโอ) — Claude Sonnet 5.5
+
+## ทำแล้ว
+- **Media (`FfmpegVideoPlayer.cs`):** เพิ่ม `Task<VerifiedVideo> CreateVerifiedVideoAsync(IProgress<double>?, CancellationToken)` เรียก `VerifyVideoIdAsync` (hash ไฟล์ทั้งไฟล์; `VideoIdMismatchException` ออกไปตามเดิม) แล้ว `VerifyDecodedFrameCountAsync` แล้วสร้าง `VerifiedVideo` จาก `Info` + `DecodedFrameCount = Known.Of(จำนวนที่ decode จริง)` แถบความคืบหน้าเดียว: 0–0.5 = hash, 0.5–1 = นับเฟรม (ไม่ย้อนกลับ จบที่ 1) ถ้ามีไฟล์อื่นถูกเปิดระหว่างตรวจ → `InvalidOperationException`
+- **Desktop (โฟลเดอร์ใหม่ `src/Sptb.Desktop/Project/`):**
+  - `RecentProjectsStore` → `%LOCALAPPDATA%\SPTRACKBALL\recent.json` (สูงสุด 10, ซ้ำ = ย้ายขึ้นบน, ไฟล์เสีย = ว่าง, เขียนไฟล์ชั่วคราว + flush + `File.Move(overwrite)` แบบ atomic)
+  - `ProjectViewModel`: ใหม่ / เปิด / ปิด / รายการล่าสุด / เพิ่มวิดีโอ / ชี้ไฟล์ที่ย้าย / ยกเลิก ทุกการเรียก `ProjectStore` (Create, Open, GetProjectInfo, GetVideo, BindVideo, Dispose) ทำใน `Task.Run` ไม่แตะ UI thread (มีเทสต์ตรวจ thread ของ Create/Open)
+  - **path ใน OneDrive/เครือข่าย:** ใช้ `StorageException` ของ T06 (ตรวจก่อนสร้างไฟล์ใด ๆ) แล้วแสดงข้อความไทย/อังกฤษ (ข้อความใน resx ตรงกับ `StorageErrorText` ทุกตัวอักษร มีเทสต์กันเพี้ยน) พร้อมปุ่ม "สร้างในโฟลเดอร์ที่แนะนำ" (`ProjectFolderAdvisor` เลือกโฟลเดอร์แรกที่ policy บอกว่า Local จาก `Documents\SPTRACKBALL Projects` → `%USERPROFILE%\SPTRACKBALL Projects` → `C:\SPTRACKBALL\projects`)
+  - `ST-LOCKED` → ข้อความไทย/อังกฤษ; `ST-MISSING` → ข้อความ + ลบออกจากรายการล่าสุด; `Location.Kind == Unknown` → แสดงคำเตือน (ตามที่ handoff T06 ขอ)
+  - **หน้านำเข้า:** ส่วนโปรเจกต์ (`ProjectPanel`) + ปุ่ม "เพิ่มเข้าโปรเจกต์" + คำอธิบายว่าทำไมกดไม่ได้ (ยังไม่เลือกไฟล์ / ยังไม่เปิดโปรเจกต์ / ตัวเล่นทดสอบ / อยู่ในโปรเจกต์แล้ว) แถบความคืบหน้ารวม + ข้อความบอกขั้น ("อ่านไฟล์ทั้งไฟล์เพื่อหารหัสวิดีโอ: n%" → "กำลังนับเฟรมทุกเฟรม: n%") + ปุ่มยกเลิก
+  - ตัวตรวจ (`FfmpegVideoVerifier`) ใช้ **ตัวเล่นของมันเอง** (FrameCache 32 MiB) ไม่รบกวนวิดีโอที่แสดงอยู่ และเทียบ id ที่ตรวจเต็มไฟล์กับ id ที่หน้าแสดง ถ้าไม่ตรง = ไม่ผูก
+  - **VFR:** ผูกได้ แต่แสดงคำเตือนไทย/อังกฤษ "CV จะไม่รับไฟล์นี้" ทั้งตอนเพิ่มและในรายการ
+  - **เปิดโปรเจกต์เดิม:** แสดงรายการวิดีโอ (ขนาด fps จำนวนเฟรม CFR/VFR, path, VideoId เต็ม, พบไฟล์/ไม่พบ) ปุ่ม "เปิด" เปิดในตัวเล่นแล้ว**เทียบ id ของตัวเล่นกับ id ที่ผูกไว้** ไม่ตรง = ไม่แสดงภาพ + ข้อความ; ไฟล์ย้ายที่ → "ชี้ไฟล์…" → ตรวจเต็มไฟล์ → รับเมื่อ VideoId ตรง (และ `BindVideo` ตรวจ index facts ซ้ำ) ไม่ตรง = ปฏิเสธ ไม่บันทึกอะไร
+  - แถบสถานะแสดงชื่อโปรเจกต์ (เปลี่ยนตามภาษา); `Status_NoProject` เปลี่ยนจาก "(T06)" เป็น "No project open / ยังไม่ได้เปิดโปรเจกต์"; `Import_Hint` ตัดข้อความ "T06" ออก
+  - ข้อความใหม่ 51 คีย์ TH+EN, AutomationId ใหม่ทุก control (area ใหม่ `Project`; id ของแถวสร้างจาก builder `ProjectRecent(i)` / `ProjectVideo(i, part)` และขึ้นทะเบียนใน `ReviewedBindings`)
+  - `App.CreateProject` ประกอบ: ตัวตรวจเต็มไฟล์มีเฉพาะกับตัวเล่นจริง; Exit ปิดโปรเจกต์ก่อน (คืน lock)
+
+## ไฟล์ที่เปลี่ยน
+- `src/Sptb.Media/Playback/FfmpegVideoPlayer.cs`
+- `src/Sptb.Desktop/Project/{RecentProjectsStore,BoundVideoPaths,ProjectServices,ProjectViewModel}.cs` (ใหม่), `Pages/ProjectPanel.xaml(.cs)` (ใหม่), `Pages/ImportPage.xaml`, `Pages/ImportPageViewModel.cs`, `Shell/ShellViewModel.cs`, `Shell/AutomationIds.cs`, `App.xaml.cs`, `Resources/Strings.cs`, `Strings.resx`, `Strings.th.resx`
+- `tests/Sptb.Media.Tests/CreateVerifiedVideoTests.cs` (ใหม่), `tests/Sptb.Desktop.Tests/ProjectFlowTests.cs`, `ProjectStoresTests.cs` (ใหม่), `AutomationIdPolicyTests.cs`
+- `docs/plan/handoffs/core.md`
+- ไม่มี packages.lock.json เปลี่ยน, ไม่มี dependency ใหม่
+
+## ข้อที่ต่างจากแคปซูล (ต้องให้ Claude/บลูตัดสิน)
+1. **Storage ไม่มี API ที่แคปซูลต้องการ 2 อย่าง และแคปซูลห้ามแก้ `src/Sptb.Storage`:** (ก) ไม่มี `ListVideos()` (ข) ไม่มีทางเปลี่ยน `original_path` ของวิดีโอที่ผูกแล้ว (`BindVideo` ซ้ำ id เดิมคืนแถวเดิมโดยไม่แก้ path) จึงทำ **ดัชนีต่อเครื่อง** `BoundVideoPaths` (`%LOCALAPPDATA%\SPTRACKBALL\video-paths.json`: projectId → videoId → path, เขียนแบบ atomic) แล้ว**ยืนยันทุกวิดีโอด้วย `ProjectStore.GetVideo`** (รายการที่ Storage ไม่รู้จักไม่แสดง) ข้อจำกัด: โปรเจกต์ที่ผูกวิดีโอบนเครื่องอื่นจะไม่เห็นรายการนี้บนเครื่องนี้ (ผูกซ้ำได้ ไม่เสียหาย) **แนะนำงานต่อ T06:** เพิ่ม `ListVideos()` + `RelocateVideo(VerifiedVideo, newPath)` แล้วเปลี่ยน `ProjectViewModel.LoadVideos`/`Bind` (จุดเดียว) ไปใช้ ดัชนีนี้อยู่หลัง interface `IBoundVideoPaths` จึงเปลี่ยนง่าย
+2. `VerifyVideoIdAsync` รับพารามิเตอร์ที่ไม่บังคับ `IProgress<double>? progress = null` เพิ่ม (แคปซูลให้เพิ่ม "เมธอดเดียว") เพื่อให้แสดงความคืบหน้าระหว่าง hash ได้ตามข้อกำหนด; ผู้เรียกเดิมไม่ต้องแก้
+3. โฟลเดอร์ที่แนะนำ: บนเครื่องบลู `Documents` อยู่ใน OneDrive อยู่แล้ว (`Documents\SPTRACKBALL Projects` จึงถูกข้าม) ระบบเลยเสนอ `C:\Users\sport\SPTRACKBALL Projects` และ**สร้างโฟลเดอร์ที่แนะนำเปล่า ๆ ตอนกด "โปรเจกต์ใหม่"** เพื่อให้ dialog เริ่มที่นั่น (ไม่ให้เริ่มใน OneDrive)
+4. Red-first: เทสต์ทั้งหมดเขียนก่อนโค้ด (build ล้มด้วย CS0246/CS1061 = red ก่อน) ไม่ได้รันแบบ "ล้มด้วยเหตุผลของ logic" ทีละตัว ชดเชยด้วย mutation check: ปิดการเทียบ VideoId ตอนย้ายไฟล์ + การเทียบ id ที่หน้าแสดง → `A_different_file_in_place_of_the_moved_one_is_refused...` และ `A_file_that_changed_since_it_was_shown_is_not_bound` ล้ม แล้วคืนโค้ด → ผ่าน
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| `scripts/verify.ps1` (worktree t31; log รอบสุดท้าย `C:\SPTRACKBALL\data\reports\T31\verify-run2.out`) | เครื่องบลู Win11 | PASS: restore locked, Debug 0 warning/0 error, Release 0 warning/0 error; Foundation 3/3, Storage 60/60, Desktop 205/205 (เดิม 165), Media 101 ผ่าน + 2 ข้าม (ช้า ต้องตั้ง SPTB_MEDIA_SLOW_TESTS=1) จาก 103 (เดิม 99); log `C:\SPTRACKBALL\data\reports\T31\verify.log` |
+| `dotnet test tests\Sptb.Media.Tests --filter CreateVerifiedVideoTests` (จริง: cfr-bframes, vfr, edit-list) | เครื่องบลู | PASS 4/4: ข้อเท็จจริงของ VerifiedVideo ตรงกับ `VideoInfo`, decode count = จำนวนเฟรมใน index, progress ไม่ย้อนกลับ มี 0.5 และจบ 1.0, VFR ตั้ง `IsConstantFrameRate=false`, id ที่ reuse ผิดโยน `VideoIdMismatchException`, cancel หยุดได้ |
+| `dotnet test tests\Sptb.Desktop.Tests --filter ProjectFlowTests\|ProjectStoresTests` (Storage จริงบนไฟล์ชั่วคราวใน %TEMP%) | เครื่องบลู | PASS 40/40 (รวม: ปฏิเสธ OneDrive **จริงของเครื่อง** `C:\Users\sport\OneDrive`, ไฟล์ย้าย รับเมื่อ id ตรง/ปฏิเสธเมื่อไม่ตรง, thread ของ Storage, ภาษาไทย/อังกฤษ, ปิดแล้วเปิดใหม่) |
+| mutation check (ดูข้อ 4 ด้านบน) | เครื่องบลู | ล้ม 2 ตัวตามคาด แล้วคืนโค้ดผ่านครบ |
+| UI Automation บน `SPTRACKBALL.exe` Release จริง `data\reports\T31\t31-capture.ps1` (dialog ด้วย WM_CHAR + BM_CLICK ทาง handle ไม่ใช้คีย์บอร์ด/เมาส์) | เครื่องบลู | PASS ทั้ง 3 ชุด (รันซ้ำบน exe ที่ build จากโค้ดสุดท้าย): ดู `uia-run.log` และผลสรุป `ACCEPTANCE 2/3/4 RESULT` ในไฟล์นั้น; ระหว่างทำมีรันล้มก่อนหน้า 4 ครั้งจากสคริปต์ (save dialog ต้องพิมพ์ชื่อไฟล์ด้วย WM_CHAR) ไม่ใช่จากแอป |
+| pytest (CV) | – | NOT RUN: งานนี้ไม่แตะ Python |
+| โปรเจกต์บนไดรฟ์เครือข่ายจริง | – | NOT RUN: ไม่มีไดรฟ์เครือข่าย (ครอบคลุมด้วยเทสต์ fake `ST-NETWORK-PATH` และเทสต์ policy ของ T06) |
+| วิดีโอยาว (แมตช์ 45 นาที) ผูกเข้าโปรเจกต์ | – | NOT RUN: ใช้ cfr-bframes 15,000 เฟรม 1080p = 19.5 s (hash เสร็จเร็ว นับเฟรมเป็นส่วนใหญ่) แมตช์เต็มจะนานตามสัดส่วน (นาที) |
+
+ภาพและ log: `C:\SPTRACKBALL\data\reports\T31\` (`t31-1…t31-9-*.png`, `uia-run.log`, `t31-capture.ps1`)
+
+## เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 `scripts/verify.ps1` ผ่าน | ทำแล้ว | ตารางด้านบน |
+| 2 สร้างโปรเจกต์ → นำเข้า `cfr-bframes.mp4` → ปิด → เปิดใหม่ วิดีโอยังอยู่ VideoId ตรง | ทำแล้ว (UIA บน exe จริง) | ภาพ `t31-1…t31-4`; log: เพิ่มวิดีโอ 15,000 เฟรม 19.5 s (แถบ: อ่านไฟล์ทั้งไฟล์ → นับเฟรม 1–95%), ปิดแอป (exit 0) เปิดใหม่ เลือก `Derby` จากรายการล่าสุด → `Project.Video.Row0.VideoId` = `9cce0a6a…ed6ae9` ตรงกับตอนเพิ่ม และกับ `Import.Info.VideoId` หลังกด `เปิด` (Tag page เฟรม 0 ไม่มี error) |
+| 3 ย้ายไฟล์: ตรงรับ / ไม่ตรงปฏิเสธ | ทำแล้ว (UIA บน exe จริง + เทสต์หน่วย) | ภาพ `t31-5…t31-7`; ย้ายไฟล์ → แถวขึ้น 'ไม่พบไฟล์' + ปุ่มชี้ไฟล์; ชี้ `vfr.mp4` (คนละวิดีโอ) → REFUSED ข้อความ 'ไฟล์นั้นไม่ใช่วิดีโอเดียวกัน…' path เดิม ยังมี 1 แถว; ชี้ไฟล์ที่ย้าย → ACCEPTED id เดิม path ใหม่ 'พบไฟล์'; เปิดแอปใหม่ path ใหม่ยังอยู่ |
+| 4 path ใน OneDrive ปฏิเสธพร้อมข้อความไทย+อังกฤษ | ทำแล้ว (UIA บน exe จริง + เทสต์หน่วย) | ภาพ `t31-8` (อังกฤษ) `t31-9` (ไทย): `C:\Users\sport\OneDrive\sptb-t31-uia-refused.sptb` ถูกปฏิเสธ ไม่มีโปรเจกต์ ไม่มีไฟล์/.lock ใน OneDrive มีข้อเสนอ `C:\Users\sport\SPTRACKBALL Projects` กดแล้วสร้างได้ (ไฟล์ทดสอบถูกลบหลังรัน) |
+
+## Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี
+
+## ความเสี่ยงที่ยังเปิดอยู่
+- ปุ่ม "เปิด" วิดีโอที่ผูกไว้เทียบ id ที่ตัวเล่นรายงาน (hash เต็มครั้งแรก; ครั้งต่อไปไฟล์เดิมไม่เปลี่ยนใช้ fingerprint เดิมตาม T05m) ไม่ hash ใหม่ทั้งไฟล์ทุกครั้ง; การตรวจเต็มไฟล์ทำเฉพาะตอนเพิ่มและตอนชี้ไฟล์ที่ย้าย
+- ระหว่างตรวจเต็มไฟล์ (นาทีสำหรับแมตช์ยาว) ปุ่มโปรเจกต์ทั้งหมดถูกล็อก ยกเลิกได้ด้วยปุ่ม "ยกเลิก"
+- `ProjectViewModel.Store` เปิดให้หน้าอื่น (T07/T08) ใช้ ต้องเรียกนอก UI thread เอง (ตามหมายเหตุ T06)
+- ดัชนี path ต่อเครื่อง (ข้อ 1 ด้านบน)
+- UI Automation ต้องใช้ WM_CHAR กับช่องชื่อไฟล์ของ **save dialog** (WM_SETTEXT อย่างเดียว dialog ละเลยและบันทึกด้วยชื่อเริ่มต้น) — บันทึกไว้ใน `t31-capture.ps1`
+
+## คำถามถึง Claude/บลู
+- ให้เปิดงาน T06 ต่อ (เพิ่ม `ListVideos` + `RelocateVideo`) แล้วย้าย `BoundVideoPaths` ออกหรือไม่ (ดูข้อ 1)
+
+## งานถัดไปที่ทำได้
+1. ให้ Claude (Opus, R1) ตรวจ T31 แล้วบลูสั่ง merge (ลำดับ merge: T31 → T15 → …; ไฟล์ที่ชนกับ T15/T07/T08: `Strings.resx`, `Strings.th.resx`, `Strings.cs`, `AutomationIds.cs`)
+2. T07 ตั้งแมตช์ใช้ `ProjectViewModel.Store` และ `IsOpen`/`PropertyChanged` ได้เลย
+
+---
+
 # Handoff — 2026-12-02 — T06 — Claude Opus 5.5
 
 ## แก้ตามรีวิวแยก (รอบ 2, commit ต่อจาก bf30241)

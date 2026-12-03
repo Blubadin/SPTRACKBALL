@@ -1,7 +1,8 @@
 <UserControl x:Class="Sptb.Desktop.Pages.ImportPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:loc="clr-namespace:Sptb.Desktop.Localization">
+             xmlns:loc="clr-namespace:Sptb.Desktop.Localization"
+             xmlns:pages="clr-namespace:Sptb.Desktop.Pages">
     <!-- Import page. DataContext: ImportPageViewModel. -->
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="Visible"/>
@@ -10,6 +11,10 @@
         <StackPanel Margin="32,24" MaxWidth="980" HorizontalAlignment="Left">
             <TextBlock Text="{loc:Tr Import_Title}" Style="{StaticResource TextStyle.Title}"/>
             <TextBlock Text="{loc:Tr Import_Hint}" Style="{StaticResource TextStyle.Secondary}" Margin="0,6,0,16"/>
+
+            <StackPanel Visibility="{Binding HasProject, Converter={StaticResource Visible}}">
+                <pages:ProjectPanel AutomationProperties.AutomationId="Project.Panel" DataContext="{Binding Project}"/>
+            </StackPanel>
 
             <Border Background="{DynamicResource Status.Info.Surface}" BorderBrush="{DynamicResource Status.Info}" BorderThickness="1"
                     CornerRadius="{DynamicResource Radius.Card}" Padding="12,8" Margin="0,0,0,16"
@@ -88,6 +93,11 @@
                                FontFamily="{DynamicResource Font.Family.Mono}" Style="{StaticResource TextStyle.Value}"/>
                 </Grid>
             </Border>
+            <StackPanel Margin="0,12,0,0" Visibility="{Binding HasProject, Converter={StaticResource Visible}}">
+                <Button AutomationProperties.AutomationId="Import.AddToProject" Style="{StaticResource Button.Primary}" Content="{loc:Tr Project_Add}"
+                        Command="{Binding AddToProjectCommand}" HorizontalAlignment="Left" Margin="0,0,0,6"/>
+                <TextBlock AutomationProperties.AutomationId="Import.AddHint" Text="{Binding AddHintText}" Style="{StaticResource TextStyle.Secondary}" TextWrapping="Wrap"/>
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

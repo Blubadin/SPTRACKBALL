@@ -18,7 +18,14 @@ public sealed class AutomationIdPolicyTests
     /// <summary>Ids that are bindings, each reviewed: the view model builds it with an <see cref="AutomationIds"/> builder.</summary>
     private static readonly Dictionary<string, string> ReviewedBindings = new(StringComparer.Ordinal)
     {
-        ["{Binding AutomationId}"] = "page-bar item: AutomationIds.NavPage(id) = Nav.Page.<WorkspaceId>; placeholder and video page hosts: AutomationIds.Page(id) = Page.<WorkspaceId>",
+        ["{Binding AutomationId}"] = "page-bar item: AutomationIds.NavPage(id) = Nav.Page.<WorkspaceId>; placeholder and video page hosts: AutomationIds.Page(id) = Page.<WorkspaceId>; recent-project button (T31): AutomationIds.ProjectRecent(index) = Project.Recent.Row<index>",
+        ["{Binding OpenId}"] = "bound-video row (T31): AutomationIds.ProjectVideo(index, ProjectVideoPartOpen) = Project.Video.Row<index>.Open",
+        ["{Binding LocateId}"] = "bound-video row (T31): AutomationIds.ProjectVideo(index, ProjectVideoPartLocate)",
+        ["{Binding StatusId}"] = "bound-video row (T31): AutomationIds.ProjectVideo(index, ProjectVideoPartStatus)",
+        ["{Binding VideoIdId}"] = "bound-video row (T31): AutomationIds.ProjectVideo(index, ProjectVideoPartVideoId)",
+        ["{Binding PathId}"] = "bound-video row (T31): AutomationIds.ProjectVideo(index, ProjectVideoPartPath)",
+        ["{Binding SummaryId}"] = "bound-video row (T31): AutomationIds.ProjectVideo(index, ProjectVideoPartSummary)",
+        ["{Binding VfrId}"] = "bound-video row (T31): AutomationIds.ProjectVideo(index, ProjectVideoPartVfr)",
         ["{Binding DataContext.SurfaceAutomationId, ElementName=Root}"] = "video surface of the Tag / Review Tracks page: AutomationIds.PageVideo(id) = Page.<WorkspaceId>.Video",
     };
 

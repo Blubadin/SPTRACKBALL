@@ -61,7 +61,7 @@
     <value>โปรเจกต์: {0}</value>
   </data>
   <data name="Status_NoProject" xml:space="preserve">
-    <value>ยังไม่มีโปรเจกต์ (T06)</value>
+    <value>ยังไม่ได้เปิดโปรเจกต์</value>
   </data>
   <data name="Status_Frame" xml:space="preserve">
     <value>เฟรม {0}</value>
@@ -91,7 +91,7 @@
     <value>นำเข้าวิดีโอ</value>
   </data>
   <data name="Import_Hint" xml:space="preserve">
-    <value>เลือกไฟล์วิดีโอเพื่ออ่านขนาด เฟรมเรต จำนวนเฟรม และ video ID ส่วนการบันทึกลงโปรเจกต์จะมาใน T06</value>
+    <value>เลือกไฟล์วิดีโอเพื่ออ่านขนาด เฟรมเรต จำนวนเฟรม และ video ID แล้วเพิ่มเข้าโปรเจกต์ที่เปิดอยู่ โดยจะตรวจไฟล์ทั้งไฟล์ก่อน</value>
   </data>
   <data name="Import_Choose" xml:space="preserve">
     <value>เลือกไฟล์วิดีโอ…</value>
@@ -251,5 +251,158 @@
   </data>
   <data name="Import_Value_VideoIdUnknown" xml:space="preserve">
     <value>ไม่ทราบ (ตัวเล่นนี้ไม่ได้บอก)</value>
+  </data>
+  <data name="Project_Title" xml:space="preserve">
+    <value>โปรเจกต์</value>
+  </data>
+  <data name="Project_Hint" xml:space="preserve">
+    <value>โปรเจกต์คือไฟล์ .sptb หนึ่งไฟล์ เก็บวิดีโอที่เพิ่มเข้ามา การตั้งค่าแมตช์ และแท็กทั้งหมด ควรเก็บไว้ในเครื่องนี้ ไม่ใช่ใน OneDrive</value>
+  </data>
+  <data name="Project_New" xml:space="preserve">
+    <value>โปรเจกต์ใหม่…</value>
+  </data>
+  <data name="Project_Open" xml:space="preserve">
+    <value>เปิดโปรเจกต์…</value>
+  </data>
+  <data name="Project_Close" xml:space="preserve">
+    <value>ปิดโปรเจกต์</value>
+  </data>
+  <data name="Project_Cancel" xml:space="preserve">
+    <value>ยกเลิก</value>
+  </data>
+  <data name="Project_Label_Name" xml:space="preserve">
+    <value>ชื่อ</value>
+  </data>
+  <data name="Project_Label_File" xml:space="preserve">
+    <value>ไฟล์</value>
+  </data>
+  <data name="Project_Recent" xml:space="preserve">
+    <value>โปรเจกต์ล่าสุด</value>
+  </data>
+  <data name="Project_RecentNone" xml:space="preserve">
+    <value>ยังไม่มีโปรเจกต์ล่าสุด</value>
+  </data>
+  <data name="Project_Creating" xml:space="preserve">
+    <value>กำลังสร้างโปรเจกต์…</value>
+  </data>
+  <data name="Project_Opening" xml:space="preserve">
+    <value>กำลังเปิดโปรเจกต์…</value>
+  </data>
+  <data name="Project_Created" xml:space="preserve">
+    <value>สร้างโปรเจกต์แล้วและเปิดอยู่</value>
+  </data>
+  <data name="Project_Opened" xml:space="preserve">
+    <value>เปิดโปรเจกต์แล้ว</value>
+  </data>
+  <data name="Project_Closed" xml:space="preserve">
+    <value>ปิดโปรเจกต์แล้ว</value>
+  </data>
+  <data name="Project_Cancelled" xml:space="preserve">
+    <value>ยกเลิกแล้ว ไม่มีอะไรถูกบันทึก</value>
+  </data>
+  <data name="Project_Dialog_NewTitle" xml:space="preserve">
+    <value>โปรเจกต์ใหม่</value>
+  </data>
+  <data name="Project_Dialog_OpenTitle" xml:space="preserve">
+    <value>เปิดโปรเจกต์</value>
+  </data>
+  <data name="Project_Dialog_LocateTitle" xml:space="preserve">
+    <value>ชี้ไฟล์วิดีโอที่ย้ายที่</value>
+  </data>
+  <data name="Project_Dialog_Filter" xml:space="preserve">
+    <value>โปรเจกต์ SPTRACKBALL (*.sptb)|*.sptb|ทุกไฟล์|*.*</value>
+  </data>
+  <data name="Project_DefaultFileName" xml:space="preserve">
+    <value>แมตช์ใหม่</value>
+  </data>
+  <data name="Project_Error_SyncFolder" xml:space="preserve">
+    <value>ไม่สามารถเก็บไฟล์โปรเจกต์ไว้ในโฟลเดอร์ที่ซิงก์กับคลาวด์ (เช่น OneDrive, Dropbox, Google Drive) เพราะการซิงก์ระหว่างเขียนอาจทำให้ไฟล์เสียและงานแท็กหาย กรุณาย้ายโปรเจกต์ไปโฟลเดอร์ในเครื่องที่ไม่ซิงก์ เช่น C:\SPTRACKBALL\projects</value>
+  </data>
+  <data name="Project_Error_NetworkPath" xml:space="preserve">
+    <value>ไม่สามารถเก็บไฟล์โปรเจกต์ไว้บนไดรฟ์เครือข่าย เพราะถ้าเครือข่ายหลุดระหว่างเขียน ไฟล์อาจเสียและงานแท็กหาย กรุณาย้ายโปรเจกต์ไปไว้ในไดรฟ์ของเครื่องนี้</value>
+  </data>
+  <data name="Project_Error_Locked" xml:space="preserve">
+    <value>โปรเจกต์นี้เปิดอยู่ในโปรแกรม SPTRACKBALL อีกหน้าต่างหนึ่ง กรุณาปิดหน้าต่างนั้นก่อน แล้วค่อยเปิดอีกครั้ง</value>
+  </data>
+  <data name="Project_Error_Missing" xml:space="preserve">
+    <value>ไม่พบไฟล์โปรเจกต์ อาจถูกย้ายหรือลบไปแล้ว</value>
+  </data>
+  <data name="Project_Error_Exists" xml:space="preserve">
+    <value>มีโปรเจกต์ชื่อนี้อยู่ในโฟลเดอร์นั้นแล้ว กรุณาเลือกชื่ออื่น</value>
+  </data>
+  <data name="Project_Error_Generic" xml:space="preserve">
+    <value>สร้างหรือเปิดโปรเจกต์ไม่ได้ ไม่มีอะไรถูกเปลี่ยน</value>
+  </data>
+  <data name="Project_Suggestion" xml:space="preserve">
+    <value>โฟลเดอร์ที่แนะนำ (นอก OneDrive): {0}</value>
+  </data>
+  <data name="Project_UseSuggested" xml:space="preserve">
+    <value>สร้างในโฟลเดอร์ที่แนะนำ</value>
+  </data>
+  <data name="Project_LocationUnknown" xml:space="preserve">
+    <value>คำเตือน: โปรแกรมบอกไม่ได้ว่าโฟลเดอร์ของโปรเจกต์นี้ซิงก์กับคลาวด์หรืออยู่บนเครือข่ายหรือไม่ ({0}) ควรเก็บโปรเจกต์ไว้ในโฟลเดอร์ปกติในเครื่อง</value>
+  </data>
+  <data name="Project_Videos" xml:space="preserve">
+    <value>วิดีโอในโปรเจกต์นี้</value>
+  </data>
+  <data name="Project_NoVideos" xml:space="preserve">
+    <value>ยังไม่ได้เพิ่มวิดีโอ เลือกไฟล์วิดีโอด้านล่างแล้วกด เพิ่มเข้าโปรเจกต์</value>
+  </data>
+  <data name="Project_Add" xml:space="preserve">
+    <value>เพิ่มเข้าโปรเจกต์</value>
+  </data>
+  <data name="Project_Add_NeedsFile" xml:space="preserve">
+    <value>เลือกไฟล์วิดีโอก่อน</value>
+  </data>
+  <data name="Project_Add_NeedsProject" xml:space="preserve">
+    <value>สร้างหรือเปิดโปรเจกต์ก่อน แล้วค่อยเพิ่มวิดีโอนี้</value>
+  </data>
+  <data name="Project_Add_NotAvailable" xml:space="preserve">
+    <value>เพิ่มวิดีโอไม่ได้เมื่อใช้ตัวเล่นทดสอบ (ตรวจไฟล์ทั้งไฟล์ไม่ได้)</value>
+  </data>
+  <data name="Project_Add_Already" xml:space="preserve">
+    <value>วิดีโอนี้อยู่ในโปรเจกต์แล้ว</value>
+  </data>
+  <data name="Project_Checking" xml:space="preserve">
+    <value>กำลังตรวจวิดีโอ: อ่านไฟล์ทั้งไฟล์เพื่อหารหัสวิดีโอ แล้วนับเฟรมทุกเฟรม แมตช์ยาวอาจใช้เวลานาน</value>
+  </data>
+  <data name="Project_Check_Hashing" xml:space="preserve">
+    <value>กำลังอ่านไฟล์ทั้งไฟล์เพื่อหารหัสวิดีโอ: {0}%</value>
+  </data>
+  <data name="Project_Check_Counting" xml:space="preserve">
+    <value>กำลังนับเฟรมทุกเฟรม: {0}%</value>
+  </data>
+  <data name="Project_VideoAdded" xml:space="preserve">
+    <value>เพิ่มวิดีโอเข้าโปรเจกต์แล้ว ตรวจรหัสวิดีโอและจำนวนเฟรมจากไฟล์ทั้งไฟล์แล้ว</value>
+  </data>
+  <data name="Project_VfrWarning" xml:space="preserve">
+    <value>วิดีโอนี้มีอัตราเฟรมไม่คงที่ (VFR) แท็กได้ แต่ CV จะไม่รับไฟล์นี้</value>
+  </data>
+  <data name="Project_Error_FileChanged" xml:space="preserve">
+    <value>ไฟล์ไม่ตรงกับที่แสดงไว้ (รหัสวิดีโอเปลี่ยนระหว่างตรวจ) ไม่ได้เพิ่มอะไร กรุณาเลือกไฟล์ใหม่</value>
+  </data>
+  <data name="Project_Error_WrongFile" xml:space="preserve">
+    <value>ไฟล์นั้นไม่ใช่วิดีโอเดียวกัน รหัสวิดีโอไม่ตรงกับในโปรเจกต์ จึงไม่รับและไม่มีอะไรถูกเปลี่ยน</value>
+  </data>
+  <data name="Project_Error_CheckFailed" xml:space="preserve">
+    <value>ตรวจวิดีโอไม่ได้ จึงไม่ได้เพิ่มหรือเปลี่ยนอะไร</value>
+  </data>
+  <data name="Project_Row_Found" xml:space="preserve">
+    <value>พบไฟล์</value>
+  </data>
+  <data name="Project_Row_Missing" xml:space="preserve">
+    <value>ไม่พบไฟล์ที่ตำแหน่งที่บันทึกไว้ กด ชี้ไฟล์ แล้วเลือกที่ตั้งใหม่</value>
+  </data>
+  <data name="Project_Row_Open" xml:space="preserve">
+    <value>เปิด</value>
+  </data>
+  <data name="Project_Row_Locate" xml:space="preserve">
+    <value>ชี้ไฟล์…</value>
+  </data>
+  <data name="Project_Row_Summary" xml:space="preserve">
+    <value>{0} x {1}, {2} fps, {3} เฟรม, {4}</value>
+  </data>
+  <data name="Project_Relocated" xml:space="preserve">
+    <value>พบไฟล์อีกครั้ง รหัสวิดีโอตรงกับวิดีโอในโปรเจกต์</value>
   </data>
 </root>

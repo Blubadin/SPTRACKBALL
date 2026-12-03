@@ -3,6 +3,7 @@ using System.Globalization;
 using Sptb.Desktop.Localization;
 using Sptb.Desktop.Mvvm;
 using Sptb.Desktop.Pages;
+using Sptb.Desktop.Project;
 using Sptb.Desktop.Resources;
 using Sptb.Desktop.Theming;
 using Sptb.Desktop.Video;
@@ -67,6 +68,7 @@ public sealed class ShellViewModel : LocalizedObject
 {
     private readonly IThemeService _theme;
     private readonly bool _simulatedPlayer;
+    private readonly ProjectViewModel? _project;
     private readonly Dictionary<WorkspaceId, object> _pages;
     private WorkspaceId _current = WorkspaceId.Import;
 
@@ -75,6 +77,7 @@ public sealed class ShellViewModel : LocalizedObject
     {
         Video = video ?? throw new ArgumentNullException(nameof(video));
         ArgumentNullException.ThrowIfNull(import);
+        _project = import.Project;
         _theme = theme ?? throw new ArgumentNullException(nameof(theme));
         _simulatedPlayer = simulatedPlayer;
         Workspaces =
@@ -104,6 +107,10 @@ public sealed class ShellViewModel : LocalizedObject
         });
         ToggleLanguageCommand = new RelayCommand(_ => Loc.Instance.Language = Loc.Instance.Language == AppLanguage.Thai ? AppLanguage.English : AppLanguage.Thai);
         Video.PropertyChanged += OnVideoChanged;
+        if (_project is not null)
+        {
+            _project.PropertyChanged += (_, _) => OnPropertyChanged(nameof(ProjectText));
+        }
     }
 
     /// <summary>Gets the shared video area.</summary>
@@ -134,7 +141,7 @@ public sealed class ShellViewModel : LocalizedObject
     public string LanguageToggleText => Text[Strings.ShellLanguageOther];
 
     /// <summary>Gets the status-bar project text.</summary>
-    public string ProjectText => Text.Format(Strings.StatusProject, Text[Strings.StatusNoProject]);
+    public string ProjectText => Text.Format(Strings.StatusProject, _project?.ProjectName ?? Text[Strings.StatusNoProject]);
 
     /// <summary>Gets the status-bar frame text: the presented frame (what tagging will use).</summary>
     public string FrameText => Video.PresentedFrame >= 0

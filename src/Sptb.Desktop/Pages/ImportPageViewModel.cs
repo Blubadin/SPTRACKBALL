@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.Win32;
 using Sptb.Desktop.Localization;
 using Sptb.Desktop.Mvvm;
+using Sptb.Desktop.Project;
 using Sptb.Desktop.Resources;
 using Sptb.Desktop.Video;
 using Sptb.Media.Ffmpeg;
@@ -28,7 +29,8 @@ public sealed class WpfFilePicker : IFilePicker
 }
 
 /// <summary>
-/// Import page (F-07 page 1): choose a video file and show what the player read from it. Nothing is saved: adding the video to a project is T06.
+/// Import page (F-07 page 1): choose a video file and show what the player read from it. With a <see cref="ProjectViewModel"/> the page also adds the shown video to the
+/// open project (T31: the whole file is checked first) and opens the project's bound videos in the player.
 /// Every shown value comes from <see cref="VideoInfo"/> or the player itself; nothing is guessed (UNKNOWN when the player does not say).
 /// </summary>
 public sealed class ImportPageViewModel : LocalizedObject
@@ -56,16 +58,63 @@ public sealed class ImportPageViewModel : LocalizedObject
     /// Checks that the video library can be used (the LGPL FFmpeg DLLs: found and not refused by the licence guard); returns the problem or null. Run when the page is
     /// created, so a problem shows at once, and again before every open, so DLLs put in place later work without a restart. Null: no check.
     /// </param>
-    public ImportPageViewModel(IVideoPlayer player, IFilePicker picker, VideoViewModel video, bool simulatedPlayer, Func<Exception?>? libraryCheck = null)
+    /// <param name="project">The project the page adds videos to; null: the page only shows the file (no project section).</param>
+    public ImportPageViewModel(IVideoPlayer player, IFilePicker picker, VideoViewModel video, bool simulatedPlayer, Func<Exception?>? libraryCheck = null, ProjectViewModel? project = null)
     {
         _player = player ?? throw new ArgumentNullException(nameof(player));
         _picker = picker ?? throw new ArgumentNullException(nameof(picker));
         _video = video ?? throw new ArgumentNullException(nameof(video));
         _libraryCheck = libraryCheck;
+        Project = project;
         ShowSimulatedNote = simulatedPlayer;
-        ChooseFileCommand = new AsyncRelayCommand(ChooseFileAsync, ShowFailure, () => !IsBusy);
+        ChooseFileCommand = new AsyncRelayCommand(ChooseFileAsync, ShowFailure, () => !IsBusy && Project is not { IsBusy: true });
         CancelCommand = new RelayCommand(_ => _opening?.Cancel(), _ => IsBusy);
+        AddToProjectCommand = new AsyncRelayCommand(AddToProjectAsync, ShowFailure, () => CanAdd);
+        if (project is not null)
+        {
+            project.OpenVideoHandler = OpenBoundVideoAsync;
+            project.PropertyChanged += (_, _) => RefreshAdd();
+        }
+
         _ = LibraryReady();
+    }
+
+    /// <summary>Gets the project section of the page, or null when the page has none.</summary>
+    public ProjectViewModel? Project { get; }
+
+    /// <summary>Gets a value indicating whether the page has a project section.</summary>
+    public bool HasProject => Project is not null;
+
+    /// <summary>Gets the command that adds the shown video to the open project (after the whole-file check).</summary>
+    public AsyncRelayCommand AddToProjectCommand { get; }
+
+    /// <summary>Gets why the video cannot be added yet (choose a file, open a project, already added, no checker), or an empty text when it can.</summary>
+    public string AddHintText
+    {
+        get
+        {
+            if (Project is null)
+            {
+                return string.Empty;
+            }
+
+            if (_info is not { } info)
+            {
+                return Text[Strings.ProjectAddNeedsFile];
+            }
+
+            if (!Project.IsOpen)
+            {
+                return Text[Strings.ProjectAddNeedsProject];
+            }
+
+            if (!Project.HasVerifier)
+            {
+                return Text[Strings.ProjectAddNotAvailable];
+            }
+
+            return Project.IsVideoBound(info.VideoId) ? Text[Strings.ProjectAddAlready] : string.Empty;
+        }
     }
 
     /// <summary>Gets the choose-file command.</summary>
@@ -170,6 +219,39 @@ public sealed class ImportPageViewModel : LocalizedObject
         await OpenAsync(path).ConfigureAwait(true);
     }
 
+    /// <summary>
+    /// Checks the whole file that is shown (SHA-256 of every byte, every frame counted) and binds it to the open project. The id found must be the id shown on the page,
+    /// so the page never binds another file than the one the user looked at.
+    /// </summary>
+    public async Task AddToProjectAsync()
+    {
+        if (!CanAdd || Project is null || _path is null || _info is null)
+        {
+            return;
+        }
+
+        await Project.AddVideoAsync(_path, _info.VideoId).ConfigureAwait(true);
+        RefreshAdd();
+    }
+
+    /// <summary>
+    /// Opens a video of the project in the player. When the file at the saved path is another video than the bound one (its id differs), it is not shown: the video area is
+    /// cleared and the page says so.
+    /// </summary>
+    public async Task OpenBoundVideoAsync(BoundVideoViewModel row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        await OpenAsync(row.PathText).ConfigureAwait(true);
+        if (_info is { } info && !string.Equals(info.VideoId, row.VideoIdText, StringComparison.Ordinal))
+        {
+            ShowFailure(
+                new InvalidDataException($"The file at the saved path has video id {Short(info.VideoId)}, the project expects {Short(row.VideoIdText)}."),
+                Strings.ProjectErrorWrongFile);
+        }
+
+        RefreshAdd();
+    }
+
     /// <summary>Opens <paramref name="absolutePath"/> with the player and shows its information.</summary>
     public async Task OpenAsync(string absolutePath)
     {
@@ -239,6 +321,17 @@ public sealed class ImportPageViewModel : LocalizedObject
 
     private static string N(long value) => value.ToString(CultureInfo.InvariantCulture);
 
+    private static string Short(string id) => id.Length > ShortHashLength ? id[..ShortHashLength] + "…" : id;
+
+    private bool CanAdd => Project is { CanAddVideo: true } project && !IsBusy && _info is { } info && !project.IsVideoBound(info.VideoId);
+
+    private void RefreshAdd()
+    {
+        OnPropertyChanged(nameof(AddHintText));
+        AddToProjectCommand.RaiseCanExecuteChanged();
+        ChooseFileCommand.RaiseCanExecuteChanged();
+    }
+
     /// <summary>Runs the library check; on a problem shows it (missing or refused) and returns false.</summary>
     private bool LibraryReady()
     {
@@ -279,5 +372,6 @@ public sealed class ImportPageViewModel : LocalizedObject
         OnPropertyChanged(string.Empty);
         ChooseFileCommand.RaiseCanExecuteChanged();
         CancelCommand.RaiseCanExecuteChanged();
+        AddToProjectCommand.RaiseCanExecuteChanged();
     }
 }

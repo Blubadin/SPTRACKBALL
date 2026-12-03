@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using System.Security.Cryptography;
+using Sptb.Domain;
 using Sptb.Media.Export;
 using Sptb.Media.Ffmpeg;
 using Sptb.Media.Indexing;
@@ -370,14 +371,14 @@ public sealed class FfmpegVideoPlayer : IVideoPlayer
     /// Hashes the whole open file (SHA-256) and returns it. When it equals <see cref="VideoInfo.VideoId"/>,
     /// <see cref="VideoIdFullyVerified"/> becomes true. When it differs, the reused fingerprint entry is deleted and
     /// <see cref="VideoIdMismatchException"/> is thrown: the reported id must not be used. T06 must call this before
-    /// binding a videoId persistently or importing CV results.
+    /// binding a videoId persistently or importing CV results. <paramref name="progress"/> (optional) gets the hashed share of the file, 0 to 1.
     /// </summary>
-    public async Task<string> VerifyVideoIdAsync(CancellationToken cancellationToken)
+    public async Task<string> VerifyVideoIdAsync(CancellationToken cancellationToken, IProgress<double>? progress = null)
     {
         var session = EnsureOpen();
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
         var token = cts.Token;
-        var actual = await Task.Run(() => HashFile(session.Path, _ => { }, token), token).ConfigureAwait(false);
+        var actual = await Task.Run(() => HashFile(session.Path, p => progress?.Report(p), token), token).ConfigureAwait(false);
         if (!string.Equals(actual, session.Info.VideoId, StringComparison.Ordinal))
         {
             if (session.Fingerprint is { } key)
@@ -394,6 +395,44 @@ public sealed class FfmpegVideoPlayer : IVideoPlayer
         }
 
         return actual;
+    }
+
+    /// <summary>
+    /// Builds the proof Storage needs to bind this video to a project (T31): hashes the whole open file (<see cref="VerifyVideoIdAsync"/>; a
+    /// <see cref="VideoIdMismatchException"/> goes out unchanged), decodes the whole file and compares every frame with the index
+    /// (<see cref="VerifyDecodedFrameCountAsync"/>; <see cref="FrameIndexMismatchException"/> on a difference), then returns a <see cref="VerifiedVideo"/> from the
+    /// facts of <see cref="Info"/>. Takes as long as hashing plus decoding the whole video. <paramref name="progress"/> is one bar for both steps: 0 to 0.5 while
+    /// hashing, 0.5 to 1 while counting frames; it never goes backwards and ends at 1. Throws <see cref="InvalidOperationException"/> when another file is opened meanwhile.
+    /// </summary>
+    public async Task<VerifiedVideo> CreateVerifiedVideoAsync(IProgress<double>? progress, CancellationToken cancellationToken)
+    {
+        var info = Info ?? throw new InvalidOperationException("No video is open.");
+        await VerifyVideoIdAsync(cancellationToken, progress is null ? null : new ScaledProgress(progress, 0.0, 0.5)).ConfigureAwait(false);
+        var decoded = await VerifyDecodedFrameCountAsync(progress is null ? null : new ScaledProgress(progress, 0.5, 0.5), cancellationToken).ConfigureAwait(false);
+        if (!ReferenceEquals(Info, info))
+        {
+            throw new InvalidOperationException("Another video was opened while this one was being verified.");
+        }
+
+        return new VerifiedVideo(
+            VideoId.Parse(info.VideoId),
+            info.Width,
+            info.Height,
+            info.FrameCount,
+            info.PtsSha256,
+            info.TimeBaseNumerator,
+            info.TimeBaseDenominator,
+            info.FrameRateNumerator,
+            info.FrameRateDenominator,
+            info.IsConstantFrameRate,
+            info.Duration.Ticks,
+            Known.Of(decoded));
+    }
+
+    /// <summary>Maps a 0 to 1 report into <c>start .. start + span</c> of an outer bar.</summary>
+    private sealed class ScaledProgress(IProgress<double> outer, double start, double span) : IProgress<double>
+    {
+        public void Report(double value) => outer.Report(start + (Math.Clamp(value, 0.0, 1.0) * span));
     }
 
     /// <inheritdoc />

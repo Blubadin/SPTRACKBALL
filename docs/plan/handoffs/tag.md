@@ -1,5 +1,56 @@
 # Handoffs — lane tag (ใหม่สุดอยู่บนสุด)
 
+## Handoff — 2026-12-03 — T11a (คำนวณช่วงคลิป + เพลย์ลิสต์ใน Storage) — Claude Sonnet 5.5
+
+### ทำแล้ว
+- **ช่วงคลิป (`src/Sptb.Domain/Clips.cs`, ใหม่):** `ClipVideoTiming` (จำนวนเฟรม + fps เป็นเศษส่วน), `ClipPlanner.Plan/TryPlan` (Span + lead/lag มิลลิวินาที → ช่วงเฟรม **ปัดขึ้น**ด้วยเลขจำนวนเต็ม `Int128` ไม่ใช้ double แล้วตัดให้อยู่ใน [0, FrameCount−1] พร้อมบอกว่าถูกตัดต้น/ท้ายหรือไม่; Event ที่เริ่มหลังเฟรมสุดท้ายโยน `ArgumentOutOfRangeException`/`TryPlan` คืน false; ไม่แตะ `Span` ที่บันทึก), `ClipPlanner.FileName` → `<ลำดับ>_<code>_<นาที>-<วินาที>.mp4` (ลำดับ ≥ 3 หลัก, เวลาของเฟรมที่ Event เริ่ม ปัดวินาทีลง, อักขระต้องห้ามของ Windows และ control char → `_`, code ว่าง → `event`, code ยาวเกิน 40 ถูกตัด)
+- **เพลย์ลิสต์ (Domain `Playlists.cs` ใหม่):** `Playlist`, `PlaylistItem`, `PlaylistEntry` (มี `IsEventDeleted`), `PlaylistDetail`
+- **Storage (`ProjectStore.Playlists.cs` ใหม่):** `CreatePlaylist`, `RenamePlaylist`, `DeletePlaylist` (soft delete), `AddPlaylistItems` (หลาย Event/ระบุตำแหน่งได้), `RemovePlaylistItems`, `ReorderPlaylist`, `GetPlaylist`, `ListPlaylists` ทุกคำสั่งมี `CommandId` (ส่งซ้ำ = `Duplicate`), `UndoGroupId`, เขียน audit ในธุรกรรมเดียว และ undo/redo ใช้กองเดียวกับ Event (snapshot ทั้งเพลย์ลิสต์ = แถว + รายการเรียงลำดับ; undo ถูกปฏิเสธด้วย `ST-UNDO-CONFLICT` ถ้ามีคนแก้นอกคำสั่ง)
+- **Migration 0002 (`0002_playlists.sql`):** ตาราง `playlists`, `playlist_items` (FK ไป events; `unique(playlist_id, position)`) และคอลัมน์ `audit_entries.entity_kind` (แถวเดิม = `Event`) เพื่อให้ undo รู้ว่าแถว audit เป็นของอะไร · แก้ `ProjectStore.Events.cs` (UndoRedo ส่งรายการ audit ของเพลย์ลิสต์ไปที่ `UndoRedoPlaylistStep`; เลือก `entity_kind` เพิ่ม) และ `ProjectStore.Rows.cs` (`Audit` รับ `entityKind`) เท่านั้น
+- **Event ถูกลบ:** รายการยังอยู่ อ่านได้เต็ม และ `IsEventDeleted = true` (เพิ่ม Event ที่ถูกลบเข้าเพลย์ลิสต์ใหม่ไม่ได้ → `ST-EVENT-DELETED`)
+- **สัญญา:** เพิ่ม §8 ท้าย `docs/contracts/domain-v1.md` (ไม่แตะหัวข้อเดิม; ยังเขียนว่า "สถานะ v1.1" ในหัวไฟล์ตามเดิม)
+- เทสต์ migration เดิม 3 ตัวต้องเลื่อนเลข: TestStep 1→2 กลายเป็น 2→3 (`.bak-2`) เพราะ schema ฝังตัวตอนนี้เป็น v2; `ProjectStoreTests` ตรวจ `SchemaVersion == 2`
+
+### ข้อสังเกตสำหรับ Claude (ตอน merge/รีวิว)
+- **เลข migration อาจชนกับ T08a** (ถ้า T08a เพิ่ม migration ด้วย): ต้องเปลี่ยนเลขไฟล์ `0002_playlists.sql` เป็นเลขถัดไป + แก้เทสต์ `MigrationAndOpenTests` (TestStep/`.bak-N`) และ `ProjectStoreTests` (`SchemaVersion`) ให้ตรง
+- **กับดัก SQLite/Microsoft.Data.Sqlite:** statement ที่อยู่หลัง `ALTER TABLE ... ADD COLUMN` ใน batch เดียวกัน ถ้าพังจะไม่ถูกรายงาน (เจอตอนเขียนเทสต์ migration ล้ม) จึงวาง ALTER เป็นคำสั่งสุดท้ายของไฟล์ 0002 และเขียนหมายเหตุไว้ในไฟล์ migration migration ถัดไปที่ใช้ ALTER ควรทำแบบเดียวกัน
+- เทสต์ "โปรเจกต์เวอร์ชันเก่า": โค้ดรุ่นนี้เขียนไฟล์ v1 ผ่าน store ไม่ได้ (audit ต้องมี `entity_kind`) จึงสร้างไฟล์ด้วย store จริงแล้วถอดของ v2 ออก (`drop table playlists/playlist_items`, `drop column entity_kind`, `user_version = 1`) → เป็นไฟล์ที่ schema ตรง v1 แต่ไม่ใช่ไฟล์จากโปรแกรมรุ่นเก่าจริง
+- `UndoResult.EventIds` จะมี id ของเพลย์ลิสต์ปนอยู่ด้วยเมื่อกลุ่มที่ undo แตะเพลย์ลิสต์ (id เป็น GUID ไม่ซ้ำข้ามชนิด) ไม่ได้เปลี่ยนชื่อ property เพื่อไม่ให้ API เดิมพัง
+- เพลย์ลิสต์ไม่ผูกกับแมตช์ (ผูกกับโปรเจกต์) และไม่จำกัดจำนวนรายการ
+
+### ไฟล์ที่เปลี่ยน
+- ใหม่: `src/Sptb.Domain/Clips.cs`, `src/Sptb.Domain/Playlists.cs`, `src/Sptb.Storage/ProjectStore.Playlists.cs`, `src/Sptb.Storage/Schema/Migrations/0002_playlists.sql`, `tests/Sptb.Storage.Tests/ClipPlannerTests.cs`, `tests/Sptb.Storage.Tests/PlaylistTests.cs`
+- แก้: `src/Sptb.Storage/ProjectStore.Events.cs`, `src/Sptb.Storage/ProjectStore.Rows.cs`, `tests/Sptb.Storage.Tests/MigrationAndOpenTests.cs`, `tests/Sptb.Storage.Tests/ProjectStoreTests.cs`, `docs/contracts/domain-v1.md` (เพิ่ม §8 ท้ายไฟล์), `docs/plan/handoffs/tag.md`
+- ไม่ได้แตะ `src/Sptb.Desktop`, `src/Sptb.Input`, `docs/licenses.md`, `packages.lock.json`
+
+### ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| เขียนเทสต์ (`ClipPlannerTests`, `PlaylistTests`) ก่อนเขียนโค้ด | เครื่องบลู Win 11 | เขียนก่อนแล้ว แต่**ไม่ได้รัน build สีแดงแยกต่างหาก** (NOT RUN: คอมไพล์ครั้งแรกหลังเขียนโค้ดเสร็จ) |
+| `dotnet test tests\Sptb.Storage.Tests -c Debug` ครั้งแรก | เครื่องบลู | FAIL 2 จาก 122 (ไฟล์ v1 สร้างผ่าน store ไม่ได้ → เปลี่ยนวิธีสร้าง) แล้วแก้; รอบถัดไป FAIL 1 (กับดัก ALTER ข้างบน → แก้เทสต์/ลำดับใน SQL) |
+| `dotnet test tests\Sptb.Storage.Tests -c Debug` รอบสุดท้าย | เครื่องบลู | PASS 122/122 |
+| `powershell -NoProfile -File scripts/verify.ps1` (ถือ lock `.verify-lock`) | เครื่องบลู | PASS: restore locked, Debug 0 warning/0 error, Release 0 warning/0 error; Foundation 3/3, Desktop 165/165, CvHost 58 ผ่าน + 2 ข้าม (RealCvTests ต้องมี CV จริง) จาก 60, Storage 122/122, Media 97 ผ่าน + 2 ข้าม จาก 99; log `%TEMP%\sptb-verify-20261203-223018.log` |
+| pytest (CV) | - | NOT RUN: งานนี้ไม่แตะ Python |
+
+### เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 `scripts/verify.ps1` ผ่าน | ทำแล้ว | ตารางข้างบน |
+| 2 เทสต์ช่วงคลิป: fps 25, 30000/1001, 50, 60 · lead/lag 0 · ชนขอบต้น/ท้าย · Event แบบช่วง | ทำแล้ว | `ClipPlannerTests`: `Milliseconds_are_rounded_up_*` (14 เคส รวม 100 ms@60fps = 6 และ 40 ms@25fps = 1 ที่ double ปัดผิด), `An_instant_event_is_widened_*` (4 อัตรา), `Lead_and_lag_zero_*`, `A_clip_near_the_start_*`/`A_clip_near_the_end_*`, `A_ranged_event_*`, `The_file_name_*` |
+| 3 เทสต์เพลย์ลิสต์: เพิ่ม/เรียง/ลบ แล้ว undo/redo ถูก · Event ถูกลบแล้วรายการไม่หาย · migration จากโปรเจกต์เก่าผ่าน | ทำแล้ว | `PlaylistTests`: `Undo_and_redo_walk_back_and_forward_through_every_playlist_command`, `Commands_with_the_same_undo_group_*`, `Playlist_and_event_commands_share_one_undo_stack`, `An_event_that_is_deleted_stays_in_the_playlist_*`, `An_older_project_without_playlists_upgrades_with_a_backup_*` (ตรวจ `.bak-1` เป็นไฟล์ v1 ไม่มีตารางเพลย์ลิสต์, ข้อมูลเดิมครบ, undo ของ Event เก่ายังทำงาน), `A_failing_playlist_migration_*` |
+
+### Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี
+
+### คำถามถึง Claude/บลู
+- ชื่อไฟล์คลิปใช้เวลาของ**เฟรมที่ Event เริ่ม** (ไม่ใช่เฟรมเริ่มคลิปหลังหัก lead) แคปซูลไม่ได้ระบุ ถ้าอยากใช้เวลาเริ่มคลิปแทนให้บอก (แก้บรรทัดเดียวใน `FileName` ผู้เรียก)
+- `AddPlaylistItems` ยอมให้ Event ซ้ำในเพลย์ลิสต์เดียวกัน (แต่ละรายการมี id ของตัวเอง) ถ้า T11 ไม่ต้องการให้ซ้ำ ให้กันที่ UI
+
+### งานถัดไปที่ทำได้
+1. Claude ให้ subagent ตัวใหม่รีวิว T11a แล้วบลูสั่ง merge
+2. T11 ส่วน UI/ส่งออก MP4 (หน้า Present) ใช้ `ClipPlanner` + API เพลย์ลิสต์นี้ได้ทันที
+
+
 ## Handoff — 2026-12-02 — T05w (ต่อตัวเล่นจริง FfmpegVideoPlayer เข้าแอปเดสก์ท็อป) — Claude Opus 5.5
 
 ### ทำแล้ว

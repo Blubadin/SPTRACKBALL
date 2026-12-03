@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import sys
 from typing import Any
 
-TEAMS = {"a", "b"}
-ROLES = {"player", "goalkeeper", "referee", "other"}
+TEAMS = {"a", "b", "none", "unknown", "other"}   # a/b = the two teams; the rest = no team (referees, unknown)
+ROLES = {"player", "goalkeeper", "referee", "other", "unknown"}
+GOALS = {"G1", "G2"}
 
 
 def _is_num(v: Any) -> bool:
@@ -32,8 +34,19 @@ def validate(data: Any) -> list[str]:
         err.append("pitch.length and pitch.width must be numbers")
     elif pitch.get("status") not in ("assumed", "confirmed"):
         err.append("pitch.status must be 'assumed' or 'confirmed'")
-    if not isinstance(data.get("teams"), dict):
+    teams = data.get("teams")
+    if not isinstance(teams, dict):
         err.append("teams must be an object")
+    else:
+        for k, v in teams.items():
+            if not isinstance(v, dict):
+                err.append(f"teams.{k} must be an object")
+                continue
+            col = v.get("color")
+            if col is not None and not (isinstance(col, str) and re.fullmatch(r"#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})", col)):
+                err.append(f"teams.{k}.color must be '#rgb' or '#rrggbb'")
+    if "far_goal" in data and data["far_goal"] not in GOALS:
+        err.append("far_goal must be 'G1' or 'G2'")
     frames = data.get("frames")
     if not isinstance(frames, list) or not frames:
         err.append("frames must be a non-empty array")
@@ -56,7 +69,7 @@ def validate(data: Any) -> list[str]:
                 err.append(f"{where} needs an id")
                 continue
             if "team" in p and p["team"] not in TEAMS:
-                err.append(f"{where}.team must be 'a' or 'b' (or omitted = unknown)")
+                err.append(f"{where}.team must be one of {sorted(TEAMS)} (or omitted = unknown)")
             if "role" in p and p["role"] not in ROLES:
                 err.append(f"{where}.role must be one of {sorted(ROLES)}")
             for k in ("x", "y"):

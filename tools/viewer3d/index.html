@@ -38,6 +38,8 @@
     <aside id="panel">
       <section class="card">
         <h2 data-i18n="layers">Layers</h2>
+        <div id="data-warn" class="note" hidden></div>
+        <div id="meta-info" class="muted small-text" hidden></div>
         <label class="row"><input type="checkbox" id="opt-trails"> <span data-i18n="trails">Trails</span></label>
         <label class="row indent"><span data-i18n="trail_secs">Trail length (s)</span>
           <input type="range" id="trail-secs" min="1" max="30" value="5"><output id="trail-secs-out">5</output></label>
@@ -51,11 +53,11 @@
         <label class="row"><input type="checkbox" id="opt-shape"> <span data-i18n="shape">Team shape (hull + centroid)</span></label>
         <label class="row"><input type="checkbox" id="opt-labels" checked> <span data-i18n="labels">ID labels</span></label>
         <div class="legend">
-          <span><i class="dot" style="background:#ffffff"></i><span data-i18n="leg_a">Team A</span></span>
-          <span><i class="dot" style="background:#2f6fe4"></i><span data-i18n="leg_b">Team B</span></span>
+          <span><i class="dot" id="leg-dot-a" style="background:#ffffff"></i><span id="leg-a" data-i18n="leg_a">Team A</span></span>
+          <span><i class="dot" id="leg-dot-b" style="background:#2f6fe4"></i><span id="leg-b" data-i18n="leg_b">Team B</span></span>
           <span><i class="dot" style="background:#e040fb"></i><span data-i18n="leg_gk">Goalkeeper</span></span>
-          <span><i class="dot" style="background:#ffd400"></i><span data-i18n="leg_ref">Referee</span></span>
-          <span><i class="dot" style="background:#8a8f98"></i><span data-i18n="leg_other">Other / unknown</span></span>
+          <span><i class="dot" id="leg-dot-ref" style="background:#ffd400"></i><span data-i18n="leg_ref">Referee</span></span>
+          <span><i class="dot" id="leg-dot-other" style="background:#8a8f98"></i><span data-i18n="leg_other">Other / unknown</span></span>
         </div>
       </section>
 

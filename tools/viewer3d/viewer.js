@@ -31,7 +31,8 @@
       load_prompt: 'เปิดไฟล์ JSON ข้อมูลแมตช์เพื่อเริ่ม\n(หรือลากไฟล์มาวางในหน้านี้)',
       loading: 'กำลังอ่านไฟล์...', computing: 'กำลังคำนวณ...',
       err_json: 'อ่านไฟล์ไม่ได้: ไม่ใช่ JSON ที่ถูกต้อง', err_frames: 'ไฟล์ไม่มี "frames" หรือว่างเปล่า',
-      err_fps: 'ค่า "fps" ไม่ถูกต้อง', err_big: 'ไฟล์ใหญ่เกินไป (ช่วงเฟรมเกิน 2,000,000)',
+      err_fps: 'ค่า "fps" ไม่ถูกต้อง', err_big: 'ไฟล์ใหญ่เกินไป (ช่วงเฟรมเกิน 500,000) ให้ส่งออกแบบเว้นเฟรมหรือตัดเป็นช่วงสั้นลง',
+      warn_large: 'ไฟล์ใหญ่ ({n} เฟรม): อาจช้าและใช้หน่วยความจำมาก แนะนำส่งออกแบบเว้นเฟรม (stride 2-5) หรือตัดเป็นช่วงสั้น ๆ', far_goal: 'ประตูฝั่งไกลของกล้อง',
       err_webgl: 'เบราว์เซอร์นี้ใช้ WebGL ไม่ได้ จึงแสดง 3D ไม่ได้', source: 'แหล่งข้อมูล',
       skipped: 'ข้ามระเบียนที่ไม่ถูกต้อง', lang_btn: 'EN'
     },
@@ -57,7 +58,8 @@
       load_prompt: 'Open a match data JSON file to start\n(or drag the file onto this page)',
       loading: 'Reading file...', computing: 'Computing...',
       err_json: 'Cannot read file: not valid JSON', err_frames: 'File has no "frames" or it is empty',
-      err_fps: 'Invalid "fps" value', err_big: 'File too large (frame range above 2,000,000)',
+      err_fps: 'Invalid "fps" value', err_big: 'File too large (frame range above 500,000): export with a larger stride or cut a shorter range',
+      warn_large: 'Large file ({n} frames): may be slow and memory hungry. Export with a stride of 2-5 or cut a shorter range.', far_goal: 'Far goal (camera)',
       err_webgl: 'This browser cannot use WebGL, so 3D cannot be shown', source: 'Source',
       skipped: 'Skipped invalid records', lang_btn: 'TH'
     }
@@ -82,6 +84,21 @@
 
   var COL = { a: 0xffffff, b: 0x2f6fe4, gk: 0xe040fb, ref: 0xffd400, other: 0x8a8f98 };
   var HULL_COL = { a: 0xf2f2f2, b: 0x4d8dff };
+  var dirty = true;                    // render only when something changed (or while playing / tweening)
+  function invalidate() { dirty = true; }
+  function parseColor(v) {
+    if (typeof v !== 'string') return null;
+    var m = /^#([0-9a-f]{6})$/i.exec(v.trim());
+    if (m) return parseInt(m[1], 16);
+    m = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(v.trim());
+    return m ? parseInt(m[1] + m[1] + m[2] + m[2] + m[3] + m[3], 16) : null;
+  }
+  function hex6(n) { return '#' + ('000000' + n.toString(16)).slice(-6); }
+  // team colours come from teams.a.color / teams.b.color in the data (fallback white / blue);
+  // teams.none.color tints referees and teams.unknown.color tints other/unknown entities when given
+  function teamColor(tm) { var c = state.model && state.model.colors[tm]; return c != null ? c : COL[tm]; }
+  function refColor() { var c = state.model && state.model.colors.ref; return c != null ? c : COL.ref; }
+  function otherColor() { var c = state.model && state.model.colors.other; return c != null ? c : COL.other; }
 
   // ---------------------------------------------------------------- state
   var state = {
@@ -249,6 +266,7 @@
     camera.position.set(cam.target.x + cam.r * sp * Math.sin(cam.theta), cam.target.y + cam.r * Math.cos(cam.phi), cam.target.z + cam.r * sp * Math.cos(cam.theta));
     camera.up.set(0, 1, 0);
     camera.lookAt(cam.target);
+    invalidate();
   }
   function setPreset(name, instant) {
     var p = PRESETS[name](state.pitch.L);
@@ -297,7 +315,7 @@
   })();
   function resize() {
     var stage = $('stage'), w = Math.max(10, stage.clientWidth), h = Math.max(10, stage.clientHeight);
-    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); invalidate();
   }
   window.addEventListener('resize', resize);
 
@@ -322,7 +340,12 @@
     frames.forEach(function (fr) { if (fr.f < f0) f0 = fr.f; if (fr.f > f1) f1 = fr.f; });
     f0 = Math.floor(f0); f1 = Math.floor(f1);
     var N = f1 - f0 + 1;
-    if (N > 2000000) throw new Error('err_big');
+    if (N > 500000) throw new Error('err_big');
+    // typical spacing between data frames (stride); gaps up to about one stride are bridged when drawing
+    var fs = frames.map(function (fr) { return Math.floor(fr.f); }).sort(function (a, b) { return a - b; }), diffs = [];
+    for (var di = 1; di < fs.length; di++) if (fs[di] > fs[di - 1]) diffs.push(fs[di] - fs[di - 1]);
+    diffs.sort(function (a, b) { return a - b; });
+    var stride = diffs.length ? Math.max(1, diffs[diffs.length >> 1]) : 1;
 
     var players = [], byKey = {};
     var hasBall = false;
@@ -368,9 +391,13 @@
     if (raw.pitch && isNum(raw.pitch.length) && isNum(raw.pitch.width) && raw.pitch.length > 20 && raw.pitch.width > 20) {
       pitch = { L: raw.pitch.length, W: raw.pitch.width, status: raw.pitch.status === 'confirmed' ? 'confirmed' : 'assumed' };
     }
+    var tcol = function (k) { return raw.teams && raw.teams[k] ? parseColor(raw.teams[k].color) : null; };
+    var colors = { a: tcol('a'), b: tcol('b'), ref: tcol('none'), other: tcol('unknown') };
+    var farGoal = (raw.far_goal === 'G1' || raw.far_goal === 'G2') ? raw.far_goal : '';
     var teams = { a: { name: (raw.teams && raw.teams.a && raw.teams.a.name) || '' }, b: { name: (raw.teams && raw.teams.b && raw.teams.b.name) || '' } };
     var model = { fps: fps, f0: f0, N: N, players: players, hasBall: anyBall, bx: bx, by: by, bz: bz, events: events, pitch: pitch, teams: teams,
-      source: typeof raw.source === 'string' ? raw.source : '', skipped: skipped };
+      source: typeof raw.source === 'string' ? raw.source : '', skipped: skipped,
+      colors: colors, farGoal: farGoal, stride: stride, large: N > 100000 };
     computeDerived(model);
     return model;
   }
@@ -378,25 +405,25 @@
   // smoothed series, cumulative distance, per-frame team shape, possession
   function computeDerived(m) {
     var N = m.N, win = Math.max(1, Math.round(m.fps * 1.0)), half = win >> 1;
-    var maxStep = 12 / m.fps;   // metres per sample at 12 m/s
     m.players.forEach(function (p) {
       var sx = new Float64Array(N + 1), sy = new Float64Array(N + 1), sc = new Int32Array(N + 1);
       for (var i = 0; i < N; i++) {
         var ok = !isNaN(p.xs[i]);
         sx[i + 1] = sx[i] + (ok ? p.xs[i] : 0); sy[i + 1] = sy[i] + (ok ? p.ys[i] : 0); sc[i + 1] = sc[i] + (ok ? 1 : 0);
       }
-      var cum = new Float32Array(N), total = 0, px = NaN, py = NaN;
+      var cum = new Float32Array(N), total = 0, px = NaN, py = NaN, pn = -1;
+      var maxGap = Math.max(m.stride, Math.round(0.5 * m.fps));   // short gaps (sparse frames or a brief dropout) do not reset the distance
       for (var n = 0; n < N; n++) {
-        var cx = NaN, cy = NaN;
         if (!isNaN(p.xs[n])) {
           var lo = Math.max(0, n - half), hi = Math.min(N, n + half + 1), c = sc[hi] - sc[lo];
-          cx = (sx[hi] - sx[lo]) / c; cy = (sy[hi] - sy[lo]) / c;
+          var cx = (sx[hi] - sx[lo]) / c, cy = (sy[hi] - sy[lo]) / c;
+          if (pn >= 0 && n - pn <= maxGap) {
+            var d = Math.hypot(cx - px, cy - py);
+            if (d <= 12 * (n - pn) / m.fps) total += d;   // speed guard: 12 m/s
+          }
+          px = cx; py = cy; pn = n;
         }
-        if (!isNaN(cx) && !isNaN(px)) {
-          var d = Math.hypot(cx - px, cy - py);
-          if (d <= maxStep) total += d;
-        }
-        px = cx; py = cy; cum[n] = total;
+        cum[n] = total;
       }
       p.cumM = cum; p.totalKm = total / 1000;
     });
@@ -457,11 +484,11 @@
   }
   function colourFor(pl) {
     if (pl.role === 'goalkeeper') return COL.gk;
-    if (pl.role === 'referee') return COL.ref;
-    if (pl.role === 'player' && pl.team === 'a') return COL.a;
-    if (pl.role === 'player' && pl.team === 'b') return COL.b;
-    return COL.other;
+    if (pl.role === 'referee') return refColor();
+    if (pl.role === 'player' && (pl.team === 'a' || pl.team === 'b')) return teamColor(pl.team);
+    return otherColor();
   }
+  function hullColorOf(tm) { var c = state.model && state.model.colors[tm]; return c != null ? c : HULL_COL[tm]; }
   var MAX_TRAIL_PTS = 160;
   function buildEntities(m) {
     disposeGroup(playerGroup); disposeGroup(trailGroup); disposeGroup(shapeGroup); disposeGroup(arrowGroup);
@@ -474,7 +501,7 @@
       body.position.y = 0.9; group.add(body);
       var ring = null;
       if (pl.role !== 'referee') {
-        var rc = pl.team === 'a' ? COL.a : (pl.team === 'b' ? COL.b : COL.other);
+        var rc = (pl.team === 'a' || pl.team === 'b') ? teamColor(pl.team) : otherColor();
         ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: rc, side: THREE.DoubleSide })); ring.position.y = 0.05; group.add(ring);
       }
       var sprite = makeLabelSprite(pl.label); sprite.visible = labelsVisible; group.add(sprite);
@@ -483,7 +510,7 @@
       var tg = new THREE.BufferGeometry();
       tg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_TRAIL_PTS * 2 * 3), 3));
       tg.setDrawRange(0, 0);
-      var tc = pl.role === 'goalkeeper' ? COL.gk : (pl.team === 'a' ? COL.a : (pl.team === 'b' ? 0x6fa0ff : COL.other));
+      var tc = pl.role === 'goalkeeper' ? COL.gk : ((pl.team === 'a' || pl.team === 'b') ? teamColor(pl.team) : otherColor());
       var trail = new THREE.LineSegments(tg, new THREE.LineBasicMaterial({ color: tc, transparent: true, opacity: 0.85 }));
       trail.frustumCulled = false; trail.visible = false; trailGroup.add(trail);
       playerObjs.push({ pl: pl, group: group, trail: trail, sprite: sprite });
@@ -496,11 +523,11 @@
     }
     // team shape objects
     ['a', 'b'].forEach(function (tm) {
-      var fill = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: HULL_COL[tm], transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }));
+      var fill = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: hullColorOf(tm), transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }));
       fill.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 3 * 40), 3));
-      var outline = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: HULL_COL[tm] }));
+      var outline = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: hullColorOf(tm) }));
       outline.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 40), 3));
-      var cen = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.12, 24), new THREE.MeshBasicMaterial({ color: HULL_COL[tm] }));
+      var cen = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.12, 24), new THREE.MeshBasicMaterial({ color: hullColorOf(tm) }));
       var cenRing = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.3, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide }));
       cen.add(cenRing); cenRing.position.y = 0.01;
       [fill, outline, cen].forEach(function (o) { o.visible = false; o.frustumCulled = false; shapeGroup.add(o); });
@@ -580,6 +607,7 @@
     return [lo[1][0] + (hi[1][0] - lo[1][0]) * u, lo[1][1] + (hi[1][1] - lo[1][1]) * u, lo[1][2] + (hi[1][2] - lo[1][2]) * u, a * 255];
   }
   function updateHeat() {
+    invalidate();
     var m = state.model; if (!m || !heatMesh) return;
     var tm = state.heatTeam;
     if (tm === 'off') { heatMesh.visible = false; return; }
@@ -609,13 +637,19 @@
   }
 
   // ---------------------------------------------------------------- per-frame update
-  function sample(arrX, arrY, pos, N) {
-    var n0 = Math.floor(pos), fr = pos - n0, n1 = Math.min(N - 1, n0 + 1);
-    var x0 = arrX[n0], y0 = arrY[n0], x1 = arrX[n1], y1 = arrY[n1];
-    var o0 = !isNaN(x0), o1 = !isNaN(x1);
-    if (o0 && o1) return [x0 + (x1 - x0) * fr, y0 + (y1 - y0) * fr];
-    if (o0 && fr < 0.5) return [x0, y0];
-    if (o1 && fr >= 0.5) return [x1, y1];
+  // Position at fractional sample index `pos`. Linear interpolation between the nearest located samples on each side when they are
+  // at most G samples apart (G = data stride, so sparse frames are bridged); otherwise the nearest located sample within half a sample;
+  // otherwise null = UNKNOWN (not drawn).
+  function sample(arrX, arrY, pos, N, G) {
+    G = G || 1;
+    var n0 = Math.floor(pos);
+    if (n0 < 0 || n0 >= N) return null;
+    var i = -1, j = -1, k;
+    for (k = n0; k >= 0 && k > n0 - G; k--) if (!isNaN(arrX[k])) { i = k; break; }
+    for (k = n0 + 1; k < N && k <= n0 + G; k++) if (!isNaN(arrX[k])) { j = k; break; }
+    if (i >= 0 && j >= 0 && j - i <= G) { var f = (pos - i) / (j - i); return [arrX[i] + (arrX[j] - arrX[i]) * f, arrY[i] + (arrY[j] - arrY[i]) * f]; }
+    if (i >= 0 && pos - i < 0.5) return [arrX[i], arrY[i]];
+    if (j >= 0 && j - pos <= 0.5) return [arrX[j], arrY[j]];
     return null;   // UNKNOWN: not drawn
   }
   function hull(points) {
@@ -630,12 +664,13 @@
   }
   var liveShape = { a: null, b: null };
   function updateScene() {
+    invalidate();
     var m = state.model; if (!m) return;
     var pos = clamp(state.pos, 0, m.N - 1), L = state.pitch.L, W = state.pitch.W;
     var hx = L / 2, hz = W / 2;
     var cur = { a: [], b: [] };
     playerObjs.forEach(function (o) {
-      var s = sample(o.pl.xs, o.pl.ys, pos, m.N);
+      var s = sample(o.pl.xs, o.pl.ys, pos, m.N, m.stride);
       if (!s) { o.group.visible = false; return; }
       o.group.visible = true; o.group.position.set(s[0] - hx, 0, s[1] - hz);
       if (o.pl.team && o.pl.role === 'player') cur[o.pl.team].push(s);
@@ -644,14 +679,15 @@
     var trailsOn = $('opt-trails').checked, secs = +$('trail-secs').value;
     playerObjs.forEach(function (o) {
       o.trail.visible = trailsOn; if (!trailsOn) return;
-      var span = Math.max(2, Math.round(secs * m.fps)), stepN = Math.max(1, Math.ceil(span / MAX_TRAIL_PTS));
+      var span = Math.max(2, Math.round(secs * m.fps)), stepF = Math.max(1, span / (MAX_TRAIL_PTS - 2));
       var arr = o.trail.geometry.attributes.position.array, cnt = 0, prev = null;
-      var nEnd = Math.floor(pos), nStart = Math.max(0, nEnd - span);
-      var head = sample(o.pl.xs, o.pl.ys, pos, m.N);
+      var head = sample(o.pl.xs, o.pl.ys, pos, m.N, m.stride);
       if (head) prev = [head[0] - hx, 0.08, head[1] - hz];
-      for (var n = nEnd; n >= nStart && cnt < MAX_TRAIL_PTS - 1; n -= stepN) {
-        var x = o.pl.xs[n]; if (isNaN(x)) { prev = null; continue; }
-        var cp = [x - hx, 0.08, o.pl.ys[n] - hz];
+      for (var q = 1; q * stepF <= span && cnt < MAX_TRAIL_PTS - 1; q++) {
+        var tp = pos - q * stepF; if (tp < 0) break;
+        var sp = sample(o.pl.xs, o.pl.ys, tp, m.N, m.stride);
+        if (!sp) { prev = null; continue; }   // gap longer than one stride: break the trail (UNKNOWN), never bridge it
+        var cp = [sp[0] - hx, 0.08, sp[1] - hz];
         if (prev) { arr[cnt * 6] = prev[0]; arr[cnt * 6 + 1] = prev[1]; arr[cnt * 6 + 2] = prev[2]; arr[cnt * 6 + 3] = cp[0]; arr[cnt * 6 + 4] = cp[1]; arr[cnt * 6 + 5] = cp[2]; cnt++; }
         prev = cp;
       }
@@ -659,8 +695,8 @@
     });
     // ball
     if (ballMesh) {
-      var b = sample(m.bx, m.by, pos, m.N);
-      if (b) { var z = sample(m.bz, m.bz, pos, m.N); ballMesh.visible = true; ballMesh.position.set(b[0] - hx, 0.3 + (z ? Math.max(0, z[0]) : 0), b[1] - hz); } else ballMesh.visible = false;
+      var b = sample(m.bx, m.by, pos, m.N, m.stride);
+      if (b) { var z = sample(m.bz, m.bz, pos, m.N, m.stride); ballMesh.visible = true; ballMesh.position.set(b[0] - hx, 0.3 + (z ? Math.max(0, z[0]) : 0), b[1] - hz); } else ballMesh.visible = false;
     }
     // pass arrows (last 3 s)
     var nowN = Math.floor(pos), winN = Math.round(3 * m.fps);
@@ -727,7 +763,7 @@
     ['a', 'b'].forEach(function (tm) {
       var sh = m.shape[tm], ls = liveShape[tm], mem = m.players.filter(function (p) { return p.team === tm; });
       if (!mem.length) return;
-      html += '<div class="team-block"><h3><i class="dot" style="background:' + (tm === 'a' ? '#fff' : '#2f6fe4') + '"></i>' + esc(teamTitle(tm)) + '</h3>';
+      html += '<div class="team-block"><h3><i class="dot" style="background:' + hex6(teamColor(tm)) + '"></i>' + esc(teamTitle(tm)) + '</h3>';
       html += '<div class="kv">' +
         '<span>' + t('avg_pos') + ' ' + t('overall') + '</span><span>' + (isNum(sh.avgX) ? fmt(sh.avgX, 1) + ', ' + fmt(sh.avgY, 1) : t('unknown')) + '</span>' +
         '<span>' + t('avg_pos') + ' ' + t('now') + '</span><span>' + (ls ? fmt(ls.cx, 1) + ', ' + fmt(ls.cy, 1) : t('unknown')) + '</span>' +
@@ -750,6 +786,15 @@
     document.querySelectorAll('[data-i18n]').forEach(function (el) { el.textContent = t(el.getAttribute('data-i18n')); });
     $('lang-toggle').textContent = t('lang_btn');
     $('heat-note').textContent = t('heat_note');
+    var cA = teamColor('a'), cB = teamColor('b');   // legend honours teams.{a,b}.color (fallback white / blue)
+    $('leg-dot-a').style.background = hex6(cA); $('leg-dot-b').style.background = hex6(cB);
+    $('leg-dot-ref').style.background = hex6(refColor()); $('leg-dot-other').style.background = hex6(otherColor());
+    $('poss-a').style.background = hex6(cA); $('poss-b').style.background = hex6(cB);
+    $('leg-a').textContent = t('leg_a') + (m && m.teams.a.name ? ' - ' + m.teams.a.name : '');
+    $('leg-b').textContent = t('leg_b') + (m && m.teams.b.name ? ' - ' + m.teams.b.name : '');
+    var mi = $('meta-info'), dw = $('data-warn');
+    mi.hidden = !(m && m.farGoal); if (m && m.farGoal) mi.textContent = t('far_goal') + ': ' + m.farGoal;
+    dw.hidden = !(m && m.large); if (m && m.large) dw.textContent = t('warn_large').replace('{n}', m.N);
     $('btn-play').innerHTML = state.playing ? '&#10074;&#10074;' : '&#9654;';
     var ph = $('pitch-chip');
     if (m) {
@@ -776,6 +821,8 @@
     var m;
     try { m = buildModel(raw); }
     catch (e) { setOverlay(I18N[lang][e.message] ? t(e.message) : String(e.message), true); return false; }
+    Object.keys(state.heatCache).forEach(function (k) { if (state.heatCache[k].texture) state.heatCache[k].texture.dispose(); });
+    if (heatMesh) heatMesh.material.map = null;
     state.model = m; state.heatCache = {}; state.pos = 0; state.playing = false;
     buildPitch(m.pitch.L, m.pitch.W);
     buildEntities(m);
@@ -815,7 +862,7 @@
   $('opt-trails').addEventListener('change', function () { updateScene(); });
   $('opt-shape').addEventListener('change', function () { updateScene(); });
   $('trail-secs').addEventListener('input', function (e) { $('trail-secs-out').textContent = e.target.value; updateScene(); });
-  $('opt-labels').addEventListener('change', function (e) { labelsVisible = e.target.checked; playerObjs.forEach(function (o) { o.sprite.visible = labelsVisible; }); });
+  $('opt-labels').addEventListener('change', function (e) { labelsVisible = e.target.checked; playerObjs.forEach(function (o) { o.sprite.visible = labelsVisible; }); invalidate(); });
   $('opt-heat').addEventListener('change', function (e) {
     state.heatTeam = e.target.value;
     if (state.heatTeam !== 'off' && !state.heatCache[state.heatTeam]) { setOverlay(t('computing'), false); setTimeout(function () { updateHeat(); setOverlay('', false); }, 30); }
@@ -854,7 +901,7 @@
     }
     state.lastTick = now;
     stepTween(now);
-    renderer.render(scene, camera);
+    if (dirty || state.playing || cam.tween) { renderer.render(scene, camera); dirty = false; }   // idle = no GPU work
   }
 
   // ---------------------------------------------------------------- boot
@@ -871,5 +918,5 @@
     }
   } catch (e) { /* ignore */ }
 
-  window.SPTBViewer = { loadData: loadData, state: state, buildModel: buildModel, seek: seek, setPlaying: setPlaying, setPreset: setPreset, THREE_REVISION: THREE.REVISION };
+  window.SPTBViewer = { sample: sample, loadData: loadData, state: state, buildModel: buildModel, seek: seek, setPlaying: setPlaying, setPreset: setPreset, THREE_REVISION: THREE.REVISION };
 })();

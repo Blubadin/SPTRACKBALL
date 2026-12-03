@@ -16,7 +16,9 @@ Offline, single-page viewer for tracked match data. Nothing is downloaded at run
 {
   "fps": 25,
   "pitch": {"length": 105, "width": 68, "status": "assumed"},
-  "teams": {"a": {"name": "..."}, "b": {"name": "..."}},
+  "teams": {"a": {"name": "...", "color": "#e63c3c"}, "b": {"name": "...", "color": "#2878e6"},
+            "none": {"color": "#ffd700"}, "unknown": {"color": "#b4b4b4"}},
+  "far_goal": "G2",
   "source": "credit / licence line (shown in the viewer)",
   "frames": [
     {"f": 0,
@@ -31,10 +33,14 @@ Offline, single-page viewer for tracked match data. Nothing is downloaded at run
 * Axes follow `docs/contracts/domain-v1.md` section 3: **x** 0..L from goal G1 to goal G2, **y** 0..W from touchline T1 (the left-hand touchline when standing at G1 facing G2), metres. Values outside the pitch are legal (real data).
   Orientation in the viewer: G1 on the left, T1 at the top in the top-down view, and the broadcast camera stands on the y = W side (not mirrored).
 * `pitch.status`: `assumed` (default 105 x 68 proposal, not confirmed) or `confirmed`. The viewer shows the status; if `pitch` is missing it uses 105 x 68 and labels it UNKNOWN.
-* `players[]`: `id` (unique within a team; number or string), `team` `a`|`b` (omit = unknown -> grey), `role` `player`|`goalkeeper`|`referee`|`other`, optional `label` (text shown above the head, default the id), `x`, `y`.
+* `teams.a.color` / `teams.b.color` (optional `#rrggbb` or `#rgb`): body, ring, trail, hull and legend colour of team a / b; fallback white / blue. `teams.none.color` tints referees and `teams.unknown.color` tints other/unknown entities when given (fallback yellow / grey). `teams.*.name` is shown in the legend and statistics.
+* `far_goal` (optional `"G1"` or `"G2"`): which goal is at the far end of the source camera view (informational; shown in the info panel).
+* `players[]`: `id` (unique within a team; number or string), `team` `a`|`b`|`none`|`unknown`|`other` (omit = unknown; anything other than a/b is drawn grey and left out of team statistics), `role` `player`|`goalkeeper`|`referee`|`other`|`unknown`, optional `label` (text shown above the head, default the id), `x`, `y`.
   **Missing `x`/`y` means UNKNOWN: omit the keys. Never write 0 or null.** The entity is not drawn for that sample.
 * `ball` (per frame, optional; a top-level `"ball": [{"f":..,"x":..,"y":..,"z":..}]` array is accepted too) and `events` (optional; `type: "pass"` draws an arrow for 3 s, endpoints from `x0..y1` or looked up from `from`/`to`) are drawn **only when present**. Otherwise the panel shows "needs ball data / ต้องมีข้อมูลบอล". Possession (nearest team within 2.5 m of a located ball, estimated) is shown only when ball data exists.
-* Colours: team a white, team b blue, goalkeeper magenta, referee yellow, other/unknown grey.
+* Colours: team a white, team b blue (or `teams.*.color`), goalkeeper magenta, referee yellow, other/unknown grey.
+* Sparse frames: if `f` advances by more than 1 (for example every 2nd source frame), the viewer treats that spacing as the stride and bridges gaps of up to one stride by linear interpolation. Longer gaps stay UNKNOWN (entity hidden, trail broken). Distance is not reset by gaps up to max(stride, 0.5 s).
+* Large files: above 100,000 frames (dense frame range) the viewer shows a warning and suggests exporting with a stride of 2-5 or a shorter range; above 500,000 frames it refuses the file.
 
 Validate a file: `python tools/viewer3d/validate_data.py <file.json>` (stdlib only).
 

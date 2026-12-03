@@ -1,5 +1,23 @@
 # Handoffs — lane ana (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-03 — T30b review fixes — Claude Sonnet 5.5 (subagent)
+
+## ทำแล้ว
+- validate_data.py รับ team none/unknown/other, role unknown, teams.*.color (#rgb/#rrggbb), far_goal (G1/G2)
+- ตัวดูใช้สี teams.a/b.color (สำรอง ขาว/น้ำเงิน) ในตัวผู้เล่น วงแหวน เส้นทาง hull legend แถบครองบอล และหัวข้อสถิติ; teams.none.color ใช้กับผู้ตัดสิน, teams.unknown.color ใช้กับอื่น ๆ; far_goal แสดงในแผงข้อมูล; README อัปเดต
+- เฟรมห่าง (stride > 1): sample() ต่อช่องว่างไม่เกิน 1 stride ด้วย linear interpolation (ช่องว่างยาวกว่านั้นเป็น UNKNOWN และเส้นทางขาด) ระยะวิ่งไม่รีเซ็ตเมื่อช่องว่าง <= max(stride, 0.5 วินาที) และใช้ตัวกันความเร็ว 12 ม./วินาทีตามเวลาจริง
+- ไฟล์ใหญ่: เตือน TH+EN เมื่อช่วงเฟรมเกิน 100,000 และปฏิเสธเมื่อเกิน 500,000 (เดิม 2,000,000)
+- เล็กน้อย: out-dir ตั้งต้นของ render_replay_video.py มาจาก SPTB_DATA_DIR; ทำลาย texture ฮีตแมปตอนโหลดใหม่; ไม่เรนเดอร์เมื่อนิ่ง (เรนเดอร์เฉพาะตอนมีการเปลี่ยนแปลง เล่น หรือกล้องกำลังเคลื่อน)
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| `pytest cv/tests/test_viewer3d_export.py -q` | เครื่องบลู | PASS (5 passed; เพิ่มเทสต์รูปแบบ T30) |
+| `validate_data.py` กับ data_France-USA_clip010.json (สำเนาบน Desktop) | เครื่องบลู | PASS: schema OK, 183,978 จุด, ในสนาม +-5 ม. 98.8% |
+| เปิดตัวดูผ่าน http local กับไฟล์ T30 (8815 เฟรม 60 fps, 96 แทร็ก): สีทีม, far_goal, ไม่มี console error; ทดสอบ sparse/ช่องว่าง/เตือนไฟล์ใหญ่/ปฏิเสธไฟล์ใหญ่ด้วยข้อมูลสังเคราะห์ | เครื่องบลู | PASS |
+| การข้ามเรนเดอร์ตอนนิ่ง | – | NOT RUN แบบวัดจริง (ดูจากโค้ดเท่านั้น) |
+| render_replay_video.py หลังแก้ out-dir | – | NOT RUN (แก้แค่ค่าตั้งต้น คอมไพล์ผ่าน) |
+
 # Handoff — 2026-12-03 — T30b (ตัวดู 3D ออฟไลน์ + วิดีโอรีเพลย์) — Claude Sonnet 5.5 (subagent)
 
 ## ทำแล้ว

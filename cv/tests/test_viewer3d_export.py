@@ -63,6 +63,20 @@ def test_validator_accepts_minimal_and_rejects_bad():
     assert any("finite number" in e for e in errs) and any("team" in e for e in errs)
 
 
+def test_validator_accepts_t30_style_export():
+    data = {"fps": 60.0, "far_goal": "G2",
+            "teams": {"a": {"color": "#e63c3c"}, "b": {"color": "#2878e6"}, "none": {"color": "#ffd700"}, "unknown": {"color": "#b4b4b4"}},
+            "pitch": {"length": 105.0, "width": 68.0, "status": "assumed"},
+            "frames": [{"f": 1, "players": [{"id": 1, "team": "unknown", "role": "unknown", "x": 1.0, "y": 2.0},
+                                            {"id": 2, "team": "none", "role": "referee", "x": 5.0, "y": 6.0}]},
+                       {"f": 3, "players": [{"id": 1, "team": "unknown", "role": "player"}]}]}
+    assert validator.validate(data) == []
+    data["teams"]["a"]["color"] = "red"
+    data["far_goal"] = "G3"
+    errs = validator.validate(data)
+    assert any("color" in e for e in errs) and any("far_goal" in e for e in errs)
+
+
 @pytest.mark.skipif(not DEMO.exists(), reason="demo file not exported (run cv/benchmarks/T30b/export_gsr.py)")
 def test_exported_demo_matches_schema_and_pitch():
     data = json.loads(DEMO.read_text(encoding="utf-8"))

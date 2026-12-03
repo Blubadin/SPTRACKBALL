@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 from pathlib import Path
 from typing import Any
 
@@ -871,7 +872,7 @@ def render_pngs(m: Model, out_dir: Path, snapshot_s: float) -> list[str]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", type=Path, required=True, help="viewer-format JSON (tools/viewer3d/README.md)")
-    ap.add_argument("--out-dir", type=Path, default=Path(r"C:\SPTRACKBALL\data\reports\T30b"))
+    ap.add_argument("--out-dir", type=Path, default=Path(os.environ.get("SPTB_DATA_DIR") or r"C:\SPTRACKBALL\data") / "reports" / "T30b")
     ap.add_argument("--size", default="1920x1080")
     ap.add_argument("--fps", type=int, default=25)
     ap.add_argument("--speed", type=float, default=0.0, help="replay speed; 0 = auto (fit into --max-seconds, at least 1)")

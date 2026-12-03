@@ -1,5 +1,80 @@
 # Handoffs — lane cv (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-03 — T30 (กล้องแพน/ซูม → พิกัดสนามทุกเฟรม → heatmap; จัดแนวสนามอัตโนมัติ) — Claude Sonnet 5.5 sub-agent
+
+**พร้อมให้ Claude ตรวจ T30: ข้อ 1 ทำแล้ว (ยกเว้นเป้า "รู้สนามเองอัตโนมัติ ≥95% ของเฟรมสังเคราะห์" = ได้ 70-83% ดูด้านล่าง), ข้อ 2 บนคลิปจูนได้ 010 = ok 100% (020 เป็นพักครึ่ง ไม่ใช่ภาพสนาม), ข้อ 3 NOT RUN (รอบลูคลิกจุดตรวจ), ข้อ 4 มีไฟล์แล้ว, ข้อ 5 รายงาน fps แล้ว**
+
+## ทำแล้ว
+- **`cv/src/sptb_cv/camera/`** (ใหม่, ใช้ OpenCV/NumPy/SciPy เท่านั้น):
+  - `grass.py` ตัวกรองช็อตจากสัดส่วนหญ้า HSV (hysteresis 0.35/0.45) → `not_pitch_view`
+  - `lines.py` พิกเซลเส้นขาว (top-hat + ตัดบริเวณหนาแน่นแบบเน็ตประตู/ชุดผู้เล่น + ตัดกล่องผู้เล่น) → distance transform → chamfer refinement (similarity 4 พารามิเตอร์ก่อน แล้ว 8 พารามิเตอร์ถ้าดีขึ้นชัด, soft-L1, prior อ่อน)
+  - `register.py` `PlaneTracker` (KLT + RANSAC เทียบกับเฟรมอ้างอิง ไม่ใช่คูณ G ต่อเฟรม จึงไม่สะสมคลาด; ทดสอบ 300 เฟรมคลาด ≤0.06 ม.) และ keyframe relocalisation (ORB)
+  - `autoinit.py` **จัดแนวสนามอัตโนมัติ**: Hough → เส้นตรง (merge/refit/ตรวจความตรง) → RANSAC คู่ vanishing point (ตัด horizon ที่ตัดผ่านหญ้า) → homography แบบ closed-form จาก 2 เส้นต่อตระกูล × เส้นในแบบ (กฎ: ตระกูลขนานเส้นประตู/ขนานเส้นข้าง, FIFA 105×68 assumed) → ให้คะแนน chamfer ทุกจุดของแบบสนาม → refine → ตรวจสองทาง (hit_frac, explained)
+  - `tracker.py` `CameraTracker` state machine `ok/uncertain/lost/not_pitch_view`, หา homography เองเมื่อไม่มี (ทุก `init_every`=30 เฟรม), กู้จาก keyframe, anchor คนเป็นทางเลือก, ค่าทั้งหมดใน `CameraParams` (เขียนลง manifest)
+  - `orientation.py` + `anchors.py`/`anchor_session.py`/`homography.py`/`pitch_model.py`/`synth.py`/`runio.py`
+- **กฎ G1/G2 (ตามบลู 3 ธ.ค.):** สนามหมุนครึ่งรอบแล้วเหมือนเดิม จึงเลือกคำตอบที่ "เวกเตอร์ขึ้นของภาพชี้ไปทาง +X" = ประตูไกล (บนภาพ) เป็น G2, ใกล้ = G1 (`camera.far_goal`, ค่าเริ่ม G2, พลิกได้ด้วยค่าเดียวหรือไฟล์ `camera.orientation` ที่ `calib_anchor.py --orient` สร้าง); ถ้า heading ห่างเกิน 80° จากกฎ → UNKNOWN (lost) ไม่เดา
+- **`cv/tools/calib_anchor.py`** (tkinter+cv2, เล็กลงตามสั่ง: ใช้เป็นทางเลือกเมื่อ `lost` และเครื่องมือ QA): โหมด anchors / `--check` (20 เฟรมสุ่ม seed 7 คลิก ≥4 จุด/เฟรม, k = ข้าม) / `--score` (คลาดเป็นเมตร median/p90 เทียบ camera/ ของ run) / `--orient` (เลือก G1 ครั้งเดียวต่อวิดีโอ) / `--selftest` (ผ่าน)
+- **ต่อเข้า `sptb_cv run`** (`camera.mode="moving"`): ส่วน `camera/` (h00..h22 float64 null เมื่อ lost/not_pitch_view, state, residual_px, source, anchor_frame), `tracks/` + `pitch_x,pitch_y,pitch_conf` (null = UNKNOWN), manifest `camera` (สัดส่วนสถานะ, residual median/p90, anchor, ขนาดสนาม assumed, needs_anchor_spans) + `detection_frames`; resume/cancel ได้ผลเท่ารันรวด (เทสต์); ตรวจจับ 720p ใช้ `tiles: auto` เดิม; ตัวแทร็กบนพิกัดสนาม (`track/pitch.py`, สี่เหลี่ยม 2 ม. รอบจุดเท้า) หรือ `camera.tracking="botsort_cmc"`
+- **สคริปต์ผลลัพธ์** `cv/benchmarks/T30/`: `run_clip.py`, `render_heatmap.py` (PNG ทีม + รายแทร็ก KDE 1 ม.), `render_overlay.py` (**H.264/yuv420p ผ่าน PyAV**: `<clip>_detected.mp4` และ `<clip>_before_after.mp4` ครอบช่วงเวลาเท่าคลิปเดิม step 2 = 30 fps), `export_tracks_pitch.py` (`tracks_pitch.json` สำหรับ viewer 3D), `eval_autoinit_synth.py`; ไฟล์ผลอยู่ `C:\SPTRACKBALL\data\reports\T30\<clip>\` ไม่เข้า git
+
+## ไฟล์ที่เปลี่ยน
+- ใหม่: `cv/src/sptb_cv/camera/*`, `cv/src/sptb_cv/track/pitch.py`, `cv/tools/calib_anchor.py`, `cv/benchmarks/T30/*`, เทสต์ `test_camera_*.py`, `test_cvio_camera.py`, `test_cli_moving.py`
+- แก้: `cvio/config.py` (ส่วน `camera`), `cvio/outputs.py` (schema camera + tracks moving), `cvio/runner.py` (กล้อง/แทร็กพิกัดสนาม/manifest), `track/runners.py` (`enable_cmc`), `docs/licenses.md` (เพิ่มแถว libx264 สำหรับวิดีโอรายงานในเครื่องเท่านั้น)
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| `pytest tests -q` ชุดเดิม (T13/T14) ก่อนเพิ่มเทสต์ใหม่ (`.venv` ของ t03) | เครื่องบลู | PASS 252 passed, 1 skipped |
+| `pytest` ไฟล์ใหม่: camera_model/tracker/anchor_session/autoinit, cvio_camera, cvio_config (`.venv`) | เครื่องบลู | PASS 73 passed ก่อนปรับเกณฑ์ autoinit; รอบสุดท้ายดูส่วน "ผลรอบสุดท้าย" ด้านล่าง |
+| `pytest tests/test_cli_moving.py` (CLI moving, cancel/resume = รันรวด) | เครื่องบลู | PASS 3 passed |
+| `calib_anchor.py --selftest` | เครื่องบลู | PASS (logic + GUI click + orientation) |
+| `eval_autoinit_synth.py` 40 มุมสุ่ม seed 0 (ภาพกล้องยก, ผู้เล่น+สิ่งรก+บังภาพ) | CPU | จับล็อกได้ 70-72.5% ของมุม, **ทุกล็อกคลาด ≤0.5 ม. (precision 100%)**, median 0.11 ม., ~2-4 วินาที/มุม; seed 1 มุมที่มี ≥3 เส้น/ตระกูล: 82.5% (33/40) |
+| รัน CLI เต็มคลิปด้วย DML, team เปิด (4 คลิป) | เครื่องบลู | 010/020/005/030 completed; DML ล่มกลางทาง 2 ครั้ง ("GPU will not respond") ต้อง `--resume` (ผลต่อได้) |
+
+## เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 เทสต์สังเคราะห์ | ทำแล้ว (มีข้อยกเว้น) | พาเฟรม 300 เฟรมแพน+ซูมคลาด max 0.06 ม. (ไม่มีเส้นช่วย) < 0.5; line fit ดึงดริฟต์ 12 px/3% กลับ <0.3 ม.; lost → H=null → pitch null; คอลัมน์ตรงสัญญา; **รู้สนามเองจากเส้น: ได้ 70-83% ของเฟรมสุ่ม ไม่ถึงเป้า 95%** (ที่ล็อกแล้วแม่น 100%) |
+| 2 ≥85% ของเฟรมภาพสนามเป็น ok, residual median ≤3 px (คลิปจูน) | **010 ผ่าน, 020 ใช้ไม่ได้** | 010: ok 100.0% (8816 เฟรม), residual median 1.47 / p90 2.30 px, auto-init 1 ครั้ง, lost 0; **020 = ช่วงพักครึ่ง (ภาพพระอาทิตย์ตก) → not_pitch_view 100% ถูกต้องตามตัวกรอง จึงไม่มีเฟรมสนามให้วัด** (ขอเปลี่ยนคลิปจูนที่สอง) |
+| คลิปทดสอบ (รายงานอย่างเดียว ไม่จูน) | รายงาน | 005: ok 99.66%, lost 0.34%, residual median 1.43 / p90 2.14 px · **030: ok 65.9%, uncertain 20.1%, lost 14.0%, residual median 2.69 / p90 5.11 px** (lost 240 เฟรมแรกก่อนล็อกครั้งแรก; ช่วง uncertain ยาว 4233-4659, 4864-5020, 8263-8506 residual 5.7-6.8 px) |
+| 3 คลาดเป็นเมตรบนคลิปทดสอบ | **NOT RUN** | รอบลูคลิกจุดตรวจ ด้วย `calib_anchor.py --check` (ดูคำสั่งด้านล่าง) |
+| 4 heatmap 2 ทีม + วิดีโอคู่มินิแมป | ทำแล้ว | `reports/T30/fra-usa_010|005|030/heatmap_team_a.png, heatmap_team_b.png` (+ รายแทร็ก), `fra-usa_010|005_detected.mp4`, `_before_after.mp4`, `tracks_pitch.json` |
+| 5 fps + ทำซ้ำจากแคช | ทำแล้ว | ดูด้านล่าง; resume = รันรวด (test_cli_moving) |
+
+## ตัวเลขที่วัดได้
+- **fps:** ทั้ง pipeline (DML, tiles auto, team เปิด, 720p 60 fps): 010 = 10.2 fps, 005 = 9.1, 030 = 8.7 (รวมช่วงที่ DML ล่มแล้ว resume; ชุดทดสอบเปรียบเทียบ 2000 เฟรมได้ ~18-19 fps); ส่วนกล้องอย่างเดียว (KLT+line fit ที่ 640 px, CPU) ~40-58 fps; auto-init ~2-4 วินาที/ครั้ง
+- **ความต่อเนื่อง** ตามตารางข้อ 2; 030 มี 832 รอบสลับสถานะ (สลับ ok/uncertain/lost เป็นช่วงสั้น) และพยายามหาสนามเอง 79 ครั้ง สำเร็จ 3
+- **แทร็กบนพิกัดสนาม vs BoT-SORT CMC** (010 เฟรม 1800-3799, ตัวเลขนับล้วน ไม่มี GT): pitch-space ByteTrack = 38 แทร็ก, ความยาวเฉลี่ย 1168 เฟรม, 44,385 แถว; BoT-SORT+CMC (พิกเซล) = 58 แทร็ก, เฉลี่ย 673, 39,044 แถว; ความเร็วบนสนามใกล้กัน (เกิน 12 ม./วิ 7.1% vs 6.6% — มาก เพราะจุดเท้าแกว่งเฟรมต่อเฟรม ยังไม่ smooth) → ใช้ pitch-space เป็นค่าเริ่มต้น
+- ขนาดสนาม 105×68 เป็น `assumed` ทุกที่ (Parc des Princes ยังไม่ยืนยัน)
+
+## สิ่งที่ต้องให้คน (บลู) ทำ
+1. **จุดตรวจความแม่น (ข้อ 3)** คลิปทดสอบ 005 และ 030: `python cv\tools\calib_anchor.py --video C:\SPTRACKBALL\data\tactical-cam\wwc2019-fra-usa\clips\fra-usa_005.mp4 --check --n 20 --seed 7` (เฟรมผู้สมัคร 40 เฟรมเหมือนกันทั้งสองคลิป ใช้ 20 เฟรมแรกที่ไม่กด k: 46,487,1047,1155,1978,2243,2450,2504,2637,2666,3005,3006,3918,4115,4210,4393,4443,4487,4875,5077 …) คลิก ≥4 จุดสำคัญ/เฟรม (มุมกรอบเขตโทษ, จุดตัดวงกลมกลาง-เส้นกลาง, จุดโทษ ฯลฯ); กด k ข้ามเฟรมที่ไม่ใช่ภาพสนาม; เสร็จแล้ว `--score --checks <json> --run-out C:\SPTRACKBALL\data\reports\T30\runs\fra-usa_005` (ความคลาดรวมความคลาดของการคลิกประมาณ 2-3 px ≈ 0.2-0.4 ม.)
+2. **ยืนยันทิศ:** กฎ "ประตูไกล = G2" ใช้เป็นค่าเริ่ม ดูวิดีโอ `_before_after.mp4` ว่าตรงกับจริงไหม; ถ้าผิดให้ตั้ง `camera.far_goal="G1"` หรือสร้างไฟล์ด้วย `calib_anchor.py --orient --video ... --frame N` (ครึ่งหลังทีมเปลี่ยนข้าง ต้องมีไฟล์ต่อวิดีโอ)
+3. ยืนยันขนาดสนามจริง (ตอนนี้ assumed)
+4. **เปลี่ยนคลิปจูนที่สอง** (020 เป็นพักครึ่ง) — ขอ Claude/บลูเลือกคลิปอื่นที่เป็นภาพสนามทั้งคลิป
+
+## ความเสี่ยง / ข้อสังเกต
+- รู้สนามเองได้ ~70-83% ของเฟรมสังเคราะห์ (ต่ำกว่าเป้า 95%) แต่เมื่อล็อกแล้ว KLT คงไว้ต่อเนื่อง จึงได้ 100%/99.7% บนคลิป 010/005; การล็อกผิดทิศ (หมุนครึ่งรอบ) ถูกกันด้วยกฎ heading, ล็อกผิดตำแหน่งกันด้วยเกณฑ์ hit/explained (ในเทสต์สังเคราะห์ไม่มีล็อกผิดเกิน 1 ม.) แต่ **ความแม่นเป็นเมตรบนวิดีโอจริงยังไม่ได้วัดโดยคน**
+- คลิป 030 (ทดสอบ) ต่ำกว่าเป้า 85%: ช่วง residual 5-7 px ยาว (อาจซูมเข้า/เส้นเห็นน้อย/ผิดเพี้ยนเลนส์) และ 240 เฟรมแรกยังไม่ล็อก; **ไม่ได้จูนจากคลิปนี้** (กติกา) — ข้อเสนอรอบหน้า: จูนบนคลิปจูนใหม่ที่คัดจากช่วงคล้าย 030
+- DML ล่ม ("GPU will not respond") ระหว่างรันยาวเหมือนที่ T14 พบ → ใช้ `--resume` ได้; ยังไม่ได้ตรวจว่าเกิดจากโมเดลหรือกล้อง
+- ค่าความเร็วจากพิกัดสนามแกว่ง (7% ของก้าวเกิน 12 ม./วิ): ต้อง smooth ก่อนใช้วิเคราะห์ระยะวิ่ง
+- สัญญา cv-io-v1 §10: `camera.source` ใช้เฉพาะ `propagated`/`refined`/`human_anchor` (auto-init บันทึกเป็น `refined`); เพิ่มคีย์ config `camera.far_goal`, `camera.tracking`, `camera.pitch_box_m`, `camera.orientation`, `camera.params`; manifest เพิ่ม `camera.geometry_*`, `auto_inits` — ต้องแจ้ง T15/T06
+- ภาพตัวอย่างนักกีฬาจากถ่ายทอดสด: ใช้ภายในเท่านั้น ไม่มีภาพ/วิดีโอ/พารามิเตอร์ใดเข้า git
+
+## Dependency ใหม่
+- ไม่มีแพ็กเกจใหม่ (OpenCV, NumPy, SciPy, scikit-learn, PyAV มีอยู่แล้ว); เพิ่มแถวใน `docs/licenses.md` ระบุว่าใช้ libx264 ผ่าน PyAV เฉพาะวิดีโอรายงานในเครื่อง
+
+## คำถามถึง Claude/บลู
+1. ขอคลิปจูนที่สองแทน 020 (พักครึ่ง) — เลือกคลิปไหน?
+2. ยอมรับเป้ารู้สนามเอง 70-83% ต่อเฟรม (แต่ต่อเนื่องได้ผลดีบน 010/005) หรือจะเปิดงานปรับปรุง autoinit (เพิ่มวงกลม/เส้นโค้ง, ใช้หลายเฟรม)?
+3. ต้องการให้ T15/T06 รับ `camera/` ตามนี้ไหม (ยังไม่แก้สัญญา)
+
+## งานถัดไปที่ทำได้
+1. บลูคลิกจุดตรวจ แล้วรัน `--score` (ข้อ 3)
+2. ปรับ autoinit ด้วยหลายเฟรม/ellipse + จูนเกณฑ์สำหรับ 030 บนคลิปจูนใหม่
+3. smooth ตำแหน่งสนาม + ส่งต่อ T15/T06
+
+
 # Handoff — 2026-12-03 — T14 (แยกทีมจากสีเสื้อ + กรรมการ + โกล์) — Claude Sonnet 5.5 sub-agent
 
 **พร้อมให้ Claude ตรวจ T14 (รอบแก้ตามรีวิวอิสระ): acceptance 2 = PARTIAL, ข้อ 1/3 ทำแล้ว, ข้อ 4 บางส่วน**

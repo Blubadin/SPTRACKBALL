@@ -311,6 +311,9 @@ def parse_config(raw: Any) -> RunConfig:
         if end < start:
             raise usage(f"frames.end ({end}) is before frames.start ({start})")
 
+    camera_cfg = _parse_camera(raw.get("camera"))
+    if camera_cfg.mode == "moving" and camera_cfg.tracking == "botsort_cmc" and tracker.name != "botsort":
+        raise usage("camera.tracking 'botsort_cmc' needs tracker.name 'botsort'")
     return RunConfig(
         detector=detector,
         tracker=tracker,
@@ -320,7 +323,7 @@ def parse_config(raw: Any) -> RunConfig:
         frames_start=start,
         frames_end=end,
         checkpoint_every=_int("config", "checkpoint_every", raw.get("checkpoint_every", DEFAULTS["checkpoint_every"]), 1),
-        camera=_parse_camera(raw.get("camera")),
+        camera=camera_cfg,
     )
 
 

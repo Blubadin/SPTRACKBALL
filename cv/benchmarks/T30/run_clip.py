@@ -34,7 +34,7 @@ def make_config(args) -> dict:
         "contract": "cv-io-v1",
         "detector": {"model": "yolox-m", "strategy": "tiled", "tiles": "auto", "min_score": 0.1, "batch": "auto",
                      "detect_stride": args.detect_stride},
-        "tracker": {"name": "bytetrack", "op_threshold": 0.75, "low_conf_threshold": 0.35, "lost_buffer": 60, "min_consec": 2},
+        "tracker": {"name": "botsort" if args.tracking == "botsort_cmc" else "bytetrack", "op_threshold": 0.75, "low_conf_threshold": 0.35, "lost_buffer": 60, "min_consec": 2},
         "pitch_polygon": None,
         "team": {"enabled": args.team, "references": None},
         "frames": {"start": args.start, "end": args.end},

@@ -52,6 +52,13 @@ def test_far_goal_rule_default_and_flip() -> None:
         parse_config({**BASE, "camera": {"mode": "moving", "far_goal": "left"}})
 
 
+def test_botsort_cmc_needs_the_botsort_tracker() -> None:
+    with pytest.raises(CvError):
+        parse_config({**BASE, "camera": {"mode": "moving", "tracking": "botsort_cmc"}})
+    cfg = parse_config({**BASE, "tracker": {"name": "botsort"}, "camera": {"mode": "moving", "tracking": "botsort_cmc"}})
+    assert cfg.camera.tracking == "botsort_cmc"
+
+
 def test_tracks_schema_moving_adds_exactly_the_contract_columns() -> None:
     assert [f.name for f in TRACK_SCHEMA_MOVING][: len(TRACK_SCHEMA)] == [f.name for f in TRACK_SCHEMA]
     extra = [(f.name, f.type, f.nullable) for f in TRACK_SCHEMA_MOVING][len(TRACK_SCHEMA):]

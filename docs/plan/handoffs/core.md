@@ -1,5 +1,49 @@
 # Handoffs — lane core (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-03 — T15-UIa — Claude Sonnet 5.5
+
+## ทำแล้ว
+- **`CvConfigBuilder`** (`src/Sptb.CvHost`): `Build(VerifiedVideo, CvConfigOptions?)` ให้ข้อความ `config.json` ตาม cv-io-v1 §2 + camera §10/§10.1; `BuildRequest(video, videoPath, layout, options, device, resume, extraEnvironment)` ให้ `CvRunRequest` ที่ `ConfigJson` เป็นข้อความเดียวกัน ส่งต่อ `CvRunner.Start/RunAsync` ได้เลย (ไม่ได้แก้ `CvRunner`/`CvRun`; `CvRun` เขียนไฟล์เองเป็น UTF-8 ไม่มี BOM) · `Build`/`BuildRequest` ไม่เขียนไฟล์
+- **ชนิดตัวเลือก** (`CvConfigOptions.cs`): `CvConfigOptions { Detector, Tracker, PitchPolygon, Team, Frames, CheckpointEvery, Camera }` + `CvRgb`, `CvPoint`, `CvTeamKit`, `CvTeamReferences {A,B,Referee}`, `CvTeamOptions {Enabled,References}`, `CvFrameRange(Start, End)` (inclusive ทั้งสองฝั่ง), `CvTiles.Auto/Grid`, `CvBatch.Auto/On/Off/Of(n)`, enum ของ strategy/tracker/camera ค่าที่ไม่ตั้ง (null) = ค่าตามสัญญา
+- **ค่าเริ่มต้นที่เขียนจริง** (ทุกค่ามาจากตัวอย่างใน §2/§10): detector `yolox-m`/`tiled`/`"auto"`/0.1/`"auto"`/1 · tracker `bytetrack`/0.75/0.35/60/2 · `pitch_polygon` null · `team {enabled:false, references:null}` · `frames {0, null}` · `checkpoint_every` 500 · camera `static`, `anchors` null, `far_goal` G2, `tracking` pitch, `pitch` 105×68 `assumed` · **ค่าที่สัญญาไม่ได้กำหนดเริ่มต้น** (`camera.orientation`, `camera.pitch_box_m`, `camera.params`) **ไม่เขียนจนกว่าจะตั้ง** · ค่าที่ไม่รู้ (polygon, สี, goalkeeper, referee, end) เป็น null ไม่ใช่ 0
+- **สีเสื้อ** ไปที่ `team.references.a/b.{kit,goalkeeper}` และ `referee` (ไม่ตั้ง = null) · `Team.Enabled` ไม่ถูกเปิดให้เอง (ค่าเริ่มต้น false ตามสัญญา) ผู้เรียกต้องตั้ง `Enabled = true` คู่กับสี มิฉะนั้น CV จะไม่สนสี
+- **VFR:** `VerifiedVideo.IsConstantFrameRate == false` → `CvHostException` รหัสใหม่ `CV-VFR-NOT-SUPPORTED` (`CvHostErrorCodes.VfrNotSupported`) ก่อนสร้างอะไรเลย (เทสต์ยืนยันว่าไม่มีไฟล์/โฟลเดอร์ run เกิดขึ้น) มีข้อความไทย+อังกฤษใน `CvHostErrorText`
+- **รหัสใหม่ `CV-BAD-CONFIG`** (`BadConfig`) + ข้อความไทย/อังกฤษ: ตัวเลขไม่ finite, ช่วงเฟรมอยู่นอกวิดีโอ (`start` 0..last, `end` start..last; last = IndexFrameCount−1), polygon < 3 จุด, path ของ camera ไม่ใช่แบบเต็ม, ค่าต่ำกว่าขั้นต่ำที่ค่านั้นยังมีความหมาย (checkpoint_every/detect_stride/min_consec/ tiles/batch ≥ 1, lost_buffer ≥ 0)
+- **ข้อความเหมือนเดิมทุก culture** (เทสต์ de-DE/th-TH)
+
+## ข้อจำกัดที่ตั้งใจไว้
+- ช่วงค่าอื่นของ Python (เช่น `min_score` 0..1, `detect_stride` ≤ 30, `low_conf ≤ op_threshold`, `botsort_cmc` ต้องใช้ tracker `botsort`, ชื่อโมเดลต้องอยู่ใน registry) **ไม่ตรวจซ้ำในฝั่ง C#** เพราะสัญญาไม่ได้กำหนด ปล่อยให้ CV ตอบ `usage`/exit 64 (UI ควรแสดงข้อความ `usage` ที่มีอยู่)
+- `camera.params` รับเฉพาะตัวเลข (Python รับ boolean ด้วย ถ้าต้องการให้เพิ่มทีหลัง)
+- **Resume:** ต้องส่ง options และ device ชุดเดิม (CV ปฏิเสธ `resume_mismatch`); ผู้เรียก (T15-UI) ต้องเก็บ options ของรอบแรกไว้ หรืออ่านจาก `config.json` ในโฟลเดอร์ run
+- `TestVerified.Create` (tests) ได้พารามิเตอร์ `isConstantFrameRate` (ค่าเริ่มต้น true)
+
+## ไฟล์ที่เปลี่ยน
+`src/Sptb.CvHost/{CvConfigBuilder,CvConfigOptions,CvHostErrors}.cs`, `tests/Sptb.CvHost.Tests/{ConfigBuilderTests,ConfigBuilderRealPythonTests,ParserAndLocatorTests,TestSupport}.cs`, `docs/plan/handoffs/core.md` (ไม่แตะ `cv/**`, `src/Sptb.Desktop`, ไม่มี NuGet ใหม่)
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| Red-first: เขียน `ConfigBuilderTests` ก่อน แล้ว build โปรเจกต์เทสต์ | เครื่องบลู | ล้ม (compile error: ไม่มี `CvConfigBuilder`, `CvBatch`, ฯลฯ) ก่อนเขียนโค้ด |
+| `dotnet test tests/Sptb.CvHost.Tests` (Debug) เฉพาะ ConfigBuilder + ParserAndLocator | เครื่องบลู | PASS 10, SKIPPED 2 (opt-in) |
+| `SPTB_CVHOST_REAL_TESTS=1` เทสต์ `ConfigBuilderRealPythonTests` 2 ตัว กับ `C:\SPTRACKBALL_WT\t03\cv\.venv\Scripts\python.exe` + `PYTHONPATH=C:\SPTRACKBALL\cv\src` (โหลดด้วย `sptb_cv.cvio.config.parse_config` จริง ไม่รัน CV) | เครื่องบลู | PASS 2/2 (config ค่าเริ่มต้นถูกอ่านเป็นค่าเริ่มต้นของ CV ตรงทุกช่อง ยกเว้น `pitch_box_m`/`params` ที่ไม่เขียน; config ตั้งครบทุกช่องถูกอ่านเป็นค่าเดียวกัน) |
+| `powershell -NoProfile -File scripts/verify.ps1` (ถือ lock `.verify-lock`, ปล่อยแล้ว) | เครื่องบลู | VERIFY PASSED: Foundation 3/3, Desktop 165/165, CvHost 68 ผ่าน + 4 SKIPPED (opt-in CV จริง 2 + opt-in Python config 2), Storage 60/60, Media 97 ผ่าน + 2 SKIPPED; log `%TEMP%\sptb-verify-20261203-220039.log` |
+| `verify.ps1` รันเทสต์ opt-in ของ Python จริง | – | NOT RUN (ใน verify ไม่ตั้ง `SPTB_CVHOST_REAL_TESTS`; รันแยกข้างบนแล้ว) |
+| เทสต์ CV จริงบนคลิป 60 เฟรม (`RealCvTests`) | – | NOT RUN (นอกขอบเขตแคปซูลนี้ ไม่ได้ผูก builder เข้ากับมัน) |
+
+## เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 | ทำแล้ว | verify.ps1 = VERIFY PASSED (ตารางข้างบน) |
+| 2 | ทำแล้ว | เทสต์ builder 10 ตัวผ่าน (ครบทุกช่อง, ค่าเริ่มต้น, สีใน `team.references`, VFR ถูกปฏิเสธ) + opt-in Python จริง 2/2 ผ่าน |
+
+## Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี
+
+## งานถัดไปที่ทำได้
+1. T15-UI (ส่วน UI) เรียก `CvConfigBuilder.BuildRequest` แล้วแปลง `CvHostException.Code` (`CV-VFR-NOT-SUPPORTED`, `CV-BAD-CONFIG`) เป็นข้อความจาก `CvHostErrorText`
+
+---
+
 # Handoff — 2026-12-03 — T15 (แก้ตามรีวิวแยก) — Claude Sonnet 5.5
 
 ## แก้แล้ว (commit ต่อจาก f885687)

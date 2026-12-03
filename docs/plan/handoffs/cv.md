@@ -25,7 +25,8 @@
 | คำสั่ง/ขั้นตอน | เครื่อง | ผล |
 |---|---|---|
 | `pytest tests -q` ชุดเดิม (T13/T14) ก่อนเพิ่มเทสต์ใหม่ (`.venv` ของ t03) | เครื่องบลู | PASS 252 passed, 1 skipped |
-| `pytest` ไฟล์ใหม่: camera_model/tracker/anchor_session/autoinit, cvio_camera, cvio_config (`.venv`) | เครื่องบลู | PASS 73 passed ก่อนปรับเกณฑ์ autoinit; รอบสุดท้ายดูส่วน "ผลรอบสุดท้าย" ด้านล่าง |
+| **`pytest tests -q` ทั้งชุดรอบสุดท้าย (รวมเทสต์ใหม่ทั้งหมด), `.venv`** (รันเดี่ยว ไม่มีงาน CV อื่น) | เครื่องบลู | PASS 268 passed, 1 skipped |
+| **`pytest tests -q` ทั้งชุดรอบสุดท้าย, `.venv-cuda`** | เครื่องบลู | PASS 269 passed |
 | `pytest tests/test_cli_moving.py` (CLI moving, cancel/resume = รันรวด) | เครื่องบลู | PASS 3 passed |
 | `calib_anchor.py --selftest` | เครื่องบลู | PASS (logic + GUI click + orientation) |
 | `eval_autoinit_synth.py` 40 มุมสุ่ม seed 0 (ภาพกล้องยก, ผู้เล่น+สิ่งรก+บังภาพ) | CPU | จับล็อกได้ 70-72.5% ของมุม, **ทุกล็อกคลาด ≤0.5 ม. (precision 100%)**, median 0.11 ม., ~2-4 วินาที/มุม; seed 1 มุมที่มี ≥3 เส้น/ตระกูล: 82.5% (33/40) |

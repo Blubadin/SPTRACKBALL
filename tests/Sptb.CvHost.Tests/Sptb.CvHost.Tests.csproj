@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- The host helper is its own project (a real second process for the kill test); its sources are not part of this assembly. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);HostHelper/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5">
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Sptb.Domain\Sptb.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Sptb.Storage\Sptb.Storage.csproj" />
+    <ProjectReference Include="..\..\src\Sptb.CvHost\Sptb.CvHost.csproj" />
+    <!-- Only the opt-in real-CV test uses Media: it computes the video id and frame index the app way, independently of the CV. -->
+    <ProjectReference Include="..\..\src\Sptb.Media\Sptb.Media.csproj" />
+    <ProjectReference Include="HostHelper\Sptb.CvHost.HostHelper.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The fake sptb_cv package the tests run with PYTHONPATH pointing at it. -->
+    <Content Include="FakeCv\**\*.py" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

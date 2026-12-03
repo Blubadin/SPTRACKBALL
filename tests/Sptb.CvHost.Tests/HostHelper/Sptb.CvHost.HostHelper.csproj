@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Test-only host process for T15 acceptance 3: it starts a CV run through the real CvRunner and the test kills it from outside
+       (TerminateProcess) to prove that no python process outlives it. Not shipped. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Sptb.CvHost\Sptb.CvHost.csproj" />
+  </ItemGroup>
+</Project>

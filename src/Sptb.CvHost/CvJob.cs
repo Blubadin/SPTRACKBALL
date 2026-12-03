@@ -55,9 +55,16 @@ internal sealed partial class CvJob : IDisposable
     /// <summary>Kills every process in the job (and everything they start from now on).</summary>
     public void Terminate()
     {
-        if (!_handle.IsClosed)
+        try
         {
-            _ = TerminateJobObject(_handle, 1);
+            if (!_handle.IsClosed)
+            {
+                _ = TerminateJobObject(_handle, 1);
+            }
+        }
+        catch (ObjectDisposedException)
+        {
+            // Disposed between the check and the call (the supervisor closes the job when the run ends): the OS already killed what was left in it.
         }
     }
 

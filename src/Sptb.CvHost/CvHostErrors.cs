@@ -13,6 +13,9 @@ public static class CvHostErrorCodes
 
     /// <summary>The CV process could not be started or could not be placed in its Job Object.</summary>
     public const string StartFailed = "CV-START-FAILED";
+
+    /// <summary>A file system error (I/O or access denied) in the host itself, for example while the import reads the run folder or the project file.</summary>
+    public const string Io = "CV-HOST-IO";
 }
 
 /// <summary>A failure of the CV host before the CV process was running. Carries a <see cref="Code"/> (<see cref="CvHostErrorCodes"/>).</summary>
@@ -42,6 +45,7 @@ public static class CvHostErrorText
         CvHostErrorCodes.PythonNotFound => "ไม่พบ Python สำหรับตัววิเคราะห์ภาพ (CV) กรุณาตั้งค่าตัวแปร SPTB_CV_PYTHON ให้ชี้ไปที่ python.exe หรือติดตั้งตัว CV ตามคู่มือ",
         CvHostErrorCodes.BadRequest => "ค่าที่ส่งให้ตัว CV ไม่ถูกต้อง (ที่อยู่ไฟล์ต้องเป็นแบบเต็ม และไฟล์วิดีโอต้องมีอยู่จริง)",
         CvHostErrorCodes.StartFailed => "เริ่มโปรเซส CV ไม่สำเร็จ",
+        CvHostErrorCodes.Io => "อ่านหรือเขียนไฟล์ไม่สำเร็จ (ไฟล์ถูกใช้งานอยู่ ไม่มีสิทธิ์ หรือดิสก์มีปัญหา) ไม่ได้นำผลเข้าโปรเจกต์",
         "usage" => "ค่าตั้งของงาน CV ไม่ถูกต้อง",
         "model_hash_mismatch" => "ไฟล์โมเดลไม่ตรงกับที่ลงทะเบียนไว้ (hash ไม่ตรง)",
         "decode_error" => "อ่านวิดีโอไม่ได้ระหว่างวิเคราะห์ (เฟรมเสีย)",
@@ -59,6 +63,7 @@ public static class CvHostErrorText
         CvHostErrorCodes.PythonNotFound => "No Python interpreter was found for the CV analyser. Set the SPTB_CV_PYTHON environment variable to a python.exe or install the CV runtime as described in the guide.",
         CvHostErrorCodes.BadRequest => "The CV request is invalid (paths must be absolute and the video file must exist).",
         CvHostErrorCodes.StartFailed => "The CV process could not be started.",
+        CvHostErrorCodes.Io => "A file could not be read or written (in use, access denied or a disk problem); the result was not imported into the project.",
         "usage" => "The CV run settings are invalid.",
         "model_hash_mismatch" => "A model file does not match the registered hash.",
         "decode_error" => "The video could not be decoded during the analysis (damaged frame).",

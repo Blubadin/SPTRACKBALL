@@ -1,5 +1,24 @@
 # Handoffs — lane core (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-03 — T15 (แก้ตามรีวิวแยก) — Claude Sonnet 5.5
+
+## แก้แล้ว (commit ต่อจาก f885687)
+- **B1 เทสต์ค้างแล้วแกว่ง:** `stall` ใน Python ปลอมส่งข้อความ hash/index/started ก่อน แล้วค่อยเปิดลูกและเขียน `pids.txt`; เทสต์ใช้ stall timeout 5 วิ รอ `CvStarted` และรอ `pids.txt` (ครบ 2 บรรทัด, timeout 30 วิ) ก่อนอ่าน PID ไม่ถือว่ามีไฟล์ตอนจบรัน
+- **S1:** `CvJob.Terminate()` จับ `ObjectDisposedException` (dispose พร้อมกันจาก finally ของตัวคุม) + เทสต์ terminate หลัง dispose
+- **S2:** `Process.Kill(entireProcessTree)` ใน `CvRun` ครอบ try/catch (`InvalidOperationException`/`Win32Exception`) `Completion` จะไม่ fault จากจุดนี้ (ไม่มีเทสต์: จำลองการแข่งกับการออกของโปรเซสไม่ได้แน่นอน)
+- **S3:** `CvImporter` แปลง `IOException`/`UnauthorizedAccessException` เป็น `Rejected` รหัส `CV-HOST-IO` (`CvHostErrorCodes.Io`) พร้อมข้อความไทย/อังกฤษใน `CvHostErrorText` + เทสต์ 2 เคส
+- **Nits:** ข้ามการเขียนไฟล์ `cancel` เมื่อโปรเซสออกแล้ว; เตือนใน XML doc ของ `CvRunner.Start` ว่า callback รันบน thread อ่าน stdout ห้ามบล็อก; ล้าง `PYTHONHOME`/`PYTHONPATH` ที่สืบทอดมาก่อนใส่ `ExtraEnvironment` (`BuildStartInfo` เป็น internal ให้เทสต์) + เทสต์; เทสต์ว่า hash/index progress อย่างเดียวกัน watchdog ไม่ฆ่าเกิน StallTimeout (scenario `hash_heartbeat`)
+
+## ไฟล์ที่เปลี่ยน
+`src/Sptb.CvHost/{CvJob,CvRun,CvRunner,CvImporter,CvHostErrors}.cs`, `tests/Sptb.CvHost.Tests/{RunnerFakeTests,ImporterTests}.cs`, `tests/Sptb.CvHost.Tests/FakeCv/sptb_cv/__main__.py`, `docs/plan/handoffs/core.md`
+
+## ทดสอบ
+- `verify.ps1` (worktree t15): VERIFY PASSED; Foundation 3/3, Desktop 165/165, CvHost 58 ผ่าน + 2 SKIPPED (CV จริง opt-in), Storage 60/60, Media 97 ผ่าน + 2 SKIPPED; log `%TEMP%\sptb-verify-20261203-212934.log`
+- เทสต์ค้าง (Release, `--no-build`) รัน 5 ครั้งติดกัน: PASS ทุกครั้ง (รันทีละครั้ง ไม่ได้ทดสอบภายใต้โหลดสูงเทียม)
+- Red-first: เขียนเทสต์ก่อนโค้ด; ก่อนแก้โค้ดโปรเจกต์เทสต์ compile ไม่ผ่าน (ยังไม่มี `CvHostErrorCodes.Io`, `BuildStartInfo` internal) จึงไม่ได้เห็นเทสต์รันแล้วล้มรายตัว; เทสต์ B1 ไม่ได้ทำให้ล้มซ้ำ (การแกว่งเกิดเฉพาะตอนโหลดสูง) NOT RUN
+
+---
+
 # Handoff — 2026-12-03 — T15 — Claude Sonnet 5.5
 
 ## ทำแล้ว

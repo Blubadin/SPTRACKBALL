@@ -9,7 +9,7 @@ public enum CvImportStatus
     /// <summary>The run is in the project.</summary>
     Imported,
 
-    /// <summary>Storage refused the run (<see cref="CvImportOutcome.ErrorCode"/> is its ST-* code); the project is unchanged.</summary>
+    /// <summary>Storage refused the run (<see cref="CvImportOutcome.ErrorCode"/> is its ST-* code) or the file system failed (<see cref="CvHostErrorCodes.Io"/>); the project is unchanged.</summary>
     Rejected,
 
     /// <summary>The run did not end completed or cancelled, so Storage was not asked.</summary>
@@ -25,7 +25,7 @@ public sealed record CvImportOutcome
     /// <summary>Storage's report when <see cref="Status"/> is <see cref="CvImportStatus.Imported"/>.</summary>
     public CvImportResult? Result { get; init; }
 
-    /// <summary>The ST-* code (<see cref="StorageErrorCodes"/>) when <see cref="Status"/> is <see cref="CvImportStatus.Rejected"/>; the UI maps it to its TH/EN text.</summary>
+    /// <summary>The ST-* code (<see cref="StorageErrorCodes"/>), or <see cref="CvHostErrorCodes.Io"/> for a file system error, when <see cref="Status"/> is <see cref="CvImportStatus.Rejected"/>; the UI maps it to its TH/EN text.</summary>
     public string? ErrorCode { get; init; }
 
     /// <summary>English diagnostic text.</summary>
@@ -75,6 +75,12 @@ public static class CvImporter
         catch (StorageException error)
         {
             return new CvImportOutcome { Status = CvImportStatus.Rejected, ErrorCode = error.Code, Message = error.Message };
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // Not a Storage refusal (those are StorageException): the file system failed under us (run folder, project file). The project is unchanged
+            // because the import is one transaction; the UI shows the text of CvHostErrorCodes.Io.
+            return new CvImportOutcome { Status = CvImportStatus.Rejected, ErrorCode = CvHostErrorCodes.Io, Message = error.Message };
         }
     }
 }

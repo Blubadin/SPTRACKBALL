@@ -160,7 +160,7 @@ public sealed class CvRun : IAsyncDisposable
         _ => throw new ArgumentOutOfRangeException(nameof(device)),
     };
 
-    private static ProcessStartInfo BuildStartInfo(string python, CvRunRequest request)
+    internal static ProcessStartInfo BuildStartInfo(string python, CvRunRequest request)
     {
         var info = new ProcessStartInfo(python)
         {
@@ -188,6 +188,10 @@ public sealed class CvRun : IAsyncDisposable
         info.ArgumentList.Add(DeviceName(request.Device));
         if (request.Resume) info.ArgumentList.Add("--resume");
 
+        // An interpreter chosen by us must not be redirected by the user's shell: a stale PYTHONHOME or PYTHONPATH can break it or load other code.
+        // A developer checkout sets them explicitly through ExtraEnvironment, applied below.
+        info.Environment.Remove("PYTHONHOME");
+        info.Environment.Remove("PYTHONPATH");
         info.Environment["PYTHONIOENCODING"] = "utf-8";
         info.Environment["PYTHONUTF8"] = "1";
         foreach (var (key, value) in request.ExtraEnvironment ?? new Dictionary<string, string>())
@@ -252,7 +256,16 @@ public sealed class CvRun : IAsyncDisposable
                 _job.Terminate();
                 if (await Task.WhenAny(exited, Task.Delay(TimeSpan.FromSeconds(10))).ConfigureAwait(false) != exited)
                 {
-                    _process.Kill(entireProcessTree: true);
+                    try
+                    {
+                        _process.Kill(entireProcessTree: true);
+                    }
+                    catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
+                    {
+                        // Already gone (race with exit) or access denied; the wait below decides, Completion must not fault here.
+                        Debug.WriteLine("Process.Kill failed: " + error.Message);
+                    }
+
                     await _process.WaitForExitAsync().ConfigureAwait(false);
                 }
             }
@@ -280,6 +293,8 @@ public sealed class CvRun : IAsyncDisposable
 
     private void SendCancel()
     {
+        if (_process.HasExited) return; // nothing to stop; a cancel file in the result folder would only confuse a later --resume
+
         try
         {
             _process.StandardInput.WriteLine("cancel");

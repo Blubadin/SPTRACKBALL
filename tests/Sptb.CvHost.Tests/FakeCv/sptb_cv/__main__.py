@@ -86,7 +86,8 @@ def main():
     out = opts["out"]
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, "args.json"), "w", encoding="utf-8") as f:
-        json.dump({"argv": sys.argv[1:], "cwd": os.getcwd(), "mark": os.environ.get("SPTB_FAKE_MARK")}, f)
+        json.dump({"argv": sys.argv[1:], "cwd": os.getcwd(), "mark": os.environ.get("SPTB_FAKE_MARK"),
+                   "pythonhome": os.environ.get("PYTHONHOME"), "pythonpath": os.environ.get("PYTHONPATH")}, f)
     scenario = os.environ.get("SPTB_FAKE_SCENARIO", "ok")
 
     if scenario == "ok":
@@ -119,9 +120,22 @@ def main():
         return 0
 
     if scenario == "stall":
-        spawn_grandchild(out)
+        # Messages first, then the grandchild: the host's stall clock runs from launch, and starting a second interpreter can take
+        # seconds on a loaded machine, so the test waits for pids.txt (written last) instead of racing it.
         hash_index_started(opts)
+        spawn_grandchild(out)
         time.sleep(120)  # silent: no heartbeat
+        return 0
+
+    if scenario == "hash_heartbeat":
+        # Only hash/index progress for longer than the host's stall timeout, then the normal end: those messages alone must keep the watchdog quiet.
+        for i in range(12):
+            emit({"type": "progress", "stage": "hash", "done": i, "total": 12})
+            time.sleep(0.5)
+        emit({"type": "progress", "stage": "index", "done": 60, "total": 60})
+        emit({"type": "started", "contract": "cv-io-v1", "video_id": "ab" * 32, "total_frames": 60,
+              "device": "cpu", "providers": ["CPUExecutionProvider"], "resume_from": 0})
+        emit({"type": "completed", "out_dir": out, "frames_done": 60, "elapsed_s": 6.0})
         return 0
 
     if scenario in ("cancel", "cancel_ignored"):

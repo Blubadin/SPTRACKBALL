@@ -146,6 +146,27 @@ public sealed class ImporterTests : IDisposable
         Assert.Empty(store.ListCvRuns(VideoId.Parse(VideoHex)));
     }
 
+    [Theory]
+    [InlineData(typeof(IOException))]
+    [InlineData(typeof(UnauthorizedAccessException))]
+    public async Task A_file_system_error_during_import_comes_back_as_a_host_io_rejection_not_an_exception(Type exceptionType)
+    {
+        var failure = (Exception)Activator.CreateInstance(exceptionType, "disk said no")!;
+        var outcome = await CvImporter.ImportAsync(
+            (_, _, _, _, _) => throw failure,
+            Video(),
+            Result(CvRunOutcomeKind.Completed, WriteManifest("completed")),
+            NoTeams,
+            "test",
+            CancellationToken.None);
+
+        Assert.Equal(CvImportStatus.Rejected, outcome.Status);
+        Assert.Equal(CvHostErrorCodes.Io, outcome.ErrorCode);
+        Assert.Contains("disk said no", outcome.Message, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrWhiteSpace(CvHostErrorText.Thai(CvHostErrorCodes.Io)));
+        Assert.False(string.IsNullOrWhiteSpace(CvHostErrorText.English(CvHostErrorCodes.Io)));
+    }
+
     [Fact]
     public async Task A_cancelled_run_cannot_be_imported_until_the_app_decoded_the_whole_file()
     {

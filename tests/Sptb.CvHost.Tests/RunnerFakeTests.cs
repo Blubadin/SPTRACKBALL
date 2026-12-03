@@ -54,6 +54,28 @@ public sealed class RunnerFakeTests : IDisposable
         return [.. text.Select(line => int.Parse(line.Split(' ')[1], System.Globalization.CultureInfo.InvariantCulture))];
     }
 
+    /// <summary>Waits (up to <paramref name="seconds"/>) for the fake to have written a complete pids.txt (self and child), then returns the pids.</summary>
+    private static async Task<int[]> WaitForPidsAsync(string outDir, double seconds = 30)
+    {
+        var path = Path.Combine(outDir, "pids.txt");
+        var clock = Stopwatch.StartNew();
+        while (clock.Elapsed.TotalSeconds < seconds)
+        {
+            try
+            {
+                if (File.Exists(path) && File.ReadAllLines(path).Length >= 2) return ReadPids(outDir);
+            }
+            catch (IOException)
+            {
+                // the fake is still writing it
+            }
+
+            await Task.Delay(50);
+        }
+
+        throw new TimeoutException($"pids.txt did not appear in {outDir} within {seconds} s.");
+    }
+
     internal static void AssertGone(IEnumerable<int> pids, double seconds = 10)
     {
         var clock = Stopwatch.StartNew();
@@ -152,17 +174,35 @@ public sealed class RunnerFakeTests : IDisposable
     [PythonFact]
     public async Task A_silent_process_is_declared_stalled_and_the_whole_tree_is_killed()
     {
+        // The timeout is generous on purpose: its clock runs from launch, and under parallel test load Python may take seconds to start.
+        const double stall = 5;
         var log = new EventLog();
         var clock = Stopwatch.StartNew();
-        var result = await WithinAsync(CvRunner.RunAsync(Request("stall"), Options(stall: 1.5), log), 30);
+        var task = CvRunner.RunAsync(Request("stall"), Options(stall: stall), log);
+
+        // The fake writes pids.txt last (after its first messages); wait for it instead of assuming it exists when the run ends.
+        await log.WaitForAsync<CvStarted>();
+        var result = await WithinAsync(task, 40);
 
         Assert.Equal(CvRunOutcomeKind.Stalled, result.Kind);
         Assert.Equal("stalled", result.FailureCode);
         Assert.False(result.IsImportable);
-        Assert.True(clock.Elapsed.TotalSeconds < 25, "stall detection took too long");
+        Assert.True(clock.Elapsed.TotalSeconds < 35, "stall detection took too long");
         var stalled = Assert.Single(log.Events.OfType<CvStalled>());
-        Assert.True(stalled.SilentSeconds >= 1.5);
-        AssertGone(ReadPids(result));
+        Assert.True(stalled.SilentSeconds >= stall);
+        AssertGone(await WaitForPidsAsync(result.OutDir));
+    }
+
+    [PythonFact]
+    public async Task Hash_and_index_progress_alone_keep_the_stall_watchdog_quiet()
+    {
+        // 12 hash messages 0.5 s apart (6 s in all) against a 3 s stall timeout: only the messages themselves keep the run alive.
+        var log = new EventLog();
+        var result = await WithinAsync(CvRunner.RunAsync(Request("hash_heartbeat"), Options(stall: 3), log), 60);
+
+        Assert.Equal(CvRunOutcomeKind.Completed, result.Kind);
+        Assert.Empty(log.Events.OfType<CvStalled>());
+        Assert.Equal(12, log.Events.OfType<CvProgress>().Count(p => p.Stage == "hash"));
     }
 
     [PythonFact]
@@ -292,6 +332,42 @@ public sealed class RunnerFakeTests : IDisposable
         var pids = ReadPids(run.Layout.OutDir);
         await run.DisposeAsync();
         AssertGone(pids.Append(run.ProcessId));
+    }
+
+    [Fact]
+    public void Inherited_PYTHONHOME_and_PYTHONPATH_are_not_passed_to_the_cv_unless_the_request_sets_them()
+    {
+        var oldHome = Environment.GetEnvironmentVariable("PYTHONHOME");
+        var oldPath = Environment.GetEnvironmentVariable("PYTHONPATH");
+        try
+        {
+            Environment.SetEnvironmentVariable("PYTHONHOME", @"C:\inherited\home");
+            Environment.SetEnvironmentVariable("PYTHONPATH", @"C:\inherited\path");
+
+            var plain = CvRun.BuildStartInfo(@"C:\python\python.exe", Request("ok") with { ExtraEnvironment = null });
+            Assert.False(plain.Environment.ContainsKey("PYTHONHOME"));
+            Assert.False(plain.Environment.ContainsKey("PYTHONPATH"));
+            Assert.Equal("utf-8", plain.Environment["PYTHONIOENCODING"]);
+
+            var explicitly = CvRun.BuildStartInfo(
+                @"C:\python\python.exe",
+                Request("ok") with { ExtraEnvironment = new Dictionary<string, string> { ["PYTHONPATH"] = @"C:\dev\cv", ["PYTHONHOME"] = @"C:\dev\py" } });
+            Assert.Equal(@"C:\dev\cv", explicitly.Environment["PYTHONPATH"]);
+            Assert.Equal(@"C:\dev\py", explicitly.Environment["PYTHONHOME"]);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PYTHONHOME", oldHome);
+            Environment.SetEnvironmentVariable("PYTHONPATH", oldPath);
+        }
+    }
+
+    [Fact]
+    public void Terminating_a_job_that_is_already_disposed_does_not_throw()
+    {
+        var job = CvJob.Create();
+        job.Dispose();
+        job.Terminate();
     }
 
     [Fact]

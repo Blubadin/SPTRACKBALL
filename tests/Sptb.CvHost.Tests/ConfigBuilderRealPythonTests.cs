@@ -105,33 +105,27 @@ public sealed class ConfigBuilderRealPythonTests : IDisposable
     public void The_real_cv_accepts_a_config_with_every_option_set_and_reads_the_same_values()
     {
         var anchors = Path.Combine(_temp.Path, "anchors.json");
+        var orientation = Path.Combine(_temp.Path, "orientation.json");
         var options = new CvConfigOptions
         {
             Detector = new CvDetectorOptions { Model = "yolox-s", Strategy = CvDetectorStrategy.Tiled, Tiles = CvTiles.Grid(1, 2), MinScore = 0.2, Batch = CvBatch.Of(2), DetectStride = 2 },
             Tracker = new CvTrackerOptions { Name = CvTrackerName.BotSort, OpThreshold = 0.6, LowConfThreshold = 0.3, LostBuffer = 30, MinConsec = 3 },
             PitchPolygon = [new CvPoint(0, 120), new CvPoint(1280, 120), new CvPoint(1280, 384.5), new CvPoint(0, 384)],
-            Team = new CvTeamOptions
-            {
-                Enabled = true,
-                References = new CvTeamReferences
-                {
-                    A = new CvTeamKit(new CvRgb(200, 10, 20), new CvRgb(1, 2, 3)),
-                    B = new CvTeamKit(new CvRgb(0, 0, 255), null),
-                    Referee = [new CvRgb(255, 255, 0)],
-                },
-            },
+            Team = CvTeamOptions.WithKits(new CvTeamKit(new CvRgb(200, 10, 20), new CvRgb(1, 2, 3)), new CvTeamKit(new CvRgb(0, 0, 255), null), [new CvRgb(255, 255, 0)]),
             Frames = new CvFrameRange(5, 40),
             CheckpointEvery = 10,
             Camera = new CvCameraOptions
             {
                 Mode = CvCameraMode.Moving,
                 AnchorsPath = anchors,
+                OrientationPath = orientation,
                 FarGoal = CvFarGoal.G1,
                 Tracking = CvCameraTracking.BotsortCmc,
                 PitchBoxM = 3.5,
                 PitchLengthM = 100,
                 PitchWidthM = 64.5,
                 PitchStatus = CvPitchStatus.Confirmed,
+                Params = new Dictionary<string, double> { ["min_inliers"] = 30, ["ok_residual_px"] = 5.5 },
             },
         };
 
@@ -163,5 +157,32 @@ public sealed class ConfigBuilderRealPythonTests : IDisposable
         Assert.Equal(3.5, camera.GetProperty("pitch_box_m").GetDouble());
         Assert.Equal("confirmed", camera.GetProperty("pitch").GetProperty("status").GetString());
         Assert.Equal(64.5, camera.GetProperty("pitch").GetProperty("width_m").GetDouble());
+        Assert.Equal(orientation, camera.GetProperty("orientation").GetString());
+        Assert.Equal(30, camera.GetProperty("params").GetProperty("min_inliers").GetDouble());
+        Assert.Equal(5.5, camera.GetProperty("params").GetProperty("ok_residual_px").GetDouble());
+    }
+
+    [RealPythonConfigFact]
+    public void The_real_cv_reads_null_references_and_both_batch_booleans()
+    {
+        var withNulls = CvConfigBuilder.Build(Video(), new CvConfigOptions
+        {
+            Detector = new CvDetectorOptions { Batch = CvBatch.On },
+            Team = CvTeamOptions.WithKits(new CvTeamKit(new CvRgb(1, 2, 3)), null, null),
+        });
+        var batchOff = CvConfigBuilder.Build(Video(), new CvConfigOptions { Detector = new CvDetectorOptions { Batch = CvBatch.Off } });
+        var result = Load(withNulls, batchOff);
+
+        var first = result[Path.Combine(_temp.Path, "config-0.json")];
+        Assert.True(first.GetProperty("ok").GetBoolean(), first.ToString());
+        var references = first.GetProperty("effective").GetProperty("team").GetProperty("references");
+        Assert.Equal([1, 2, 3], references.GetProperty("a").GetProperty("kit").EnumerateArray().Select(c => c.GetInt32()));
+        Assert.Equal(JsonValueKind.Null, references.GetProperty("b").ValueKind);        // b = null stays null
+        Assert.Equal(0, references.GetProperty("referee").GetArrayLength());            // referee = null: the CV reads it as an empty list
+        Assert.Equal(JsonValueKind.True, first.GetProperty("effective").GetProperty("detector").GetProperty("batch").ValueKind);
+
+        var second = result[Path.Combine(_temp.Path, "config-1.json")];
+        Assert.True(second.GetProperty("ok").GetBoolean(), second.ToString());
+        Assert.Equal(JsonValueKind.False, second.GetProperty("effective").GetProperty("detector").GetProperty("batch").ValueKind);
     }
 }

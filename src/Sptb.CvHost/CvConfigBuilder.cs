@@ -135,11 +135,19 @@ public static class CvConfigBuilder
         return array;
     }
 
-    private static JsonObject Team(CvTeamOptions team) => new()
+    private static JsonObject Team(CvTeamOptions team)
     {
-        ["enabled"] = team.Enabled ?? false,
-        ["references"] = team.References is { } references ? References(references) : null,
-    };
+        if (team.References is not null && team.Enabled != true)
+        {
+            throw Bad("team.references is set but team.enabled is not true; the CV would ignore the colours (use CvTeamOptions.WithKits).");
+        }
+
+        return new JsonObject
+        {
+            ["enabled"] = team.Enabled ?? false,
+            ["references"] = team.References is { } references ? References(references) : null,
+        };
+    }
 
     private static JsonObject References(CvTeamReferences references) => new()
     {

@@ -133,7 +133,7 @@ public sealed class ConfigBuilderTests : IDisposable
                 PitchLengthM = 100,
                 PitchWidthM = 64.5,
                 PitchStatus = CvPitchStatus.Confirmed,
-                Params = new Dictionary<string, double> { ["min_inliers"] = 12 },
+                Params = new Dictionary<string, double> { ["ok_residual_px"] = 5.5 },
             },
         };
 
@@ -174,7 +174,7 @@ public sealed class ConfigBuilderTests : IDisposable
         Assert.Equal(100, camera.GetProperty("pitch").GetProperty("length_m").GetDouble());
         Assert.Equal(64.5, camera.GetProperty("pitch").GetProperty("width_m").GetDouble());
         Assert.Equal("confirmed", camera.GetProperty("pitch").GetProperty("status").GetString());
-        Assert.Equal(12, camera.GetProperty("params").GetProperty("min_inliers").GetDouble());
+        Assert.Equal(5.5, camera.GetProperty("params").GetProperty("ok_residual_px").GetDouble());
     }
 
     [Fact]
@@ -228,6 +228,51 @@ public sealed class ConfigBuilderTests : IDisposable
         Assert.Equal(JsonValueKind.Null, references.GetProperty("referee").ValueKind);
     }
 
+    [Fact]
+    public void Team_colours_without_team_detection_on_are_refused_and_WithKits_sets_both()
+    {
+        var references = new CvTeamReferences { A = new CvTeamKit(new CvRgb(1, 2, 3)) };
+        foreach (var team in new[] { new CvTeamOptions { References = references }, new CvTeamOptions { Enabled = false, References = references } })
+        {
+            var error = Assert.Throws<CvHostException>(() => CvConfigBuilder.Build(Video(), new CvConfigOptions { Team = team }));
+            Assert.Equal(CvHostErrorCodes.BadConfig, error.Code);
+        }
+
+        var built = Parse(CvConfigBuilder.Build(Video(), new CvConfigOptions
+        {
+            Team = CvTeamOptions.WithKits(new CvTeamKit(new CvRgb(1, 2, 3), new CvRgb(4, 5, 6)), null, [new CvRgb(7, 8, 9)]),
+        })).GetProperty("team");
+        Assert.True(built.GetProperty("enabled").GetBoolean());
+        Assert.Equal([4, 5, 6], built.GetProperty("references").GetProperty("a").GetProperty("goalkeeper").EnumerateArray().Select(c => c.GetInt32()));
+        Assert.Equal(JsonValueKind.Null, built.GetProperty("references").GetProperty("b").ValueKind);
+        Assert.Equal([7, 8, 9], built.GetProperty("references").GetProperty("referee")[0].EnumerateArray().Select(c => c.GetInt32()));
+
+        // enabled without colours stays legal (the CV clusters the colours itself)
+        var onlyEnabled = Parse(CvConfigBuilder.Build(Video(), new CvConfigOptions { Team = new CvTeamOptions { Enabled = true } })).GetProperty("team");
+        Assert.True(onlyEnabled.GetProperty("enabled").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, onlyEnabled.GetProperty("references").ValueKind);
+    }
+
+    [Fact]
+    public void Values_below_their_minimum_are_refused_and_the_minimum_itself_is_accepted()
+    {
+        (CvConfigOptions Bad, CvConfigOptions Edge)[] cases =
+        [
+            (new() { Tracker = new CvTrackerOptions { LostBuffer = -1 } }, new() { Tracker = new CvTrackerOptions { LostBuffer = 0 } }),
+            (new() { Tracker = new CvTrackerOptions { MinConsec = 0 } }, new() { Tracker = new CvTrackerOptions { MinConsec = 1 } }),
+            (new() { Detector = new CvDetectorOptions { DetectStride = 0 } }, new() { Detector = new CvDetectorOptions { DetectStride = 1 } }),
+            (new() { Detector = new CvDetectorOptions { Tiles = CvTiles.Grid(0, 3) } }, new() { Detector = new CvDetectorOptions { Tiles = CvTiles.Grid(1, 3) } }),
+            (new() { Detector = new CvDetectorOptions { Tiles = CvTiles.Grid(2, 0) } }, new() { Detector = new CvDetectorOptions { Tiles = CvTiles.Grid(2, 1) } }),
+            (new() { Detector = new CvDetectorOptions { Batch = CvBatch.Of(0) } }, new() { Detector = new CvDetectorOptions { Batch = CvBatch.Of(1) } }),
+            (new() { CheckpointEvery = 0 }, new() { CheckpointEvery = 1 }),
+        ];
+        foreach (var (bad, edge) in cases)
+        {
+            var error = Assert.Throws<CvHostException>(() => CvConfigBuilder.Build(Video(), bad));
+            Assert.Equal(CvHostErrorCodes.BadConfig, error.Code);
+            Assert.NotEmpty(CvConfigBuilder.Build(Video(), edge));
+        }
+    }
     // ---- frame range -----------------------------------------------------------------------------------------------------------------
 
     [Fact]

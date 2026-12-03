@@ -28,11 +28,18 @@ public sealed record CvTeamReferences
 /// <summary><c>team</c> of the config.</summary>
 public sealed record CvTeamOptions
 {
-    /// <summary><c>team.enabled</c>; the contract default is false. References are written as given even when this is false (the CV then ignores them), so set both together.</summary>
+    /// <summary><c>team.enabled</c>; the contract default is false. Setting <see cref="References"/> while this is not true is refused (<see cref="CvHostErrorCodes.BadConfig"/>): the CV would silently ignore the colours. <see cref="WithKits"/> sets both.</summary>
     public bool? Enabled { get; init; }
 
     /// <summary><c>team.references</c>; null = let the CV cluster the colours itself.</summary>
     public CvTeamReferences? References { get; init; }
+
+    /// <summary>Team detection on, with the colours a person picked (sets <see cref="Enabled"/> and <see cref="References"/> together).</summary>
+    public static CvTeamOptions WithKits(CvTeamKit? a, CvTeamKit? b, IReadOnlyList<CvRgb>? referee = null) => new()
+    {
+        Enabled = true,
+        References = new CvTeamReferences { A = a, B = b, Referee = referee },
+    };
 }
 
 /// <summary><c>frames</c> of the config: first frame and last frame, both inclusive and counted like the app's frame index (cv-io-v1 §3).</summary>

@@ -1,5 +1,21 @@
 # Handoffs — lane core (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-03 — T15-UIa (แก้ตามรีวิว) — Claude Sonnet 5.5
+
+## แก้แล้ว (commit ใหม่ต่อจาก 2072043)
+- **สีเสื้อต้องเปิดตรวจทีม:** `References` ตั้งไว้แต่ `Enabled` ไม่ใช่ true → `CV-BAD-CONFIG`; เพิ่ม `CvTeamOptions.WithKits(a, b, referee)` ตั้งคู่กัน (เทสต์ 1 ตัวครอบทั้งสองอย่าง + กรณี Enabled อย่างเดียวไม่มีสียังใช้ได้) ส่วนโค้ดแก้ก่อนเขียนเทสต์ จึงไม่ได้เห็นเทสต์ข้อนี้ล้มก่อนแก้
+- **เทสต์ Python จริงเพิ่ม:** `camera.orientation`, `camera.params` (`min_inliers`, `ok_residual_px` ซึ่งเป็นฟิลด์จริงของ `CameraParams` ใน `cv/src/sptb_cv/camera/tracker.py`), `team.references.b = null`, `referee = null` (CV อ่านเป็นลิสต์ว่าง), `detector.batch` เป็น true และ false
+- **หมายเหตุ:** `min_inliers` ในเทสต์เดิมเป็นฟิลด์จริงอยู่แล้ว (ไม่ใช่ชื่อปลอม) แต่เปลี่ยนเทสต์ `Every_option` เป็น `ok_residual_px` ตามที่ขอ
+- **เทสต์ขั้นต่ำ:** `lost_buffer` (-1 ล้ม, 0 ผ่าน), `min_consec` (0/1), `detect_stride` (0/1), `Tiles.Grid(0,3)` และ `Grid(2,0)` (ล้ม; `Grid(1,3)`/`Grid(2,1)` ผ่าน), `Batch.Of(0)`/`Of(1)`, `checkpoint_every` (0/1)
+- แก้ตารางทดสอบด้านล่างเป็น Release
+
+## ทดสอบ (รอบแก้)
+- CvHost Release: 70 ผ่าน, 5 SKIPPED (opt-in)
+- opt-in Python จริง (`SPTB_CVHOST_REAL_TESTS=1`, Release): ConfigBuilder 15/15 รวมเทสต์ Python จริง 3 ตัว
+- verify.ps1 (ถือ lock): VERIFY PASSED — Foundation 3/3, Desktop 165/165, CvHost 70 + 5 SKIPPED, Storage 60/60, Media 97 + 2 SKIPPED; log `%TEMP%\sptb-verify-20261203-222313.log`
+
+---
+
 # Handoff — 2026-12-03 — T15-UIa — Claude Sonnet 5.5
 
 ## ทำแล้ว
@@ -24,7 +40,7 @@
 | คำสั่ง/ขั้นตอน | เครื่อง | ผล |
 |---|---|---|
 | Red-first: เขียน `ConfigBuilderTests` ก่อน แล้ว build โปรเจกต์เทสต์ | เครื่องบลู | ล้ม (compile error: ไม่มี `CvConfigBuilder`, `CvBatch`, ฯลฯ) ก่อนเขียนโค้ด |
-| `dotnet test tests/Sptb.CvHost.Tests` (Debug) เฉพาะ ConfigBuilder + ParserAndLocator | เครื่องบลู | PASS 10, SKIPPED 2 (opt-in) |
+| `dotnet test tests/Sptb.CvHost.Tests` (Release) เฉพาะ ConfigBuilder + ParserAndLocator | เครื่องบลู | PASS 10, SKIPPED 2 (opt-in) |
 | `SPTB_CVHOST_REAL_TESTS=1` เทสต์ `ConfigBuilderRealPythonTests` 2 ตัว กับ `C:\SPTRACKBALL_WT\t03\cv\.venv\Scripts\python.exe` + `PYTHONPATH=C:\SPTRACKBALL\cv\src` (โหลดด้วย `sptb_cv.cvio.config.parse_config` จริง ไม่รัน CV) | เครื่องบลู | PASS 2/2 (config ค่าเริ่มต้นถูกอ่านเป็นค่าเริ่มต้นของ CV ตรงทุกช่อง ยกเว้น `pitch_box_m`/`params` ที่ไม่เขียน; config ตั้งครบทุกช่องถูกอ่านเป็นค่าเดียวกัน) |
 | `powershell -NoProfile -File scripts/verify.ps1` (ถือ lock `.verify-lock`, ปล่อยแล้ว) | เครื่องบลู | VERIFY PASSED: Foundation 3/3, Desktop 165/165, CvHost 68 ผ่าน + 4 SKIPPED (opt-in CV จริง 2 + opt-in Python config 2), Storage 60/60, Media 97 ผ่าน + 2 SKIPPED; log `%TEMP%\sptb-verify-20261203-220039.log` |
 | `verify.ps1` รันเทสต์ opt-in ของ Python จริง | – | NOT RUN (ใน verify ไม่ตั้ง `SPTB_CVHOST_REAL_TESTS`; รันแยกข้างบนแล้ว) |

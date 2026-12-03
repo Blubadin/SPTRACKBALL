@@ -31,6 +31,7 @@ from sptb_cv.detect.onnx_detector import DETECTOR_SPECS
 from sptb_cv.track.interpolate import INTERPOLATION_DECAY, interpolate_between
 from sptb_cv.team import TeamAccumulator, TeamParams, classify_tracks, teams_table
 from sptb_cv.team.accumulate import MAX_SAMPLES, OVERLAP_SKIP, SAMPLE_EVERY
+from sptb_cv.team.features import describe_colour_rule
 from sptb_cv.track.runners import OnlineTracker, TrackerConfig
 
 RESULT_DIRS = ("detections", "tracks", "teams", "ball", "checkpoint")
@@ -511,10 +512,7 @@ class Run:
                         "every_n_detected_frames_per_track": SAMPLE_EVERY, "max_samples_per_track": MAX_SAMPLES,
                         "skip_if_box_covered_by_others_over": OVERLAP_SKIP,
                     },
-                    "colour": (
-                        "median CIELAB of non-grass pixels in the upper half of the box, trimmed 15% on each side; "
-                        "per track: median over its samples"
-                    ),
+                    "colour": describe_colour_rule(),
                     "output_rule": (
                         "teams/ is written once when the run ends (completed or cancelled): one row per track seen; "
                         "role/team `unknown` when the evidence is not enough"

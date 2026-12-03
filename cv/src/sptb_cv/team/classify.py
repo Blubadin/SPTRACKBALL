@@ -35,8 +35,8 @@ class TeamParams:
     min_samples: int = 3  # colour samples a track needs before it is judged
     weight_cap: int = 40  # a track weighs min(samples, cap) in the clustering
     min_cluster_tracks: int = 4  # tracks needed to look for two teams
-    min_team_share: float = 0.2  # a team cluster holds at least this share of the clustering weight
-    min_centre_sep: float = 14.0  # CIELAB distance between the team centres
+    min_team_share: float = 0.3  # a team cluster holds at least this share of the clustering weight
+    min_centre_sep: float = 14.0  # distance between the team centres (in the decision space; HSV feature is scaled to CIELAB-like units)
     min_sep_ratio: float = 2.0  # centre distance / (spread a + spread b) along the axis between them
     outlier_floor: float = 12.0  # a track farther than max(floor, frac * distance between the centres) from both
     outlier_sep_frac: float = 0.75  # centres is a special one (referee / keeper / other)
@@ -54,8 +54,7 @@ class TeamParams:
     half_offset: float = 0.15  # a narrower group whose mean x is this far from the middle keeps to one half: keeper
     in_pitch_min: float = 0.5  # share of samples with a foot point inside the pitch polygon
     ref_radius: float = 20.0  # a track closer than this to a human-picked colour takes that colour's role
-    gk_side_min_gap: float = 0.05  # team x-gap (fraction of range) needed to guess a goalkeeper's team from its side
-    gk_side_conf_cap: float = 0.6
+    max_referee_share: float = 0.12  # a referee colour group holding more of the clustering weight is not a referee
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -277,6 +276,21 @@ def classify_tracks(
             r_out = p.ref_radius
             valid = True
             names = ["a", "b"]
+        elif len(kits) == 1 and len(cluster_set) >= 2:
+            # one human kit colour: it is team T's centre (refined from the tracks it claimed); the other team's centre
+            # starts at the far half of the remaining tracks, then both are refit together
+            (only_team, only_lab), = kits.items()
+            claimed = [q for q in judged if q.tid in done_ref_players and results[q.tid].team == only_team]
+            c_t = np.average([q.median for q in claimed], axis=0, weights=[q.weight for q in claimed]) if claimed else only_lab
+            dist = np.linalg.norm(X - c_t, axis=1)
+            far = dist >= np.median(dist)
+            c_o = np.average(X[far], axis=0, weights=w[far])
+            X_all = np.vstack([X] + [q.median[None, :] for q in claimed])
+            w_all = np.concatenate([w, [q.weight for q in claimed]])
+            centres, r_out = _fit_centres(X_all, w_all, p, np.vstack([c_t, c_o]))
+            sep, ratio = _separation(centres, X_all, w_all, r_out)
+            valid = sep >= p.min_centre_sep and ratio >= p.min_sep_ratio
+            names = [only_team, "b" if only_team == "a" else "a"]
         elif len(cluster_set) >= p.min_cluster_tracks and len(np.unique(X, axis=0)) >= 2:
             centres, r_out = _fit_centres(X, w, p, None)
             sep, ratio = _separation(centres, X, w, r_out)
@@ -298,16 +312,6 @@ def classify_tracks(
     else:
         x_lo, x_hi = 0.0, 0.0
     span = x_hi - x_lo
-
-    def _in_end(foot_x: np.ndarray) -> np.ndarray:
-        rel = (foot_x - x_lo) / span
-        return (rel <= p.end_zone) | (rel >= 1.0 - p.end_zone)
-
-    def side_of(q: _Prep) -> float:
-        return float(np.mean((q.foot_x - x_lo) / span)) if span > 0 and len(q.foot_x) else 0.5
-
-    # team side means (players found so far) for the weak goalkeeper-team guess
-    team_x: dict[str, list[float]] = {"a": [], "b": []}
 
     assigned: list[tuple[_Prep, str, str, float]] = []
     outliers: list[_Prep] = []
@@ -332,19 +336,12 @@ def classify_tracks(
             continue
         conf = margin * vote * _support(q.n, p)
         assigned.append((q, "player", names[near], conf))
-        team_x[names[near]].extend(((q.foot_x - x_lo) / span).tolist() if span > 0 else [])
-    for tid in done_ref_players:
-        q = next(z for z in preps if z.tid == tid)
-        team = results[tid].team
-        if team in team_x and span > 0:
-            team_x[team].extend(((q.foot_x - x_lo) / span).tolist())
     for q, role, team, conf in assigned:
         put(q, role, team, conf)
 
-    mean_x = {t: float(np.mean(v)) for t, v in team_x.items() if len(v) >= 20}
-
     # special tracks: group by colour, then decide per group (a keeper's fragments, the referee's fragments)
     groups: list[dict[str, Any]] = []
+    total_weight = sum(q.weight for q in judged)
     for q in sorted(outliers, key=lambda z: (-z.weight, z.tid)):
         if q.in_pitch_frac is not None and q.in_pitch_frac < p.in_pitch_min:
             put(q, "other", "none", 0.5 * _support(q.n, p))
@@ -375,7 +372,9 @@ def classify_tracks(
         elif end_share >= p.end_frac_min:
             kind = "goalkeeper"
         elif x_std >= p.referee_std_min:
-            kind = "referee"  # covers a wide stretch of the pitch like play does
+            # covers a wide stretch of the pitch like play does; but a referee (plus linesmen) is only a few people:
+            # a colour group with a big share of all the weight is a lighting split or third colour mode of a team
+            kind = "referee" if g["w"] / max(total_weight, 1e-9) <= p.max_referee_share else "unknown"
         elif abs(x_mean - 0.5) >= p.half_offset:
             kind = "goalkeeper"  # narrow footprint away from the middle: a keeper
         else:
@@ -387,15 +386,9 @@ def classify_tracks(
             if kind == "unknown" or near_group < p.min_vote:
                 put(q, "unknown", "unknown", 0.0)
             elif kind == "goalkeeper":
-                team, conf = "unknown", 0.0
-                if len(mean_x) == 2:
-                    gap = mean_x["b"] - mean_x["a"]
-                    if abs(gap) >= p.gk_side_min_gap:
-                        left_team = "a" if gap > 0 else "b"
-                        right_team = "b" if gap > 0 else "a"
-                        team = left_team if side_of(q) < 0.5 else right_team
-                        conf = min(p.gk_side_conf_cap, abs(gap) / (2 * p.end_zone)) * support
-                put(q, "goalkeeper", team, conf if team != "unknown" else 0.7 * support * near_group)
+                # the keeper's team is only named from a human-picked goalkeeper colour (handled above); a guess from
+                # which side the teams play on was no better than chance on a 4-minute clip
+                put(q, "goalkeeper", "unknown", 0.7 * support * near_group)
             elif kind == "other":
                 put(q, "other", "none", 0.7 * support * near_group)
             elif near_group < p.referee_min_vote:

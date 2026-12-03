@@ -1,11 +1,16 @@
-"""Per-box shirt colour: torso crop, grass removal in HSV, median colour in CIELAB (T14)."""
+"""Per-box shirt colour: window of the box, grass removal in HSV, median colour (T14).
+
+Known limit: pixels whose hue is green (H 35..90 with some saturation and brightness) are removed as pitch grass, so a
+team or keeper in a GREEN kit loses most of its shirt pixels; such tracks end with too few pixels (no colour sample,
+role/team `unknown`) or with the colour of what is left (socks, skin). Give those teams a human reference colour and
+check the result by eye; the grass range is not adapted per clip."""
 
 from __future__ import annotations
 
 import cv2
 import numpy as np
 
-# Defaults chosen on the tuning clips (cv/benchmarks/T14/report.md section 2). OpenCV HSV: H 0..179, S/V 0..255.
+# Defaults chosen on the tuning clips (see the T14 section of docs/plan/handoffs/cv.md). OpenCV HSV: H 0..179, S/V 0..255.
 # Region of the box that is read: rows 20%..80% of the box height (shirt and the top of the shorts; the head and the
 # socks are left out), columns trimmed 20% on each side. The capsule's first idea (upper half, 15% trim) scored lower
 # on all three labelled tuning clips.
@@ -81,3 +86,14 @@ def crop_colour(bgr: np.ndarray, box: np.ndarray) -> np.ndarray | None:
     """Median CIELAB (L, a, b) of the non-grass pixels of one box's window; None when there is not enough to judge."""
     got = crop_features(bgr, box)
     return None if got is None else got[0]
+
+
+def describe_colour_rule() -> str:
+    """The colour rule as written to manifest.json, built from the constants above so it cannot go stale."""
+    return (
+        f"per box: window = rows {Y_LO:.0%}..{Y_HI:.0%} of the box height, columns trimmed {X_TRIM:.0%} on each side; "
+        f"pixels with HSV hue {GRASS_H[0]}..{GRASS_H[1]} (OpenCV 0..179), S >= {GRASS_S_MIN}, V >= {GRASS_V_MIN} are removed as "
+        f"grass (green kits are removed too); at least {MIN_PIXELS} pixels must remain; sample = per-channel median of the "
+        f"remaining pixels in the HSV hue-circle feature (s cos h, s sin h, v) x {HSV_SCALE:g} (used for the team decision) "
+        f"and in CIELAB (written to colour_l/a/b); per track: median over its samples"
+    )

@@ -127,3 +127,9 @@ def test_references_are_accepted_and_recorded(team_run, tmp_path) -> None:
     r2 = _run(team_run["video"], out, other, "--resume")
     assert r2.finish() == 64
     assert any(x.get("code") == "resume_mismatch" for x in r2.messages() if x["type"] == "failed")
+
+
+def test_manifest_colour_description_matches_the_code(team_run) -> None:
+    from sptb_cv.team import features as F
+
+    assert _manifest(team_run["out"])["config_effective"]["team"]["colour"] == F.describe_colour_rule()

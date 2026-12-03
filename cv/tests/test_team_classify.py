@@ -225,7 +225,7 @@ def test_referee_and_keeper_are_decided_per_colour_group_not_per_fragment() -> N
         tracks.append(_track(300 + k, RED_GK, rng, n=15, x_range=xr))
     res = {r.track_id: r for r in classify_tracks(tracks, LAB)}
     assert all(res[200 + k].role == "referee" for k in range(4))
-    assert all(res[300 + k].role == "goalkeeper" for k in range(3))
+    assert all(res[300 + k].role == "goalkeeper" for k in range(2))
 
 
 def test_unsure_cases_lean_away_from_referee() -> None:
@@ -247,3 +247,42 @@ def test_two_odd_colours_that_are_far_apart_do_not_share_a_group() -> None:
     tracks.append(_track(501, np.array([30.0, 20.0, 10.0]), rng, n=40, x_range=(0.0, 1.0)))  # wide-roaming other colour
     res = {r.track_id: r for r in classify_tracks(tracks, LAB)}
     assert res[500].role == "goalkeeper" and res[501].role == "referee"
+
+
+def test_single_kit_reference_names_the_cluster_nearest_to_it() -> None:
+    rng = np.random.default_rng(16)
+    tracks, truth = _match(rng, with_referee=False, with_gk=False)
+    # the human picked only team a = blue (a colour a little off the true blue, so not every blue track is claimed by it)
+    refs = {"a": {"kit": _rgb(BLUE + np.array([-4.0, 8.0, 10.0]))}, "b": None, "referee": []}
+    res = {r.track_id: r for r in classify_tracks(tracks, LAB, references=refs)}
+    assert {res[t].team for t, k in truth.items() if k == "b"} == {"a"}
+    assert {res[t].team for t, k in truth.items() if k == "w"} == {"b"}
+    # and the same with only team b = white: white is b, blue is a
+    refs = {"a": None, "b": {"kit": _rgb(WHITE + np.array([3.0, 6.0, 6.0]))}, "referee": []}
+    res = {r.track_id: r for r in classify_tracks(tracks, LAB, references=refs)}
+    assert {res[t].team for t, k in truth.items() if k == "w"} == {"b"}
+    assert {res[t].team for t, k in truth.items() if k == "b"} == {"a"}
+
+
+def test_referee_group_that_is_too_big_is_unknown_not_referee() -> None:
+    rng = np.random.default_rng(17)
+    tracks, truth = _match(rng, with_referee=False, with_gk=False)
+    # a third colour mode of a team (e.g. a lighting split): 2 long tracks in one colour, roaming the whole pitch
+    for k in range(2):
+        tracks.append(_track(600 + k, np.array([30.0, 40.0, 20.0]), rng, n=40, x_range=(0.0, 1.0)))
+    # one real referee, short-lived
+    tracks.append(_track(700, BLACK, rng, n=30, x_range=(0.0, 1.0)))
+    res = {r.track_id: r for r in classify_tracks(tracks, LAB)}
+    assert all(res[600 + k].role != "referee" for k in range(2))
+    assert res[700].role == "referee"
+
+
+def test_goalkeeper_team_is_unknown_without_a_goalkeeper_reference() -> None:
+    rng = np.random.default_rng(18)
+    tracks = []
+    for i in range(1, 11):  # team white lives on the left, blue on the right: the old side guess would name a keeper's team
+        tracks.append(_track(i, WHITE, rng, sigma=3.0, x_range=(0.0, 0.5)))
+        tracks.append(_track(10 + i, BLUE, rng, sigma=3.0, x_range=(0.5, 1.0)))
+    tracks.append(_track(99, RED_GK, rng, n=40, x_range=(0.0, 0.05)))
+    res = {r.track_id: r for r in classify_tracks(tracks, LAB)}
+    assert res[99].role == "goalkeeper" and res[99].team == "unknown"

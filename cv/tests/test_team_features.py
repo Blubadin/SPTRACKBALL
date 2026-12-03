@@ -122,3 +122,20 @@ def test_cv2_lab_is_true_cielab() -> None:
     px = np.full((4, 4, 3), 255, np.uint8)
     lab = cv2.cvtColor(px.astype(np.float32) / 255.0, cv2.COLOR_BGR2LAB)
     assert abs(float(lab[0, 0, 0]) - 100.0) < 0.5
+
+
+def test_colour_rule_description_states_the_real_constants() -> None:
+    from sptb_cv.team import features as F
+
+    text = F.describe_colour_rule()
+    assert f"{F.Y_LO:.0%}..{F.Y_HI:.0%}" in text and f"{F.X_TRIM:.0%}" in text
+    assert "HSV" in text and "CIELAB" in text and "grass" in text
+    assert str(F.GRASS_H[0]) in text and str(F.GRASS_H[1]) in text
+
+
+def test_green_kit_is_masked_like_grass() -> None:
+    """Known limit (documented in features.py): a green shirt falls in the grass hue range and is removed."""
+    img = np.zeros((300, 400, 3), np.uint8)
+    img[:] = GRASS_BGR
+    img[60:200, 150:190] = (40, 170, 60)  # saturated green kit
+    assert crop_colour(img, np.array([150, 60, 190, 200.0])) is None

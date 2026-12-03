@@ -392,6 +392,32 @@ public sealed class PlaylistTests
     }
 
     [Fact]
+    public void Undo_of_an_audit_row_with_an_unknown_entity_kind_is_refused_as_corrupt()
+    {
+        using var temp = new TempFolder();
+        var path = temp.File("p.sptb");
+        Guid eventId;
+        using (var store = ProjectStore.Create(path))
+        {
+            Kit.Seed(store);
+            eventId = AddEvent(store, 10).Id;
+        }
+
+        using (var raw = new SqliteConnection($"Data Source={path};Pooling=False"))
+        {
+            raw.Open();
+            using var command = raw.CreateCommand();
+            command.CommandText = "pragma ignore_check_constraints = 1; update audit_entries set entity_kind = 'Widget' where command = 'CreateEvent';";
+            command.ExecuteNonQuery();
+        }
+
+        using var again = ProjectStore.Open(path);
+        Assert.Equal(StorageErrorCodes.Corrupt, Assert.Throws<StorageException>(() => Undo(again)).Code);
+        Assert.False(again.GetEvent(eventId)!.IsDeleted); // it did not fall through to the event path
+        Assert.DoesNotContain(again.ListAudit(), a => a.Command == "Undo");
+    }
+
+    [Fact]
     public void Playlists_survive_closing_and_reopening_with_their_order()
     {
         using var temp = new TempFolder();
@@ -461,6 +487,23 @@ public sealed class PlaylistTests
             Assert.Equal(2, upgraded.ListTeams().Count);
             Assert.True(upgraded.CheckIntegrity().IsOk);
             Assert.Empty(upgraded.ListPlaylists());
+
+            // Every audit row written before the upgrade now says it is about an event (read straight from the file).
+            using (var raw = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False"))
+            {
+                raw.Open();
+                using var count = raw.CreateCommand();
+                count.CommandText = "select count(*) from audit_entries where entity_kind = 'Event'";
+                var events = (long)count.ExecuteScalar()!;
+                count.CommandText = "select count(*) from audit_entries";
+                Assert.Equal((long)count.ExecuteScalar()!, events);
+                Assert.True(events > 0);
+                using var old = new SqliteConnection($"Data Source={path}.bak-1;Mode=ReadOnly;Pooling=False");
+                old.Open();
+                using var oldCount = old.CreateCommand();
+                oldCount.CommandText = "select count(*) from audit_entries";
+                Assert.Equal((long)oldCount.ExecuteScalar()!, events);
+            }
 
             // The old undo history still works (the migration marked old audit rows as event rows) ...
             Undo(upgraded);

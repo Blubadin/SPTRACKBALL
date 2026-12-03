@@ -28,6 +28,23 @@ internal static class Sql
         return command.ExecuteNonQuery();
     }
 
+    /// <summary>
+    /// Runs a multi-statement script (a schema step) and reads every result set to the end. <see cref="Exec"/> (ExecuteNonQuery) does not report the error
+    /// of a statement that comes after one that returned rows (select, pragma, RETURNING); stepping every statement through a reader does.
+    /// </summary>
+    public static void ExecScript(SqliteConnection connection, SqliteTransaction? transaction, string script)
+    {
+        using var command = Command(connection, transaction, script);
+        using var reader = command.ExecuteReader();
+        do
+        {
+            while (reader.Read())
+            {
+            }
+        }
+        while (reader.NextResult());
+    }
+
     public static object? Scalar(SqliteConnection connection, SqliteTransaction? transaction, string sql, params object?[] args)
     {
         using var command = Command(connection, transaction, sql, args);

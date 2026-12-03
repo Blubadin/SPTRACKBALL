@@ -127,10 +127,22 @@ public static class ClipPlanner
     private static string SafeCode(string code)
     {
         var builder = new StringBuilder(Math.Min(code.Length, MaxCodeLengthInFileName));
-        foreach (var ch in code.Trim())
+        var trimmed = code.Trim();
+        for (var i = 0; i < trimmed.Length && builder.Length < MaxCodeLengthInFileName; i++)
         {
-            if (builder.Length >= MaxCodeLengthInFileName) break;
-            builder.Append(char.IsControl(ch) || Array.IndexOf(ForbiddenInFileName, ch) >= 0 ? '_' : ch);
+            var ch = trimmed[i];
+            if (char.IsHighSurrogate(ch) && i + 1 < trimmed.Length && char.IsLowSurrogate(trimmed[i + 1]))
+            {
+                // A surrogate pair is one character: keep both halves or neither (never cut it in the middle).
+                if (builder.Length + 2 > MaxCodeLengthInFileName) break;
+                builder.Append(ch).Append(trimmed[i + 1]);
+                i++;
+                continue;
+            }
+
+            // Control and format characters (for example U+202E, right-to-left override) and lone surrogates are replaced like the characters Windows forbids.
+            var bad = char.IsControl(ch) || char.IsSurrogate(ch) || char.GetUnicodeCategory(ch) == UnicodeCategory.Format || Array.IndexOf(ForbiddenInFileName, ch) >= 0;
+            builder.Append(bad ? '_' : ch);
         }
 
         // Nothing usable (empty, or only dots/spaces) would make a confusing name.

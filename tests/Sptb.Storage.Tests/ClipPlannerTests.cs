@@ -178,6 +178,48 @@ public sealed class ClipPlannerTests
         Assert.Equal("001_event_00-00.mp4", ClipPlanner.FileName(1, code, 0, Timing(25, 1)));
     }
 
+    [Theory]
+    [InlineData("CON")]
+    [InlineData("NUL")]
+    [InlineData("COM1")]
+    [InlineData("aux.")]
+    [InlineData("LPT9")]
+    public void Windows_device_names_as_a_code_still_give_a_valid_file_name(string code)
+    {
+        var name = ClipPlanner.FileName(1, code, 0, Timing(25, 1));
+        var stem = Path.GetFileNameWithoutExtension(name);
+        var reserved = new[] { "CON", "PRN", "AUX", "NUL", "COM1", "COM9", "LPT1", "LPT9" };
+        Assert.DoesNotContain(stem.Split('.')[0], reserved, StringComparer.OrdinalIgnoreCase); // the base name is not a device name
+        Assert.StartsWith("001_", name, StringComparison.Ordinal); // so the whole name can never be one
+        Assert.EndsWith("_00-00.mp4", name, StringComparison.Ordinal);
+        Assert.Equal(-1, name.IndexOfAny(Path.GetInvalidFileNameChars()));
+        Assert.False(name.EndsWith('.') || name.EndsWith(' '));
+        Assert.DoesNotContain("._", name, StringComparison.Ordinal); // "aux." lost its trailing dot
+    }
+
+    [Fact]
+    public void A_surrogate_pair_is_never_split_and_format_characters_are_replaced()
+    {
+        var emoji = char.ConvertFromUtf32(0x1F600); // two UTF-16 characters
+        // 39 letters leave room for one character only: the pair does not fit, so it is left out whole (no lone half).
+        var cut = ClipPlanner.FileName(1, new string('X', 39) + emoji, 0, Timing(25, 1));
+        Assert.Equal("001_" + new string('X', 39) + "_00-00.mp4", cut);
+        // With room, the pair is kept whole.
+        Assert.Equal("001_a" + emoji + "b_00-00.mp4", ClipPlanner.FileName(1, "a" + emoji + "b", 0, Timing(25, 1)));
+        // The result never holds a lone surrogate.
+        var many = ClipPlanner.FileName(1, string.Concat(Enumerable.Repeat(emoji, 30)), 0, Timing(25, 1));
+        for (var i = 0; i < many.Length; i++)
+        {
+            if (char.IsHighSurrogate(many[i])) Assert.True(i + 1 < many.Length && char.IsLowSurrogate(many[i + 1]));
+            else Assert.False(char.IsLowSurrogate(many[i]) && (i == 0 || !char.IsHighSurrogate(many[i - 1])));
+        }
+
+        var rlo = char.ConvertFromUtf32(0x202E); // right-to-left override: could make "4pm.exe" read as "exe.mp4"
+        Assert.Equal("001_a_b_00-00.mp4", ClipPlanner.FileName(1, "a" + rlo + "b", 0, Timing(25, 1)));
+        var lone = new string((char)0xD800, 1);
+        Assert.Equal("001_a_b_00-00.mp4", ClipPlanner.FileName(1, "a" + lone + "b", 0, Timing(25, 1)));
+    }
+
     [Fact]
     public void A_very_long_code_is_shortened_and_the_name_stays_valid()
     {

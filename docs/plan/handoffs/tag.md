@@ -13,10 +13,19 @@
 
 ### ข้อสังเกตสำหรับ Claude (ตอน merge/รีวิว)
 - **เลข migration อาจชนกับ T08a** (ถ้า T08a เพิ่ม migration ด้วย): ต้องเปลี่ยนเลขไฟล์ `0002_playlists.sql` เป็นเลขถัดไป + แก้เทสต์ `MigrationAndOpenTests` (TestStep/`.bak-N`) และ `ProjectStoreTests` (`SchemaVersion`) ให้ตรง
-- **กับดัก SQLite/Microsoft.Data.Sqlite:** statement ที่อยู่หลัง `ALTER TABLE ... ADD COLUMN` ใน batch เดียวกัน ถ้าพังจะไม่ถูกรายงาน (เจอตอนเขียนเทสต์ migration ล้ม) จึงวาง ALTER เป็นคำสั่งสุดท้ายของไฟล์ 0002 และเขียนหมายเหตุไว้ในไฟล์ migration migration ถัดไปที่ใช้ ALTER ควรทำแบบเดียวกัน
+- **กับดัก SQLite/Microsoft.Data.Sqlite (แก้คำอธิบายตามรีวิว S1):** `ExecuteNonQuery` ไม่รายงาน error ของ statement ที่อยู่**หลัง** statement ที่คืนแถว (select, pragma, RETURNING) ใน batch เดียวกัน (ไม่เกี่ยวกับ ALTER ตามที่เขียนไว้ตอนแรกซึ่งวินิจฉัยผิด) แก้แล้วด้วย `Sql.ExecScript` (อ่านทุก result set) ที่ใช้กับ SQL ของ migration step ใน `ProjectDatabase` (ตอนสร้างและตอนอัปเกรด) `Sql.Exec` ส่วนกลางไม่ถูกแก้
 - เทสต์ "โปรเจกต์เวอร์ชันเก่า": โค้ดรุ่นนี้เขียนไฟล์ v1 ผ่าน store ไม่ได้ (audit ต้องมี `entity_kind`) จึงสร้างไฟล์ด้วย store จริงแล้วถอดของ v2 ออก (`drop table playlists/playlist_items`, `drop column entity_kind`, `user_version = 1`) → เป็นไฟล์ที่ schema ตรง v1 แต่ไม่ใช่ไฟล์จากโปรแกรมรุ่นเก่าจริง
 - `UndoResult.EventIds` จะมี id ของเพลย์ลิสต์ปนอยู่ด้วยเมื่อกลุ่มที่ undo แตะเพลย์ลิสต์ (id เป็น GUID ไม่ซ้ำข้ามชนิด) ไม่ได้เปลี่ยนชื่อ property เพื่อไม่ให้ API เดิมพัง
 - เพลย์ลิสต์ไม่ผูกกับแมตช์ (ผูกกับโปรเจกต์) และไม่จำกัดจำนวนรายการ
+
+### แก้ตามรีวิว T11a (commit ถัดมา)
+- **S1:** แก้คำอธิบายกับดัก SQLite ในไฟล์ `0002_playlists.sql` และบันทึกนี้ (ข้างบน)
+- **S2:** `Sql.ExecScript` (`ExecuteReader` วนทุก result set) ใช้กับ `step.Sql` ใน `ProjectDatabase` ตอนสร้างโปรเจกต์และตอนอัปเกรด เทสต์ใหม่ใน `MigrationAndOpenTests` (เขียนก่อน: แดง 2 ตัวก่อนแก้): step `select 1` ตามด้วย insert ซ้ำ → `MigrationFailed`, ไฟล์ยังเป็น v2 และไม่มีตารางที่สร้างค้าง; สร้างโปรเจกต์ใหม่ด้วย step แบบเดียวกัน → ไม่เกิดไฟล์
+- **N1:** `SafeCode` ไม่ตัดกลาง surrogate pair (ถ้าไม่พอที่จะใส่ทั้งคู่ก็ไม่ใส่) และแทนตัวอักษรหมวด Cf (เช่น U+202E) กับ surrogate เดี่ยวด้วย `_`
+- **N2:** theory ชื่อ device (CON, NUL, COM1, `aux.`, LPT9) → ชื่อไฟล์ถูกต้อง (ขึ้นต้นด้วยลำดับเสมอ จึงไม่เป็นชื่อ device)
+- **N4:** เทสต์อ่านไฟล์ตรง ๆ ว่าแถว audit เดิมทั้งหมดเป็น `entity_kind = 'Event'` หลังอัปเกรด และจำนวนเท่ากับไฟล์สำรอง
+- **N6:** `entity_kind` ที่ไม่รู้จักใน undo/redo → `ST-CORRUPT` ไม่ตกไปทางของ Event (เทสต์: แก้ไฟล์ด้วย `ignore_check_constraints`)
+- **ทดสอบหลังแก้:** `dotnet test tests\Sptb.Storage.Tests -c Debug` PASS 131/131 (เทสต์ S2 แดง 2 ตัวก่อนแก้ ตรวจแล้ว) · `scripts/verify.ps1` (ถือ lock) PASS: Debug/Release 0 warning 0 error; Foundation 3/3, Desktop 165/165, CvHost 58 + 2 ข้าม, Storage 131/131, Media 97 + 2 ข้าม; log `%TEMP%\sptb-verify-20261203-230711.log` (สองรอบก่อนหน้าล้มที่ขั้น Build Release ด้วย MSBuild "child node exited prematurely" ซึ่งเป็นปัญหาของเครื่อง/โปรเซสอื่น ไม่ใช่โค้ด รอบที่สามผ่านโดยไม่แก้อะไร)
 
 ### ไฟล์ที่เปลี่ยน
 - ใหม่: `src/Sptb.Domain/Clips.cs`, `src/Sptb.Domain/Playlists.cs`, `src/Sptb.Storage/ProjectStore.Playlists.cs`, `src/Sptb.Storage/Schema/Migrations/0002_playlists.sql`, `tests/Sptb.Storage.Tests/ClipPlannerTests.cs`, `tests/Sptb.Storage.Tests/PlaylistTests.cs`

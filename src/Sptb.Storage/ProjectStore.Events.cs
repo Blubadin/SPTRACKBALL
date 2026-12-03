@@ -158,11 +158,15 @@ public sealed partial class ProjectStore
                 var eventId = entry.Str("entity_id");
                 var before = entry.StrOrNull("before_json");
                 var after = entry.StrOrNull("after_json");
-                if (entry.Str("entity_kind") == AuditKindPlaylist)
+                var kind = entry.Str("entity_kind");
+                if (kind == AuditKindPlaylist)
                 {
                     UndoRedoPlaylistStep(c, t, eventId, before, after, undo, name);
                     continue;
                 }
+
+                if (kind != AuditKindEvent)
+                    throw new StorageException(StorageErrorCodes.Corrupt, $"{name} refused: audit entry {entry.Long("seq")} has an unknown entity kind. Nothing was changed.");
 
                 // The state this step expects to find. After undoing a CreateEvent the row is the created row, soft-deleted.
                 var expected = undo ? after : before ?? DeletedVersionOf(after);

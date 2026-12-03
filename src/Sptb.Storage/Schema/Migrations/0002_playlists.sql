@@ -21,7 +21,7 @@ create table playlist_items (
 ) strict;
 create index playlist_items_by_event on playlist_items (event_id);
 
--- Keep this ALTER the LAST statement of the step: Microsoft.Data.Sqlite does not report an error in a statement that follows ALTER TABLE ... ADD COLUMN
--- in the same batch (seen while testing this step), so a statement after it could fail silently.
+-- Note: Microsoft.Data.Sqlite's ExecuteNonQuery does not report the error of a statement that comes AFTER a statement that returned rows (select, pragma,
+-- RETURNING) in the same batch. The migration runner therefore runs steps with Sql.ExecScript (reads every result set), so a failure is never silent.
 -- The audit log now says what kind of row an entry is about, so undo/redo knows how to restore it. Every older entry is about an event.
 alter table audit_entries add column entity_kind text not null default 'Event' check (entity_kind in ('Event', 'Playlist'));

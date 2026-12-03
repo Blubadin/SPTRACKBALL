@@ -29,6 +29,9 @@ from sptb_cv.cvio.video import FrameIndex, FrameReader, build_frame_index, class
 from sptb_cv.detect.batched import TILE_NMS_IOU, YOLOX_NMS_IOU, TileDetector, prepare_batch, session_layout
 from sptb_cv.detect.onnx_detector import DETECTOR_SPECS
 from sptb_cv.track.interpolate import INTERPOLATION_DECAY, interpolate_between
+from sptb_cv.team import TeamAccumulator, TeamParams, classify_tracks, teams_table
+from sptb_cv.team.accumulate import MAX_SAMPLES, OVERLAP_SKIP, SAMPLE_EVERY
+from sptb_cv.team.features import describe_colour_rule
 from sptb_cv.track.runners import OnlineTracker, TrackerConfig
 
 RESULT_DIRS = ("detections", "tracks", "teams", "ball", "checkpoint")
@@ -144,6 +147,7 @@ class RunState:
     elapsed_s: float
     frames_processed: int
     decoded_through_eof: bool
+    team: TeamAccumulator | None = None  # shirt-colour samples (cv-io-v1 `teams/`), only when team.enabled
 
 
 def _write_checkpoint(out: Path, state: RunState) -> tuple[str, str]:
@@ -207,6 +211,8 @@ class Run:
         self.pending_det: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
         self.pending_trk: list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, list[str]]] = []
         self.session_elapsed_base = 0.0
+        self.team_params = TeamParams()
+        self.team_references: dict[str, Any] | None = None
 
     # ---- setup -----------------------------------------------------------------------------------------------
 
@@ -304,6 +310,7 @@ class Run:
         batch = resolve_batch(cfg.detector.batch, len(tiles.boxes), "dynamic_batch" in reg_entry, device=device)
         self.index_pts = index.frame_pts
         self.cfg_polygon = cfg.pitch_polygon
+        self.team_references = cfg.team_references
         detector = TileDetector(session, spec, tiles.boxes, batch.batch_size, cfg.detector.min_score)
         self.layout = session_layout(session)
 
@@ -370,6 +377,7 @@ class Run:
                 elapsed_s=0.0,
                 frames_processed=0,
                 decoded_through_eof=False,
+                team=TeamAccumulator() if cfg.team_enabled else None,
             )
         self.state = state
         self.session_elapsed_base = state.elapsed_s
@@ -493,7 +501,24 @@ class Run:
             },
             "pitch_polygon": cfg.pitch_polygon,
             "in_pitch_rule": "foot point ((x1+x2)/2, y2) inside or on pitch_polygon; null when no polygon",
-            "team": {"enabled": cfg.team_enabled, "references": cfg.team_references},
+            "team": (
+                {"enabled": cfg.team_enabled, "references": cfg.team_references}
+                if not cfg.team_enabled
+                else {
+                    "enabled": True,
+                    "references": cfg.team_references,
+                    "params": self.team_params.as_dict(),
+                    "sampling": {
+                        "every_n_detected_frames_per_track": SAMPLE_EVERY, "max_samples_per_track": MAX_SAMPLES,
+                        "skip_if_box_covered_by_others_over": OVERLAP_SKIP,
+                    },
+                    "colour": describe_colour_rule(),
+                    "output_rule": (
+                        "teams/ is written once when the run ends (completed or cancelled): one row per track seen; "
+                        "role/team `unknown` when the evidence is not enough"
+                    ),
+                }
+            ),
             "frames": {"start": start, "end": end},
             "checkpoint_every": cfg.checkpoint_every,
         }
@@ -512,6 +537,7 @@ class Run:
             return (f - start) % stride == 0 or f == end
 
         if state.next_frame > end:
+            self._write_teams(end)
             return self._finish(index, start, end, "completed")
 
         q: queue.Queue = queue.Queue(maxsize=6)
@@ -523,7 +549,9 @@ class Run:
                 for f, img in reader:
                     if stop.is_set():
                         return
-                    item = (f, None) if img is None else (f, prepare_batch(img, spec, regions, layout=self.layout))
+                    item = (f, None) if img is None else (
+                        f, prepare_batch(img, spec, regions, layout=self.layout), img if cfg.team_enabled else None
+                    )
                     if not put(q, item):
                         return
                 put(q, ("eof", reader.reached_clean_eof))
@@ -554,8 +582,8 @@ class Run:
                         if not put(q_out, item) or item[0] in ("eof", "error"):
                             return
                         continue
-                    f, (batch, metas) = item
-                    if not put(q_out, (f, (detector.infer(batch), metas))):
+                    f, (batch, metas), keep_img = item
+                    if not put(q_out, (f, (detector.infer(batch), metas), keep_img)):
                         return
             except BaseException as exc:  # noqa: BLE001 - handed to the main thread
                 put(q_out, ("error", exc))
@@ -573,6 +601,7 @@ class Run:
                 if self.cancel.requested():
                     stop.set()
                     self._flush(index, start, end)
+                    self._write_teams(end)
                     self._set_status("cancelled", index, start, end)
                     done = 0 if state.frames_done_end is None else state.frames_done_end - start + 1
                     self.emitter.emit({"type": "cancelled", "frames_done": done, "resumable": True})
@@ -586,14 +615,15 @@ class Run:
                 if item[0] == "eof":
                     state.decoded_through_eof = bool(item[1])
                     break
-                f, payload = item
+                f, payload = item[0], item[1]
+                frame_img = item[2] if len(item) > 2 else None
                 processed_session += 1
                 state.frames_processed += 1
                 state.next_frame = f + 1
                 if payload is not None:
                     outputs, metas = payload
                     boxes, scores = detector.decode(outputs, metas)
-                    self._handle_detect_frame(f, boxes, scores, cfg, pts0, tb_num, tb_den)
+                    self._handle_detect_frame(f, boxes, scores, cfg, pts0, tb_num, tb_den, frame_img)
                     if f - last_flush_end >= cfg.checkpoint_every or f == end:
                         self._flush(index, start, end)
                         last_flush_end = f
@@ -617,11 +647,12 @@ class Run:
         producer.join(timeout=5)
         inferer.join(timeout=5)
         self._flush(index, start, end)
+        self._write_teams(end)
         if state.decoded_through_eof and start == 0 and end == last:
             self.manifest["video"]["decoded_frame_count"] = index.index_frame_count
         return self._finish(index, start, end, "completed")
 
-    def _handle_detect_frame(self, f, boxes, scores, cfg, pts0, tb_num, tb_den) -> None:
+    def _handle_detect_frame(self, f, boxes, scores, cfg, pts0, tb_num, tb_den, frame_img=None) -> None:
         state = self.state
         n = len(boxes)
         self.pending_det.append((np.full((n,), f, dtype=np.int64), boxes, scores))
@@ -633,6 +664,8 @@ class Run:
                 self.pending_trk.append((iid, fr, ib, ic, ["interpolated"] * len(fr)))
         if len(ids):
             self.pending_trk.append((ids, np.full((len(ids),), f, dtype=np.int64), tboxes, tconf, ["cv"] * len(ids)))
+        if state.team is not None and frame_img is not None and len(ids):
+            state.team.update(frame_img, ids, tboxes, compute_in_pitch(tboxes, self.cfg_polygon))
         state.prev_obs = {int(i): (np.asarray(b, dtype=np.float64), float(c)) for i, b, c in zip(ids, tboxes, tconf)}
         state.prev_detect_frame = f
         state.frames_done_end = f
@@ -673,6 +706,17 @@ class Run:
         self._write_manifest()
         if previous and previous != name:
             (out / "checkpoint" / previous).unlink(missing_ok=True)
+
+    def _write_teams(self, end: int) -> None:
+        """Classify every track seen so far and write the single `teams/` part (replaces a part from a cancelled run)."""
+        state = self.state
+        if state is None or state.team is None or self.out is None:
+            return
+        done = state.frames_done_end if state.frames_done_end is not None else end
+        self.emitter.progress(stage="team", frame=done, total=end + 1, fps=0.0, eta_s=0.0)
+        results = classify_tracks(state.team.evidence(), self.team_params, self.team_references)
+        state.parts["teams"] = [PartWriter(self.out, "teams", []).write(teams_table(results))]
+        self.manifest["parts"] = state.parts
 
     def _apply_frames_done(self) -> None:
         state = self.state

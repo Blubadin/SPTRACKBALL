@@ -30,10 +30,11 @@
 | 3 | **T10** ไทม์ไลน์: ลาก ตัด เปลี่ยนป้าย ลบ undo กรอง | T12 | Desktop (หน้า Tag ส่วนไทม์ไลน์) |
 | 4 | **T11** รายการคลิปและส่งออก MP4 (ใช้ `ExportClipAsync` ที่มีอยู่แล้ว) | T15-UI | Desktop (หน้า Present) |
 | 4 | **T15-UI** หน้าตรวจแทร็กขั้นต้น: ปุ่มรัน CV, ความคืบหน้า, ยกเลิก, นำเข้า, แสดงกรอบทับวิดีโอ | T11 | Desktop (หน้า Review Tracks) |
-| ภายหลัง | **T09** จอย XInput | – | ต้องรอคำตอบ Q3 จากบลูก่อน |
+| 5 | **T09** จอย Xbox/XInput (F-29): ผังปุ่มครบ §5, แผงผังปุ่มบนจอ, จอยหลุด | – | `src/Sptb.Input/**`, Desktop (หน้า Tag) |
 
 - **ไฟล์ที่ชนกันแน่นอน:** `Strings.resx` / `Strings.th.resx`, `AutomationIds.cs` และ `docs/licenses.md` ตอน merge ให้ Claude รวม key จากทุกงานเข้าด้วยกัน
-- **ลำดับ merge:** T31 → T15 → T07 → T08 → T12 → T10 → T11 → T15-UI
+- **ลำดับ merge:** T31 → T15 → T07 → T08 → T12 → T10 → T11 → T15-UI → T09
+- **แคปซูล:** `docs/plan/capsules/` T31, T15, T07, T08, T12, T10, T11, T15-UI, T09
 
 ## เกณฑ์ร่วมของทุกงานใน wave 3
 - `scripts/verify.ps1` ผ่านโดยไม่มีคำเตือน

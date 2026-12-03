@@ -55,7 +55,7 @@ class CameraParams:
     dt_cap_px: float = 20.0
     refine_max_shift_px: float = 40.0
     auto_init: bool = True  # find the pitch from the lines without anchors (camera/autoinit.py)
-    init_every: int = 15  # frames between automatic initialisation attempts while there is no homography
+    init_every: int = 30  # frames between automatic initialisation attempts while there is no homography
     init_min_hit_frac: float = 0.6
     init_min_explained: float = 0.55  # share of line pixels explained by the projected pitch model
     init_min_visible: int = 120
@@ -229,7 +229,8 @@ class CameraTracker:
         if chosen is None and why == "orientation_unknown":
             self.orient_ok = False
             return best.h_work  # geometry known, G1/G2 not: the caller reports UNKNOWN coordinates
-        if chosen is None:
+        if chosen is None:  # no candidate heading within 80 degrees of the reference: a view that does not fit the rule
+            info["init"]["orientation"] = why
             return None
         self.orient_ok = True
         return chosen.h_work

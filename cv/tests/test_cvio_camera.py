@@ -45,6 +45,13 @@ def test_camera_config_moving_and_validation() -> None:
             parse_config({**BASE, "camera": bad})
 
 
+def test_far_goal_rule_default_and_flip() -> None:
+    assert parse_config({**BASE, "camera": {"mode": "moving"}}).camera.far_goal == "G2"
+    assert parse_config({**BASE, "camera": {"mode": "moving", "far_goal": "G1"}}).camera.far_goal == "G1"
+    with pytest.raises(CvError):
+        parse_config({**BASE, "camera": {"mode": "moving", "far_goal": "left"}})
+
+
 def test_tracks_schema_moving_adds_exactly_the_contract_columns() -> None:
     assert [f.name for f in TRACK_SCHEMA_MOVING][: len(TRACK_SCHEMA)] == [f.name for f in TRACK_SCHEMA]
     extra = [(f.name, f.type, f.nullable) for f in TRACK_SCHEMA_MOVING][len(TRACK_SCHEMA):]

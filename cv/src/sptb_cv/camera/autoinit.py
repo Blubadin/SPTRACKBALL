@@ -43,6 +43,7 @@ class AutoInitParams:
     min_visible_pts: int = 25
     min_hit_frac: float = 0.55
     dt_cap_px: float = 20.0
+    soft_px: float = 6.0  # prefilter kernel: hits count fully at 0 px and not at all beyond soft_px / 2
 
 
 @dataclass
@@ -243,7 +244,8 @@ def _quad_hypotheses(la: np.ndarray, lb: np.ndarray, lc: np.ndarray, ld: np.ndar
     return np.transpose(Q, (0, 2, 1))  # H = Q^T
 
 
-def line_quads(lines: list[Line], p: AutoInitParams, max_lines: int = 12, top_quads: int = 40) -> list[tuple[int, int, int, int]]:
+def line_quads(lines: list[Line], p: AutoInitParams, region: np.ndarray | None = None, max_lines: int = 12,
+               top_quads: int = 60) -> list[tuple[int, int, int, int]]:
     """Promising (pair, pair) choices of image lines: two vanishing points (from two line pairs) that together
     explain as much line length as possible (a RANSAC over vanishing-point pairs, no greedy clustering)."""
     chosen = _dedupe(lines, np.arange(len(lines)), max_lines)
@@ -265,6 +267,14 @@ def line_quads(lines: list[Line], p: AutoInitParams, max_lines: int = 12, top_qu
         sup[k] = _vp_support([lines[t] for t in idx], vp / nv, cos_thr)
         sup[k, [i, j]] = True
         ok_pair[k] = True
+    gp = None
+    if region is not None:
+        ys, xs = np.nonzero(region[::6, ::6])
+        if len(xs):
+            sel = np.linspace(0, len(xs) - 1, min(60, len(xs))).astype(int)
+            gp = np.column_stack((xs[sel] * 6.0, ys[sel] * 6.0, np.ones(len(sel))))
+    vps = np.array([np.cross(lines[idx[i]].l, lines[idx[j]].l) for i, j in pairs])
+    vps = vps / np.maximum(np.linalg.norm(vps, axis=1, keepdims=True), 1e-12)
     scored: list[tuple[float, tuple[int, int, int, int]]] = []
     for a in range(len(pairs)):
         if not ok_pair[a]:
@@ -272,6 +282,12 @@ def line_quads(lines: list[Line], p: AutoInitParams, max_lines: int = 12, top_qu
         for b in range(a + 1, len(pairs)):
             if not ok_pair[b] or set(pairs[a]) & set(pairs[b]):
                 continue
+            if gp is not None:
+                # the horizon (line through both vanishing points) must stay off the visible grass
+                hz = np.cross(vps[a], vps[b])
+                v = gp @ hz
+                if not (np.all(v > 0) or np.all(v < 0)):
+                    continue
             u = sup[a] | sup[b]
             # the two vanishing points must explain different lines (not one family counted twice)
             if (sup[a] & sup[b]).sum() > 1:
@@ -308,7 +324,7 @@ def _batch_score(hs: np.ndarray, pts: np.ndarray, dt: np.ndarray, region: np.nda
         vis = ok & good_mask[yi, xi]
         d = dt[yi, xi]
         nv = vis.sum(axis=1)
-        sc = np.where(vis, 1.0 - np.minimum(d, 6.0) / 3.0, 0.0).sum(axis=1)
+        sc = np.where(vis, 1.0 - np.minimum(d, p.soft_px) / (p.soft_px / 2.0), 0.0).sum(axis=1)
         sc[nv < pre_min_vis] = -1e9
         score[s : s + chunk] = sc
         nvis[s : s + chunk] = nv
@@ -380,7 +396,7 @@ def auto_init(line_mask: np.ndarray, dt: np.ndarray, region: np.ndarray, excl: n
     lines = detect_lines(line_mask, p)
     if len(lines) < 4:
         return []
-    quads = line_quads(lines, p)
+    quads = line_quads(lines, p, region)
     if not quads:
         return []
     vals = family_values(spec)
@@ -459,7 +475,8 @@ def _evaluate(h: np.ndarray, dt: np.ndarray, pts: np.ndarray, region: np.ndarray
     return Candidate(h, float(score), nv, hits / nv, float(np.median(d)), False, {"explained": explained})
 
 
-def pick_orientation(cands: list[Candidate], size_wh: tuple[int, int], ref_heading_deg: float | None) -> tuple[Candidate | None, str]:
+def pick_orientation(cands: list[Candidate], size_wh: tuple[int, int], ref_heading_deg: float | None,
+                     max_diff_deg: float = 80.0) -> tuple[Candidate | None, str]:
     """Best candidate whose heading is within 90 degrees of the reference; (None, reason) when no reference."""
     if not cands:
         return None, "no_candidate"
@@ -476,4 +493,6 @@ def pick_orientation(cands: list[Candidate], size_wh: tuple[int, int], ref_headi
     if not scored:
         return None, "no_candidate"
     scored.sort(key=lambda t: t[0])
+    if scored[0][0] > max_diff_deg:
+        return None, "orientation_ambiguous"
     return scored[0][1], "ok"

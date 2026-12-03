@@ -65,6 +65,7 @@ def test_camera_part_and_manifest_block(moving) -> None:
     ce = m["config_effective"]["camera"]
     assert ce["mode"] == "moving" and ce["anchors"]["frames_used"] == [0] and ce["params"]["auto_init"] is False
     assert "pitch_conf" in ce
+    assert ce["orientation"]["source"] == "rule_far_goal" and ce["orientation"]["heading_deg"] == 0.0
 
 
 def test_tracks_have_pitch_columns_null_when_unknown(moving) -> None:

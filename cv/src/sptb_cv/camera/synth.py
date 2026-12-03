@@ -115,7 +115,8 @@ def _camera_p2i(cam: np.ndarray, target: np.ndarray, focal: float, roll_deg: flo
     return m / m[2, 2]
 
 
-def random_view(rng: np.random.Generator, spec: PitchSpec, size: tuple[int, int] = (640, 360)) -> np.ndarray | None:
+def random_view(rng: np.random.Generator, spec: PitchSpec, size: tuple[int, int] = (640, 360),
+                min_per_family: int = 2) -> np.ndarray | None:
     """Random pan / tilt / zoom view (pitch -> image) of a camera behind a goal or beside the pitch; None if the
     random draw is not a raised-camera view (depression angle < 22 degrees, horizon in the picture) or does not show
     enough pitch structure for an automatic initialisation (see `visible_structure`)."""
@@ -139,7 +140,7 @@ def random_view(rng: np.random.Generator, spec: PitchSpec, size: tuple[int, int]
     fov = np.radians(rng.uniform(24, 62))
     focal = (size[0] / 2.0) / np.tan(fov / 2)
     h = _camera_p2i(cam, target, focal, rng.normal(0, 1.5), size)
-    return h if (horizon_outside(h, size) and visible_structure(h, spec, size)) else None
+    return h if (horizon_outside(h, size) and visible_structure(h, spec, size, min_per_family=min_per_family)) else None
 
 
 def horizon_outside(h_p2i: np.ndarray, size: tuple[int, int], max_far_m: float = 250.0) -> bool:
@@ -154,8 +155,9 @@ def horizon_outside(h_p2i: np.ndarray, size: tuple[int, int], max_far_m: float =
     return bool(np.all(np.abs(xy) < max_far_m))
 
 
-def visible_structure(h_p2i: np.ndarray, spec: PitchSpec, size: tuple[int, int], min_len_px: float = 70.0) -> bool:
-    """True when the view shows >= 2 distinct lines of each family (each at least `min_len_px` long)."""
+def visible_structure(h_p2i: np.ndarray, spec: PitchSpec, size: tuple[int, int], min_len_px: float = 70.0,
+                      min_per_family: int = 2) -> bool:
+    """True when the view shows >= `min_per_family` distinct lines of each family (each at least `min_len_px` long)."""
     from sptb_cv.camera.pitch_model import model_lines
 
     w, hh = size
@@ -169,7 +171,7 @@ def visible_structure(h_p2i: np.ndarray, spec: PitchSpec, size: tuple[int, int],
         ok = (q[:, 2] > 1e-6) & (xy[:, 0] >= 4) & (xy[:, 0] < w - 4) & (xy[:, 1] >= 4) & (xy[:, 1] < hh - 4)
         if ok.sum() >= 2 and np.linalg.norm(xy[ok][-1] - xy[ok][0]) >= min_len_px:
             counts[fam] += 1
-    return counts["x"] >= 2 and counts["y"] >= 2
+    return counts["x"] >= min_per_family and counts["y"] >= min_per_family
 
 
 def add_clutter(img: np.ndarray, rng: np.random.Generator, n_players: int = 14) -> np.ndarray:

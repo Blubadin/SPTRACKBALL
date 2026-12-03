@@ -556,11 +556,16 @@ class Run:
         self.moving = cam.mode == "moving"
         self.cam_cfg = cam
         self.anchor_h: dict[int, np.ndarray] = {}
+        # tactical-cam rule (Blue, 3 Dec 2026): the goal in the upper / far part of the picture is `far_goal` (default G2),
+        # so the image 'up' vector points along +X (heading 0) for far_goal = G2 and along -X (heading 180) for G1;
+        # a per-match orientation file (human flip) overrides the rule
         self.orientation_heading: float | None = None
         self.orientation_file: str | None = None
+        self.orientation_source = "rule_far_goal"
         if not self.moving:
             return
         self.pitch_spec = PitchSpec(cam.pitch_length_m, cam.pitch_width_m, cam.pitch_status)
+        self.orientation_heading = 0.0 if cam.far_goal == "G2" else 180.0
         self.cam_params = CameraParams(**(cam.params or {}))
         if cam.anchors:
             if not os.path.isabs(cam.anchors) or not Path(cam.anchors).is_file():
@@ -584,6 +589,7 @@ class Run:
             except OrientationError as exc:
                 raise usage(f"camera.orientation: {exc}") from exc
             self.orientation_file = cam.orientation
+            self.orientation_source = "orientation_file"
         self.anchor_count = len(self.anchor_h)
 
     def _make_camera(self, index: FrameIndex):
@@ -608,7 +614,10 @@ class Run:
             "tracking": cfg.camera.tracking,
             "pitch_box_m": cfg.camera.pitch_box_m,
             "anchors": {"file": cfg.camera.anchors, "frames_used": sorted(self.anchor_h)},
-            "orientation": {"file": self.orientation_file, "heading_deg": self.orientation_heading},
+            "orientation": {"source": self.orientation_source, "far_goal": cfg.camera.far_goal, "file": self.orientation_file,
+                            "heading_deg": self.orientation_heading,
+                            "rule": "heading = direction of the image 'up' vector in pitch axes; an automatic fit is "
+                                    "accepted only if its heading is within 80 degrees of this reference, else UNKNOWN"},
             "params": self.cam_params.as_dict(),
             "homography": "image -> pitch metres (domain-v1 section 3), full-resolution pixels; null when lost / not_pitch_view",
             "pitch_conf": "1 / (1 + (residual_px / ok_residual_px) ** 2) of the camera fit; null with the position",

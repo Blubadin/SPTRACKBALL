@@ -31,7 +31,7 @@ DEFAULTS: dict[str, Any] = {
     "team": {"enabled": False, "references": None},
     "frames": {"start": 0, "end": None},
     "checkpoint_every": 500,
-    "camera": {"mode": "static", "anchors": None, "orientation": None, "tracking": "pitch", "pitch_box_m": 2.0,
+    "camera": {"mode": "static", "anchors": None, "orientation": None, "far_goal": "G2", "tracking": "pitch", "pitch_box_m": 2.0,
                "pitch": {"length_m": 105.0, "width_m": 68.0, "status": "assumed"}, "params": {}},
 }
 
@@ -100,6 +100,7 @@ class CameraConfig:
     mode: str = "static"
     anchors: str | None = None  # optional human anchors JSON (fallback / QA); the automatic fit needs none
     orientation: str | None = None  # optional one-time G1/G2 file (camera/orientation.py)
+    far_goal: str = "G2"  # tactical-cam rule: the goal in the upper (far) part of the picture; G1 is then the near one
     tracking: str = "pitch"  # "pitch": association on pitch metres; "botsort_cmc": BoT-SORT with its own CMC in pixels
     pitch_box_m: float = 2.0
     pitch_length_m: float = 105.0
@@ -109,7 +110,8 @@ class CameraConfig:
 
     def as_dict(self) -> dict[str, Any]:
         return {
-            "mode": self.mode, "anchors": self.anchors, "orientation": self.orientation, "tracking": self.tracking,
+            "mode": self.mode, "anchors": self.anchors, "orientation": self.orientation, "far_goal": self.far_goal,
+            "tracking": self.tracking,
             "pitch_box_m": self.pitch_box_m,
             "pitch": {"length_m": self.pitch_length_m, "width_m": self.pitch_width_m, "status": self.pitch_status},
             "params": dict(self.params or {}),
@@ -121,7 +123,7 @@ def _parse_camera(raw: Any) -> CameraConfig:
         return CameraConfig()
     if not isinstance(raw, dict):
         raise usage("config.camera must be an object")
-    _check_keys("camera", raw, {"mode", "anchors", "orientation", "tracking", "pitch_box_m", "pitch", "params"})
+    _check_keys("camera", raw, {"mode", "anchors", "orientation", "far_goal", "tracking", "pitch_box_m", "pitch", "params"})
     mode = raw.get("mode", "static")
     if mode not in ("static", "moving"):
         raise usage(f"camera.mode must be 'static' or 'moving', got {mode!r}")
@@ -129,6 +131,9 @@ def _parse_camera(raw: Any) -> CameraConfig:
         v = raw.get(key)
         if v is not None and (not isinstance(v, str) or not v):
             raise usage(f"camera.{key} must be null or an absolute path")
+    far_goal = raw.get("far_goal", "G2")
+    if far_goal not in ("G1", "G2"):
+        raise usage(f"camera.far_goal must be 'G1' or 'G2', got {far_goal!r}")
     tracking = raw.get("tracking", "pitch")
     if tracking not in CAMERA_TRACKING:
         raise usage(f"camera.tracking must be one of {CAMERA_TRACKING}, got {tracking!r}")
@@ -155,6 +160,7 @@ def _parse_camera(raw: Any) -> CameraConfig:
         mode=mode,
         anchors=raw.get("anchors"),
         orientation=raw.get("orientation"),
+        far_goal=far_goal,
         tracking=tracking,
         pitch_box_m=_num("camera", "pitch_box_m", raw.get("pitch_box_m", 2.0), 0.2, 10.0),
         pitch_length_m=_num("camera.pitch", "length_m", pitch.get("length_m", 105.0), 40.0, 130.0),

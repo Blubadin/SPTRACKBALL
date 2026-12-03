@@ -46,6 +46,25 @@ TRACK_SCHEMA = pa.schema(
     ]
 )
 
+# cv-io-v1 section 10 (moving camera): pitch metres of the foot point, null (UNKNOWN) when the camera state is not
+# ok/uncertain; `pitch_conf` is the camera fit quality 1 / (1 + (residual_px / ok_residual_px)^2), null with it.
+TRACK_SCHEMA_MOVING = pa.schema(list(TRACK_SCHEMA) + [
+    pa.field("pitch_x", pa.float32(), nullable=True),
+    pa.field("pitch_y", pa.float32(), nullable=True),
+    pa.field("pitch_conf", pa.float32(), nullable=True),
+])
+
+CAMERA_SCHEMA = pa.schema(
+    [pa.field("frame", pa.int64(), nullable=False)]
+    + [pa.field(f"h{r}{c}", pa.float64(), nullable=True) for r in range(3) for c in range(3)]
+    + [
+        pa.field("state", pa.string(), nullable=False),
+        pa.field("residual_px", pa.float32(), nullable=True),
+        pa.field("source", pa.string(), nullable=False),
+        pa.field("anchor_frame", pa.int64(), nullable=True),
+    ]
+)
+
 PART_RE = re.compile(r"^part-(\d{5})\.parquet$")
 
 
@@ -102,8 +121,11 @@ def tracks_table(
     confidences: np.ndarray,
     sources: Sequence[str],
     in_pitch: np.ndarray | None,
+    pitch: tuple[np.ndarray, np.ndarray] | None = None,
 ) -> pa.Table:
-    """One row per (track, frame), sorted by (frame, track_id); foot point = bottom-centre of the box."""
+    """One row per (track, frame), sorted by (frame, track_id); foot point = bottom-centre of the box.
+
+    `pitch` = (xy (n, 2) metres with NaN for UNKNOWN, conf (n,) with NaN for UNKNOWN) adds the moving-camera columns."""
     t = np.asarray(track_ids, dtype=np.int64).reshape(-1)
     f = np.asarray(frames, dtype=np.int64).reshape(-1)
     b64 = np.asarray(boxes, dtype=np.float64).reshape(-1, 4)
@@ -117,22 +139,44 @@ def tracks_table(
     foot_y = b[:, 3]
     n = len(t)
     ip = None if in_pitch is None else np.asarray(in_pitch, dtype=bool)[order]
-    return pa.Table.from_arrays(
-        [
-            pa.array(t[order], type=pa.int64()),
-            pa.array(f[order], type=pa.int64()),
-            pa.array(b[:, 0].astype(np.float32), type=pa.float32()),
-            pa.array(b[:, 1].astype(np.float32), type=pa.float32()),
-            pa.array(b[:, 2].astype(np.float32), type=pa.float32()),
-            pa.array(b[:, 3].astype(np.float32), type=pa.float32()),
-            pa.array(foot_x.astype(np.float32), type=pa.float32()),
-            pa.array(foot_y.astype(np.float32), type=pa.float32()),
-            pa.array(c[order], type=pa.float32()),
-            pa.array(src[order].tolist(), type=pa.string()),
-            _in_pitch_array(ip, n),
-        ],
-        schema=TRACK_SCHEMA,
-    )
+    cols = [
+        pa.array(t[order], type=pa.int64()),
+        pa.array(f[order], type=pa.int64()),
+        pa.array(b[:, 0].astype(np.float32), type=pa.float32()),
+        pa.array(b[:, 1].astype(np.float32), type=pa.float32()),
+        pa.array(b[:, 2].astype(np.float32), type=pa.float32()),
+        pa.array(b[:, 3].astype(np.float32), type=pa.float32()),
+        pa.array(foot_x.astype(np.float32), type=pa.float32()),
+        pa.array(foot_y.astype(np.float32), type=pa.float32()),
+        pa.array(c[order], type=pa.float32()),
+        pa.array(src[order].tolist(), type=pa.string()),
+        _in_pitch_array(ip, n),
+    ]
+    if pitch is None:
+        return pa.Table.from_arrays(cols, schema=TRACK_SCHEMA)
+    xy = np.asarray(pitch[0], dtype=np.float64).reshape(-1, 2)[order]
+    pc = np.asarray(pitch[1], dtype=np.float64).reshape(-1)[order]
+    bad = ~np.isfinite(xy).all(axis=1)
+    cols += [
+        pa.array(xy[:, 0].astype(np.float32), type=pa.float32(), mask=bad),
+        pa.array(xy[:, 1].astype(np.float32), type=pa.float32(), mask=bad),
+        pa.array(pc.astype(np.float32), type=pa.float32(), mask=bad | ~np.isfinite(pc)),
+    ]
+    return pa.Table.from_arrays(cols, schema=TRACK_SCHEMA_MOVING)
+
+
+def camera_table(rows: Sequence[tuple]) -> pa.Table:
+    """`camera/` part: rows are (frame, h (9 floats row-major) | None, state, residual_px | None, source, anchor_frame | None);
+    sorted by frame."""
+    rows = sorted(rows, key=lambda r: r[0])
+    cols: list[pa.Array] = [pa.array([r[0] for r in rows], type=pa.int64())]
+    for k in range(9):
+        cols.append(pa.array([None if r[1] is None else float(r[1][k]) for r in rows], type=pa.float64()))
+    cols.append(pa.array([r[2] for r in rows], type=pa.string()))
+    cols.append(pa.array([None if r[3] is None else float(r[3]) for r in rows], type=pa.float32()))
+    cols.append(pa.array([r[4] for r in rows], type=pa.string()))
+    cols.append(pa.array([None if r[5] is None else int(r[5]) for r in rows], type=pa.int64()))
+    return pa.Table.from_arrays(cols, schema=CAMERA_SCHEMA)
 
 
 def _fsync_dir(path: Path) -> None:
@@ -192,7 +236,9 @@ class PartWriter:
 
 def read_parts(out_dir: Path, manifest: dict[str, Any], name: str) -> pa.Table:
     """Concatenate exactly the parts the manifest lists (cv-io-v1 §6); unlisted files are ignored."""
-    schema = {"detections": DETECTION_SCHEMA, "tracks": TRACK_SCHEMA}.get(name)
+    moving = ((manifest.get("config_effective") or {}).get("camera") or {}).get("mode") == "moving"
+    schema = {"detections": DETECTION_SCHEMA, "tracks": TRACK_SCHEMA_MOVING if moving else TRACK_SCHEMA,
+              "camera": CAMERA_SCHEMA}.get(name)
     parts = manifest.get("parts", {}).get(name, [])
     tables = [pq.read_table(Path(out_dir) / name / p) for p in parts]
     if not tables:

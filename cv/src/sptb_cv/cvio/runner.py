@@ -24,7 +24,15 @@ from sptb_cv import models
 from sptb_cv.cvio.config import CONTRACT, RunConfig, parse_config, resolve_batch, resolve_tiles
 from sptb_cv.cvio.errors import EXIT_CANCELLED, EXIT_OK, CvError, usage
 from sptb_cv.cvio.messages import CancelWatcher, Emitter, Throttle
-from sptb_cv.cvio.outputs import PartWriter, compute_in_pitch, detections_table, tracks_table, write_bytes_atomic, write_json_atomic
+from sptb_cv.cvio.outputs import (
+    PartWriter,
+    camera_table,
+    compute_in_pitch,
+    detections_table,
+    tracks_table,
+    write_bytes_atomic,
+    write_json_atomic,
+)
 from sptb_cv.cvio.video import FrameIndex, FrameReader, build_frame_index, classify_timing, sha256_file
 from sptb_cv.detect.batched import TILE_NMS_IOU, YOLOX_NMS_IOU, TileDetector, prepare_batch, session_layout
 from sptb_cv.detect.onnx_detector import DETECTOR_SPECS
@@ -32,10 +40,11 @@ from sptb_cv.track.interpolate import INTERPOLATION_DECAY, interpolate_between
 from sptb_cv.team import TeamAccumulator, TeamParams, classify_tracks, teams_table
 from sptb_cv.team.accumulate import MAX_SAMPLES, OVERLAP_SKIP, SAMPLE_EVERY
 from sptb_cv.team.features import describe_colour_rule
+from sptb_cv.track.pitch import PitchOnlineTracker
 from sptb_cv.track.runners import OnlineTracker, TrackerConfig
 
-RESULT_DIRS = ("detections", "tracks", "teams", "ball", "checkpoint")
-CHECKPOINT_VERSION = 1
+RESULT_DIRS = ("detections", "tracks", "teams", "camera", "ball", "checkpoint")
+CHECKPOINT_VERSION = 2
 PROVIDER_FOR_DEVICE = {
     "auto": "DmlExecutionProvider",
     "dml": "DmlExecutionProvider",
@@ -148,6 +157,9 @@ class RunState:
     frames_processed: int
     decoded_through_eof: bool
     team: TeamAccumulator | None = None  # shirt-colour samples (cv-io-v1 `teams/`), only when team.enabled
+    camera: Any = None  # CameraTracker (cv-io-v1 section 10), only when camera.mode = "moving"
+    camera_pending: list = dataclasses.field(default_factory=list)  # camera rows not yet written
+    cam_recent: dict = dataclasses.field(default_factory=dict)  # frame -> (H image->pitch | None, state, residual_px)
 
 
 def _write_checkpoint(out: Path, state: RunState) -> tuple[str, str]:
@@ -172,7 +184,7 @@ def _clean_unlisted(out: Path, manifest: dict[str, Any] | None) -> None:
     """Delete parts and checkpoints that the manifest does not list (leftovers of a killed run)."""
     parts = (manifest or {}).get("parts", {})
     keep_ckpt = ((manifest or {}).get("checkpoint") or {}).get("file")
-    for name in ("detections", "tracks", "teams", "ball"):
+    for name in ("detections", "tracks", "teams", "camera", "ball"):
         d = out / name
         if not d.is_dir():
             continue
@@ -213,6 +225,11 @@ class Run:
         self.session_elapsed_base = 0.0
         self.team_params = TeamParams()
         self.team_references: dict[str, Any] | None = None
+        self.moving = False
+        self.cam_cfg = None
+        self.cam_params = None
+        self.last_boxes = np.empty((0, 4))
+        self.anchor_count = 0
 
     # ---- setup -----------------------------------------------------------------------------------------------
 
@@ -326,6 +343,7 @@ class Run:
             high_conf_det_threshold=cfg.tracker.op_threshold,
             minimum_consecutive_frames=cfg.tracker.min_consec,
         )
+        self._setup_camera(cfg, index, start, end)
         config_effective = _normalise(self._config_effective(cfg, spec, tiles, batch, tcfg, start, end, stride))
         model_record = {
             "name": cfg.detector.model,
@@ -371,13 +389,14 @@ class Run:
                 frames_done_end=None,
                 prev_detect_frame=None,
                 prev_obs={},
-                tracker=OnlineTracker(tcfg, timestamp_mode=stride > 1),
-                parts={"detections": [], "tracks": [], "teams": [], "ball": []},
+                tracker=self._make_tracker(cfg, tcfg, stride),
+                parts={"detections": [], "tracks": [], "teams": [], "ball": [], **({"camera": []} if self.moving else {})},
                 checkpoint_seq=0,
                 elapsed_s=0.0,
                 frames_processed=0,
                 decoded_through_eof=False,
                 team=TeamAccumulator() if cfg.team_enabled else None,
+                camera=self._make_camera(index) if self.moving else None,
             )
         self.state = state
         self.session_elapsed_base = state.elapsed_s
@@ -403,6 +422,7 @@ class Run:
                 "discarded_packets": len(index.discarded_pts),
             },
             "frames_requested": {"start": start, "end": end},
+            "detection_frames": {"start": start, "end": end, "stride": stride},
             "frames_done": None,
             "detection_coverage": (
                 "detector runs on frames start + i*detect_stride and on the last requested frame; with "
@@ -521,7 +541,130 @@ class Run:
             ),
             "frames": {"start": start, "end": end},
             "checkpoint_every": cfg.checkpoint_every,
+            "camera": self._camera_effective(cfg),
         }
+
+    # ---- moving camera (T30) ---------------------------------------------------------------------------------------
+
+    def _setup_camera(self, cfg: RunConfig, index: FrameIndex, start: int, end: int) -> None:
+        from sptb_cv.camera.anchors import AnchorError, load_anchors
+        from sptb_cv.camera.orientation import OrientationError, load_orientation
+        from sptb_cv.camera.pitch_model import PitchSpec
+        from sptb_cv.camera.tracker import CameraParams
+
+        cam = cfg.camera
+        self.moving = cam.mode == "moving"
+        self.cam_cfg = cam
+        self.anchor_h: dict[int, np.ndarray] = {}
+        # tactical-cam rule (Blue, 3 Dec 2026): the goal in the upper / far part of the picture is `far_goal` (default G2),
+        # so the image 'up' vector points along +X (heading 0) for far_goal = G2 and along -X (heading 180) for G1;
+        # a per-match orientation file (human flip) overrides the rule
+        self.orientation_heading: float | None = None
+        self.orientation_file: str | None = None
+        self.orientation_source = "rule_far_goal"
+        if not self.moving:
+            return
+        self.pitch_spec = PitchSpec(cam.pitch_length_m, cam.pitch_width_m, cam.pitch_status)
+        self.orientation_heading = 0.0 if cam.far_goal == "G2" else 180.0
+        self.cam_params = CameraParams(**(cam.params or {}))
+        if cam.anchors:
+            if not os.path.isabs(cam.anchors) or not Path(cam.anchors).is_file():
+                raise usage(f"camera.anchors must be an existing absolute path, got {cam.anchors!r}")
+            try:
+                aset = load_anchors(cam.anchors)
+            except AnchorError as exc:
+                raise usage(f"camera.anchors: {exc}") from exc
+            if (aset.frame_width, aset.frame_height) != (index.width, index.height):
+                raise usage(f"camera.anchors were made for {aset.frame_width}x{aset.frame_height}, video is {index.width}x{index.height}")
+            if (aset.pitch.length_m, aset.pitch.width_m) != (self.pitch_spec.length_m, self.pitch_spec.width_m):
+                raise usage("camera.anchors pitch size differs from camera.pitch")
+            for a in aset.anchors:
+                if start <= a.frame <= end:
+                    self.anchor_h[a.frame] = a.homography()[0]
+        if cam.orientation:
+            if not os.path.isabs(cam.orientation):
+                raise usage("camera.orientation must be an absolute path")
+            try:
+                self.orientation_heading = load_orientation(cam.orientation)
+            except OrientationError as exc:
+                raise usage(f"camera.orientation: {exc}") from exc
+            self.orientation_file = cam.orientation
+            self.orientation_source = "orientation_file"
+        self.anchor_count = len(self.anchor_h)
+
+    def _make_camera(self, index: FrameIndex):
+        from sptb_cv.camera.tracker import CameraTracker
+
+        return CameraTracker(self.pitch_spec, self.anchor_h, self.cam_params, (index.width, index.height),
+                             orientation_heading_deg=self.orientation_heading)
+
+    def _make_tracker(self, cfg: RunConfig, tcfg: TrackerConfig, stride: int):
+        if self.moving and cfg.camera.tracking == "pitch":
+            return PitchOnlineTracker(tcfg, timestamp_mode=stride > 1, box_m=cfg.camera.pitch_box_m)
+        if self.moving and cfg.camera.tracking == "botsort_cmc":
+            return OnlineTracker(dataclasses.replace(tcfg, enable_cmc=True), timestamp_mode=stride > 1)
+        return OnlineTracker(tcfg, timestamp_mode=stride > 1)
+
+    def _camera_effective(self, cfg: RunConfig) -> dict[str, Any]:
+        if not self.moving:
+            return {"mode": "static", "rule": "no pitch coordinates are written (the app converts with its Calibration)"}
+        return {
+            "mode": "moving",
+            "pitch": {"length_m": cfg.camera.pitch_length_m, "width_m": cfg.camera.pitch_width_m, "status": cfg.camera.pitch_status},
+            "tracking": cfg.camera.tracking,
+            "pitch_box_m": cfg.camera.pitch_box_m,
+            "anchors": {"file": cfg.camera.anchors, "frames_used": sorted(self.anchor_h)},
+            "orientation": {"source": self.orientation_source, "far_goal": cfg.camera.far_goal, "file": self.orientation_file,
+                            "heading_deg": self.orientation_heading,
+                            "rule": "heading = direction of the image 'up' vector in pitch axes; an automatic fit is "
+                                    "accepted only if its heading is within 80 degrees of this reference, else UNKNOWN"},
+            "params": self.cam_params.as_dict(),
+            "homography": "image -> pitch metres (domain-v1 section 3), full-resolution pixels; null when lost / not_pitch_view",
+            "pitch_conf": "1 / (1 + (residual_px / ok_residual_px) ** 2) of the camera fit; null with the position",
+            "tracking_rule": (
+                "pitch: players are associated on pitch metres (2 m squares around the projected foot point); frames "
+                "without a homography update the tracker with no detections and write no track rows"
+                if cfg.camera.tracking == "pitch" else
+                "botsort_cmc: BoT-SORT with its camera-motion compensation in pixels; pitch_x/pitch_y are projected afterwards"
+            ),
+        }
+
+    def _camera_manifest(self) -> dict[str, Any] | None:
+        st = self.state
+        if not self.moving or st is None or st.camera is None:
+            return None
+        sm = st.camera.summary()
+        sm["mode"] = "moving"
+        sm["anchors_in_file_used"] = self.anchor_count
+        sm["pitch"] = {"length_m": self.pitch_spec.length_m, "width_m": self.pitch_spec.width_m, "status": self.pitch_spec.status}
+        return sm
+
+    def _camera_step(self, f: int, img: np.ndarray | None, boxes: np.ndarray) -> None:
+        st = self.state
+        row = st.camera.update(f, img, boxes)
+        h = None if row.h is None else np.asarray(row.h, dtype=np.float64)
+        st.camera_pending.append((f, None if h is None else h.ravel().tolist(), row.state, row.residual_px, row.source, row.anchor_frame))
+        st.cam_recent[f] = (h, row.state, row.residual_px)
+
+    def _pitch_columns(self, frames: np.ndarray, boxes: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Pitch metres of the foot points and the camera quality, NaN where the frame has no homography."""
+        from sptb_cv.camera.homography import apply_h_checked
+
+        frames = np.asarray(frames, dtype=np.int64).reshape(-1)
+        b = np.asarray(boxes, dtype=np.float64).reshape(-1, 4)
+        xy = np.full((len(frames), 2), np.nan)
+        conf = np.full((len(frames),), np.nan)
+        ok_px = self.cam_params.ok_residual_px
+        for fr in np.unique(frames):
+            h, state, res = self.state.cam_recent.get(int(fr), (None, "lost", None))
+            if h is None or state not in ("ok", "uncertain"):
+                continue
+            sel = np.flatnonzero(frames == fr)
+            feet = np.column_stack(((b[sel, 0] + b[sel, 2]) * 0.5, b[sel, 3]))
+            # UNKNOWN (NaN) where the point is beyond the horizon (w <= 0) or more than 15 m outside the pitch
+            xy[sel] = apply_h_checked(h, feet, self.pitch_spec.length_m, self.pitch_spec.width_m, 15.0)
+            conf[sel] = 0.25 if res is None else 1.0 / (1.0 + (float(res) / ok_px) ** 2)
+        return xy, conf
 
     # ---- loop --------------------------------------------------------------------------------------------------
 
@@ -542,16 +685,21 @@ class Run:
 
         q: queue.Queue = queue.Queue(maxsize=6)
         stop = threading.Event()
-        reader = FrameReader(video, index, state.next_frame, end, to_bgr=True, want=is_detect)
+        moving = self.moving
+        reader = FrameReader(video, index, state.next_frame, end, to_bgr=True, want=None if moving else is_detect)
 
         def produce() -> None:
             try:
                 for f, img in reader:
                     if stop.is_set():
                         return
-                    item = (f, None) if img is None else (
-                        f, prepare_batch(img, spec, regions, layout=self.layout), img if cfg.team_enabled else None
-                    )
+                    if img is None:
+                        item = (f, None)
+                    elif moving and not is_detect(f):
+                        item = (f, None, img)  # camera registration needs every frame, the detector only the stride ones
+                    else:
+                        item = (f, prepare_batch(img, spec, regions, layout=self.layout),
+                                img if (cfg.team_enabled or moving) else None)
                     if not put(q, item):
                         return
                 put(q, ("eof", reader.reached_clean_eof))
@@ -623,10 +771,15 @@ class Run:
                 if payload is not None:
                     outputs, metas = payload
                     boxes, scores = detector.decode(outputs, metas)
+                    if moving:
+                        self._camera_step(f, frame_img, boxes)
+                        self.last_boxes = boxes
                     self._handle_detect_frame(f, boxes, scores, cfg, pts0, tb_num, tb_den, frame_img)
                     if f - last_flush_end >= cfg.checkpoint_every or f == end:
                         self._flush(index, start, end)
                         last_flush_end = f
+                elif moving:
+                    self._camera_step(f, frame_img, self.last_boxes)
                 if thr.ready():
                     el = time.monotonic() - t_session
                     rate = processed_session / el if el > 0 else 0.0
@@ -657,18 +810,33 @@ class Run:
         n = len(boxes)
         self.pending_det.append((np.full((n,), f, dtype=np.int64), boxes, scores))
         timestamp = (int(self.index_pts[f]) - pts0) * tb_num / tb_den if state.tracker.timestamp_mode else None
-        ids, tboxes, tconf = state.tracker.update(boxes, scores, timestamp=timestamp)
+        if self.moving and self.cam_cfg.tracking == "pitch":
+            ids, tboxes, tconf = state.tracker.update(boxes, scores, timestamp=timestamp, h_img2pitch=state.cam_recent[f][0])
+        elif self.moving:
+            ids, tboxes, tconf = state.tracker.update(boxes, scores, timestamp=timestamp, frame=frame_img)
+        else:
+            ids, tboxes, tconf = state.tracker.update(boxes, scores, timestamp=timestamp)
         if state.prev_detect_frame is not None and f - state.prev_detect_frame > 1:
             fr, iid, ib, ic = interpolate_between(state.prev_detect_frame, state.prev_obs, f, ids, tboxes, tconf)
             if len(fr):
-                self.pending_trk.append((iid, fr, ib, ic, ["interpolated"] * len(fr)))
+                self.pending_trk.append((iid, fr, ib, ic, ["interpolated"] * len(fr)) + self._pitch_pack(fr, ib))
         if len(ids):
-            self.pending_trk.append((ids, np.full((len(ids),), f, dtype=np.int64), tboxes, tconf, ["cv"] * len(ids)))
+            fr_cur = np.full((len(ids),), f, dtype=np.int64)
+            self.pending_trk.append((ids, fr_cur, tboxes, tconf, ["cv"] * len(ids)) + self._pitch_pack(fr_cur, tboxes))
+        if self.moving:  # frames before this detection are no longer needed for interpolation
+            for k in [k for k in state.cam_recent if k < f]:
+                del state.cam_recent[k]
         if state.team is not None and frame_img is not None and len(ids):
             state.team.update(frame_img, ids, tboxes, compute_in_pitch(tboxes, self.cfg_polygon))
         state.prev_obs = {int(i): (np.asarray(b, dtype=np.float64), float(c)) for i, b, c in zip(ids, tboxes, tconf)}
         state.prev_detect_frame = f
         state.frames_done_end = f
+
+    def _pitch_pack(self, frames, boxes) -> tuple:
+        if not self.moving:
+            return ()
+        xy, conf = self._pitch_columns(frames, boxes)
+        return (xy, conf)
 
     def _flush(self, index, start, end) -> None:
         """Commit finalised rows: write parts, then the checkpoint, then the manifest (all atomic)."""
@@ -689,10 +857,18 @@ class Run:
             boxes = np.vstack([np.asarray(p[2], dtype=np.float64).reshape(-1, 4) for p in self.pending_trk])
             conf = np.concatenate([np.asarray(p[3], dtype=np.float64) for p in self.pending_trk])
             src = [s for p in self.pending_trk for s in p[4]]
+            pitch = None
+            if self.moving:
+                pitch = (np.vstack([p[5] for p in self.pending_trk]), np.concatenate([p[6] for p in self.pending_trk]))
             if len(ids):
-                table = tracks_table(ids, frames, boxes, conf, src, compute_in_pitch(boxes, poly))
+                table = tracks_table(ids, frames, boxes, conf, src, compute_in_pitch(boxes, poly), pitch=pitch)
                 state.parts["tracks"].append(PartWriter(out, "tracks", state.parts["tracks"]).write(table))
             self.pending_trk = []
+        if self.moving and state.frames_done_end is not None:
+            rows = [r for r in state.camera_pending if r[0] <= state.frames_done_end]
+            if rows:
+                state.parts["camera"].append(PartWriter(out, "camera", state.parts["camera"]).write(camera_table(rows)))
+                state.camera_pending = [r for r in state.camera_pending if r[0] > state.frames_done_end]
         state.elapsed_s = self.session_elapsed_base + (time.monotonic() - self.t0)
         if state.frames_done_end is None:
             return
@@ -724,6 +900,9 @@ class Run:
         self.manifest["frames_done"] = (
             None if state.frames_done_end is None else {"start": start, "end": state.frames_done_end}
         )
+        cam = self._camera_manifest()
+        if cam is not None:
+            self.manifest["camera"] = cam
         done = 0 if state.frames_done_end is None else state.frames_done_end - start + 1
         el = max(state.elapsed_s, 1e-9)
         self.manifest["timing"] = {"elapsed_s": round(state.elapsed_s, 3), "fps": round(done / el, 3)}

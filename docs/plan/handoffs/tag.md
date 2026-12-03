@@ -1,5 +1,59 @@
 # Handoffs — lane tag (ใหม่สุดอยู่บนสุด)
 
+## Handoff — 2026-12-03 — T08a (registry คำสั่ง + เทมเพลตในตัว ส่วน logic ของ T08) — Claude Sonnet 5.5
+
+### ทำแล้ว
+- **`Sptb.Input` (C# ล้วน ไม่มี WPF):**
+  - `VirtualKey` / `KeyModifiers` / `KeyChord` (ใช้เลข virtual key ของ Windows จึงใช้ได้ทั้งแป้นอังกฤษและไทยเกษมณี; `KeyChord.Label` เช่น `Shift+1`, `Ctrl+Z`), `PadControl` / `PadHold` / `PadChord` (ช่องปุ่มจอย เป็นข้อมูลตามตาราง §5 ยังไม่อ่านจอย)
+  - `CommandRegistry.CreateDefault()` ครบ 56 คำสั่งของสเปก §5 (event.01-20, page.next, team.a/b, player.*, outcome.*, location.*, playback/scrub/step/seek/speed, undo/redo, events.list, overlay.toggle, dialog.*) แต่ละคำสั่งมี id, ชื่อไทย/อังกฤษ, ชั้น (`Normal`/`OutcomePicker`/`MiniPitch`/`Dialog`), `RepeatMode` (Once / Repeatable / Hold), `EventSlot`, คีย์บอร์ด และจอย
+  - ตรวจปุ่มชน: `FindKeyConflicts()` / `FindPadConflicts()` (ต่อชั้น)
+  - เปลี่ยนปุ่ม: `TryRebindKey(id, slot, chord)` → ถ้าว่างใช้ทันที, ถ้าชนคืน `RebindAttempt` (ไม่เปลี่ยนอะไร) แล้ว `Resolve(attempt, Swap|Replace|Cancel)` ทำตามที่เลือก; Swap เสนอเฉพาะเมื่อชนคำสั่งเดียวและช่องนี้มีปุ่มคืนให้; ถ้าผลลัพธ์จะชนซ้ำหรือตารางเปลี่ยนไปแล้ว คืน `Rejected` ไม่เปลี่ยนอะไร; `ResetToDefaults()`, `UnboundCommandIds`
+  - `KeyDispatcher`: แปลงปุ่ม → คำสั่งตามชั้นปัจจุบัน, กันกดค้าง (ใช้ทั้งแฟลก `isRepeat` ของ OS และการเห็น key-down ซ้ำโดยไม่มี key-up), คำสั่ง Repeatable (ทีละเฟรม) ซ้ำหลัง 350 ms แล้วทุก 70 ms (เวลารับจากผู้เรียกเป็น ms ไม่มี timer), คำสั่ง Hold (J/L) เริ่มตอนกดและจบตอนปล่อย (`HoldEnded`), ไม่ยิงเมื่อ `InputState` บอกว่ากำลังพิมพ์ / IME (รวม VK 0xE5) / dialog เปิดอยู่ (ยกเว้นชั้น Dialog) และมีธง `Handled` ให้ UI ตั้ง `e.Handled` (ตอน key-up ด้วย เพราะปุ่ม WPF คลิกตอนปล่อย Space)
+- **`Sptb.Storage` (ไม่เปลี่ยน schema):**
+  - `BuiltInTemplates` (ข้อมูลใน C#): Basic 8 / Standard 20 / Research 22 ปุ่ม (SPADL; หน้า 1 = 20 ตัวแรก, หน้า 2 = `dribble`, `goalkick`) ป้ายไทย+อังกฤษ, Kind, ผลที่เลือกได้, ✔ จิ้มตำแหน่ง, lead 5000 / lag 3000 ms, `Hotkey`/`PadBinding` ของปุ่มตามช่องบนหน้า; id คงที่ (`5b7b0001-0000-4000-8000-00000000000{1,2,3}`) Version 1
+  - `ProjectStore.EnsureBuiltInTemplates(actor)` (idempotent, ทรานแซกชันเดียว, ตัวที่มีอยู่แล้วไม่ถูกแตะ), `ListTemplates()`, `SaveTemplateEdit(templateId, buttons, actor, customName?)` (แก้เทมเพลตในตัว → สร้าง Custom ใหม่ id ใหม่ version 1 ของเดิมไม่เปลี่ยน; แก้ Custom → แก้ที่เดิม version+1; ปฏิเสธรหัสซ้ำ/ไม่มีปุ่ม/ไม่พบ)
+  - `SaveTemplate` แยกแกนเป็น `SaveTemplateCore` (พฤติกรรมเดิม) และ `ListButtons` เรียงตาม `rowid` (= ลำดับที่บันทึก = ลำดับบนแผงปุ่ม) แทน `order by code` เพราะไม่มีคอลัมน์ลำดับและห้ามเปลี่ยน schema; ที่เรียก `ListButtons` มีเฉพาะเทสต์เดิม (ปุ่มเดียว)
+- **เทสต์ (red-first):** เขียนเทสต์และโปรเจกต์ `tests/Sptb.Input.Tests` ก่อน แล้ว build ล้ม (CS0246/CS0103 เพราะยังไม่มีชนิด) จึงเขียนโค้ดให้ผ่าน
+
+### ไฟล์ที่เปลี่ยน
+- ใหม่: `src/Sptb.Input/{KeyTypes,CommandDefinition,CommandRegistry,CommandRegistry.Defaults,KeyDispatcher}.cs`, `src/Sptb.Storage/{BuiltInTemplates,ProjectStore.Templates}.cs`, `tests/Sptb.Input.Tests/{Sptb.Input.Tests.csproj,RegistryTests,RebindTests,DispatcherTests,TemplateKeyTests}.cs`, `tests/Sptb.Input.Tests/packages.lock.json`, `tests/Sptb.Storage.Tests/BuiltInTemplateTests.cs`
+- แก้: `src/Sptb.Storage/ProjectStore.Entities.cs` (แยก SaveTemplateCore, ListButtons ตาม rowid), `SPTRACKBALL.slnx` (เพิ่มโปรเจกต์เทสต์), `tests/Sptb.Foundation.Tests/BoundaryTests.cs` (เพิ่ม Sptb.Input.Tests ในรายชื่อโปรเจกต์เทสต์ที่ห้ามมีแพ็กเกจนอกรายการ)
+- ไม่ได้แตะ `src/Sptb.Desktop`, `Sptb.Domain`, สัญญา, MASTER, decisions
+
+### ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| red: `dotnet build tests/Sptb.Input.Tests` ก่อนเขียนโค้ด | เครื่องบลู Win 11 | FAIL ตามคาด (26 error ชนิดยังไม่มี) |
+| `dotnet test tests/Sptb.Input.Tests -c Debug` | เครื่องบลู | PASS 95/95 |
+| `dotnet test tests/Sptb.Storage.Tests -c Debug` | เครื่องบลู | PASS 75/75 (รวมเทสต์เทมเพลตใหม่ 15 ตัว) |
+| `powershell -NoProfile -File scripts/verify.ps1` (ถือ lock `.verify-lock`) | เครื่องบลู | PASS: restore locked, Debug 0 warning/0 error, Release 0 warning/0 error; Input 95/95, Foundation 3/3, Desktop 165/165, CvHost 58 ผ่าน + 2 ข้าม จาก 60, Storage 75/75, Media 97 ผ่าน + 2 ข้าม จาก 99; log `%TEMP%\sptb-verify-20261203-221522.log` |
+| ลองกดคีย์บอร์ดจริง (แป้นไทย) / UI Automation | - | NOT RUN: งานนี้ไม่มี UI; เทสต์ยืนยันเฉพาะว่าเก็บเป็นเลข VK |
+| pytest (CV) | - | NOT RUN: งานนี้ไม่แตะ Python |
+
+### เกณฑ์ผ่านในแคปซูล
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 verify.ps1 ผ่าน | ทำแล้ว | ตารางข้างบน |
+| 2 ทุกแถวสเปก §5 มีคำสั่ง+ปุ่มคีย์บอร์ด ไม่ชนในชั้นเดียวกัน รวม Shift+เลข และ F2 | ทำแล้ว | `RegistryTests`: `Every_spec_row_is_a_command_*` (56 แถว ตารางสเปกพิมพ์แยกในเทสต์), `The_registry_has_exactly_the_spec_commands_*`, `No_two_commands_share_*`, `The_spec_keys_that_are_easy_to_forget_are_bound`, `Conflict_detection_finds_a_clash_*` |
+| 3 เปลี่ยนปุ่ม 3 ทาง, กดค้างไม่ยิงซ้ำ, ระหว่างพิมพ์ไม่ยิง | ทำแล้ว | `RebindTests` (Swap/Replace/Cancel, Swap ถูกปฏิเสธเมื่อชนซ้ำ, ชนหลายคำสั่ง, ตารางเปลี่ยนระหว่างรอ); `DispatcherTests` (`Holding_a_key_fires_once_*` 2 แบบ, Repeatable 350/70, Hold, `Nothing_fires_while_a_text_box_*`, IME, dialog) |
+| 4 เทมเพลต Basic 8 / Standard 20 / Research ครบ, Ensure ซ้ำไม่เพิ่ม, แก้เทมเพลตในตัวได้ Custom ใหม่และของเดิมไม่เปลี่ยน | ทำแล้ว | `BuiltInTemplateTests` (15 ตัว) + `TemplateKeyTests` (Hotkey/PadBinding ในเทมเพลตตรงกับ registry) |
+
+### Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี (ใช้ xunit / Test.Sdk / runner ชุดเดิมที่มีใน licenses แล้ว)
+
+### คำถามถึง Claude/บลู (ที่สเปกไม่ได้ระบุ ผมตั้งค่าแบบระวังไว้ก่อน)
+- **ปุ่มเลื่อนเคอร์เซอร์มินิสนามด้วยลูกศร** ตั้งเป็น `Once` ตามกฎ "ซ้ำได้เฉพาะที่ระบุ" ซึ่งอาจไม่สะดวก ถ้าอยากให้กดค้างแล้วเลื่อนต่อเปลี่ยนเป็น `Repeatable` บรรทัดเดียวใน `CommandRegistry.Defaults.cs`
+- **Research:** ใส่ผล SPADL 6 ค่าและ descriptor `foot/head/other` ให้ทั้ง 22 ปุ่ม (ชื่อ descriptor = foot/head/other ตามตัวอักษรของสเปก ไม่ใช่ `bodypart`) และ ✔ ให้ลูกตั้งเตะ (throw_in, freekick_*, corner_*, goalkick) กับการยิงทุกแบบ (ไม่ใส่ foul)
+- **`AllowsEndLocation` = false ทุกปุ่ม** (สเปกไม่ระบุตำแหน่งปลาย) และ **`SpadlType`** ของ Basic/Standard ใส่เฉพาะคู่ที่ตรงตัว (shot, throw_in, foul, pass, cross, tackle, interception, clearance, keeper_save, goalkick, shot_penalty) ที่เหลือเป็น `Unknown(NotApplicable)` (CORNER/FREE_KICK/DRIBBLE กำกวม) ควรให้ผู้ใช้วิจัยยืนยันก่อน T-ส่งออก
+- ปุ่มของ F2 หน้าถัดไป (เทมเพลต > 20 ปุ่ม) T08 ต้องเป็นคนจัดหน้า: ปุ่มที่ 21-22 ของ Research ใช้ช่อง 1-2 ของหน้า 2 (`EventSlot`)
+- ตำแหน่งเก็บแป้นที่ผู้ใช้เปลี่ยน (persist) ยังไม่มี API ส่งออก/นำเข้าตาราง ให้ T08 เพิ่มเมื่อรู้ว่าเก็บที่ไหน
+- Windows ส่ง key-down ซ้ำช้ากว่า 70 ms ได้ ทำให้ปุ่มทีละเฟรมซ้ำช้ากว่า 70 ms จริง (ตัวกรองไม่ใช้ timer) ถ้าต้องการจังหวะตรงให้ T08 เรียก dispatcher จาก timer ของ UI
+
+### งานถัดไปที่ทำได้
+1. Claude/Sonnet ใหม่ตรวจ T08a แล้วบลู merge
+2. T08 (ส่วน UI) ต่อได้ทันทีหลัง T31 merge: ใช้ `CommandRegistry`/`KeyDispatcher`/`EnsureBuiltInTemplates`
+3. T09 (จอย) เติมการอ่านจอยโดยใช้ `CommandDefinition.Pad`
+
 ## Handoff — 2026-12-02 — T05w (ต่อตัวเล่นจริง FfmpegVideoPlayer เข้าแอปเดสก์ท็อป) — Claude Opus 5.5
 
 ### ทำแล้ว

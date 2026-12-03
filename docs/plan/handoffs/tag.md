@@ -1,5 +1,21 @@
 # Handoffs — lane tag (ใหม่สุดอยู่บนสุด)
 
+## Handoff — 2026-12-03 — T08a (แก้ตามรีวิว S1-S4) — Claude Sonnet 5.5
+
+### ทำแล้ว
+- **S1:** `location.move.*` และ `dialog.move.*` เป็น `RepeatMode.Repeatable` (เทสต์ `Repeat_modes_follow_the_spec` ตรวจ 8 คำสั่ง)
+- **S2:** `SpadlType`: CORNER และ FREE_KICK = `Unknown(Ambiguous)`, DRIBBLE = `Known("take_on")`, ปุ่มที่ไม่มี SPADL 6 ตัว (BALL_WON, BALL_LOST, ATTACK, OFFSIDE, PRESS, COUNTER) คง `Unknown(NotApplicable)`
+- **S3:** Space ที่ไม่ถูกระงับและไม่มีคำสั่งในชั้นปัจจุบัน → `Handled=true` (ทั้ง key-down, repeat, key-up) ยกเว้นชั้น Dialog; ตอนพิมพ์/IME/dialog เปิดยัง `Handled=false` (เขียนเทสต์ก่อนและล้มก่อนแก้)
+- **S4:** `ProjectStore.SaveTemplate` ปฏิเสธ id ของเทมเพลตในตัวด้วย `InvalidValue`; Ensure ยังใช้ `SaveTemplateCore` เทสต์ "Ensure ไม่แตะของเดิม" เปลี่ยนไปแก้ไฟล์ด้วย SQLite ตรง ๆ (เขียนเทสต์ก่อนและล้มก่อนแก้)
+- คอมเมนต์ที่ `ListButtons`: ลำดับขึ้นกับ `rowid` และ T08 จะเพิ่มคอลัมน์ลำดับ
+- `BuiltInTemplates.Definitions` สร้างสำเนาใหม่ทุกครั้งที่เรียก และแต่ละปุ่มมี array `Outcomes`/`Descriptors` ของตัวเอง (array ว่างใช้ตัวเดียวร่วมกันได้เพราะแก้ไม่ได้)
+
+### ทดสอบ
+ดูผลล่าสุดใน commit message/รายงานของงานนี้ (Input 99/99, Storage 78/78 ที่ Debug; verify.ps1 เต็มรันใต้ `.verify-lock`)
+
+### ไฟล์ที่เปลี่ยน
+`src/Sptb.Input/{CommandRegistry.Defaults,KeyDispatcher}.cs`, `src/Sptb.Storage/{BuiltInTemplates,ProjectStore.Entities}.cs`, `tests/Sptb.Input.Tests/{RegistryTests,DispatcherTests}.cs`, `tests/Sptb.Storage.Tests/BuiltInTemplateTests.cs`, `docs/plan/handoffs/tag.md`
+
 ## Handoff — 2026-12-03 — T08a (registry คำสั่ง + เทมเพลตในตัว ส่วน logic ของ T08) — Claude Sonnet 5.5
 
 ### ทำแล้ว

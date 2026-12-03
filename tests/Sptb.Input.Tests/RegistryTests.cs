@@ -174,6 +174,12 @@ public sealed class RegistryTests
         var registry = CommandRegistry.CreateDefault();
         Assert.Equal(RepeatMode.Repeatable, registry.Get("step.back").Repeat);
         Assert.Equal(RepeatMode.Repeatable, registry.Get("step.forward").Repeat);
+        foreach (var id in new[] { "location.move.left", "location.move.right", "location.move.up", "location.move.down",
+                     "dialog.move.left", "dialog.move.right", "dialog.move.up", "dialog.move.down" })
+        {
+            Assert.Equal(RepeatMode.Repeatable, registry.Get(id).Repeat);
+        }
+
         Assert.Equal(RepeatMode.Hold, registry.Get("scrub.back").Repeat);
         Assert.Equal(RepeatMode.Hold, registry.Get("scrub.forward").Repeat);
         Assert.Equal(RepeatMode.Once, registry.Get("event.01").Repeat);

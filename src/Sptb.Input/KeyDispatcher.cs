@@ -61,7 +61,7 @@ public enum IgnoreReason
 /// <param name="Command">The command, when there is one.</param>
 /// <param name="Reason">Why nothing ran (None when something did).</param>
 /// <param name="Handled">True when the key belongs to a command: the UI must mark the key event handled so a focused button does not also react
-/// (a WPF button clicks on Space key-up). False when the key must go on to the focused control (typing, IME, no binding).</param>
+/// (a WPF button clicks on Space key-up). Also true for an unbound Space outside the dialog layer. False when the key must go on to the focused control (typing, IME, dialog open, other unbound keys).</param>
 public readonly record struct DispatchResult(DispatchStatus Status, CommandDefinition? Command, IgnoreReason Reason, bool Handled);
 
 /// <summary>
@@ -93,15 +93,18 @@ public sealed class KeyDispatcher
         var command = reason == IgnoreReason.None ? _registry.Resolve(layer, chord) : null;
         if (reason == IgnoreReason.None && command is null) reason = IgnoreReason.NoBinding;
 
+        // Space is swallowed even where it means nothing (a WPF button would click on Space key-up), except in a dialog, which owns its own Space.
+        var swallow = command is not null || (key == VirtualKey.Space && reason == IgnoreReason.NoBinding && layer != CommandLayer.Dialog);
+
         if (isRepeat)
         {
             // A repeat whose first press we never saw (focus came back while the key was down): never fire, but do not leak it to a button.
-            return new DispatchResult(DispatchStatus.Ignored, null, reason == IgnoreReason.None ? IgnoreReason.AutoRepeat : reason, command is not null);
+            return new DispatchResult(DispatchStatus.Ignored, null, reason == IgnoreReason.None ? IgnoreReason.AutoRepeat : reason, swallow);
         }
 
-        _held[key] = new Held(command, timestampMs + _timing.InitialDelayMs, reason);
+        _held[key] = new Held(command, timestampMs + _timing.InitialDelayMs, reason, swallow);
         return command is null
-            ? new DispatchResult(DispatchStatus.Ignored, null, reason, false)
+            ? new DispatchResult(DispatchStatus.Ignored, null, reason, swallow)
             : new DispatchResult(DispatchStatus.Fired, command, IgnoreReason.None, true);
     }
 
@@ -110,7 +113,7 @@ public sealed class KeyDispatcher
     {
         if (!_held.Remove(key, out var held)) return new DispatchResult(DispatchStatus.Ignored, null, IgnoreReason.KeyUp, false);
         if (held.Command is { Repeat: RepeatMode.Hold } hold) return new DispatchResult(DispatchStatus.HoldEnded, hold, IgnoreReason.None, true);
-        return new DispatchResult(DispatchStatus.Ignored, held.Command, IgnoreReason.KeyUp, held.Command is not null);
+        return new DispatchResult(DispatchStatus.Ignored, held.Command, IgnoreReason.KeyUp, held.Handled);
     }
 
     /// <summary>The window lost focus or a dialog opened: forget every held key and return the Hold commands that must stop.</summary>
@@ -123,7 +126,7 @@ public sealed class KeyDispatcher
 
     private DispatchResult Repeat(Held held, long now)
     {
-        if (held.Command is null) return new DispatchResult(DispatchStatus.Ignored, null, held.Reason, false);
+        if (held.Command is null) return new DispatchResult(DispatchStatus.Ignored, null, held.Reason, held.Handled);
         if (held.Command.Repeat == RepeatMode.Repeatable && now >= held.NextRepeatAtMs)
         {
             held.NextRepeatAtMs = now + _timing.IntervalMs;
@@ -141,12 +144,14 @@ public sealed class KeyDispatcher
         return IgnoreReason.None;
     }
 
-    private sealed class Held(CommandDefinition? command, long nextRepeatAtMs, IgnoreReason reason)
+    private sealed class Held(CommandDefinition? command, long nextRepeatAtMs, IgnoreReason reason, bool handled)
     {
         public CommandDefinition? Command { get; } = command;
 
         public long NextRepeatAtMs { get; set; } = nextRepeatAtMs;
 
         public IgnoreReason Reason { get; } = reason;
+
+        public bool Handled { get; } = handled;
     }
 }

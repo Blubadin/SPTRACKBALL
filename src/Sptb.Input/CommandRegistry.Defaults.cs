@@ -52,10 +52,10 @@ public sealed partial class CommandRegistry
 
         list.Add(Cmd("location.confirm", "ยืนยันตำแหน่ง", "Confirm location", [M], VirtualKey.Enter, Pad(PadControl.A)));
         list.Add(Cmd("location.skip", "ข้ามตำแหน่ง", "Skip location", [M], VirtualKey.Escape, Pad(PadControl.B)));
-        list.Add(Cmd("location.move.left", "เลื่อนเคอร์เซอร์ซ้าย", "Cursor left", [M], VirtualKey.Left, Pad(PadControl.LeftStickLeft)));
-        list.Add(Cmd("location.move.right", "เลื่อนเคอร์เซอร์ขวา", "Cursor right", [M], VirtualKey.Right, Pad(PadControl.LeftStickRight)));
-        list.Add(Cmd("location.move.up", "เลื่อนเคอร์เซอร์ขึ้น", "Cursor up", [M], VirtualKey.Up, Pad(PadControl.LeftStickUp)));
-        list.Add(Cmd("location.move.down", "เลื่อนเคอร์เซอร์ลง", "Cursor down", [M], VirtualKey.Down, Pad(PadControl.LeftStickDown)));
+        list.Add(Cmd("location.move.left", "เลื่อนเคอร์เซอร์ซ้าย", "Cursor left", [M], VirtualKey.Left, Pad(PadControl.LeftStickLeft), RepeatMode.Repeatable));
+        list.Add(Cmd("location.move.right", "เลื่อนเคอร์เซอร์ขวา", "Cursor right", [M], VirtualKey.Right, Pad(PadControl.LeftStickRight), RepeatMode.Repeatable));
+        list.Add(Cmd("location.move.up", "เลื่อนเคอร์เซอร์ขึ้น", "Cursor up", [M], VirtualKey.Up, Pad(PadControl.LeftStickUp), RepeatMode.Repeatable));
+        list.Add(Cmd("location.move.down", "เลื่อนเคอร์เซอร์ลง", "Cursor down", [M], VirtualKey.Down, Pad(PadControl.LeftStickDown), RepeatMode.Repeatable));
 
         list.Add(Cmd("playback.toggle", "เล่น / หยุด", "Play / pause", [N], VirtualKey.Space, Pad(PadControl.RightTrigger)));
         list.Add(Cmd("scrub.back", "เลื่อนวิดีโอถอยหลัง (ค้าง)", "Scrub back (hold)", [N], VirtualKey.J, Pad(PadControl.LeftStickLeft), RepeatMode.Hold));
@@ -74,10 +74,10 @@ public sealed partial class CommandRegistry
 
         list.Add(Cmd("dialog.ok", "ตกลง", "OK", [D], VirtualKey.Enter, Pad(PadControl.A)));
         list.Add(Cmd("dialog.cancel", "ยกเลิก", "Cancel", [D], VirtualKey.Escape, Pad(PadControl.B)));
-        list.Add(Cmd("dialog.move.left", "เลื่อนตัวเลือกซ้าย", "Option left", [D], VirtualKey.Left, Pad(PadControl.DPadLeft)));
-        list.Add(Cmd("dialog.move.right", "เลื่อนตัวเลือกขวา", "Option right", [D], VirtualKey.Right, Pad(PadControl.DPadRight)));
-        list.Add(Cmd("dialog.move.up", "เลื่อนตัวเลือกขึ้น", "Option up", [D], VirtualKey.Up, Pad(PadControl.DPadUp), keys: [new KeyChord(VirtualKey.Up), new KeyChord(VirtualKey.Tab, KeyModifiers.Shift)]));
-        list.Add(Cmd("dialog.move.down", "เลื่อนตัวเลือกลง", "Option down", [D], VirtualKey.Down, Pad(PadControl.DPadDown), keys: [new KeyChord(VirtualKey.Down), new KeyChord(VirtualKey.Tab)]));
+        list.Add(Cmd("dialog.move.left", "เลื่อนตัวเลือกซ้าย", "Option left", [D], VirtualKey.Left, Pad(PadControl.DPadLeft), RepeatMode.Repeatable));
+        list.Add(Cmd("dialog.move.right", "เลื่อนตัวเลือกขวา", "Option right", [D], VirtualKey.Right, Pad(PadControl.DPadRight), RepeatMode.Repeatable));
+        list.Add(Cmd("dialog.move.up", "เลื่อนตัวเลือกขึ้น", "Option up", [D], VirtualKey.Up, Pad(PadControl.DPadUp), RepeatMode.Repeatable, keys: [new KeyChord(VirtualKey.Up), new KeyChord(VirtualKey.Tab, KeyModifiers.Shift)]));
+        list.Add(Cmd("dialog.move.down", "เลื่อนตัวเลือกลง", "Option down", [D], VirtualKey.Down, Pad(PadControl.DPadDown), RepeatMode.Repeatable, keys: [new KeyChord(VirtualKey.Down), new KeyChord(VirtualKey.Tab)]));
         return list;
     }
 

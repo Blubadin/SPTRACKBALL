@@ -126,8 +126,11 @@ public sealed class BuiltInTemplateTests
         Assert.Equal(Known.Of("shot"), standard["SHOT"].SpadlType);
         Assert.Equal(Known.Of("shot_penalty"), standard["PENALTY"].SpadlType);
         Assert.Equal(Known.Of("goalkick"), standard["GOAL_KICK"].SpadlType);
-        Assert.False(standard["CORNER"].SpadlType.IsKnown);
-        Assert.Equal(UnknownReason.NotApplicable, standard["BALL_WON"].SpadlType.Reason);
+        Assert.Equal(Known.Of("take_on"), standard["DRIBBLE"].SpadlType);
+        Assert.Equal(Known.Unknown<string>(UnknownReason.Ambiguous), standard["CORNER"].SpadlType);
+        Assert.Equal(Known.Unknown<string>(UnknownReason.Ambiguous), standard["FREE_KICK"].SpadlType);
+        foreach (var code in new[] { "BALL_WON", "BALL_LOST", "ATTACK", "OFFSIDE", "PRESS", "COUNTER" })
+            Assert.Equal(Known.Unknown<string>(UnknownReason.NotApplicable), standard[code].SpadlType);
     }
 
     [Fact]
@@ -166,16 +169,70 @@ public sealed class BuiltInTemplateTests
     }
 
     [Fact]
-    public void A_missing_built_in_is_added_without_replacing_one_that_is_present()
+    public void Ensure_leaves_a_built_in_that_is_already_there_alone_even_if_it_differs()
+    {
+        using var temp = new TempFolder();
+        var path = temp.File("p.sptb");
+        using (var store = ProjectStore.Create(path))
+        {
+            store.EnsureBuiltInTemplates(Kit.Actor);
+        }
+
+        // Damage the stored Basic template behind the store's back (the public API refuses to save over a built-in id).
+        using (var raw = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={path};Pooling=False"))
+        {
+            raw.Open();
+            using var command = raw.CreateCommand();
+            command.CommandText = "delete from code_buttons where template_id = $id and code <> 'SHOT'";
+            command.Parameters.AddWithValue("$id", BuiltInTemplates.BasicId.ToString("D").ToLowerInvariant());
+            Assert.True(command.ExecuteNonQuery() > 0);
+        }
+
+        using var reopened = ProjectStore.Open(path);
+        reopened.EnsureBuiltInTemplates(Kit.Actor);
+        Assert.Single(reopened.ListButtons(BuiltInTemplates.BasicId));
+    }
+
+    [Fact]
+    public void SaveTemplate_refuses_a_built_in_id_and_changes_nothing()
     {
         using var temp = new TempFolder();
         using var store = ProjectStore.Create(temp.File("p.sptb"));
         store.EnsureBuiltInTemplates(Kit.Actor);
-        var edited = store.ListButtons(BuiltInTemplates.BasicId).ToList();
-        // Tamper in place through the plain save (a built-in id with a changed button list) to prove that Ensure leaves an existing template alone.
-        store.SaveTemplate(store.GetTemplate(BuiltInTemplates.BasicId)!, edited.Take(3).ToList(), Kit.Actor);
-        store.EnsureBuiltInTemplates(Kit.Actor);
-        Assert.Equal(3, store.ListButtons(BuiltInTemplates.BasicId).Count);
+        var template = store.GetTemplate(BuiltInTemplates.BasicId)!;
+        var buttons = store.ListButtons(BuiltInTemplates.BasicId);
+        foreach (var id in new[] { BuiltInTemplates.BasicId, BuiltInTemplates.StandardId, BuiltInTemplates.ResearchId })
+        {
+            var t = new CodeTemplate { Id = id, Name = "Hacked", Level = TemplateLevel.Custom, Version = 9 };
+            var e = Assert.Throws<StorageException>(() => store.SaveTemplate(t, [buttons[0] with { TemplateId = id }], Kit.Actor));
+            Assert.Equal(StorageErrorCodes.InvalidValue, e.Code);
+        }
+
+        Assert.Equal(template, store.GetTemplate(BuiltInTemplates.BasicId));
+        Assert.Equal(8, store.ListButtons(BuiltInTemplates.BasicId).Count);
+        Assert.Equal(22, store.ListButtons(BuiltInTemplates.ResearchId).Count);
+    }
+
+    [Fact]
+    public void SaveTemplate_still_saves_a_non_built_in_template()
+    {
+        using var temp = new TempFolder();
+        using var store = ProjectStore.Create(temp.File("p.sptb"));
+        Kit.Seed(store);
+        Assert.Single(store.ListButtons(Kit.TemplateId));
+    }
+
+    [Fact]
+    public void Definitions_hand_out_copies_and_buttons_do_not_share_their_arrays()
+    {
+        var first = BuiltInTemplates.Definitions;
+        var research = first.Single(d => d.Template.Id == BuiltInTemplates.ResearchId).Buttons;
+        Assert.NotSame(research[0].Outcomes, research[1].Outcomes);
+        Assert.NotSame(research[0].Descriptors, research[1].Descriptors);
+        ((string[])research[0].Outcomes)[0] = "tampered";
+        var second = BuiltInTemplates.Definitions.Single(d => d.Template.Id == BuiltInTemplates.ResearchId).Buttons;
+        Assert.Equal("success", second[0].Outcomes[0]);
+        Assert.Equal("success", second[1].Outcomes[0]);
     }
 
     [Fact]

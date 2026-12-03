@@ -38,8 +38,11 @@ public static class BuiltInTemplates
 
     private static readonly string[] None = [];
 
-    /// <summary>Basic, Standard and Research, in that order.</summary>
-    public static IReadOnlyList<BuiltInTemplate> Definitions { get; } = Build();
+    /// <summary>Marker for a button whose SPADL action could be more than one (corner crossed or short, free kick crossed or short): stored as Unknown(Ambiguous).</summary>
+    private const string Ambiguous = "?";
+
+    /// <summary>Basic, Standard and Research, in that order. A fresh copy on every call (no array is shared between calls or between buttons), so a caller cannot change what the next caller sees.</summary>
+    public static IReadOnlyList<BuiltInTemplate> Definitions => Build();
 
     /// <summary>True when the id is one of the built-in ids.</summary>
     public static bool IsBuiltInId(Guid id) => id == BasicId || id == StandardId || id == ResearchId;
@@ -63,8 +66,8 @@ public static class BuiltInTemplates
     private static List<ButtonSpec> BasicButtons() =>
     [
         new("SHOT", "ยิง", "Shot", ButtonKind.Instant, true, ["goal", "on_target", "off_target", "blocked"], "shot"),
-        new("CORNER", "เตะมุม", "Corner", ButtonKind.Instant, true, None, null),
-        new("FREE_KICK", "ฟรีคิก", "Free kick", ButtonKind.Instant, true, None, null),
+        new("CORNER", "เตะมุม", "Corner", ButtonKind.Instant, true, None, Ambiguous),
+        new("FREE_KICK", "ฟรีคิก", "Free kick", ButtonKind.Instant, true, None, Ambiguous),
         new("THROW_IN", "ทุ่ม", "Throw-in", ButtonKind.Instant, true, None, "throw_in"),
         new("FOUL", "ฟาวล์", "Foul", ButtonKind.Instant, true, ["no_card", "yellow", "red"], "foul"),
         new("BALL_WON", "แย่งบอลได้", "Ball won", ButtonKind.Instant, false, None, null),
@@ -76,7 +79,7 @@ public static class BuiltInTemplates
     [
         new("PASS", "ส่ง", "Pass", ButtonKind.Instant, false, ["success", "fail"], "pass"),
         new("CROSS", "เปิด", "Cross", ButtonKind.Instant, false, ["success", "fail"], "cross"),
-        new("DRIBBLE", "เลี้ยงผ่าน", "Dribble past", ButtonKind.Instant, false, ["success", "fail"], null),
+        new("DRIBBLE", "เลี้ยงผ่าน", "Dribble past", ButtonKind.Instant, false, ["success", "fail"], "take_on"),
         new("TACKLE", "แท็กเกิล", "Tackle", ButtonKind.Instant, false, ["success", "fail"], "tackle"),
         new("INTERCEPTION", "ตัดบอล", "Interception", ButtonKind.Instant, false, None, "interception"),
         new("CLEARANCE", "สกัด", "Clearance", ButtonKind.Instant, false, None, "clearance"),
@@ -152,9 +155,14 @@ public static class BuiltInTemplates
                 LagMs = DefaultLagMs,
                 RequiresLocation = Located,
                 AllowsEndLocation = false,
-                Outcomes = Outcomes,
-                Descriptors = Descriptors ?? None,
-                SpadlType = Spadl is null ? Known.Unknown<string>(UnknownReason.NotApplicable) : Known.Of(Spadl),
+                Outcomes = Outcomes.ToArray(),
+                Descriptors = (Descriptors ?? None).ToArray(),
+                SpadlType = Spadl switch
+                {
+                    null => Known.Unknown<string>(UnknownReason.NotApplicable),
+                    Ambiguous => Known.Unknown<string>(UnknownReason.Ambiguous),
+                    _ => Known.Of(Spadl),
+                },
                 Hotkey = SlotHotkey(slot),
                 PadBinding = SlotPad(slot),
             };

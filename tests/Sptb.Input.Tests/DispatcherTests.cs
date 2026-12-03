@@ -95,6 +95,41 @@ public sealed class DispatcherTests
         Assert.True(Down(d, VirtualKey.Space, 500, repeat: true).Handled);
     }
 
+    [Theory]
+    [InlineData(CommandLayer.OutcomePicker)]
+    [InlineData(CommandLayer.MiniPitch)]
+    public void Space_with_no_binding_in_the_layer_is_still_handled_so_it_cannot_press_a_focused_button(CommandLayer layer)
+    {
+        var d = Make();
+        var down = Down(d, VirtualKey.Space, 0, layer);
+        Assert.Equal(DispatchStatus.Ignored, down.Status);
+        Assert.Equal(IgnoreReason.NoBinding, down.Reason);
+        Assert.True(down.Handled);
+        Assert.True(Down(d, VirtualKey.Space, 500, layer, repeat: true).Handled);
+        Assert.True(d.KeyUp(VirtualKey.Space).Handled);
+    }
+
+    [Fact]
+    public void Space_in_the_dialog_layer_is_left_to_the_dialog()
+    {
+        var d = Make();
+        var down = Down(d, VirtualKey.Space, 0, CommandLayer.Dialog);
+        Assert.Equal(IgnoreReason.NoBinding, down.Reason);
+        Assert.False(down.Handled);
+        Assert.False(d.KeyUp(VirtualKey.Space).Handled);
+    }
+
+    [Fact]
+    public void Space_is_not_handled_when_typing_or_IME_suppresses_it()
+    {
+        var d = Make();
+        var typing = new InputState(IsTextEntryActive: true, IsImeComposing: false, IsModalDialogOpen: false);
+        Assert.False(Down(d, VirtualKey.Space, 0, CommandLayer.MiniPitch, state: typing).Handled);
+        d.KeyUp(VirtualKey.Space);
+        var ime = new InputState(IsTextEntryActive: false, IsImeComposing: true, IsModalDialogOpen: false);
+        Assert.False(Down(d, VirtualKey.Space, 10, CommandLayer.MiniPitch, state: ime).Handled);
+    }
+
     [Fact]
     public void A_repeatable_command_repeats_after_350_ms_then_every_70_ms()
     {

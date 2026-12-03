@@ -23,9 +23,12 @@ public sealed class BoundaryTests
     ];
 
     // T05m: FFmpeg.AutoGen (MIT bindings to the LGPL FFmpeg DLLs) is allowed in Sptb.Media only.
+    // T06: Microsoft.Data.Sqlite and Parquet.Net (both MIT) are allowed in Sptb.Storage only.
+    // Every other src project: no packages.
     private static readonly Dictionary<string, string[]> AllowedSourcePackages = new(StringComparer.Ordinal)
     {
         ["Sptb.Media"] = ["FFmpeg.AutoGen"],
+        ["Sptb.Storage"] = ["Microsoft.Data.Sqlite", "Parquet.Net"],
     };
 
     private const string WpfTestProject = "Sptb.Desktop.Tests";

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Test-only child process for the Sptb.Storage kill test (T06 acceptance 2) and the two-process lock test (acceptance 5).
+       It writes events through the real ProjectStore in a REAL second process so the parent test can kill it from outside. Not shipped. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Sptb.Domain\Sptb.Domain.csproj" />
+    <ProjectReference Include="..\..\..\src\Sptb.Storage\Sptb.Storage.csproj" />
+  </ItemGroup>
+</Project>

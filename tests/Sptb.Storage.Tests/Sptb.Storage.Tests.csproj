@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <!-- The fault helper is its own project (a real second process for the kill and lock tests); its sources are not part of this assembly. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);FaultHelper/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5">
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Sptb.Domain\Sptb.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Sptb.Storage\Sptb.Storage.csproj" />
+    <ProjectReference Include="FaultHelper\Sptb.Storage.FaultHelper.csproj" />
+  </ItemGroup>
+</Project>

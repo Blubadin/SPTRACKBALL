@@ -14,6 +14,8 @@ Modes (PYTHONPATH=cv/src):
   check    : python cv/tools/calib_anchor.py --video <clip.mp4> --check [--checks <json>] [--n 20] [--seed 7]
              (accuracy check frames: fixed-seed random frames; click >= 4 landmarks per frame, k = skip a frame that
              is not a pitch view; do NOT use the same clicks as an anchor)
+  orient   : python cv/tools/calib_anchor.py --video <clip.mp4> --orient --frame 1800 [--orientation-out <json>]
+             (one-time per video: the automatic fit is shown twice with G1 marked at a different goal; press 1 or 2)
   score    : python cv/tools/calib_anchor.py --score --checks <json> --run-out <sptb_cv run output dir> [--anchors <json>]
              (metres of error of the run's per-frame homographies against the check clicks, median / p90)
   selftest : python cv/tools/calib_anchor.py --selftest   (synthetic frame, simulated clicks, no files outside temp)
@@ -39,6 +41,7 @@ import numpy as np
 from sptb_cv import paths
 from sptb_cv.camera.anchor_session import AnchorSession, CheckSession, sample_check_frames, score_checks
 from sptb_cv.camera.anchors import AnchorError, load_anchors
+from sptb_cv.camera.homography import apply_h
 from sptb_cv.camera.pitch_model import PitchSpec, landmarks, model_polylines
 
 MAP_W, MAP_H = 440, 290
@@ -333,6 +336,71 @@ class App:
         self.root.destroy()
 
 
+# ---------------------------------------------------------------------------------------------- orientation
+
+
+def orientation_views(img: np.ndarray, spec: PitchSpec) -> tuple[list[np.ndarray], list[float]] | None:
+    """The automatic fit of one frame drawn twice (the fit and its half turn) with G1 / G2 marked, and the headings."""
+    from sptb_cv.camera.autoinit import heading_deg
+    from sptb_cv.camera.tracker import CameraParams, CameraTracker
+
+    h, w = img.shape[:2]
+    tr = CameraTracker(spec, {}, CameraParams(), (w, h))
+    cands = tr.auto_candidates(img)
+    if len(cands) < 2:
+        return None
+    work = cv2.resize(img, tr.work_size, interpolation=cv2.INTER_AREA) if tr.scale < 0.999 else img.copy()
+    views, heads = [], []
+    for c in cands[:2]:
+        hinv = np.linalg.inv(c.h_work)
+        v = work.copy()
+        for xy in [apply_h(hinv, pl) for pl in model_polylines(spec, 0.5).values()]:
+            for seg in _split_runs(xy, np.isfinite(xy).all(axis=1)):
+                if len(seg) >= 2:
+                    cv2.polylines(v, [np.round(seg).astype(np.int32).reshape(-1, 1, 2)], False, (255, 255, 0), 1, cv2.LINE_AA)
+        for name, pt in (("G1", (0.0, spec.width_m / 2)), ("G2", (spec.length_m, spec.width_m / 2))):
+            q = apply_h(hinv, np.array([pt]))[0]
+            x = float(np.clip(q[0], 20, v.shape[1] - 40)) if np.isfinite(q).all() else 20.0
+            y = float(np.clip(q[1], 20, v.shape[0] - 10)) if np.isfinite(q).all() else 20.0
+            cv2.putText(v, name, (int(x), int(y)), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 255) if name == "G1" else (255, 160, 0), 2)
+        views.append(v)
+        heads.append(float(heading_deg(c.h_work, tr.work_size)))
+    return views, heads
+
+
+def run_orient(get_frame, video_name: str, frame: int, spec: PitchSpec, out: Path, choice: str | None = None) -> int:
+    from sptb_cv.camera.orientation import save_orientation
+
+    got = orientation_views(get_frame(frame), spec)
+    if got is None:
+        print(f"no automatic fit on frame {frame}; pick another frame with the pitch lines clearly visible", file=sys.stderr)
+        return 2
+    views, heads = got
+    if choice is None:
+        import tkinter as tk
+
+        root = tk.Tk()
+        root.title(f"{video_name} frame {frame}: where is G1 (red)? press 1 (left) or 2 (right), q = cancel")
+        comp = np.hstack(views)
+        photo = tk.PhotoImage(data=_png_data(comp))
+        cv = tk.Canvas(root, width=comp.shape[1], height=comp.shape[0])
+        cv.pack()
+        cv.create_image(0, 0, image=photo, anchor="nw")
+        picked: list[str] = []
+        for key in ("1", "2"):
+            root.bind(key, lambda e, k=key: (picked.append(k), root.destroy()))
+        root.bind("q", lambda e: root.destroy())
+        root.mainloop()
+        if not picked:
+            print("cancelled, nothing written")
+            return 1
+        choice = picked[0]
+    idx = 0 if choice == "1" else 1
+    save_orientation(out, video_name, heads[idx], frame, choice)
+    print(f"wrote {out} (heading {heads[idx]:.1f} deg)")
+    return 0
+
+
 # ---------------------------------------------------------------------------------------------- score / selftest
 
 
@@ -384,6 +452,14 @@ def selftest() -> int:
         good &= res_unknown["frames_unknown"] == 1 and res_unknown["frames_scored"] == 0
         print("check scoring:", "PASS" if good else "FAIL", res["error_m"])
         ok &= good
+        from sptb_cv.camera.orientation import load_orientation
+
+        oimg = render_view(tex, ppm, camera_h(78.0, 0.9, (640, 360)), (640, 360))
+        orient_path = Path(tmp) / "orientation" / "selftest.json"
+        rc = run_orient(lambda f: oimg, "selftest.mp4", 0, spec, orient_path, choice="1")
+        o_ok = rc == 0 and abs(load_orientation(orient_path)) <= 360.0
+        print("orientation file:", "PASS" if o_ok else "FAIL")
+        ok &= o_ok
         gui = None
         try:
             import tkinter as tk
@@ -426,6 +502,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--pitch-width", type=float, default=68.0)
     ap.add_argument("--pitch-status", choices=("assumed", "confirmed"), default="assumed")
     ap.add_argument("--orientation-note", default="", help="free text: which goal in the picture is G1 (recorded in the file)")
+    ap.add_argument("--orient", action="store_true", help="one-time G1/G2 choice for the automatic fit")
+    ap.add_argument("--frame", type=int, default=0, help="frame for --orient")
+    ap.add_argument("--orientation-out", type=Path)
     ap.add_argument("--selftest", action="store_true")
     args = ap.parse_args(argv)
 
@@ -441,6 +520,9 @@ def main(argv: list[str] | None = None) -> int:
     stem = args.video.stem
     root_dir = args.video.parent.parent
     get_frame, n_frames, size = video_frame_source(args.video)
+    if args.orient:
+        out = args.orientation_out or root_dir / "orientation" / f"{stem}.json"
+        return run_orient(get_frame, args.video.name, args.frame, spec, out)
     last = n_frames - 1 if args.last is None else min(args.last, n_frames - 1)
     if args.check:
         checks_path = args.checks or root_dir / "checks" / f"{stem}.json"

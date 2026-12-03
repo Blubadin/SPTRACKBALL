@@ -116,3 +116,40 @@ def sample_model_points(spec: PitchSpec, step_m: float = 0.5) -> np.ndarray:
     """All marking points, roughly `step_m` apart along each line; the corner points are included exactly."""
     pts = np.vstack([p[:: max(1, int(round(step_m / 0.25)))] for p in model_polylines(spec, 0.25).values()])
     return np.unique(np.round(pts, 6), axis=0)
+
+
+def model_lines(spec: PitchSpec) -> dict[str, tuple[str, float, tuple[float, float]]]:
+    """Straight markings as infinite-line families: name -> (family, value, (extent lo, extent hi)).
+
+    family "y" = lines of constant X (parallel to the goal lines, i.e. across the pitch): value is X, extent is a Y
+    range. family "x" = lines of constant Y (parallel to the touchlines): value is Y, extent is an X range.
+    """
+    L, W = float(spec.length_m), float(spec.width_m)
+    cy = W / 2.0
+    pa, ga = PENALTY_AREA_HALF_WIDTH, GOAL_AREA_HALF_WIDTH
+    out: dict[str, tuple[str, float, tuple[float, float]]] = {
+        "touchline_t1": ("x", 0.0, (0.0, L)),
+        "touchline_t2": ("x", W, (0.0, L)),
+        "goal_line_g1": ("y", 0.0, (0.0, W)),
+        "goal_line_g2": ("y", L, (0.0, W)),
+        "halfway_line": ("y", L / 2.0, (0.0, W)),
+        "pen_front_g1": ("y", PENALTY_AREA_DEPTH, (cy - pa, cy + pa)),
+        "pen_front_g2": ("y", L - PENALTY_AREA_DEPTH, (cy - pa, cy + pa)),
+        "goalarea_front_g1": ("y", GOAL_AREA_DEPTH, (cy - ga, cy + ga)),
+        "goalarea_front_g2": ("y", L - GOAL_AREA_DEPTH, (cy - ga, cy + ga)),
+    }
+    for g, (lo, hi) in (("g1", (0.0, PENALTY_AREA_DEPTH)), ("g2", (L - PENALTY_AREA_DEPTH, L))):
+        out[f"pen_side_{g}_t1"] = ("x", cy - pa, (lo, hi))
+        out[f"pen_side_{g}_t2"] = ("x", cy + pa, (lo, hi))
+    for g, (lo, hi) in (("g1", (0.0, GOAL_AREA_DEPTH)), ("g2", (L - GOAL_AREA_DEPTH, L))):
+        out[f"goalarea_side_{g}_t1"] = ("x", cy - ga, (lo, hi))
+        out[f"goalarea_side_{g}_t2"] = ("x", cy + ga, (lo, hi))
+    return out
+
+
+def family_values(spec: PitchSpec) -> dict[str, np.ndarray]:
+    """Distinct infinite-line positions per family: "y" -> X values, "x" -> Y values (sorted)."""
+    vals: dict[str, set[float]] = {"x": set(), "y": set()}
+    for fam, v, _ in model_lines(spec).values():
+        vals[fam].add(round(v, 6))
+    return {k: np.array(sorted(v)) for k, v in vals.items()}

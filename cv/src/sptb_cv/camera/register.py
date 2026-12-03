@@ -129,6 +129,7 @@ class Keyframe:
     kp: np.ndarray  # (n, 2) float32
     desc: np.ndarray  # (n, 32) uint8
     kind: str  # "anchor" | "auto"
+    orient_ok: bool = True
 
 
 def describe(gray: np.ndarray, mask: np.ndarray, n_features: int = 1000) -> tuple[np.ndarray, np.ndarray]:

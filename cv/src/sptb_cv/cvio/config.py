@@ -31,6 +31,8 @@ DEFAULTS: dict[str, Any] = {
     "team": {"enabled": False, "references": None},
     "frames": {"start": 0, "end": None},
     "checkpoint_every": 500,
+    "camera": {"mode": "static", "anchors": None, "orientation": None, "tracking": "pitch", "pitch_box_m": 2.0,
+               "pitch": {"length_m": 105.0, "width_m": 68.0, "status": "assumed"}, "params": {}},
 }
 
 # Panorama rule from T03 (cv/benchmarks/T03/report.md §3): 1x8 tiles over the pitch band y 6%..78%, 18% overlap.
@@ -88,6 +90,80 @@ class TrackerSettings:
     min_consec: int
 
 
+CAMERA_TRACKING = ("pitch", "botsort_cmc")
+
+
+@dataclass(frozen=True)
+class CameraConfig:
+    """cv-io-v1 section 10 `camera` (T30). `mode="static"` is the old behaviour: CV writes no pitch coordinates."""
+
+    mode: str = "static"
+    anchors: str | None = None  # optional human anchors JSON (fallback / QA); the automatic fit needs none
+    orientation: str | None = None  # optional one-time G1/G2 file (camera/orientation.py)
+    tracking: str = "pitch"  # "pitch": association on pitch metres; "botsort_cmc": BoT-SORT with its own CMC in pixels
+    pitch_box_m: float = 2.0
+    pitch_length_m: float = 105.0
+    pitch_width_m: float = 68.0
+    pitch_status: str = "assumed"
+    params: dict | None = None  # overrides of sptb_cv.camera.tracker.CameraParams fields
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "mode": self.mode, "anchors": self.anchors, "orientation": self.orientation, "tracking": self.tracking,
+            "pitch_box_m": self.pitch_box_m,
+            "pitch": {"length_m": self.pitch_length_m, "width_m": self.pitch_width_m, "status": self.pitch_status},
+            "params": dict(self.params or {}),
+        }
+
+
+def _parse_camera(raw: Any) -> CameraConfig:
+    if raw is None:
+        return CameraConfig()
+    if not isinstance(raw, dict):
+        raise usage("config.camera must be an object")
+    _check_keys("camera", raw, {"mode", "anchors", "orientation", "tracking", "pitch_box_m", "pitch", "params"})
+    mode = raw.get("mode", "static")
+    if mode not in ("static", "moving"):
+        raise usage(f"camera.mode must be 'static' or 'moving', got {mode!r}")
+    for key in ("anchors", "orientation"):
+        v = raw.get(key)
+        if v is not None and (not isinstance(v, str) or not v):
+            raise usage(f"camera.{key} must be null or an absolute path")
+    tracking = raw.get("tracking", "pitch")
+    if tracking not in CAMERA_TRACKING:
+        raise usage(f"camera.tracking must be one of {CAMERA_TRACKING}, got {tracking!r}")
+    pitch = raw.get("pitch", {})
+    if not isinstance(pitch, dict):
+        raise usage("camera.pitch must be an object")
+    _check_keys("camera.pitch", pitch, {"length_m", "width_m", "status"})
+    status = pitch.get("status", "assumed")
+    if status not in ("assumed", "confirmed"):
+        raise usage("camera.pitch.status must be 'assumed' or 'confirmed'")
+    params = raw.get("params", {})
+    if not isinstance(params, dict):
+        raise usage("camera.params must be an object")
+    from sptb_cv.camera.tracker import CameraParams
+
+    import dataclasses
+
+    allowed = {f.name for f in dataclasses.fields(CameraParams)}
+    _check_keys("camera.params", params, allowed)
+    for k, v in params.items():
+        if not isinstance(v, (int, float, bool)):
+            raise usage(f"camera.params.{k} must be a number or boolean")
+    return CameraConfig(
+        mode=mode,
+        anchors=raw.get("anchors"),
+        orientation=raw.get("orientation"),
+        tracking=tracking,
+        pitch_box_m=_num("camera", "pitch_box_m", raw.get("pitch_box_m", 2.0), 0.2, 10.0),
+        pitch_length_m=_num("camera.pitch", "length_m", pitch.get("length_m", 105.0), 40.0, 130.0),
+        pitch_width_m=_num("camera.pitch", "width_m", pitch.get("width_m", 68.0), 30.0, 100.0),
+        pitch_status=status,
+        params=dict(params) or None,
+    )
+
+
 @dataclass(frozen=True)
 class RunConfig:
     detector: DetectorConfig
@@ -98,6 +174,7 @@ class RunConfig:
     frames_start: int
     frames_end: int | None
     checkpoint_every: int
+    camera: CameraConfig = CameraConfig()
 
     def as_dict(self) -> dict[str, Any]:
         """The requested config with every default filled in."""
@@ -109,6 +186,7 @@ class RunConfig:
             "team": {"enabled": self.team_enabled, "references": self.team_references},
             "frames": {"start": self.frames_start, "end": self.frames_end},
             "checkpoint_every": self.checkpoint_every,
+            "camera": self.camera.as_dict(),
         }
 
 
@@ -149,7 +227,7 @@ def parse_config(raw: Any) -> RunConfig:
     """Validate a config.json object; any problem is a `usage` error (exit 64)."""
     if not isinstance(raw, dict):
         raise usage("config must be a JSON object")
-    _check_keys("config", raw, {"contract", "detector", "tracker", "pitch_polygon", "team", "frames", "checkpoint_every"})
+    _check_keys("config", raw, {"contract", "detector", "tracker", "pitch_polygon", "team", "frames", "checkpoint_every", "camera"})
     if raw.get("contract") != CONTRACT:
         raise usage(f"config.contract must be {CONTRACT!r}, got {raw.get('contract')!r}")
 
@@ -236,6 +314,7 @@ def parse_config(raw: Any) -> RunConfig:
         frames_start=start,
         frames_end=end,
         checkpoint_every=_int("config", "checkpoint_every", raw.get("checkpoint_every", DEFAULTS["checkpoint_every"]), 1),
+        camera=_parse_camera(raw.get("camera")),
     )
 
 

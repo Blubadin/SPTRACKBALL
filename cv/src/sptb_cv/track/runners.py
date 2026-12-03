@@ -28,6 +28,7 @@ class TrackerConfig:
     minimum_iou_threshold_second_assoc: float = 0.5
     minimum_iou_threshold_unconfirmed_assoc: float = 0.3
     instant_first_frame_activation: bool = True
+    enable_cmc: bool = False  # BoT-SORT camera-motion compensation (needs the frame image in `update`)
 
 
 def build_tracker(config: TrackerConfig) -> Any:
@@ -51,7 +52,7 @@ def build_tracker(config: TrackerConfig) -> Any:
             minimum_iou_threshold_second_assoc=config.minimum_iou_threshold_second_assoc,
             minimum_iou_threshold_unconfirmed_assoc=config.minimum_iou_threshold_unconfirmed_assoc,
             high_conf_det_threshold=config.high_conf_det_threshold,
-            enable_cmc=False,
+            enable_cmc=config.enable_cmc,
             instant_first_frame_activation=config.instant_first_frame_activation,
         )
     raise ValueError(
@@ -81,6 +82,7 @@ class OnlineTracker:
         boxes_xyxy: np.ndarray,
         scores: np.ndarray,
         timestamp: float | None = None,
+        frame: np.ndarray | None = None,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         config = self.config
         if self.timestamp_mode and timestamp is None:
@@ -107,7 +109,12 @@ class OnlineTracker:
                     confidence=kept_scores[order].astype(np.float32),
                 )
 
-        tracked = self.tracker.update(det, timestamp=timestamp if self.timestamp_mode else None)
+        if config.enable_cmc:
+            if frame is None:
+                raise ValueError("enable_cmc needs the frame image")
+            tracked = self.tracker.update(det, frame=frame, timestamp=timestamp if self.timestamp_mode else None)
+        else:
+            tracked = self.tracker.update(det, timestamp=timestamp if self.timestamp_mode else None)
         empty = (
             np.empty((0,), dtype=np.int64),
             np.empty((0, 4), dtype=np.float64),

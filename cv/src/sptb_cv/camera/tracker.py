@@ -26,6 +26,7 @@ from sptb_cv.camera import lines as L
 from sptb_cv.camera.grass import ShotFilter, grass_mask, grass_ratio
 from sptb_cv.camera.homography import apply_h, normalise, scale_to_orig, scale_to_work
 from sptb_cv.camera.pitch_model import PitchSpec, sample_model_points
+from sptb_cv.camera.autoinit import AutoInitParams, angle_diff_deg, auto_init, heading_deg, pick_orientation
 from sptb_cv.camera.register import Keyframe, PlaneTracker, describe, feature_mask, relocalise
 
 STATES = ("ok", "uncertain", "lost", "not_pitch_view")
@@ -51,8 +52,13 @@ class CameraParams:
     reloc_every: int = 5
     reloc_min_inliers: int = 20
     model_step_m: float = 0.5
-    dt_cap_px: float = 12.0
+    dt_cap_px: float = 20.0
     refine_max_shift_px: float = 40.0
+    auto_init: bool = True  # find the pitch from the lines without anchors (camera/autoinit.py)
+    init_every: int = 15  # frames between automatic initialisation attempts while there is no homography
+    init_min_hit_frac: float = 0.6
+    init_min_explained: float = 0.55  # share of line pixels explained by the projected pitch model
+    init_min_visible: int = 120
     min_span_frames: int = 60  # a lost/not_pitch run this long is reported as "needs an anchor"
 
     def as_dict(self) -> dict[str, Any]:
@@ -68,11 +74,12 @@ class CameraRow:
     source: str  # human_anchor | propagated | refined
     anchor_frame: int | None
     info: dict = field(default_factory=dict)
+    geom_state: str = ""  # state of the geometry alone (ignores whether G1/G2 is known); equals `state` when resolved
 
 
 class CameraTracker:
     def __init__(self, spec: PitchSpec, anchors: dict[int, np.ndarray], params: CameraParams | None = None,
-                 frame_size: tuple[int, int] = (1280, 720)) -> None:
+                 frame_size: tuple[int, int] = (1280, 720), orientation_heading_deg: float | None = None) -> None:
         self.spec = spec
         self.params = params or CameraParams()
         self.anchors = {int(k): np.asarray(v, dtype=np.float64) for k, v in anchors.items()}
@@ -94,6 +101,16 @@ class CameraTracker:
         self.last_reloc_try = -10**9
         self.blind = 0
         self.last_frame: int | None = None
+        # G1/G2: the pitch looks the same after a half turn, so an automatic fix needs a heading reference (a person's
+        # one-time orientation file, or the heading of the last resolved homography); without one it stays UNKNOWN
+        self.heading_hint = orientation_heading_deg
+        self.last_heading: float | None = None
+        self.orient_ok = False
+        self.last_init_try = -10**9
+        self.auto_inits = 0
+        self.init_attempts = 0
+        self.init_info: dict = {}
+        self.geom_counts = {s: 0 for s in STATES}
         # statistics for the manifest
         self.counts = {s: 0 for s in STATES}
         self.residuals: list[float] = []
@@ -177,11 +194,45 @@ class CameraTracker:
         kp, desc = describe(gray, mask)
         if len(desc) < self.params.reloc_min_inliers:
             return
-        self.keyframes.append(Keyframe(frame, h_work.copy(), self.anchor_frame, kp, desc, kind))
+        self.keyframes.append(Keyframe(frame, h_work.copy(), self.anchor_frame, kp, desc, kind, self.orient_ok))
         auto = [k for k in self.keyframes if k.kind == "auto"]
         while len(auto) > self.params.max_auto_keyframes:
             self.keyframes.remove(auto.pop(0))
         self.last_keyframe_frame = frame
+
+    def auto_candidates(self, img: np.ndarray, boxes: np.ndarray | None = None) -> list:
+        """Automatic fits for one full-resolution frame (best first, each followed by its half-turn twin); the
+        homographies are for the work resolution (see `scale`)."""
+        a = self._analyse(img, boxes)
+        dt = self._line_dt(a)
+        return auto_init(a["line_mask"], dt, a["region"], a["excl"], self.spec, AutoInitParams(dt_cap_px=self.params.dt_cap_px),
+                         model_pts=self.model_pts)
+
+    def _auto_init(self, a: dict, info: dict) -> np.ndarray | None:
+        """Pitch homography from the lines alone; None when no trustworthy fit or the half-turn twin cannot be told."""
+        p = self.params
+        dt = self._line_dt(a)
+        self.init_attempts += 1
+        cands = auto_init(a["line_mask"], dt, a["region"], a["excl"], self.spec, AutoInitParams(dt_cap_px=p.dt_cap_px),
+                          model_pts=self.model_pts)
+        if not cands:
+            return None
+        best = cands[0]
+        expl = float(best.info.get("explained", 0.0))
+        info["init"] = {"score": round(best.score, 1), "visible": best.n_visible, "hit_frac": round(best.hit_frac, 3),
+                        "explained": round(expl, 3)}
+        res_px = best.residual_px / self.scale
+        if best.n_visible < p.init_min_visible or best.hit_frac < p.init_min_hit_frac or expl < p.init_min_explained                 or res_px > p.ok_residual_px * 1.5:
+            return None
+        ref = self.heading_hint if self.heading_hint is not None else self.last_heading
+        chosen, why = pick_orientation(cands, self.work_size, ref)
+        if chosen is None and why == "orientation_unknown":
+            self.orient_ok = False
+            return best.h_work  # geometry known, G1/G2 not: the caller reports UNKNOWN coordinates
+        if chosen is None:
+            return None
+        self.orient_ok = True
+        return chosen.h_work
 
     def _try_relocalise(self, frame: int, gray: np.ndarray, fmask: np.ndarray) -> tuple[np.ndarray, Keyframe] | None:
         for kf in sorted(self.keyframes, key=lambda k: (k.kind != "anchor", -k.frame)):
@@ -215,6 +266,7 @@ class CameraTracker:
                 self.anchor_jumps_m.append(float(np.linalg.norm(apply_h(self.h_work, c) - apply_h(h_new, c))))
             self.anchor_frame = frame
             self.anchors_used += 1
+            self.orient_ok = True  # a person placed the landmarks with G1/G2 named
             source = "human_anchor"
             self.blind = 0
         else:
@@ -230,8 +282,18 @@ class CameraTracker:
                 if got is not None:
                     h_new, kf = got
                     restart_plane = True
+                    self.orient_ok = kf.orient_ok
                     self.anchor_frame = kf.anchor_frame
                     info["relocalised_from"] = kf.frame
+            if h_new is None and p.auto_init and frame - self.last_init_try >= p.init_every:
+                self.last_init_try = frame
+                got = self._auto_init(a, info)
+                if got is not None:
+                    h_new = got
+                    restart_plane = True
+                    self.anchor_frame = None
+                    self.auto_inits += 1
+                    info["auto_init"] = True
             if h_new is None:
                 row = self._break(frame, "lost")
                 self.prev_gray, self.prev_mask = gray, fmask
@@ -257,6 +319,7 @@ class CameraTracker:
                 if res2 is not None and res2 < res:
                     h_new, res = got[0], res2
                     restart_plane = True
+                    self.orient_ok = got[1].orient_ok
                     self.anchor_frame = got[1].anchor_frame
                     info["relocalised_from"] = got[1].frame
                     refined = False
@@ -291,8 +354,17 @@ class CameraTracker:
         elif anchor_hit and self.h_work is not None:
             self._add_keyframe(frame, gray, fmask, self.h_work, "anchor")
         h_out = None if state == "lost" else scale_to_orig(h_new, self.scale)
+        geom_state = state
+        if state in ("ok", "uncertain") and self.orient_ok:
+            if frame % 30 == 0 or self.last_heading is None:
+                hd = heading_deg(h_new, self.work_size)
+                if hd is not None:
+                    self.last_heading = hd
+        if state in ("ok", "uncertain") and not self.orient_ok:
+            state, h_out = "lost", None  # which goal is G1 is not known: coordinates are UNKNOWN (never guessed)
+            info["reason"] = "orientation_unknown"
         row = CameraRow(frame=frame, h=h_out, state=state, residual_px=res_px, source=source,
-                        anchor_frame=self.anchor_frame, info=info)
+                        anchor_frame=self.anchor_frame, info=info, geom_state=geom_state)
         return self._finish(row)
 
     def _break(self, frame: int, state: str) -> CameraRow:
@@ -300,12 +372,14 @@ class CameraTracker:
         self.h_work = None
         self.plane.reset()
         self.blind = 0
-        return CameraRow(frame=frame, h=None, state=state, residual_px=None, source="propagated", anchor_frame=None)
+        return CameraRow(frame=frame, h=None, state=state, residual_px=None, source="propagated", anchor_frame=None,
+                         geom_state=state)
 
     def _finish(self, row: CameraRow) -> CameraRow:
         self.last_frame = row.frame
         self.counts[row.state] += 1
-        if row.residual_px is not None and row.state in ("ok", "uncertain"):
+        self.geom_counts[row.geom_state or row.state] += 1
+        if row.residual_px is not None and (row.geom_state or row.state) in ("ok", "uncertain"):
             self.residuals.append(float(row.residual_px))
         if row.state in ("ok", "uncertain"):
             self.sources[row.source] += 1
@@ -337,6 +411,15 @@ class CameraTracker:
             "state_counts": dict(self.counts),
             "state_pct": {k: (round(100.0 * v / n, 3) if n else None) for k, v in self.counts.items()},
             "ok_pct_of_pitch_view": round(100.0 * self.counts["ok"] / pitch, 3) if pitch else None,
+            "geometry_state_counts": dict(self.geom_counts),
+            "geometry_ok_pct_of_pitch_view": (
+                round(100.0 * self.geom_counts["ok"] / (n - self.geom_counts["not_pitch_view"]), 3)
+                if n - self.geom_counts["not_pitch_view"] else None
+            ),
+            "auto_inits": self.auto_inits,
+            "auto_init_attempts": self.init_attempts,
+            "orientation": {"hint_heading_deg": self.heading_hint, "last_heading_deg": self.last_heading,
+                            "resolved_now": self.orient_ok},
             "residual_px": {
                 "median": float(np.median(res)) if len(res) else None,
                 "p90": float(np.percentile(res, 90)) if len(res) else None,

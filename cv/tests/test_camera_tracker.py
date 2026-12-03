@@ -8,7 +8,7 @@ import pytest
 from sptb_cv.camera.grass import ShotFilter, grass_ratio
 from sptb_cv.camera.homography import apply_h, mean_pitch_error_m
 from sptb_cv.camera.pitch_model import PitchSpec
-from sptb_cv.camera.synth import Players, render_texture, render_view, trajectory
+from sptb_cv.camera.synth import Players, camera_h, render_texture, render_view, trajectory
 from sptb_cv.camera.tracker import CameraParams, CameraTracker
 
 SIZE = (640, 360)
@@ -88,7 +88,7 @@ def test_sources_and_anchor_frame(scene) -> None:
 
 def test_line_refinement_pulls_back_a_drifted_homography(scene) -> None:
     tex, ppm = scene
-    h_p2i = trajectory(100)[50]
+    h_p2i = camera_h(78.0, 0.9, SIZE)  # a view with the box, the circle and several lines (well constrained)
     img = render_view(tex, ppm, h_p2i, SIZE, noise_seed=3)
     h_true = np.linalg.inv(h_p2i)
     # drift: 12 px shift, 3 % scale and a little rotation of the image -> several metres of error
@@ -96,7 +96,7 @@ def test_line_refinement_pulls_back_a_drifted_homography(scene) -> None:
     h_bad = h_true @ np.linalg.inv(drift)
     err_bad = mean_pitch_error_m(h_bad, h_true, (SIZE[1], SIZE[0]))
     assert err_bad > 1.0
-    tr = CameraTracker(SPEC, anchors={}, params=_params(), frame_size=SIZE)
+    tr = CameraTracker(SPEC, anchors={}, params=_params(refine_max_shift_px=80.0), frame_size=SIZE)
     h_fix, info = tr.refine_with_lines(img, h_bad)
     assert info["applied"]
     err = mean_pitch_error_m(h_fix, h_true, (SIZE[1], SIZE[0]))
@@ -136,24 +136,39 @@ def test_not_pitch_view_and_lost_frames_have_no_homography(scene) -> None:
         assert rows[i].h is None and rows[i].state in ("not_pitch_view", "lost")
 
 
-def test_after_a_cut_without_anchor_or_keyframe_match_the_camera_stays_lost(scene) -> None:
-    """A different pitch image after a cut cannot be matched to the keyframes: UNKNOWN, never a guessed H."""
+def test_after_a_cut_the_camera_finds_the_pitch_again_by_itself(scene) -> None:
+    """The picture jumps to a different pose: propagation breaks, then the automatic initialisation re-locks, with
+    G1/G2 resolved by the heading of the last good homography (no anchor needed)."""
     tex, ppm = scene
-    tex2, _ = render_texture(PitchSpec(105.0, 68.0), ppm=14, seed=99)
-    tex2 = np.ascontiguousarray(tex2[::-1, ::-1])  # a different-looking pitch (rotated 180 degrees)
     hs = trajectory(60)
-    tr = CameraTracker(SPEC, anchors={0: np.linalg.inv(hs[0])}, params=_params(), frame_size=SIZE)
+    h_new = camera_h(76.0, 0.9, SIZE)
+    tr = CameraTracker(SPEC, anchors={0: np.linalg.inv(hs[0])}, params=_params(init_every=3), frame_size=SIZE)
     for i in range(0, 30):
         tr.update(i, render_view(tex, ppm, hs[i], SIZE, noise_seed=i))
-    states = []
-    for i in range(30, 60):
-        # the camera 'cuts' to a view whose lines are rotated by 180 degrees -> propagation is broken
-        r = tr.update(i, render_view(tex2, ppm, hs[i], SIZE, noise_seed=i))
-        states.append(r)
-    assert states[0].state in ("lost", "uncertain")
-    lost = [r for r in states if r.state == "lost"]
-    assert lost, "a cut to an unrelated view must produce lost frames"
-    assert all(r.h is None for r in lost)
+    rows = [tr.update(i, render_view(tex, ppm, h_new, SIZE, noise_seed=i)) for i in range(30, 60)]
+    assert rows[0].info.get("auto_init"), "the jump cannot be followed frame to frame: the pitch is found from the lines"
+    good = [r for r in rows if r.state in ("ok", "uncertain")]
+    assert good, "automatic initialisation never re-locked"
+    assert mean_pitch_error_m(good[-1].h, np.linalg.inv(h_new), (SIZE[1], SIZE[0])) < 0.5
+    assert tr.auto_inits >= 1
+
+
+def test_without_orientation_reference_the_fix_stays_unknown(scene) -> None:
+    """Automatic fix without anchor and without a heading reference: geometry found, G1/G2 unknown -> H is UNKNOWN."""
+    tex, ppm = scene
+    h = camera_h(78.0, 0.9, SIZE)
+    tr = CameraTracker(SPEC, anchors={}, params=_params(init_every=1), frame_size=SIZE)
+    rows = [tr.update(i, render_view(tex, ppm, h, SIZE, noise_seed=i)) for i in range(8)]
+    assert all(r.h is None and r.state == "lost" for r in rows)
+    assert any(r.geom_state == "ok" for r in rows), "the geometry itself should have been found"
+    assert any(r.info.get("reason") == "orientation_unknown" for r in rows)
+    # with a heading reference the same view gives coordinates (either the true view or its half turn matches the hint)
+    from sptb_cv.camera.autoinit import heading_deg
+    hd = heading_deg(np.linalg.inv(h), SIZE)
+    tr2 = CameraTracker(SPEC, anchors={}, params=_params(init_every=1), frame_size=SIZE, orientation_heading_deg=hd)
+    rows2 = [tr2.update(i, render_view(tex, ppm, h, SIZE, noise_seed=i)) for i in range(8)]
+    good = [r for r in rows2 if r.state == "ok"]
+    assert good and mean_pitch_error_m(good[-1].h, np.linalg.inv(h), (SIZE[1], SIZE[0])) < 0.5
 
 
 def test_new_anchor_recovers_lost_camera(scene) -> None:

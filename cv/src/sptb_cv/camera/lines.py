@@ -9,7 +9,7 @@ import numpy as np
 from scipy.ndimage import map_coordinates
 from scipy.optimize import least_squares
 
-LINE_TOPHAT_PX = 9  # structuring element for the white top-hat at work resolution (lines are 2..6 px wide)
+LINE_TOPHAT_PX = 11  # structuring element for the white top-hat at work resolution (lines are 2..6 px wide)
 
 
 def pitch_region(grass: np.ndarray, close_px: int = 9, dilate_px: int = 5) -> np.ndarray:
@@ -46,6 +46,10 @@ def line_mask(bgr: np.ndarray, region: np.ndarray, exclude: np.ndarray | None = 
     m = ((top > tophat_thr) & (hsv[:, :, 1] < sat_max) & (hsv[:, :, 2] > 110) & (region > 0)).astype(np.uint8) * 255
     if exclude is not None:
         m[exclude > 0] = 0
+    # dense white areas are not lines: kit and goal nets (a line fills only a thin strip of any 25 x 25 window)
+    dens = cv2.blur((m > 0).astype(np.float32), (25, 25))
+    crowded = cv2.dilate((dens > 0.30).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+    m[crowded > 0] = 0
     n, lab, stats, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
     if n > 1:
         small = np.flatnonzero(stats[1:, cv2.CC_STAT_AREA] < min_area) + 1
@@ -162,18 +166,31 @@ def refine_chamfer(
         d = sample_dt(dt, to_px(theta), cap)
         return np.concatenate((d, prior * theta))
 
-    theta0 = np.zeros(8)
-    r0 = resid(theta0)
+    def sim_theta(q: np.ndarray) -> np.ndarray:
+        return np.array([q[0], q[1], q[2], -q[1], q[0], q[3], 0.0, 0.0])
+
+    def resid_sim(q: np.ndarray) -> np.ndarray:
+        return resid(sim_theta(q))
+
+    r0 = resid(np.zeros(8))
     info["residual_before"] = float(np.median(r0[:n]))
-    sol = least_squares(resid, theta0, loss="soft_l1", f_scale=f_scale, diff_step=2e-3, max_nfev=max_nfev, x_scale=0.01)
-    theta = sol.x
+    # stage 1: similarity in the image (scale, rotation, two shifts) - always well posed
+    s1 = least_squares(resid_sim, np.zeros(4), loss="soft_l1", f_scale=f_scale, diff_step=2e-3, max_nfev=max_nfev, x_scale=0.01)
+    theta1 = sim_theta(s1.x)
+    c1 = float(np.sum(resid(theta1)[:n] ** 2))
+    # stage 2: full 8-parameter correction from there, kept only if clearly better
+    s2 = least_squares(resid, theta1, loss="soft_l1", f_scale=f_scale, diff_step=2e-3, max_nfev=max_nfev, x_scale=0.01)
+    c2 = float(np.sum(resid(s2.x)[:n] ** 2))
+    theta = s2.x if c2 < 0.9 * c1 else theta1
+    info["stage"] = 2 if c2 < 0.9 * c1 else 1
     r1 = resid(theta)
     info["residual_after"] = float(np.median(r1[:n]))
-    corners = np.array([[0, 0], [w, 0], [w, h], [0, h]], dtype=np.float64)
     m = _correction(theta)
-    cq = (np.column_stack((corners, np.ones(4))) @ n_mat.T) @ m.T
-    cxy = (cq[:, :2] / cq[:, 2:3]) * scale_xy + centre
-    shift = float(np.max(np.linalg.norm(cxy - corners, axis=1)))
+    # how far the fit moves the places where there is evidence (the projected model points), not the far corners
+    q0 = qn[:, :2] / qn[:, 2:3]
+    q1 = qn @ m.T
+    q1 = q1[:, :2] / q1[:, 2:3]
+    shift = float(np.max(np.linalg.norm((q1 - q0) * w, axis=1))) if np.isfinite(q1).all() else float("inf")
     info["max_corner_shift_px"] = shift
     if not np.isfinite(shift) or shift > max_shift_px:
         info["reason"] = "shift too large"

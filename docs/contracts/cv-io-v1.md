@@ -170,3 +170,22 @@
 3. `status = cancelled`: **นำเข้าได้เฉพาะช่วง `frames_done`** และเฟรมนอกช่วงยังเป็น UNKNOWN
 4. `status = failed` หรือ `running`: ห้ามนำเข้า
 5. นำเข้าตามกติกา "คนชนะ CV" (domain-v1 §6) และเก็บ manifest ทั้งก้อนไว้ใน `CvRun.ManifestJson`
+
+## 10. (v1.2, 3 ธ.ค. 2026) กล้องที่เคลื่อนที่ และพิกัดสนามจาก CV
+ข้อนี้ใช้เฉพาะเมื่อ `config.camera.mode = "moving"` เช่น tactical cam หรือโดรน ส่วนกล้องตั้งนิ่ง (`"static"` เป็นค่าเริ่มต้น) ใช้กติกาเดิม ซึ่ง CV ไม่เขียนพิกัดสนาม
+- **ค่าตั้ง:**
+  - `camera`: `{"mode": "static"|"moving", "anchors": <abs path json>|null, "pitch": {"length_m": 105, "width_m": 68, "status": "assumed"|"confirmed"}}`
+- **`camera/` part:** 1 แถวต่อเฟรมที่อยู่ใน `frames_done` เรียงตาม `frame`
+  - `frame` int64
+  - `h00..h22` float64: homography **ภาพ → สนาม** เป็นเมตรตาม domain-v1 §3 ช่องนี้เป็น null เมื่อสถานะเป็น `lost` หรือ `not_pitch_view`
+  - `state` string: `ok` / `uncertain` / `lost` / `not_pitch_view`
+  - `residual_px` float32: null ได้
+  - `source` string: `human_anchor` / `propagated` / `refined`
+  - `anchor_frame` int64: null ได้
+- **`tracks/` คอลัมน์เพิ่ม:**
+  - `pitch_x`, `pitch_y` float32: เมตร คิดจาก `foot_x, foot_y` และ H ของเฟรมนั้น **เป็น null เมื่อ `state` ไม่ใช่ `ok`/`uncertain`**
+  - `pitch_conf` float32: null ได้
+  - ห้ามเติมค่าแทน null
+- **พิกัดที่คนแก้ชนะ:** แอปเก็บ homography ต่อเฟรมเป็น `CameraPose` (domain-v1) ถ้าคนเพิ่มหรือแก้ anchor แล้วคิดใหม่ เฟรมที่คนยืนยันไว้ห้ามถูกทับ
+- **manifest:** เพิ่ม `camera` ที่บอกโหมด, จำนวน anchor, % ของแต่ละสถานะ, residual median/p90 และขนาดสนามพร้อมสถานะ `assumed`/`confirmed`
+- **detect_stride:** เฟรมที่ไม่ได้รันตัวตรวจจับ ถ้าไม่มีแถวตรวจจับ ถือว่าเป็น UNKNOWN ไม่ใช่ "ตรวจแล้วไม่เจอ" ช่วงเฟรมที่รันตัวตรวจจับจริงระบุไว้ใน `manifest.detection_frames = {start, end, stride}`

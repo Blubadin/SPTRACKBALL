@@ -56,6 +56,7 @@
 | `BallPoint` | `VideoId`, `Frame`, `State` (`Visible`/`NotVisible`/UNKNOWN), `Image` (Known), `Pitch` (Known), `Source`, `Confidence` | จาก T17 (`ball/` ของ cv-io-v1) หรือคนแก้ "ตรวจไม่เจอ" ต้องเป็น UNKNOWN ไม่ใช่ `NotVisible` |
 | `BallInPlay` | `MatchId`, `VideoId`, `Span`, `Source`, `Confidence` | ช่วงที่บอลอยู่ในการเล่น ได้จากการแท็ก (หยุด/เริ่มเล่น) หรือคนกำหนด ใช้คิดครองบอล (T27) ถ้าไม่มี การครองบอลจะเป็น UNKNOWN |
 | `Calibration` | `Id`, `VideoId`, `ValidSpan` (FrameSpan), `G1Side` (Known), `Pairs[]` (ImagePoint ↔ PitchPoint, ≥ 4 คู่), `Homography` (3×3, **แปลงจากภาพไปสนาม**), `ReprojectionErrorPx` (Known: มี 4 คู่พอดีจะเป็น `Unknown(NotApplicable)`), `CheckErrorM` (Known: คลาดเฉลี่ยของจุดตรวจที่ไม่ได้ใช้คาลิเบรต), `IsValid`, `ConfirmedBy` | **`IsValid=true` ต้องครบทุกข้อ:** ≥ 4 คู่และไม่มี 3 จุดอยู่บนเส้นตรงเดียวกัน, homography กลับด้านได้, ระบุ `G1Side` แล้ว, และ (`CheckErrorM` ≤ 1.0 ม. หรือคนกดยืนยันเองเมื่อไม่มีจุดตรวจ) ถ้าไม่ valid ห้ามแปลงพิกัด (ต้องได้ UNKNOWN(`NoCalibration`)) |
+| `CameraPose` | `VideoId`, `Frame`, `ImageToPitch` (3×3, Known), `State` (`Ok`/`Uncertain`/`Lost`/`NotPitchView`), `ResidualPx` (Known), `Source` (`Human`/`Cv`), `AnchorFrame` (Known) | (v1.2) ใช้เมื่อกล้องเคลื่อนที่ เพราะ homography เปลี่ยนทุกเฟรม (cv-io-v1 §10) เฟรมที่ `Lost`/`NotPitchView` ต้องแปลงพิกัดได้ UNKNOWN(`NoCalibration`) |
 | `AuditEntry` | `Seq`, `At`, `Actor`, `Command`, `EntityId`, `Before` (JSON), `After` (JSON) | ใช้ทำ undo/redo และย้อนดูว่าใครแก้อะไร |
 
 ## 5. กติกาของ Event

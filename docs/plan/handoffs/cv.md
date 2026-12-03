@@ -2,6 +2,16 @@
 
 # Handoff — 2026-12-03 — T13 — Claude Opus 5.5 (ทำเองทั้งงาน ตามที่ผู้ประสานงานสั่ง)
 
+## แก้ตามรีวิวแยก (3 ธ.ค. 2026; red-first commit `d73d537` แล้วค่อยแก้)
+1. **confidence ของแถว interpolated เกินขอบเขตสัญญา 1 ขั้น float32 (~45% ของแถว):** ตอนนี้คิดจากค่าปลายทั้งสองที่ปัดเป็น float32 แล้ว (ค่าเดียวกับที่เก็บใน Parquet) และเลือก float32 ตัวที่ใหญ่สุดที่ไม่เกิน `min(c0,c1)·0.9^d` (`np.nextafter` เมื่อปัดขึ้น) · เทสต์: หน่วย (300 กรณีสุ่ม) + ตรวจค่าที่เก็บจริงใน Parquet ของรัน stride 3 ทุกแถว
+2. **ยกเลิกระหว่าง hash/index/โหลดโมเดลไม่ได้:** ตอนนี้ตรวจ cancel ทุก chunk 8 MB ของ hash, ทุก callback ของ index, ก่อนและหลังสร้าง session → ส่ง `cancelled` (`frames_done: 0`, `resumable: false`) แล้วออกด้วย 2 · เทสต์: hash ช้าลงด้วย env ทดสอบ `SPTB_CV_TEST_HASH_DELAY_S` บนไฟล์ 977 MB แล้วส่ง `cancel` → ออกภายใน < 10 s และไม่มี `started`
+3. **เพิ่มเทสต์ stride 3: ยกเลิกกลางทาง + `--resume` = รันรวดเดียวทุกค่า** (ผ่าน; `frames_done.end` ตกที่เฟรมที่ตรวจจับเสมอ)
+4. **`av` เป็น dependency ตรง:** เพิ่มใน `cv/pyproject.toml` (runtime, cuda) และเพิ่มแถวท้าย `docs/licenses.md`: ตัว decode หลัก, wheel มี DLL x264/x265 (GPL) → ห้ามแจกจ่าย, ก่อน v1.0 ต้องบิลด์ PyAV แบบ LGPL ใหม่ หรือย้ายไปใช้ FFmpeg LGPL ของแอป
+- จุดเล็ก: `run --help` พิมพ์ลง stderr แล้ว (stdout ว่าง, มีเทสต์) · `tracker.library` อ่านเวอร์ชันจากแพ็กเกจที่ติดตั้งจริง · **checkpoint เป็น pickle ตรวจได้แค่ความครบถ้วน (SHA-256 ใน manifest) ไม่ใช่ความปลอดภัย: T15 ต้องเก็บโฟลเดอร์ `--out` ไว้ให้แอปใช้คนเดียว (ไม่ให้ผู้ใช้หรือโปรแกรมอื่นวางไฟล์ลงไป)**
+- ผลรันซ้ำหลังแก้: `.venv` **146 passed, 1 skipped** (เทสต์ export ต้องมี torch) · `.venv-cuda` **147 passed** · `license_report.py` 0 violations ทั้งสอง venv (62 / 93 แพ็กเกจ)
+- เกณฑ์ข้อ 2: รีวิวแยกเห็นตรงกันว่าเป็น noise ของตัวเลข (คะแนนกล่องเดียวที่เฟรม 1368 ข้าม low_conf 0.35 → IDsw +2) บลูเป็นคนตัดสินเกณฑ์
+- หมายเหตุ: ตารางความแม่น/ความเร็วด้านล่างรันก่อนแก้ข้อ 1 (ข้อ 1 เปลี่ยนเฉพาะค่า confidence ของแถว interpolated ลงไม่เกิน 1 ขั้น float32 ซึ่ง HOTA/IDF1 ไม่ได้ใช้ confidence จึงไม่เปลี่ยน)
+
 ## ทำแล้ว
 - **คำสั่ง `python -m sptb_cv run`** ตาม `cv-io-v1` (§1–§9) ใน `cv/src/sptb_cv/cvio/`:
   - `video.py`: VideoId (SHA-256 ทั้งไฟล์), ดัชนีเฟรมจาก packet ตอน demux (ไม่ decode, ตัด packet ที่ติดธง discard ของ edit list, เรียง PTS, PTS ซ้ำ/หาย = ล้ม), `pts_sha256` แบบเดียวกับ T05m, กฎ CFR (lower median ±1 tick), ตัวอ่านเฟรมที่ตรวจว่าเฟรม N ที่ decode ได้มี PTS = index[N] ทุกเฟรม (ขาด/เกิน/เพี้ยน = `decode_error`/`frame_count_mismatch` พร้อมหมายเลขเฟรม ไม่มี break เงียบ), ปฏิเสธวิดีโอหมุน, ขนาดภาพ = ขนาดแสดงผลหลัง crop (132877 = 4096×1084), resume ใช้ seek ไป keyframe ก่อนเฟรมเป้าหมายแล้วข้ามจนถึงเฟรมนั้นพอดี
@@ -115,7 +125,7 @@
 | 5 `license_report.py` ผ่านทั้งสอง venv | ทำแล้ว | 0 violations ทั้งสอง venv |
 
 ## Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
-- ไม่มี package ใหม่ (`av` 19.0.2 มีแถวอยู่แล้ว ตอนนี้เป็นตัว decode หลักของ CV) จึงไม่ได้แก้ `docs/licenses.md`
+- ไม่มี package ใหม่ที่ต้องติดตั้ง แต่ `av` 19.0.2 กลายเป็น dependency ตรง (ตัว decode หลักของ CV): ประกาศใน `cv/pyproject.toml` และเพิ่มแถวท้าย `docs/licenses.md` แล้ว (รอบแก้ตามรีวิว)
 - ไฟล์โมเดลใหม่ 2 ไฟล์ (`yolox-s-dynbatch.onnx`, `yolox-m-dynbatch.onnx`) export จากน้ำหนัก Apache-2.0 เดิม บันทึก hash ใน `models/registry.json`
 
 ## คำถามถึง Claude/บลู

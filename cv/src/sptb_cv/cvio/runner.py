@@ -68,6 +68,13 @@ def _packages() -> dict[str, str]:
     return out
 
 
+def _version(name: str) -> str:
+    try:
+        return metadata.version(name)
+    except metadata.PackageNotFoundError:
+        return "unknown"
+
+
 def _normalise(obj: Any) -> Any:
     return json.loads(json.dumps(obj))
 
@@ -185,6 +192,10 @@ def _has_results(out: Path) -> bool:
 # --------------------------------------------------------------------------------------------- main
 
 
+class CancelledBeforeStart(Exception):
+    """Cancel arrived during hash / index / model load: nothing was processed or written."""
+
+
 class Run:
     def __init__(self, args: Any, emitter: Emitter) -> None:
         self.args = args
@@ -243,15 +254,25 @@ class Run:
 
         # ---- video identity (cv-io-v1 §3) -------------------------------------------------------------------
         thr = Throttle(0.5)
-        video_id = sha256_file(
-            video,
-            progress=lambda d, t: thr.ready(force=d == t) and self.emitter.progress(stage="hash", done=d, total=t),
-        )
+        hash_delay = float(os.environ.get("SPTB_CV_TEST_HASH_DELAY_S", "0") or 0)  # test hook: slow hash
+
+        def hash_progress(d: int, t: int) -> None:
+            self._check_cancel_before_start()
+            if hash_delay:
+                time.sleep(hash_delay)
+            if thr.ready(force=d == t):
+                self.emitter.progress(stage="hash", done=d, total=t)
+
+        video_id = sha256_file(video, progress=hash_progress, chunk_size=8 * 1024 * 1024)
         thr = Throttle(0.5)
-        index = build_frame_index(
-            video,
-            progress=lambda d, t: thr.ready() and self.emitter.progress(stage="index", done=d, total=t),
-        )
+
+        def index_progress(d: int, t: int | None) -> None:
+            self._check_cancel_before_start()
+            if thr.ready():
+                self.emitter.progress(stage="index", done=d, total=t)
+
+        index = build_frame_index(video, progress=index_progress)
+        self._check_cancel_before_start()
         self.emitter.progress(stage="index", done=index.packet_count, total=index.packet_count)
         timing = classify_timing(index.frame_pts, index.time_base)
         if not timing.is_constant:
@@ -277,7 +298,9 @@ class Run:
             raise CvError("model_hash_mismatch", str(exc)) from exc
         except FileNotFoundError as exc:
             raise CvError("model_hash_mismatch", f"model file missing: {exc}") from exc
+        self._check_cancel_before_start()
         session, device, providers, provider_record = create_session(onnx_path, args.device, self.emitter)
+        self._check_cancel_before_start()
         batch = resolve_batch(cfg.detector.batch, len(tiles.boxes), "dynamic_batch" in reg_entry, device=device)
         self.index_pts = index.frame_pts
         self.cfg_polygon = cfg.pitch_polygon
@@ -413,6 +436,10 @@ class Run:
         # ---- process -------------------------------------------------------------------------------------------
         return self._process(video, index, detector, spec, tiles.boxes, cfg, start, end, stride)
 
+    def _check_cancel_before_start(self) -> None:
+        if self.cancel.requested():
+            raise CancelledBeforeStart()
+
     def _started(self, video_id: str, index: FrameIndex, device: str, providers: list[str], resume_from: int) -> dict:
         return {
             "type": "started",
@@ -448,7 +475,7 @@ class Run:
                 "low_conf_threshold": cfg.tracker.low_conf_threshold,
                 "lost_buffer": cfg.tracker.lost_buffer,
                 "min_consec": cfg.tracker.min_consec,
-                "library": "trackers==2.7.0",
+                "library": f"trackers=={_version('trackers')}",
                 "internal": dataclasses.asdict(tcfg),
                 "time_mode": "timestamp (PTS seconds)" if stride > 1 else "fixed_rate (one step per frame)",
                 "output_rule": (

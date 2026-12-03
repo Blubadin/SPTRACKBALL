@@ -7,7 +7,7 @@ import sys
 import traceback
 from typing import Any
 
-from sptb_cv.cvio.errors import EXIT_FAILED, CvError
+from sptb_cv.cvio.errors import EXIT_CANCELLED, EXIT_FAILED, CvError
 from sptb_cv.cvio.messages import Emitter, take_stdout
 
 
@@ -24,10 +24,14 @@ def run_command(args: Any) -> int:
     emitter.start_heartbeat()
     run = None
     try:
-        from sptb_cv.cvio.runner import Run
+        from sptb_cv.cvio.runner import CancelledBeforeStart, Run
 
         run = Run(args, emitter)
-        return run.execute()
+        try:
+            return run.execute()
+        except CancelledBeforeStart:
+            emitter.emit({"type": "cancelled", "frames_done": 0, "resumable": False})
+            return EXIT_CANCELLED
     except CvError as exc:
         emitter.emit({"type": "failed", "code": exc.code, "message": exc.message, "resumable": exc.resumable})
         return exc.exit_code

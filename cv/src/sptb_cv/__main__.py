@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import sys
 
@@ -44,7 +45,14 @@ def _build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args_list = list(sys.argv[1:] if argv is None else argv)
     try:
-        args = _build_parser().parse_args(args_list)
+        if args_list[:1] == ["run"]:
+            # stdout of `run` is JSON Lines only (cv-io-v1 §4): help text goes to stderr
+            with contextlib.redirect_stdout(sys.stderr):
+                args = _build_parser().parse_args(args_list)
+        else:
+            args = _build_parser().parse_args(args_list)
+    except SystemExit as exc:  # --help
+        return int(exc.code or 0)
     except UsageError as exc:
         if args_list[:1] == ["run"]:
             line = {"type": "failed", "code": "usage", "message": str(exc), "resumable": False}

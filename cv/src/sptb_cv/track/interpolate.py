@@ -7,6 +7,14 @@ import numpy as np
 INTERPOLATION_DECAY = 0.9
 
 
+def _float32_at_most(bound: float) -> float:
+    """Largest float32 value <= bound (output columns are float32; rounding up would break the contract bound)."""
+    v = np.float32(bound)
+    if float(v) > bound:
+        v = np.nextafter(v, np.float32(0.0), dtype=np.float32)
+    return float(v)
+
+
 def interpolate_between(
     prev_frame: int,
     prev: dict[int, tuple[np.ndarray, float]],
@@ -35,13 +43,14 @@ def interpolate_between(
                 continue
             box0, c0 = prev[tid]
             box1 = np.asarray(cur_boxes[k], dtype=np.float64)
-            c = min(float(c0), float(cur_conf[k]))
+            # the ends are stored as float32: bound against those stored values
+            c = min(float(np.float32(c0)), float(np.float32(cur_conf[k])))
             for s in steps:
                 a = s / gap
                 frames_out.append(prev_frame + int(s))
                 ids_out.append(tid)
                 boxes_out.append((1.0 - a) * np.asarray(box0, dtype=np.float64) + a * box1)
-                conf_out.append(c * INTERPOLATION_DECAY ** int(min(s, gap - s)))
+                conf_out.append(_float32_at_most(c * INTERPOLATION_DECAY ** int(min(s, gap - s))))
     if not frames_out:
         return (
             np.empty((0,), dtype=np.int64),

@@ -12,6 +12,7 @@ dependencies = []
 
 [project.optional-dependencies]
 runtime = [
+    "av",
     "numpy",
     "opencv-python-headless",
     "onnxruntime-directml",
@@ -22,6 +23,7 @@ runtime = [
     "trackers==2.7.0",
 ]
 cuda = [
+    "av",
     "numpy",
     "opencv-python-headless",
     "onnxruntime-gpu",

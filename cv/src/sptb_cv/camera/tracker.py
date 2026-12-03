@@ -25,7 +25,7 @@ import numpy as np
 from sptb_cv.camera import lines as L
 from sptb_cv.camera.grass import ShotFilter, grass_mask, grass_ratio
 from sptb_cv.camera.homography import apply_h, normalise, scale_to_orig, scale_to_work
-from sptb_cv.camera.pitch_model import PitchSpec, sample_model_points
+from sptb_cv.camera.pitch_model import PitchSpec, sample_model_points_dir
 from sptb_cv.camera.autoinit import AutoInitParams, angle_diff_deg, auto_init, heading_deg, pick_orientation
 from sptb_cv.camera.register import Keyframe, PlaneTracker, describe, feature_mask, relocalise
 
@@ -59,6 +59,9 @@ class CameraParams:
     init_min_hit_frac: float = 0.6
     init_min_explained: float = 0.55  # share of line pixels explained by the projected pitch model
     init_min_visible: int = 120
+    require_two_directions: bool = True  # `ok` needs line support from >= 2 non-parallel marking directions
+    dir_hit_px: float = 3.0  # work px: a projected model point counts as supported within this distance of a line pixel
+    dir_min_pts: int = 6  # supported points needed in a 30-degree direction bin
     min_span_frames: int = 60  # a lost/not_pitch run this long is reported as "needs an anchor"
 
     def as_dict(self) -> dict[str, Any]:
@@ -71,7 +74,7 @@ class CameraRow:
     h: np.ndarray | None  # full-resolution image -> pitch metres; None when state is lost / not_pitch_view
     state: str
     residual_px: float | None
-    source: str  # human_anchor | propagated | refined
+    source: str  # human_anchor | propagated | refined | auto_init | relocalised
     anchor_frame: int | None
     info: dict = field(default_factory=dict)
     geom_state: str = ""  # state of the geometry alone (ignores whether G1/G2 is known); equals `state` when resolved
@@ -87,7 +90,7 @@ class CameraTracker:
         self.frame_size = (w, h)
         self.scale = min(1.0, self.params.work_width / float(w))
         self.work_size = (int(round(w * self.scale)), int(round(h * self.scale)))
-        self.model_pts = sample_model_points(spec, self.params.model_step_m)
+        self.model_pts, self.model_ang = sample_model_points_dir(spec, self.params.model_step_m)
         self.shot = ShotFilter(self.params.grass_enter_below, self.params.grass_resume_above)
         # chain state
         self.h_work: np.ndarray | None = None
@@ -114,7 +117,7 @@ class CameraTracker:
         # statistics for the manifest
         self.counts = {s: 0 for s in STATES}
         self.residuals: list[float] = []
-        self.sources = {"human_anchor": 0, "propagated": 0, "refined": 0}
+        self.sources = {"human_anchor": 0, "propagated": 0, "refined": 0, "auto_init": 0, "relocalised": 0}
         self.anchor_jumps_m: list[float] = []
         self.anchors_used = 0
         self.spans: list[tuple[int, int, str]] = []
@@ -157,6 +160,28 @@ class CameraTracker:
         if int(np.count_nonzero(a["line_mask"])) < 20:
             return None, n
         return L.median_residual(dt, xy[sel], self.params.dt_cap_px), n
+
+    def _direction_support(self, a: dict, h_work: np.ndarray) -> bool:
+        """True when the lines that fit (projected model points within `dir_hit_px` of a line pixel) come from at least
+        two marking directions that differ by 60 degrees or more (a touchline alone leaves the position along it free)."""
+        p = self.params
+        try:
+            pinv = np.linalg.inv(h_work)
+        except np.linalg.LinAlgError:
+            return False
+        xy, front = L.project(pinv, self.model_pts)
+        sel = L.visible_points(xy, front, a["region"], a["excl"])
+        if not sel.any():
+            return False
+        d = L.sample_dt(self._line_dt(a), xy[sel], p.dt_cap_px)
+        ang = self.model_ang[sel][d <= p.dir_hit_px]
+        counts = np.bincount(np.minimum((ang // 30.0).astype(int), 5), minlength=6)
+        bins = np.flatnonzero(counts >= p.dir_min_pts)
+        for i in bins:
+            for j in bins:
+                if min((i - j) % 6, (j - i) % 6) >= 2:
+                    return True
+        return False
 
     def line_residual_px(self, img: np.ndarray, h_orig: np.ndarray, boxes: np.ndarray | None = None) -> float | None:
         a = self._analyse(img, boxes)
@@ -259,6 +284,7 @@ class CameraTracker:
         info: dict = {}
         anchor_hit = frame in self.anchors
         restart_plane = False
+        origin: str | None = None
         if anchor_hit:
             restart_plane = True
             h_new = scale_to_work(self.anchors[frame], self.scale)
@@ -283,6 +309,7 @@ class CameraTracker:
                 if got is not None:
                     h_new, kf = got
                     restart_plane = True
+                    origin = "relocalised"
                     self.orient_ok = kf.orient_ok
                     self.anchor_frame = kf.anchor_frame
                     info["relocalised_from"] = kf.frame
@@ -292,6 +319,7 @@ class CameraTracker:
                 if got is not None:
                     h_new = got
                     restart_plane = True
+                    origin = "auto_init"
                     self.anchor_frame = None
                     self.auto_inits += 1
                     info["auto_init"] = True
@@ -320,12 +348,13 @@ class CameraTracker:
                 if res2 is not None and res2 < res:
                     h_new, res = got[0], res2
                     restart_plane = True
+                    origin = "relocalised"
                     self.orient_ok = got[1].orient_ok
                     self.anchor_frame = got[1].anchor_frame
                     info["relocalised_from"] = got[1].frame
                     refined = False
         if source != "human_anchor":
-            source = "refined" if refined else "propagated"
+            source = origin or ("refined" if refined else "propagated")
 
         res_px = None if res is None else res / self.scale
         if res is None:
@@ -337,7 +366,10 @@ class CameraTracker:
         if res is None:
             state = "uncertain" if (self.blind <= p.blind_limit_frames or anchor_hit) else "lost"
         elif res_px <= p.ok_residual_px:
-            state = "ok"
+            # `ok` needs the fit to be pinned down in two directions; one line family leaves a free slide
+            state = "ok" if (not p.require_two_directions or self._direction_support(a, h_new)) else "uncertain"
+            if state == "uncertain":
+                info["reason"] = "one_line_direction"
         elif res_px <= p.lost_residual_px or anchor_hit:
             state = "uncertain"
         else:

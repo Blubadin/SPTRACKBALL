@@ -204,3 +204,43 @@ def test_camera_state_is_picklable_and_resumable(scene) -> None:
         assert np.array_equal(ra.h, rb.h)
         assert ra.residual_px == rb.residual_px
     assert a.summary()["frames"] == 60
+
+
+def test_source_names_auto_init_and_relocalised(scene) -> None:
+    from sptb_cv.camera.autoinit import heading_deg
+
+    tex, ppm = scene
+    h = camera_h(78.0, 0.9, SIZE)
+    hd = heading_deg(np.linalg.inv(h), SIZE)
+    # no anchor: the first frame is found from the lines
+    tr = CameraTracker(SPEC, anchors={}, params=_params(init_every=1), frame_size=SIZE, orientation_heading_deg=hd)
+    r0 = tr.update(0, render_view(tex, ppm, h, SIZE, noise_seed=0))
+    assert r0.state == "ok" and r0.source == "auto_init"
+    assert tr.update(1, render_view(tex, ppm, h, SIZE, noise_seed=1)).source in ("propagated", "refined")
+    assert tr.summary()["sources"]["auto_init"] == 1
+    # anchor, then a gap without grass, then the same view again: found again from a keyframe (no auto fit needed)
+    tr2 = CameraTracker(SPEC, anchors={0: np.linalg.inv(h)}, params=_params(auto_init=False), frame_size=SIZE)
+    rows = []
+    for i in range(0, 20):
+        img = render_view(tex, ppm, h, SIZE, noise_seed=i)
+        rows.append(tr2.update(i, np.zeros_like(img) if 8 <= i < 13 else img))
+    assert rows[0].source == "human_anchor"
+    after = [r for r in rows[13:] if r.state in ("ok", "uncertain")]
+    assert after and after[0].source == "relocalised", [r.source for r in rows[13:]]
+    assert mean_pitch_error_m(after[0].h, np.linalg.inv(h), (SIZE[1], SIZE[0])) < 0.5
+
+
+def test_ok_needs_two_line_directions(scene) -> None:
+    """A view with only a touchline fits that line perfectly, but its position along the line is free: `uncertain`."""
+    tex, ppm = scene
+    h_one = camera_h(34.0, 2.0, SIZE, cy=0.0)  # looks along the touchline; no other marking in view
+    h_many = camera_h(78.0, 0.9, SIZE)
+    for h_p2i, expect in ((h_one, "uncertain"), (h_many, "ok")):
+        tr = CameraTracker(SPEC, anchors={0: np.linalg.inv(h_p2i)}, params=_params(auto_init=False), frame_size=SIZE)
+        row = tr.update(0, render_view(tex, ppm, h_p2i, SIZE))
+        assert row.residual_px is not None and row.residual_px <= 2.0, row.residual_px
+        assert row.state == expect, (expect, row.state, row.info)
+    # the rule can be switched off
+    tr = CameraTracker(SPEC, anchors={0: np.linalg.inv(h_one)}, params=_params(auto_init=False, require_two_directions=False),
+                       frame_size=SIZE)
+    assert tr.update(0, render_view(tex, ppm, h_one, SIZE)).state == "ok"

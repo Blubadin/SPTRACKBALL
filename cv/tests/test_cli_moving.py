@@ -81,10 +81,19 @@ def test_tracks_have_pitch_columns_null_when_unknown(moving) -> None:
     pc = trk.column("pitch_conf").to_pylist()
     assert trk.num_rows > 50
     known = 0
-    for f, x, c in zip(frames, px, pc):
+    from sptb_cv.camera.homography import apply_h_checked
+    hs = {f: np.array([cam.column(f"h{r}{c}").to_pylist()[i] for r in range(3) for c in range(3)], dtype=float).reshape(3, 3)
+          for i, f in enumerate(cam.column("frame").to_pylist()) if state[f] in ("ok", "uncertain")}
+    fx, fy = trk.column("foot_x").to_pylist(), trk.column("foot_y").to_pylist()
+    for f, x, c, ax, ay in zip(frames, px, pc, fx, fy):
         if state[f] in ("ok", "uncertain"):
-            assert x is not None and c is not None and 0.0 <= c <= 1.0
-            known += 1
+            # null (UNKNOWN) exactly where the point is beyond the horizon or > 15 m outside the pitch
+            expect = apply_h_checked(hs[f], np.array([[ax, ay]]), 105.0, 68.0, 15.0)[0]
+            if np.isfinite(expect).all():
+                assert x is not None and c is not None and 0.0 <= c <= 1.0
+                known += 1
+            else:
+                assert x is None and c is None
         else:
             assert x is None and c is None
     assert known > 0
@@ -105,3 +114,56 @@ def test_cancel_then_resume_equals_single_run(moving, tmp_path) -> None:
     a, b = _manifest(out), _manifest(moving["out"])
     for name in ("camera", "tracks", "detections"):
         assert read_parts(out, a, name).equals(read_parts(moving["out"], b, name)), f"{name} differ after resume"
+
+
+@pytest.fixture(scope="module")
+def synthetic_pitch_clip(tmp_path_factory) -> Path:
+    """30 frames of a rendered pitch seen from behind G1 (camera slowly panning), written as MPEG-4 (test file only)."""
+    import cv2
+
+    from sptb_cv.camera.synth import Players, _camera_p2i, render_texture, render_view
+
+    spec = PitchSpec()
+    tex, ppm = render_texture(spec, ppm=14)
+    path = tmp_path_factory.mktemp("synthclip") / "synthetic_pitch.mp4"
+    vw = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 25.0, (640, 360))
+    assert vw.isOpened()
+    focal = 320.0 / np.tan(np.radians(45.0) / 2)
+    players = Players(spec)
+    for i in range(30):
+        h = _camera_p2i(np.array([-14.0, 34.0, -30.0]), np.array([55.0 + 0.3 * i, 34.0]), focal, 0.0, (640, 360))
+        players.step()
+        img = render_view(tex, ppm, h, (640, 360), noise_seed=i)
+        players.draw(img, h)
+        vw.write(img)
+    vw.release()
+    return path
+
+
+def test_end_to_end_automatic_init_without_anchors(synthetic_pitch_clip, tmp_path) -> None:
+    """auto_init on, no anchors, default far-goal rule (image up = +X = G2): the CLI finds the pitch from the lines."""
+    _need_models()
+    cfg_d = json.loads(json.dumps(BASE_CONFIG))
+    cfg_d["detector"]["tiles"] = "auto"
+    cfg_d["pitch_polygon"] = None
+    cfg_d["camera"] = {"mode": "moving", "anchors": None, "pitch": {"length_m": 105, "width_m": 68, "status": "assumed"}}
+    cfg = _write_config(tmp_path / "config.json", cfg_d)
+    out = tmp_path / "out"
+    run = _run(synthetic_pitch_clip, out, cfg)
+    assert run.finish() == 0, run.stderr()[-3000:]
+    m = _manifest(out)
+    cam = read_parts(out, m, "camera")
+    states = cam.column("state").to_pylist()
+    sources = cam.column("source").to_pylist()
+    assert cam.num_rows == 30
+    assert sources[states.index("ok")] == "auto_init" if "ok" in states else False, (states, sources)
+    assert m["camera"]["auto_inits"] >= 1 and m["camera"]["sources"]["auto_init"] >= 1
+    assert m["config_effective"]["camera"]["orientation"]["source"] == "rule_far_goal"
+    ok_rows = [i for i, s in enumerate(states) if s == "ok"]
+    assert len(ok_rows) >= 20, states
+    # the fit lands on the pitch: the image centre maps inside the pitch +- 15 m
+    row = ok_rows[-1]
+    h = np.array([cam.column(f"h{r}{c}").to_pylist()[row] for r in range(3) for c in range(3)]).reshape(3, 3)
+    p = h @ np.array([320.0, 180.0, 1.0])
+    p = p[:2] / p[2]
+    assert -15 <= p[0] <= 120 and -15 <= p[1] <= 83, p

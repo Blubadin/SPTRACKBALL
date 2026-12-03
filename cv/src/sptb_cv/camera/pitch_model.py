@@ -112,10 +112,25 @@ def model_polylines(spec: PitchSpec, step_m: float = 0.25) -> dict[str, np.ndarr
     return out
 
 
+def sample_model_points_dir(spec: PitchSpec, step_m: float = 0.5) -> tuple[np.ndarray, np.ndarray]:
+    """Like `sample_model_points` plus the tangent direction of the marking at every point (degrees in [0, 180), pitch
+    axes); the two arrays are aligned."""
+    stride = max(1, int(round(step_m / 0.25)))
+    pts_l, ang_l = [], []
+    for pl in model_polylines(spec, 0.25).values():
+        d = np.gradient(pl, axis=0)
+        ang = np.degrees(np.arctan2(d[:, 1], d[:, 0])) % 180.0
+        pts_l.append(pl[::stride])
+        ang_l.append(ang[::stride])
+    pts = np.round(np.vstack(pts_l), 6)
+    ang = np.concatenate(ang_l)
+    uniq, idx = np.unique(pts, axis=0, return_index=True)
+    return uniq, ang[idx]
+
+
 def sample_model_points(spec: PitchSpec, step_m: float = 0.5) -> np.ndarray:
     """All marking points, roughly `step_m` apart along each line; the corner points are included exactly."""
-    pts = np.vstack([p[:: max(1, int(round(step_m / 0.25)))] for p in model_polylines(spec, 0.25).values()])
-    return np.unique(np.round(pts, 6), axis=0)
+    return sample_model_points_dir(spec, step_m)[0]
 
 
 def model_lines(spec: PitchSpec) -> dict[str, tuple[str, float, tuple[float, float]]]:

@@ -11,6 +11,7 @@ no row is produced for that frame (no pitch position, so nothing to track).
 from __future__ import annotations
 
 import numpy as np
+from scipy.optimize import linear_sum_assignment
 
 from sptb_cv.camera.homography import apply_h
 from sptb_cv.track.runners import OnlineTracker, TrackerConfig
@@ -20,10 +21,20 @@ def pitch_boxes(boxes_xyxy: np.ndarray, h_img2pitch: np.ndarray, box_m: float) -
     """(square boxes in pitch metres (n, 4), foot points in pitch metres (n, 2)); NaN rows for unprojectable feet."""
     b = np.asarray(boxes_xyxy, dtype=np.float64).reshape(-1, 4)
     feet = np.column_stack(((b[:, 0] + b[:, 2]) * 0.5, b[:, 3]))
-    p = apply_h(h_img2pitch, feet)
+    p = apply_h(h_img2pitch, feet, front_only=True)
     half = box_m / 2.0
     sq = np.column_stack((p[:, 0] - half, p[:, 1] - half, p[:, 0] + half, p[:, 1] + half))
     return sq, p
+
+
+def match_back(out_boxes: np.ndarray, in_boxes: np.ndarray) -> np.ndarray:
+    """For every tracker output box the index of the input box it came from (the tracker returns the input boxes
+    unchanged up to float32 rounding): an optimal one-to-one assignment, so two tracks can never claim the same box."""
+    d = np.abs(out_boxes[:, None, :] - in_boxes[None, :, :]).sum(axis=2)
+    rows, cols = linear_sum_assignment(d)
+    src = np.empty(len(out_boxes), dtype=np.int64)
+    src[rows] = cols
+    return src
 
 
 class PitchOnlineTracker:
@@ -50,7 +61,5 @@ class PitchOnlineTracker:
         ids, out_sq, conf = self.inner.update(sq[idx], sc[idx], timestamp=timestamp)
         if len(ids) == 0:
             return ids, np.empty((0, 4)), conf
-        # map each tracked pitch box back to the detection it came from (the tracker returns the input boxes)
-        d = np.abs(out_sq[:, None, :] - sq[idx][None, :, :]).sum(axis=2)
-        src = idx[np.argmin(d, axis=1)]
+        src = idx[match_back(out_sq, sq[idx])]
         return ids, boxes[src], conf

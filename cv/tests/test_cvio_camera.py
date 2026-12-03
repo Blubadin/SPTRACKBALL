@@ -132,3 +132,41 @@ def test_pitch_boxes_square_around_the_foot_point() -> None:
     sq, p = pitch_boxes(np.array([[100.0, 10, 120, 50]]), h, 2.0)
     assert p[0] == pytest.approx([11.0, 5.0])
     assert sq[0] == pytest.approx([10.0, 4.0, 12.0, 6.0])
+
+
+def test_match_back_is_one_to_one() -> None:
+    from sptb_cv.track.pitch import match_back
+
+    ins = np.array([[0.0, 0, 2, 2], [0.0, 0, 2, 2.0001], [10, 10, 12, 12]])
+    outs = np.array([[0.0, 0, 2, 2], [0.0, 0, 2, 2]])  # two tracks whose box is (nearly) the same detection
+    src = match_back(outs, ins)
+    assert len(set(src.tolist())) == 2  # argmin alone would have given both the first box
+
+
+def test_apply_h_checked_unknown_behind_horizon_and_outside_pitch() -> None:
+    from sptb_cv.camera.homography import apply_h_checked
+
+    # y' = 10 y / (1 - y/100): w = 1 - y/100 <= 0 for y >= 100 (beyond the horizon)
+    h = np.array([[0.1, 0, 0], [0, 0.1, 0], [0, -0.01, 1.0]])
+    pts = np.array([[500.0, 50.0], [500.0, 150.0], [900.0, 50.0], [-900.0, 50.0]])
+    out = apply_h_checked(h, pts, 105.0, 68.0, 15.0)
+    assert np.isfinite(out[0]).all()  # (50, 10): on the pitch
+    assert np.isnan(out[1]).all()  # w = -0.5: mirrored point -> UNKNOWN
+    assert np.isnan(out[2]).all() and np.isnan(out[3]).all()  # x far outside the pitch +- 15 m
+
+
+def test_runner_pitch_columns_null_outside_pitch_and_behind_horizon() -> None:
+    from types import SimpleNamespace
+
+    from sptb_cv.camera.pitch_model import PitchSpec
+    from sptb_cv.camera.tracker import CameraParams
+    from sptb_cv.cvio.runner import Run
+
+    h = np.array([[0.1, 0, 0], [0, 0.1, 0], [0, -0.01, 1.0]])
+    fake = SimpleNamespace(state=SimpleNamespace(cam_recent={7: (h, "ok", 1.0), 8: (None, "lost", None)}),
+                           cam_params=CameraParams(), pitch_spec=PitchSpec())
+    boxes = np.array([[490.0, 10, 510, 50], [490.0, 10, 510, 150], [880.0, 10, 920, 50], [490.0, 10, 510, 50]])
+    xy, conf = Run._pitch_columns(fake, np.array([7, 7, 7, 8]), boxes)
+    assert np.isfinite(xy[0]).all() and 0.0 < conf[0] <= 1.0
+    assert np.isnan(xy[1]).all() and np.isnan(xy[2]).all()  # behind the horizon / outside the pitch +- 15 m
+    assert np.isnan(xy[3]).all() and np.isnan(conf[3])  # frame without a homography

@@ -10,14 +10,28 @@ class HomographyError(ValueError):
     """Points that cannot define a homography (too few, collinear, degenerate)."""
 
 
-def apply_h(h: np.ndarray, pts: np.ndarray) -> np.ndarray:
-    """Map `(n, 2)` points through the 3x3 homography `h`. Points at infinity become NaN."""
+def apply_h(h: np.ndarray, pts: np.ndarray, front_only: bool = False) -> np.ndarray:
+    """Map `(n, 2)` points through the 3x3 homography `h`. Points at infinity become NaN; with `front_only` so do
+    points with w <= 0 (beyond the horizon: the plane point would be mirrored)."""
     p = np.asarray(pts, dtype=np.float64).reshape(-1, 2)
     q = np.column_stack((p, np.ones(len(p)))) @ np.asarray(h, dtype=np.float64).T
     w = q[:, 2:3]
     with np.errstate(divide="ignore", invalid="ignore"):
         out = q[:, :2] / w
-    out[~np.isfinite(out).all(axis=1)] = np.nan
+    bad = ~np.isfinite(out).all(axis=1)
+    if front_only:  # homographies here are normalised with H[2,2] = 1, so w > 0 for every pixel of a plane view
+        bad |= w[:, 0] <= 0.0
+    out[bad] = np.nan
+    return out
+
+
+def apply_h_checked(h: np.ndarray, pts: np.ndarray, length_m: float, width_m: float, margin_m: float = 15.0) -> np.ndarray:
+    """Pitch metres of image points; NaN (UNKNOWN) where w <= 0 or the point is outside the pitch +- `margin_m`."""
+    out = apply_h(h, pts, front_only=True)
+    x, y = out[:, 0], out[:, 1]
+    with np.errstate(invalid="ignore"):
+        outside = (x < -margin_m) | (x > length_m + margin_m) | (y < -margin_m) | (y > width_m + margin_m)
+    out[outside] = np.nan
     return out
 
 

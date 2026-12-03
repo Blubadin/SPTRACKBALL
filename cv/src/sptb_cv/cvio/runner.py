@@ -648,7 +648,7 @@ class Run:
 
     def _pitch_columns(self, frames: np.ndarray, boxes: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Pitch metres of the foot points and the camera quality, NaN where the frame has no homography."""
-        from sptb_cv.camera.homography import apply_h
+        from sptb_cv.camera.homography import apply_h_checked
 
         frames = np.asarray(frames, dtype=np.int64).reshape(-1)
         b = np.asarray(boxes, dtype=np.float64).reshape(-1, 4)
@@ -661,7 +661,8 @@ class Run:
                 continue
             sel = np.flatnonzero(frames == fr)
             feet = np.column_stack(((b[sel, 0] + b[sel, 2]) * 0.5, b[sel, 3]))
-            xy[sel] = apply_h(h, feet)
+            # UNKNOWN (NaN) where the point is beyond the horizon (w <= 0) or more than 15 m outside the pitch
+            xy[sel] = apply_h_checked(h, feet, self.pitch_spec.length_m, self.pitch_spec.width_m, 15.0)
             conf[sel] = 0.25 if res is None else 1.0 / (1.0 + (float(res) / ok_px) ** 2)
         return xy, conf
 

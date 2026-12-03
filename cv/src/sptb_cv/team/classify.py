@@ -49,7 +49,7 @@ class TeamParams:
     min_group_samples: int = 12  # a special group needs this many samples in total, else its tracks stay `unknown`
     end_zone: float = 0.35  # outer part of the played x range (each side) that counts as "near a goal end"
     end_frac_min: float = 0.85  # share of a special group's samples that must be in the end zones: goalkeeper(s)
-    referee_min_vote: float = 0.9  # share of a track's samples in the referee colour needed to cut it as a referee
+    referee_min_vote: float = 0.75  # share of a track's samples in the referee colour needed to cut it as a referee
     referee_std_min: float = 0.15  # x spread (share of the played range) a special group needs to be called referee
     half_offset: float = 0.15  # a narrower group whose mean x is this far from the middle keeps to one half: keeper
     in_pitch_min: float = 0.5  # share of samples with a foot point inside the pitch polygon

@@ -156,6 +156,11 @@ public sealed class ProjectFlowTests : IDisposable
         public required RecentProjectsStore Recents { get; init; }
 
         public required string SuggestedFolder { get; init; }
+
+        public required FakeMachine Machine { get; init; }
+
+        /// <summary>Name and thread (true = UI thread) of every Storage call the view model made.</summary>
+        public required List<(string Call, bool OnUi)> StorageCalls { get; init; }
     }
 
     private Rig NewRig(RecentProjectsStore? recents = null, SpyOpener? opener = null, IVideoVerifier? verifier = null)
@@ -165,21 +170,32 @@ public sealed class ProjectFlowTests : IDisposable
         var hashing = verifier as HashingVerifier ?? new HashingVerifier();
         var spy = opener ?? new SpyOpener();
         var r = recents ?? new RecentProjectsStore(Abs("recent.json"));
-        var project = new ProjectViewModel(spy, r, pickers, pickers, new ProjectFolderAdvisor(new FakeMachine(), [suggested]), verifier ?? hashing);
+        var machine = new FakeMachine();
+        var project = new ProjectViewModel(spy, r, pickers, pickers, new ProjectFolderAdvisor(machine, [suggested]), verifier ?? hashing);
+        var calls = new List<(string Call, bool OnUi)>();
+        project.StorageCallObserver = call => calls.Add((call, Sta.Dispatcher.CheckAccess()));
         _open.Add(project);
-        return new Rig { Project = project, Pick = pickers, Verifier = hashing, Opener = spy, Recents = r, SuggestedFolder = suggested };
+        return new Rig { Project = project, Pick = pickers, Verifier = hashing, Opener = spy, Recents = r, SuggestedFolder = suggested, Machine = machine, StorageCalls = calls };
     }
 
     private sealed class FakeMachine : IStorageLocationEnvironment
     {
+        /// <summary>Whether each question the folder policy asked ran on the UI thread.</summary>
+        public List<bool> OnUiThread { get; } = [];
+
         public string? GetEnvironmentVariable(string name) => null;
 
-        public DriveType? GetDriveType(string driveRoot) => DriveType.Fixed;
+        public DriveType? GetDriveType(string driveRoot)
+        {
+            OnUiThread.Add(Sta.Dispatcher.CheckAccess());
+            return DriveType.Fixed;
+        }
 
         public string? GetVolumeLabel(string driveRoot) => null;
 
         public bool TryGetAttributes(string path, out FileAttributes attributes)
         {
+            OnUiThread.Add(Sta.Dispatcher.CheckAccess());
             attributes = FileAttributes.Directory;
             return Directory.Exists(path);
         }
@@ -302,6 +318,80 @@ public sealed class ProjectFlowTests : IDisposable
         await rig.Project.OpenAsync(Abs("Thread.sptb"));
         Assert.Equal(2, rig.Opener.OnUiThread.Count);
         Assert.All(rig.Opener.OnUiThread, onUi => Assert.False(onUi, "Storage ran on the UI thread"));
+    });
+
+    [Fact]
+    public Task Every_storage_call_of_the_view_model_runs_off_the_ui_thread() => Sta.RunAsync(async () =>
+    {
+        var rig = NewRig();
+        var video = Video("a.mp4", "thread test video");
+        await rig.Project.CreateAsync(Abs("T.sptb"));
+        await rig.Project.AddVideoAsync(video, shownVideoId: null);
+        var moved = Abs("moved.mp4");
+        File.Copy(video, moved);
+        await rig.Project.RelocateAsync(Assert.Single(rig.Project.Videos), moved);
+        await rig.Project.CloseAsync();
+        await rig.Project.OpenAsync(Abs("T.sptb"));
+
+        var names = rig.StorageCalls.Select(c => c.Call).ToHashSet();
+        Assert.Superset(new HashSet<string> { "Create", "Open", "Bind", "Relocate", "ListVideos", "Dispose" }, names);
+        Assert.All(rig.StorageCalls, c => Assert.False(c.OnUi, $"{c.Call} ran on the UI thread"));
+    });
+
+    [Fact]
+    public Task The_folder_suggestion_runs_off_the_ui_thread_in_every_place_it_is_used() => Sta.RunAsync(async () =>
+    {
+        var rig = NewRig(opener: new SpyOpener { Refuse = new StorageException(StorageErrorCodes.SyncFolder, "cloud sync") });
+        await rig.Project.NewProjectAsync(); // the dialog start folder
+        Assert.NotEmpty(rig.Machine.OnUiThread);
+        Assert.All(rig.Machine.OnUiThread, onUi => Assert.False(onUi, "the folder policy ran on the UI thread (new project dialog)"));
+        rig.Machine.OnUiThread.Clear();
+
+        await rig.Project.OpenProjectAsync(); // the open dialog start folder (no project open yet)
+        Assert.NotEmpty(rig.Machine.OnUiThread);
+        Assert.All(rig.Machine.OnUiThread, onUi => Assert.False(onUi, "the folder policy ran on the UI thread (open dialog)"));
+        rig.Machine.OnUiThread.Clear();
+
+        await rig.Project.CreateAsync(@"C:\Users\someone\OneDrive\x\Final.sptb"); // the refused place: the offered folder
+        Assert.True(rig.Project.HasSuggestion);
+        Assert.NotEmpty(rig.Machine.OnUiThread);
+        Assert.All(rig.Machine.OnUiThread, onUi => Assert.False(onUi, "the folder policy ran on the UI thread (offered folder)"));
+    });
+
+    /// <summary>Holds Create until the test lets it go (so the view model can be disposed in the middle of an open).</summary>
+    private sealed class GateOpener : IProjectStoreOpener
+    {
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public ProjectStore Create(string path)
+        {
+            Entered.SetResult();
+            Release.Task.Wait();
+            return ProjectStore.Create(path);
+        }
+
+        public ProjectStore Open(string path) => ProjectStore.Open(path);
+    }
+
+    [Fact]
+    public Task A_project_that_finishes_opening_after_the_view_model_was_disposed_is_closed() => Sta.RunAsync(async () =>
+    {
+        var gate = new GateOpener();
+        var pickers = new Pickers();
+        var project = new ProjectViewModel(gate, new RecentProjectsStore(Abs("recent.json")), pickers, pickers, new ProjectFolderAdvisor(new FakeMachine(), [Abs("suggested")]), new HashingVerifier());
+        var opening = project.CreateAsync(Abs("Late.sptb"));
+        await gate.Entered.Task;
+
+        project.Dispose(); // the app is closing while the project is still being opened
+        gate.Release.SetResult();
+        await opening;
+
+        Assert.False(project.IsOpen);
+        Assert.Null(project.Store);
+        using var again = ProjectStore.Open(Abs("Late.sptb")); // not left locked by the abandoned open
+        Assert.NotNull(again);
     });
 
     [Fact]
@@ -732,10 +822,72 @@ public sealed class ProjectFlowTests : IDisposable
 
     // ------------------------------------------------------------------ import page + shell
 
-    private (ImportPageViewModel Page, VideoViewModel Video, Rig Rig) NewPage()
+    /// <summary>A player that can hold an open until the test lets it go (or the open is cancelled); everything else is the test player.</summary>
+    private sealed class GatedPlayer : IVideoPlayer, IPlayerDiagnostics
+    {
+        private readonly FakeVideoPlayer _inner = new(320, 180, 200, 25, 1);
+
+        public TaskCompletionSource? Gate { get; set; }
+
+        public int OpenCalls { get; private set; }
+
+        public event EventHandler<FrameShownEventArgs>? FrameShown
+        {
+            add => _inner.FrameShown += value;
+            remove => _inner.FrameShown -= value;
+        }
+
+        public event EventHandler<PlaybackStateChangedEventArgs>? PlaybackStateChanged
+        {
+            add => _inner.PlaybackStateChanged += value;
+            remove => _inner.PlaybackStateChanged -= value;
+        }
+
+        public VideoInfo? Info => _inner.Info;
+
+        public long CurrentFrame => _inner.CurrentFrame;
+
+        public bool IsPlaying => _inner.IsPlaying;
+
+        public double Speed
+        {
+            get => _inner.Speed;
+            set => _inner.Speed = value;
+        }
+
+        public bool VideoIdFullyVerified => true;
+
+        public Exception? LastPlaybackError => null;
+
+        public async Task<VideoInfo> OpenAsync(string absolutePath, IProgress<double>? indexProgress, CancellationToken cancellationToken)
+        {
+            OpenCalls++;
+            if (Gate is { } gate)
+            {
+                await gate.Task.WaitAsync(cancellationToken);
+            }
+
+            return await _inner.OpenAsync(absolutePath, indexProgress, cancellationToken);
+        }
+
+        public Task SeekAsync(long frame, CancellationToken cancellationToken) => _inner.SeekAsync(frame, cancellationToken);
+
+        public Task StepAsync(int delta, CancellationToken cancellationToken) => _inner.StepAsync(delta, cancellationToken);
+
+        public void Play() => _inner.Play();
+
+        public void Pause() => _inner.Pause();
+
+        public Task<ClipEncoder> ExportClipAsync(long startFrame, long endFrame, string outputPath, ClipEncoder preferredEncoder, IProgress<double>? progress, CancellationToken cancellationToken) =>
+            _inner.ExportClipAsync(startFrame, endFrame, outputPath, preferredEncoder, progress, cancellationToken);
+
+        public void Dispose() => _inner.Dispose();
+    }
+
+    private (ImportPageViewModel Page, VideoViewModel Video, Rig Rig) NewPage(IVideoPlayer? playerOverride = null)
     {
         var rig = NewRig();
-        var player = new FakeVideoPlayer(320, 180, 200, 25, 1);
+        var player = playerOverride ?? new FakeVideoPlayer(320, 180, 200, 25, 1);
         var video = new VideoViewModel(player, new DispatcherUiDispatcher(Sta.Dispatcher));
         _open.Add(player);
         _open.Add(video);
@@ -811,6 +963,63 @@ public sealed class ProjectFlowTests : IDisposable
         Assert.True(page.HasError);
         Assert.False(video.HasVideo);
         Assert.False(string.IsNullOrWhiteSpace(page.StatusText));
+    });
+
+    [Fact]
+    public Task A_row_cannot_open_its_video_while_the_import_page_is_busy_opening_a_file() => Sta.RunAsync(async () =>
+    {
+        var player = new GatedPlayer();
+        var (page, _, rig) = NewPage(player);
+        var bound = Video("bound.mp4", "the bound match video");
+        var other = Video("other.mp4", "another file the user is opening");
+        await rig.Project.CreateAsync(Abs("M.sptb"));
+        await rig.Project.AddVideoAsync(bound, shownVideoId: null);
+        var row = Assert.Single(rig.Project.Videos);
+        Assert.True(row.OpenCommand.CanExecute(null));
+
+        player.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var opening = page.OpenAsync(other);
+        Assert.True(page.IsBusy);
+        Assert.False(row.OpenCommand.CanExecute(null), "the row button must follow the page's busy state");
+        var opensBefore = player.OpenCalls;
+
+        await page.OpenBoundVideoAsync(row); // would otherwise cancel the file the user is opening
+
+        Assert.Equal(opensBefore, player.OpenCalls);
+        Assert.True(page.IsBusy);
+        player.Gate.SetResult();
+        await opening;
+        await Sta.DrainAsync();
+        Assert.Equal(other, page.FileText);
+        Assert.True(row.OpenCommand.CanExecute(null)); // free again
+    });
+
+    [Fact]
+    public Task A_cancelled_open_of_a_row_does_not_judge_the_file_that_was_already_shown() => Sta.RunAsync(async () =>
+    {
+        var player = new GatedPlayer();
+        var (page, video, rig) = NewPage(player);
+        var shown = Video("shown.mp4", "the file on screen");
+        var bound = Video("bound.mp4", "the bound match video");
+        await rig.Project.CreateAsync(Abs("M.sptb"));
+        await rig.Project.AddVideoAsync(bound, shownVideoId: null);
+        var row = Assert.Single(rig.Project.Videos);
+        await page.OpenAsync(shown);
+        await Sta.DrainAsync();
+        Assert.Equal(shown, page.FileText);
+
+        player.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var opening = page.OpenBoundVideoAsync(row);
+        Assert.True(page.IsBusy);
+        page.CancelCommand.Execute(null);
+        await opening;
+        await Sta.DrainAsync();
+
+        // The shown file has another id than the row's video, but it was not the one that was being opened: no error, still shown.
+        Assert.False(page.HasError);
+        Assert.True(page.HasInfo);
+        Assert.Equal(shown, page.FileText);
+        Assert.True(video.HasVideo);
     });
 
     private sealed class NullTheme : IThemeService

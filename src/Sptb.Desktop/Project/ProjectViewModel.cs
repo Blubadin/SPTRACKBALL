@@ -50,7 +50,7 @@ public sealed class BoundVideoViewModel : ObservableObject
         Video = video;
         PathText = path;
         FileFound = fileFound;
-        OpenCommand = new AsyncRelayCommand(() => owner.OpenVideoAsync(this), owner.ShowFailure, () => FileFound && !owner.IsBusy);
+        OpenCommand = new AsyncRelayCommand(() => owner.OpenVideoAsync(this), owner.ShowFailure, () => FileFound && !owner.IsBusy && !owner.IsVideoPageBusy);
         LocateCommand = new AsyncRelayCommand(() => owner.LocateAsync(this), owner.ShowFailure, () => owner.CanAddVideo);
     }
 
@@ -216,6 +216,18 @@ public sealed class ProjectViewModel : LocalizedObject, IDisposable
     /// <summary>Gets or sets what opens a bound video in the player (the Import page sets it). Null: the open buttons do nothing.</summary>
     public Func<BoundVideoViewModel, Task>? OpenVideoHandler { get; set; }
 
+    /// <summary>Gets or sets how the view model asks whether the Import page is busy reading a file (the page sets it); the row open buttons are off meanwhile.</summary>
+    public Func<bool>? VideoPageBusy { get; set; }
+
+    /// <summary>Gets or sets a callback told the name of every Storage call just before it runs on its worker thread ("Create", "Open", "Bind", "Relocate", "ListVideos", "Dispose"). For tests and diagnostics.</summary>
+    public Action<string>? StorageCallObserver { get; set; }
+
+    /// <summary>Gets a value indicating whether the Import page is busy reading a file.</summary>
+    internal bool IsVideoPageBusy => VideoPageBusy?.Invoke() ?? false;
+
+    /// <summary>Tells the row buttons to ask again whether they can run (the Import page calls it when its busy state changes).</summary>
+    internal void NotifyVideoPageChanged() => Refresh();
+
     /// <summary>Gets the open project's store (for the pages that read and write the project); null when none is open. Call it off the UI thread.</summary>
     public ProjectStore? Store => _store;
 
@@ -334,12 +346,18 @@ public sealed class ProjectViewModel : LocalizedObject, IDisposable
             return;
         }
 
-        var folder = _advisor.SuggestFolder();
-        if (folder is not null)
+        // The folder policy asks the file system (attributes, drive type): off the UI thread. The folder is made so the dialog starts there and not in
+        // Documents, which may be inside OneDrive.
+        var folder = await Task.Run(() =>
         {
-            // So the dialog starts there and not in Documents, which may be inside OneDrive.
-            await Task.Run(() => EnsureFolder(folder)).ConfigureAwait(true);
-        }
+            var suggested = _advisor.SuggestFolder();
+            if (suggested is not null)
+            {
+                EnsureFolder(suggested);
+            }
+
+            return suggested;
+        }).ConfigureAwait(true);
 
         var path = _projectPicker.PickNewProjectPath(Text[Strings.ProjectDialogNewTitle], Text[Strings.ProjectDialogFilter], folder ?? string.Empty, Text[Strings.ProjectDefaultFileName] + ProjectStore.FileExtension);
         if (path is not null)
@@ -356,7 +374,7 @@ public sealed class ProjectViewModel : LocalizedObject, IDisposable
             return;
         }
 
-        var start = _path is not null ? Path.GetDirectoryName(_path) : _advisor.SuggestFolder();
+        var start = _path is not null ? Path.GetDirectoryName(_path) : await Task.Run(() => _advisor.SuggestFolder()).ConfigureAwait(true);
         var path = _projectPicker.PickOpenProjectPath(Text[Strings.ProjectDialogOpenTitle], Text[Strings.ProjectDialogFilter], start ?? string.Empty);
         if (path is not null)
         {
@@ -392,10 +410,15 @@ public sealed class ProjectViewModel : LocalizedObject, IDisposable
         ClearMessages();
         try
         {
-            await Task.Run(store.Dispose).ConfigureAwait(true);
+            // The view model forgets the store first, so nothing can reach a disposed store while it is being closed (or if closing fails).
             _store = null;
             _path = null;
             Videos.Clear();
+            await Task.Run(() =>
+            {
+                StorageCallObserver?.Invoke("Dispose");
+                store.Dispose();
+            }).ConfigureAwait(true);
             _status = () => Text[Strings.ProjectClosed];
         }
         finally
@@ -600,6 +623,13 @@ public sealed class ProjectViewModel : LocalizedObject, IDisposable
             }
 
             var (store, rows) = await Task.Run(() => OpenStore(full, create, ensureFolder), cts.Token).ConfigureAwait(true);
+            if (_disposed)
+            {
+                // The app closed while the project was opening: nobody will use this store, so it must not stay open (and locked).
+                await Task.Run(store.Dispose).ConfigureAwait(true);
+                return;
+            }
+
             var previous = _store;
             _store = store;
             _path = full;
@@ -619,7 +649,7 @@ public sealed class ProjectViewModel : LocalizedObject, IDisposable
         catch (Exception error)
         {
             // UI boundary: whatever Storage throws (refused place, lock, damaged file, I/O) is shown, never lost.
-            ShowProjectError(error, full);
+            await ShowProjectErrorAsync(error, full).ConfigureAwait(true);
         }
         finally
         {
@@ -635,6 +665,7 @@ public sealed class ProjectViewModel : LocalizedObject, IDisposable
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         }
 
+        StorageCallObserver?.Invoke(create ? "Create" : "Open");
         var store = create ? _opener.Create(path) : _opener.Open(path);
         try
         {
@@ -648,22 +679,27 @@ public sealed class ProjectViewModel : LocalizedObject, IDisposable
     }
 
     /// <summary>Runs on a worker thread: binds the verified video (Storage checks its facts), then lists the project's videos again.</summary>
-    private static List<BoundRow> Bind(ProjectStore store, VerifiedVideo verified, string path)
+    private List<BoundRow> Bind(ProjectStore store, VerifiedVideo verified, string path)
     {
+        StorageCallObserver?.Invoke("Bind");
         store.BindVideo(verified, path, Actor);
         return LoadVideos(store);
     }
 
     /// <summary>Runs on a worker thread: records the new place of a bound video (Storage checks that it is bound and that the frame index matches), then lists again.</summary>
-    private static List<BoundRow> Relocate(ProjectStore store, VerifiedVideo verified, string newPath)
+    private List<BoundRow> Relocate(ProjectStore store, VerifiedVideo verified, string newPath)
     {
+        StorageCallObserver?.Invoke("Relocate");
         store.RelocateVideo(verified, newPath, Actor);
         return LoadVideos(store);
     }
 
     /// <summary>Runs on a worker thread: the videos bound to the project (the project file is the truth), with whether each file is at its saved path.</summary>
-    private static List<BoundRow> LoadVideos(ProjectStore store) =>
-        [.. store.ListVideos().Select(video => new BoundRow(video, video.OriginalPath, File.Exists(video.OriginalPath))).OrderBy(r => r.Path, StringComparer.OrdinalIgnoreCase)];
+    private List<BoundRow> LoadVideos(ProjectStore store)
+    {
+        StorageCallObserver?.Invoke("ListVideos");
+        return [.. store.ListVideos().Select(video => new BoundRow(video, video.OriginalPath, File.Exists(video.OriginalPath))).OrderBy(r => r.Path, StringComparer.OrdinalIgnoreCase)];
+    }
 
     private void ShowVideos(List<BoundRow> rows)
     {
@@ -698,7 +734,7 @@ public sealed class ProjectViewModel : LocalizedObject, IDisposable
         ReloadRecent();
     }
 
-    private void ShowProjectError(Exception error, string path)
+    private async Task ShowProjectErrorAsync(Exception error, string path)
     {
         var code = (error as StorageException)?.Code;
         var key = code is null ? null : ErrorKeyFor(code);
@@ -715,7 +751,7 @@ public sealed class ProjectViewModel : LocalizedObject, IDisposable
         if (code is StorageErrorCodes.SyncFolder or StorageErrorCodes.NetworkPath)
         {
             _rejectedFileName = Path.GetFileName(path);
-            _suggestedFolder = _advisor.SuggestFolder();
+            _suggestedFolder = await Task.Run(() => _advisor.SuggestFolder()).ConfigureAwait(true); // the folder policy asks the file system: off the UI thread
         }
         else if (code is StorageErrorCodes.Missing)
         {

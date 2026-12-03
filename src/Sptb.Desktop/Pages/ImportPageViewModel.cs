@@ -73,6 +73,7 @@ public sealed class ImportPageViewModel : LocalizedObject
         if (project is not null)
         {
             project.OpenVideoHandler = OpenBoundVideoAsync;
+            project.VideoPageBusy = () => IsBusy;
             project.PropertyChanged += (_, _) => RefreshAdd();
         }
 
@@ -241,8 +242,16 @@ public sealed class ImportPageViewModel : LocalizedObject
     public async Task OpenBoundVideoAsync(BoundVideoViewModel row)
     {
         ArgumentNullException.ThrowIfNull(row);
+        if (IsBusy)
+        {
+            return; // a file is being read: opening another would cancel it
+        }
+
         await OpenAsync(row.PathText).ConfigureAwait(true);
-        if (_info is { } info && !string.Equals(info.VideoId, row.VideoIdText, StringComparison.Ordinal))
+
+        // Judge only the file that was just opened: when the open failed or was cancelled the page still shows an earlier file (or none).
+        if (string.Equals(_path, row.PathText, StringComparison.OrdinalIgnoreCase)
+            && _info is { } info && !string.Equals(info.VideoId, row.VideoIdText, StringComparison.Ordinal))
         {
             ShowFailure(
                 new InvalidDataException($"The file at the saved path has video id {Short(info.VideoId)}, the project expects {Short(row.VideoIdText)}."),
@@ -373,5 +382,6 @@ public sealed class ImportPageViewModel : LocalizedObject
         ChooseFileCommand.RaiseCanExecuteChanged();
         CancelCommand.RaiseCanExecuteChanged();
         AddToProjectCommand.RaiseCanExecuteChanged();
+        Project?.NotifyVideoPageChanged();
     }
 }

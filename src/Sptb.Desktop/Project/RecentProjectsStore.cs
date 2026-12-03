@@ -89,7 +89,7 @@ public sealed class RecentProjectsStore : IRecentProjects
             }
 
             var document = JsonSerializer.Deserialize<RecentDocument>(File.ReadAllText(_file));
-            return [.. (document?.Projects ?? []).Select(e => e.Path).Where(p => !string.IsNullOrWhiteSpace(p) && Path.IsPathFullyQualified(p)).Take(MaxEntries)];
+            return [.. (document?.Projects ?? []).Select(e => e?.Path).OfType<string>().Where(p => !string.IsNullOrWhiteSpace(p) && Path.IsPathFullyQualified(p)).Take(MaxEntries)];
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
         {

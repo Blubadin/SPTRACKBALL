@@ -75,6 +75,19 @@ public sealed class ProjectStoresTests : IDisposable
     }
 
     [Fact]
+    public void Null_entries_in_the_recent_file_are_skipped_not_a_crash()
+    {
+        File.WriteAllText(Abs("recent.json"), "{\"Projects\":[null,{\"Path\":null},{\"Path\":" + System.Text.Json.JsonSerializer.Serialize(Abs("ok.sptb")) + "}]}");
+        var store = new RecentProjectsStore(Abs("recent.json"));
+        Assert.Equal([Abs("ok.sptb")], store.Load());
+
+        File.WriteAllText(Abs("recent.json"), "{\"Projects\":[null,{\"Path\":null}]}");
+        Assert.Empty(store.Load());
+        store.Add(Abs("a.sptb")); // and it can be written again
+        Assert.Equal([Abs("a.sptb")], store.Load());
+    }
+
+    [Fact]
     public void A_damaged_recent_file_is_an_empty_list_not_a_crash()
     {
         File.WriteAllText(Abs("recent.json"), "{ this is not json");

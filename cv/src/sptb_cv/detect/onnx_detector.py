@@ -136,6 +136,11 @@ def decode_yolox(
     if arr.size == 0:
         return np.empty((0, 4), dtype=np.float64), np.empty((0,), dtype=np.float64)
 
+    # score = objectness * class prob <= objectness, so rows with objectness below the threshold can never pass;
+    # dropping them first gives the same candidates in the same order (T13 speed-up).
+    arr = arr[arr[:, 4] >= score_threshold]
+    if arr.size == 0:
+        return np.empty((0, 4), dtype=np.float64), np.empty((0,), dtype=np.float64)
     cls_probs = arr[:, 5:]
     best_cls = np.argmax(cls_probs, axis=1)
     scores = arr[:, 4] * cls_probs[np.arange(arr.shape[0]), best_cls]

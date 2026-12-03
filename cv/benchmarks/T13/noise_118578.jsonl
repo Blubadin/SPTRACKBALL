@@ -1,0 +1,4 @@
+{"clip": "118578", "seed": 0, "box_sigma": 0.0, "score_sigma": 0.0, "hota": 0.354197, "idf1": 0.304687, "idsw": 425}
+{"clip": "118578", "seed": 1, "box_sigma": 0.05, "score_sigma": 0.001, "hota": 0.353989, "idf1": 0.304775, "idsw": 424}
+{"clip": "118578", "seed": 2, "box_sigma": 0.05, "score_sigma": 0.001, "hota": 0.352788, "idf1": 0.301397, "idsw": 429}
+{"clip": "118578", "seed": 3, "box_sigma": 0.05, "score_sigma": 0.001, "hota": 0.354116, "idf1": 0.304693, "idsw": 425}

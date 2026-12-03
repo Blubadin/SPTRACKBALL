@@ -50,6 +50,107 @@ fps ในคอลัมน์ "รันนี้" **ถูกแย่งก�
 - `cv/tests/test_ball_gsr_and_metrics.py`, `cv/tests/test_ball_labels.py`
 - `cv/benchmarks/T16b/`: `summarize_gsr.py`, `check_alignment.py`, `alignment_slope.py`, `run_baseline.py`, `gsr_117093_1st_summary.json`, `alignment.json`, `alignment_slope_dense.json`, `speed_candidates_dml_dev1.json`
 - `docs/licenses.md` (เพิ่ม 1 แถวท้ายตาราง: ไฟล์ GSR พร้อม SHA-256), `docs/plan/handoffs/cv.md`
+# Handoff — 2026-12-03 — T13 — Claude Opus 5.5 (ทำเองทั้งงาน ตามที่ผู้ประสานงานสั่ง)
+
+## แก้ตามรีวิวแยก (3 ธ.ค. 2026; red-first commit `d73d537` แล้วค่อยแก้)
+1. **confidence ของแถว interpolated เกินขอบเขตสัญญา 1 ขั้น float32 (~45% ของแถว):** ตอนนี้คิดจากค่าปลายทั้งสองที่ปัดเป็น float32 แล้ว (ค่าเดียวกับที่เก็บใน Parquet) และเลือก float32 ตัวที่ใหญ่สุดที่ไม่เกิน `min(c0,c1)·0.9^d` (`np.nextafter` เมื่อปัดขึ้น) · เทสต์: หน่วย (300 กรณีสุ่ม) + ตรวจค่าที่เก็บจริงใน Parquet ของรัน stride 3 ทุกแถว
+2. **ยกเลิกระหว่าง hash/index/โหลดโมเดลไม่ได้:** ตอนนี้ตรวจ cancel ทุก chunk 8 MB ของ hash, ทุก callback ของ index, ก่อนและหลังสร้าง session → ส่ง `cancelled` (`frames_done: 0`, `resumable: false`) แล้วออกด้วย 2 · เทสต์: hash ช้าลงด้วย env ทดสอบ `SPTB_CV_TEST_HASH_DELAY_S` บนไฟล์ 977 MB แล้วส่ง `cancel` → ออกภายใน < 10 s และไม่มี `started`
+3. **เพิ่มเทสต์ stride 3: ยกเลิกกลางทาง + `--resume` = รันรวดเดียวทุกค่า** (ผ่าน; `frames_done.end` ตกที่เฟรมที่ตรวจจับเสมอ)
+4. **`av` เป็น dependency ตรง:** เพิ่มใน `cv/pyproject.toml` (runtime, cuda) และเพิ่มแถวท้าย `docs/licenses.md`: ตัว decode หลัก, wheel มี DLL x264/x265 (GPL) → ห้ามแจกจ่าย, ก่อน v1.0 ต้องบิลด์ PyAV แบบ LGPL ใหม่ หรือย้ายไปใช้ FFmpeg LGPL ของแอป
+- จุดเล็ก: `run --help` พิมพ์ลง stderr แล้ว (stdout ว่าง, มีเทสต์) · `tracker.library` อ่านเวอร์ชันจากแพ็กเกจที่ติดตั้งจริง · **checkpoint เป็น pickle ตรวจได้แค่ความครบถ้วน (SHA-256 ใน manifest) ไม่ใช่ความปลอดภัย: T15 ต้องเก็บโฟลเดอร์ `--out` ไว้ให้แอปใช้คนเดียว (ไม่ให้ผู้ใช้หรือโปรแกรมอื่นวางไฟล์ลงไป)**
+- ผลรันซ้ำหลังแก้: `.venv` **146 passed, 1 skipped** (เทสต์ export ต้องมี torch) · `.venv-cuda` **147 passed** · `license_report.py` 0 violations ทั้งสอง venv (62 / 93 แพ็กเกจ)
+- เกณฑ์ข้อ 2: รีวิวแยกเห็นตรงกันว่าเป็น noise ของตัวเลข (คะแนนกล่องเดียวที่เฟรม 1368 ข้าม low_conf 0.35 → IDsw +2) บลูเป็นคนตัดสินเกณฑ์
+- หมายเหตุ: ตารางความแม่น/ความเร็วด้านล่างรันก่อนแก้ข้อ 1 (ข้อ 1 เปลี่ยนเฉพาะค่า confidence ของแถว interpolated ลงไม่เกิน 1 ขั้น float32 ซึ่ง HOTA/IDF1 ไม่ได้ใช้ confidence จึงไม่เปลี่ยน)
+
+## ทำแล้ว
+- **คำสั่ง `python -m sptb_cv run`** ตาม `cv-io-v1` (§1–§9) ใน `cv/src/sptb_cv/cvio/`:
+  - `video.py`: VideoId (SHA-256 ทั้งไฟล์), ดัชนีเฟรมจาก packet ตอน demux (ไม่ decode, ตัด packet ที่ติดธง discard ของ edit list, เรียง PTS, PTS ซ้ำ/หาย = ล้ม), `pts_sha256` แบบเดียวกับ T05m, กฎ CFR (lower median ±1 tick), ตัวอ่านเฟรมที่ตรวจว่าเฟรม N ที่ decode ได้มี PTS = index[N] ทุกเฟรม (ขาด/เกิน/เพี้ยน = `decode_error`/`frame_count_mismatch` พร้อมหมายเลขเฟรม ไม่มี break เงียบ), ปฏิเสธวิดีโอหมุน, ขนาดภาพ = ขนาดแสดงผลหลัง crop (132877 = 4096×1084), resume ใช้ seek ไป keyframe ก่อนเฟรมเป้าหมายแล้วข้ามจนถึงเฟรมนั้นพอดี
+  - **ตัว decode ที่เลือก: PyAV (`av` 19.0.2)** เพราะให้ PTS จริงในหน่วย time base ของสตรีม และธง discard ของ packet ได้ ส่วน OpenCV ให้ `CAP_PROP_PTS` เป็นหน่วยเฟรม/FPS เท่านั้น ใช้ทำดัชนีให้ตรงกับ T05m ไม่ได้ · `av` ไม่ใช่ dependency ใหม่ (ติดมากับ supervision/trackers และมีแถวใน `docs/licenses.md` แล้ว) **แต่ wheel มี DLL libx264/libx265 (GPL) ติดมา = ตัวขวางการแจกจ่ายก่อน v1.0** (ต้อง strip/บิลด์ใหม่ หรือเปลี่ยนไปใช้ FFmpeg LGPL ชุดเดียวกับแอป)
+  - `config.py`: ตรวจค่าตั้งแบบเข้ม (คีย์ไม่รู้จัก/ค่าผิด = exit 64 `usage`), ค่าเริ่มต้นทุกตัวถูกเขียนลง manifest, `tiles: auto` (พาโนรามา กว้าง/สูง ≥ 3 → 1×8 แถบ y 6–78% ตาม T03; ภาพอื่น → grid เล็กสุดที่ทำให้ scale เข้าโมเดล ≥ 0.8 เท่ากับที่ T03 พิสูจน์แล้ว พร้อมเหตุผลใน manifest), `batch: auto`
+  - `messages.py`/`cli.py`: JSON Lines บน stdout (fd 1 ถูกจองไว้ให้ JSON อย่างเดียว ข้อความอื่นไป stderr), heartbeat ทุก ≤ 1 วินาที (เริ่มก่อน import ไลบรารีหนัก), ยกเลิกด้วยบรรทัด `cancel` ทาง stdin / ไฟล์ `<out>\cancel` / Ctrl+C, exit 0/1/2/64 (argparse ผิดก็ได้ 64 ไม่ใช่ 2)
+  - `outputs.py`: schema Arrow ตรงตามสัญญาทุกคอลัมน์ (ไม่มี list), part `part-NNNNN.parquet` เขียนแบบ tmp+replace, manifest เขียน atomic
+  - `runner.py`: pipeline 3 thread (decode+เตรียมภาพ → inference → ถอดผล+แทร็ก+เขียน) ลำดับเฟรมคงที่, เขียนเฉพาะเฟรมที่ปิดแล้ว, checkpoint (pickle สถานะเต็มของตัวแทร็ก + hash ใน manifest) ทุก `checkpoint_every` เฟรม, resume ตรวจ `video_id`/`pts_sha256`/`config_effective`/`--device` (ไม่ตรง = 64 `resume_mismatch`), ลบ part/checkpoint ที่ manifest ไม่ได้ระบุ, ยกเลิกแล้วเขียนผลที่ปิดแล้วครบ
+- **ย้ายโค้ด T03 เข้า package:** `detect/batched.py` (เตรียมภาพหลายแผ่น + ถอดผล, เดิมอยู่ใน `benchmarks/T03/cache_detections.py`), `track/runners.py: OnlineTracker` (ตัวแทร็กแบบทีละเฟรม; `track_from_detections` ของ T03 ใช้ตัวเดียวกันแล้ว ยืนยันว่าได้ HOTA 0.437592 / IDF1 0.389468 / IDsw 226 เท่า `results.csv` ทุกหลัก), `track/interpolate.py` (เติมเฟรมที่ข้ามด้วย `source="interpolated"`)
+- **ความเร็ว:** โมเดล YOLOX dynamic batch รับ uint8 NHWC (cast/transpose ทำบน GPU, ส่งข้อมูลน้อยลง 4 เท่า) export ใน `.venv-cuda` แล้วลงทะเบียนใน `models/registry.json` (`dynamic_batch`); NMS คิด IoU matrix ครั้งเดียว และ YOLOX decode กรอง objectness ก่อน (มีเทสต์ยืนยันว่าผลเท่าโค้ด T03 ทุกบิต); `detect_stride`
+- **ตรวจกับ .NET จริง:** สร้างโปรแกรมเล็ก (`cv/benchmarks/T13/dotnet_crosscheck`) อ้าง `Sptb.Media.dll` ที่ build จาก branch T05m แล้วเรียก `FfmpegVideoPlayer.OpenAsync` → `pts_sha256`, จำนวนเฟรม, time base, ขนาด **ตรงกับ Python ทุกตัวอักษรทั้ง 6 ไฟล์** (edit-list, cfr-bframes, cfr-long-gop, cfr-4k-60s, 132877, 118578) และฝังเป็นเทสต์แล้ว
+
+## ผลหลัก
+- **ความแม่นเทียบ T03 (stride 1, YOLOX-M แบ่ง 1×8 + ByteTrack, เฉพาะในสนาม):**
+  - 118578: HOTA 0.3542 / IDF1 0.3047 / AP50 0.8748 เท่ากับ T03 (ต่างไม่เกิน 0.00002)
+  - 132877: HOTA 0.4319 (T03 0.4376, **−0.0057**), IDF1 0.3747 (T03 0.3895, −0.0148), AP50 0.9372 (เท่ากัน), IDsw 228 (T03 226) · รันซ้ำบน CUDA ได้ 0.4319 เท่ากัน
+  - **สาเหตุที่หาเจอ:** ตัวแทร็กไวต่อเศษทศนิยมของผลตรวจจับมาก ภาพที่ PyAV decode ได้ตรงกับ OpenCV ทุกพิกเซล (เช็กแล้ว) แต่ผลของ GPU ไม่ตรงกับแคช CUDA ของ T03 บิตต่อบิต ทดลองใส่ noise เล็กมาก (กล่อง σ 0.05 px, คะแนน σ 0.001) ในแคชของ T03 เองแล้วรันตัวแทร็กเดิม: HOTA ของ 132877 แกว่ง **0.433–0.449** และ IDF1 0.376–0.404 (6 seed) ส่วนผลตรวจจับของ T13 ใส่ noise เดียวกันได้ 0.437–0.448 = การกระจายเดียวกัน (`cv/benchmarks/T13/noise_132877.jsonl`) ค่าของ T03 จึงเป็นแค่ตัวอย่างหนึ่งในช่วงนี้ ไม่ใช่ว่า T13 แย่ลง · 118578 แกว่งน้อยกว่า (0.3528–0.3542)
+- **detect_stride:** stride 2 ได้ทั้งเร็วขึ้นเท่าตัวและ HOTA ดีขึ้น (132877 +0.027, 118578 +0.005) · ทดสอบแยกแล้ว: โหมดเวลาของตัวแทร็กที่ stride 1 ให้ผลเท่าเดิมทุกหลัก ส่วนที่ดีขึ้นมาจากการข้ามเฟรม + เติมเส้นตรง · stride 3 ดีบน 132877 แต่ **แย่ลงบน 118578 (−0.034)** จึงไม่แนะนำ
+- **ความเร็ว (เป้า ≤ 2× ความยาววิดีโอบน RTX):** ถึงเป้าเมื่อ `detect_stride` ≥ 2: DML-RTX + batch = **1.75×** (14.3 fps), CUDA = 1.64× · stride 1 ยังไม่ถึง (3.5× DML, 3.3× CUDA; T03 batch-1 เดิมราว 4.5× สำหรับ YOLOX-M) · batch ช่วยบน DML-RTX (+16%) แต่**ช้าลงบน 680M (−13 ถึง −27%) และบน CPU (ช้าลง 2.4 เท่า)** จึงแก้ `batch: auto` ให้ปิดบน CPU แล้ว (680M ยังเปิดอยู่ ดูคำถามข้อ 4)
+
+## ตารางความแม่น (รันจริงเต็มคลิปด้วยคำสั่ง `run`, ค่าตั้งที่จูนบน 117093 จาก T03)
+| clip | run | scope | stride | AP50 | HOTA | IDF1 | IDsw | T03 HOTA | dHOTA | T03 IDF1 | dIDF1 |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 118578 | dml_s1_batch | all_frame | 1 | 0.8565 | 0.3404 | 0.2912 | 425 | 0.3404 | -0.0000 | 0.2912 | -0.0000 |
+| 118578 | dml_s1_batch | in_pitch | 1 | 0.8748 | 0.3542 | 0.3047 | 425 | 0.3542 | -0.0000 | 0.3047 | +0.0000 |
+| 118578 | dml_s2_batch | all_frame | 2 | 0.8578 | 0.3466 | 0.3029 | 389 | 0.3404 | +0.0062 | 0.2912 | +0.0118 |
+| 118578 | dml_s2_batch | in_pitch | 2 | 0.8750 | 0.3590 | 0.3154 | 389 | 0.3542 | +0.0049 | 0.3047 | +0.0107 |
+| 118578 | dml_s3_batch | all_frame | 3 | 0.8562 | 0.3124 | 0.2709 | 448 | 0.3404 | -0.0280 | 0.2912 | -0.0203 |
+| 118578 | dml_s3_batch | in_pitch | 3 | 0.8744 | 0.3204 | 0.2788 | 448 | 0.3542 | -0.0338 | 0.3047 | -0.0259 |
+| 132877 | cuda_s1_batch | all_frame | 1 | 0.7960 | 0.3846 | 0.3275 | 228 | 0.3896 | -0.0050 | 0.3404 | -0.0129 |
+| 132877 | cuda_s1_batch | in_pitch | 1 | 0.9372 | 0.4319 | 0.3747 | 228 | 0.4376 | -0.0056 | 0.3895 | -0.0148 |
+| 132877 | dml_s1_batch | all_frame | 1 | 0.7959 | 0.3847 | 0.3277 | 228 | 0.3896 | -0.0049 | 0.3404 | -0.0128 |
+| 132877 | dml_s1_batch | in_pitch | 1 | 0.9372 | 0.4319 | 0.3747 | 228 | 0.4376 | -0.0057 | 0.3895 | -0.0148 |
+| 132877 | dml_s2_batch | all_frame | 2 | 0.7961 | 0.4163 | 0.3657 | 216 | 0.3896 | +0.0267 | 0.3404 | +0.0253 |
+| 132877 | dml_s2_batch | in_pitch | 2 | 0.9371 | 0.4647 | 0.4152 | 216 | 0.4376 | +0.0271 | 0.3895 | +0.0257 |
+| 132877 | dml_s3_batch | all_frame | 3 | 0.7943 | 0.4154 | 0.3546 | 234 | 0.3896 | +0.0258 | 0.3404 | +0.0141 |
+| 132877 | dml_s3_batch | in_pitch | 3 | 0.9373 | 0.4641 | 0.4029 | 234 | 0.4376 | +0.0265 | 0.3895 | +0.0135 |
+
+- `dml_*` = DML บน RTX 4050, `cuda_s1_batch` = CUDA บน RTX 4050 · AP50 ของ stride 2/3 คิดเฉพาะเฟรมที่ตัวตรวจจับรันจริง (เฟรมอื่นไม่มีแถว detections โดยตั้งใจ)
+
+## ตารางความเร็ว (คำสั่ง `run` จริง, คลิป 132877 เฟรม 0..N−1, เครื่องว่าง, 3 ธ.ค. 2026)
+"processing" = จากข้อความ `started` ถึง `completed` (decode + ตรวจจับ + แทร็ก + เขียน part/checkpoint) หารด้วยความยาวช่วงวิดีโอ · wall รวม hash ไฟล์ 300 MB, ทำดัชนี และโหลดโมเดล (~25–30 วินาทีต่อครั้ง)
+
+| device | batch | stride | frames | fps | processing / video length | wall s (incl. hash, index, model load) |
+|---|---|---:|---:|---:|---:|---:|
+| dml-rtx4050 | auto (8) | 1 | 750 | 7.071 | 3.535 | 109.73 |
+| dml-rtx4050 | auto (8) | 2 | 750 | 14.269 | 1.752 **<= 2x** | 56.38 |
+| dml-rtx4050 | auto (8) | 3 | 750 | 20.915 | 1.195 **<= 2x** | 39.58 |
+| dml-rtx4050 | false (1) | 1 | 750 | 6.104 | 4.096 | 126.61 |
+| dml-rtx4050 | false (1) | 2 | 750 | 12.419 | 2.013 | 64.16 |
+| dml-rtx4050 | false (1) | 3 | 750 | 18.293 | 1.367 **<= 2x** | 44.75 |
+| cuda-rtx4050 | auto (8) | 1 | 750 | 7.561 | 3.306 | 104.2 |
+| cuda-rtx4050 | auto (8) | 2 | 750 | 15.277 | 1.636 **<= 2x** | 52.97 |
+| cuda-rtx4050 | auto (8) | 3 | 750 | 22.451 | 1.114 **<= 2x** | 37.05 |
+| cuda-rtx4050 | false (1) | 1 | 750 | 7.419 | 3.37 | 104.76 |
+| cuda-rtx4050 | false (1) | 2 | 750 | 14.824 | 1.686 **<= 2x** | 54.34 |
+| cuda-rtx4050 | false (1) | 3 | 750 | 22.069 | 1.133 **<= 2x** | 37.72 |
+| dml-680m | auto (8) | 1 | 250 | 1.08 | 23.156 | 235.27 |
+| dml-680m | auto (8) | 2 | 250 | 2.09 | 11.964 | 123.38 |
+| dml-680m | auto (8) | 3 | 250 | 3.259 | 7.672 | 80.47 |
+| dml-680m | false (1) | 1 | 250 | 1.239 | 20.184 | 205.19 |
+| dml-680m | false (1) | 2 | 250 | 2.874 | 8.698 | 100.06 |
+| dml-680m | false (1) | 3 | 250 | 3.953 | 6.325 | 66.78 |
+| cpu | auto (8) | 1 | 75 | 0.291 | 85.88 | 260.69 |
+| cpu | auto (8) | 2 | 75 | 0.619 | 40.417 | 124.45 |
+| cpu | auto (8) | 3 | 75 | 0.96 | 26.037 | 81.09 |
+| cpu | false (1) | 1 | 75 | 0.703 | 35.557 | 109.64 |
+| cpu | false (1) | 2 | 75 | 1.358 | 18.411 | 58.31 |
+| cpu | false (1) | 3 | 75 | 2.03 | 12.318 | 39.81 |
+
+- แถว cpu "auto (8)" วัดก่อนเปลี่ยนกฎ `batch: auto` (ตอนนี้ auto บน CPU = ทีละแผ่น)
+- **ค่าตั้งที่ถึง ≤ 2× บน RTX:** stride 2 หรือ 3 ทั้ง DML และ CUDA (ยกเว้น DML batch ปิด stride 2 = 2.01×) · **แนะนำสำหรับแอป: YOLOX-M, batch auto, detect_stride 2** (ค่าเริ่มต้นในโค้ดยังเป็น 1 ตามตัวอย่างในสัญญา ให้ Claude/บลูตัดสิน)
+- ไม่มีค่าตั้งไหนบน 680M หรือ CPU ที่ถึง 2× (680M ดีสุด 6.3×, CPU 12.3× ที่ stride 3 batch ปิด)
+- ระหว่างรันความแม่นรอบแรก มีงาน DML ของ agent อื่นใช้ RTX และ CPU อยู่ จึงใช้เวลา/fps จากตารางความเร็วนี้เท่านั้น (รันหลังเครื่องว่าง)
+
+## โมเดลเริ่มต้น: YOLOX-M แบบแบ่ง 1×8 (ไม่ใช่ RF-DETR S)
+- ตาราง T03 (ByteTrack, ในสนาม): YOLOX-M HOTA 0.354 / 0.438 · RF-DETR S 0.336 / 0.449 · AP50 ใกล้กัน (0.875/0.937 vs 0.879/0.944)
+- YOLOX-M ดีกว่าบนคลิปกลางคืน 118578 (+0.018 HOTA, IDF1 +0.020) ส่วน RF-DETR S ดีกว่าบน 132877 แค่ +0.011 ซึ่งอยู่ในช่วงแกว่งของตัวแทร็ก
+- YOLOX-M เร็วกว่า (DML-RTX 5.5 vs 4.1 fps ใน T03) และค่าตัวแทร็กเริ่มต้นในสัญญา (0.75/0.35/60/2) คือค่าที่จูนไว้สำหรับ YOLOX-M พอดี
+- dynamic batch มีเฉพาะ YOLOX (s/m) · RF-DETR ยังรันได้ด้วย static batch-1 ของ T03 (batch auto จะทีละแผ่นเอง)
+
+## ไฟล์ที่เปลี่ยน
+- ใหม่: `cv/src/sptb_cv/cvio/{__init__,cli,config,errors,messages,outputs,runner,video}.py`, `cv/src/sptb_cv/detect/batched.py`, `cv/src/sptb_cv/track/interpolate.py`
+- แก้: `cv/src/sptb_cv/__main__.py` (คำสั่ง `run`, argparse ผิด = 64), `detect/onnx_detector.py` (กรอง objectness ก่อน), `detect/tiling.py` (NMS เร็วขึ้น ผลเท่าเดิม), `detect/yolox_export.py` (`dynamic_batch`, `uint8_nhwc_input`), `eval/__init__.py` (import แบบ lazy เพราะ trackeval พิมพ์ลง stdout), `models.py` (`variant`, `resolve_onnx_path`), `track/{__init__,runners}.py` (`OnlineTracker`)
+- เทสต์ใหม่: `cv/tests/{conftest,test_cvio_video,test_cvio_config,test_cvio_outputs,test_online_tracking,test_detect_batched,test_cli_run}.py`
+- `cv/benchmarks/T13/`: `export_dynamic.py`, `eval_run.py`, `speed_matrix.py`, `tracker_noise.py`, `summarize.py`, `dotnet_crosscheck/` (C# อ่านอย่างเดียว + ผล `dotnet_pts.tsv`), ผล `accuracy.jsonl`, `speed.jsonl`, `noise_*.jsonl`
+- `models/registry.json`: เพิ่ม `dynamic_batch` ของ yolox-s และ yolox-m (ไฟล์ ONNX อยู่ที่ `%SPTB_MODELS_DIR%\onnx\*-dynbatch.onnx` ไม่อยู่ใน git)
+- ข้อมูลนอก git: คลิปทดสอบ 60 เฟรม `%SPTB_DATA_DIR%\fixtures-cv\t13-crop-132877-60f.mp4` (เทสต์สร้างเองด้วย ffmpeg.exe ถ้ายังไม่มี ใช้สร้างไฟล์ทดสอบเท่านั้นตามกฎข้อ 12), ผลรันเต็มคลิป `%SPTB_DATA_DIR%\runs\T13\`
+- ไม่ได้แก้ `cv/benchmarks/T03/*` (ไม่อยู่ในไฟล์ที่แคปซูลอนุญาต) สคริปต์ T03 ยังมีโค้ดเตรียมภาพของตัวเองอยู่ ส่วน package มีตัวหลักแล้ว
 
 ## ทดสอบ
 | คำสั่ง/ขั้นตอน | เครื่อง | ผล |
@@ -63,6 +164,15 @@ fps ในคอลัมน์ "รันนี้" **ถูกแย่งก�
 | recall@10/20 px, FP/เฟรม ของ 10 แบบ | – | NOT RUN (ไม่มีป้ายบอล) |
 | ทดลองใช้ `label_ball.py` โดยคนจริง | – | NOT RUN |
 | ความเร็ว CPU / CUDA / DML device 0 | – | NOT RUN (ไม่จำเป็นสำหรับแคปซูลนี้; T03 มีให้แล้ว) |
+| red-first: commit เทสต์ก่อน (`26b49f7`) แล้วรัน | `.venv` | FAIL ตามคาด (6 ไฟล์ import ไม่ได้) |
+| `cv\.venv\Scripts\python -m pytest cv\tests -q` (PYTHONPATH=worktree `cv\src`) | `.venv` (DML) | PASS: 142 passed, 1 skipped (เทสต์ export ต้องมี torch ซึ่งมีแค่ใน .venv-cuda) |
+| `cv\.venv-cuda\Scripts\python -m pytest cv\tests -q` | `.venv-cuda` | PASS: 143 passed |
+| `python cv\scripts\license_report.py` | ทั้งสอง venv | PASS (0 violations; เตือน `av` มี DLL GPL ตามเดิม) |
+| T03 batch runner หลัง refactor บนแคช 132877 | `.venv` | HOTA 0.437592 / IDF1 0.389468 / IDsw 226 = `results.csv` ทุกหลัก |
+| .NET T05m `FfmpegVideoPlayer.OpenAsync` vs Python index (6 ไฟล์) | .NET 10.0.401 | ตรงทุกตัวอักษร (`pts_sha256`, จำนวนเฟรม, time base, ขนาด) |
+| `run` เต็มคลิป 132877/118578 × stride 1/2/3 (DML) + 132877 stride 1 (CUDA) | RTX 4050 | rc=0 ทั้ง 7 รอบ, `decoded_frame_count` = `index_frame_count` |
+| speed matrix 24 รอบ | RTX DML/CUDA, 680M, CPU | rc=0 ทั้งหมด |
+| `scripts/verify.ps1` (.NET) | – | NOT RUN: T13 ไม่ได้แตะโค้ด .NET |
 
 ## เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
 | ข้อ | ผล | หลักฐาน |
@@ -93,6 +203,36 @@ fps ในคอลัมน์ "รันนี้" **ถูกแย่งก�
 1. ติดป้ายบอล ≥ 300 เฟรม (ข้อ ก) แล้วรัน `run_baseline.py --labels <csv>` เพื่อได้ recall@10/20 และ FP/เฟรม ของ 10 แบบ
 2. T17: ทำตัวตรวจบอลแบบ ROI ตามข้อเสนอข้างบน
 3. วัดความเร็วใหม่ตอนไม่มีงานอื่นใช้การ์ดจอ (ตอนนี้ fps ที่รันถูกแย่ง)
+| 1 เทสต์ใหม่ผ่านทั้งสอง venv แบบ red-first: schema / pts_sha256 + จำนวนเฟรม + เฟรม N = แถบรหัส N (CFR 2 แบบ, edit list, 4K) / source+confidence ทุกแถว / JSON Lines / ยกเลิกแล้วอ่านได้ / resume = รันรวดเดียว | ทำแล้ว | `cv/tests/test_cvio_outputs.py` (schema ตรงทุกคอลัมน์/ชนิด), `test_cvio_video.py` (index = ffprobe และ = .NET, เฟรม N ทุกเฟรม = แถบรหัส N ทั้ง 4 ไฟล์รวม 32,888 เฟรม, เริ่มกลางไฟล์ได้เฟรมตรง), `test_cli_run.py` (JSON Lines ทุกบรรทัด + ลำดับ + heartbeat ≤ 2 s, ยกเลิกทาง stdin/ไฟล์แล้วอ่าน part ได้, resume หลังยกเลิกและหลังถูก kill = รันรวดเดียวทุกค่า, stride 3 มี interpolated) · red-first ดู commit `26b49f7` |
+| 2 `run` จริงบน 132877 ทั้งคลิป แล้ว HOTA/IDF1 ไม่ต่ำกว่า T03 เกิน 0.005 | **ไม่ผ่านตามตัวเลข** (ในสนาม HOTA −0.0057, IDF1 −0.0148; all_frame HOTA −0.0049, IDF1 −0.0128) แต่หาสาเหตุเจอ | ความไวของตัวแทร็กต่อเศษทศนิยม (แกว่ง ±0.008 จาก noise 0.05 px) ไม่ใช่ความผิดของ pipeline · 118578 ตรงกับ T03 · DML กับ CUDA ได้ค่าเดียวกัน · stride 2 ได้ 0.4647 |
+| 3 ตารางความเร็ว DML-RTX / DML-680M / CPU / CUDA × batch เปิด/ปิด × stride 1/2/3 พร้อม AP50/HOTA ที่เปลี่ยน และค่าที่ถึง ≤ 2× | ทำแล้ว | ตารางข้างบน · ถึง 2× ที่ stride ≥ 2 บน RTX |
+| 4 manifest ครบ: รุ่นสัญญา, videoId, hash โมเดล, เวอร์ชันแพ็กเกจ, ค่าตั้งทั้งหมด | ทำแล้ว | `test_manifest_has_everything` + manifest ของรัน 132877 (`contract`, `video.video_id`, `models[].onnx_sha256/source_sha256/weights_license`, `runtime.packages/sptb_cv/python/providers`, `config_requested` + `config_effective` รวมค่าจาก auto พร้อมเหตุผล) |
+| 5 `license_report.py` ผ่านทั้งสอง venv | ทำแล้ว | 0 violations ทั้งสอง venv |
+
+## Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี package ใหม่ที่ต้องติดตั้ง แต่ `av` 19.0.2 กลายเป็น dependency ตรง (ตัว decode หลักของ CV): ประกาศใน `cv/pyproject.toml` และเพิ่มแถวท้าย `docs/licenses.md` แล้ว (รอบแก้ตามรีวิว)
+- ไฟล์โมเดลใหม่ 2 ไฟล์ (`yolox-s-dynbatch.onnx`, `yolox-m-dynbatch.onnx`) export จากน้ำหนัก Apache-2.0 เดิม บันทึก hash ใน `models/registry.json`
+
+## คำถามถึง Claude/บลู
+1. **เกณฑ์ข้อ 2:** HOTA ของ 132877 ต่ำกว่า T03 0.0057 (เกินเกณฑ์ 0.0007) ทั้งที่ช่วงแกว่งจาก noise ระดับเศษทศนิยมกว้างกว่านั้น จะ (ก) ยอมรับพร้อมคำอธิบายนี้ (ข) เปลี่ยนเกณฑ์เป็นค่าเฉลี่ยหลาย seed / ใช้ stride 2 เป็นค่าหลัก (HOTA 0.465) หรือ (ค) ให้ทำอะไรเพิ่ม
+2. **ค่าเริ่มต้น `detect_stride`:** เปลี่ยนเป็น 2 ไหม (ถึงเป้าความเร็วและแม่นขึ้นบนทั้งสองคลิป) ตอนนี้ยังเป็น 1 ตามตัวอย่างในสัญญา
+3. **ช่องว่างในสัญญา:** cv-io-v1 ยังไม่บอกว่าเมื่อ `detect_stride` > 1 เฟรมที่ไม่ได้ตรวจจับ (อยู่ใน `frames_done` แต่ไม่มีแถว detections) หมายถึงอะไร (สัญญาบอกว่า "ตรวจแล้วไม่เจอ") ผมเพิ่ม `detection_coverage` และ `config_effective.detector.detect_stride` ใน manifest แต่ควรเขียนลงสัญญา v1.x · `progress.total` หลัง started ใช้ `frames.end + 1` · เพิ่มฟิลด์เสริม `contract_revision`, `config_requested`, `checkpoint`, `frames_requested`, `error` ใน manifest
+4. **`batch: auto` บน iGPU:** บน 680M batch ช้ากว่า แต่ ORT แยกการ์ดในตัว/การ์ดแยกไม่ได้ ตอนนี้ auto เปิด batch บนทุก GPU
+
+## ความเสี่ยง
+- `av` wheel มี libx264/libx265 (GPL) = ห้ามแจกจ่ายจนกว่าจะแก้ (มีอยู่ก่อนแล้ว แต่ตอนนี้ CV พึ่ง `av` โดยตรง)
+- checkpoint เป็น pickle (ตรวจ SHA-256 กับ manifest ก่อนโหลด) ถ้ามีคนแก้ทั้งสองไฟล์ในโฟลเดอร์ผลก็รันโค้ดได้ ให้ถือว่าโฟลเดอร์ `--out` เป็นของแอปเท่านั้น
+- ยังไม่มีวิดีโอ 16:9 จริงมาวัดกฎ `tiles: auto` (ใช้ scale ≥ 0.8 ตาม T03)
+- ตัวแทร็กไวต่อ noise มาก ผลต่างไม่ถึง ~0.01 HOTA บนคลิปเดียวไม่ควรใช้ตัดสินอะไร
+- เทสต์ CLI ใช้เวลานานบนเครื่องที่มีงานอื่น (`.venv` ราว 20+ นาที) เพราะรัน `sptb_cv run` จริงหลายสิบครั้งบน CPU
+- เฟรมแรกของแต่ละแทร็ก (ก่อนครบ `min_consec`) ไม่ถูกเขียน (เหมือน T03) อาจเติมย้อนหลังในงานต่อไป
+
+## งานถัดไปที่ทำได้
+1. T15 (CvHost) เรียก `python -m sptb_cv run` ตาม cv-io-v1 ได้แล้ว (ส่ง `--resume` ทุกครั้งได้ ถ้าโฟลเดอร์ว่างก็เริ่มใหม่)
+2. T06 นำเข้า: ใช้ `video.pts_sha256`/`index_frame_count` ตรวจกับ `VideoInfo` (ยืนยันแล้วว่าตรงกับ .NET)
+3. ตัดสินคำถามข้อ 1–2 แล้วปรับค่าเริ่มต้น / เกณฑ์ใน MASTER §7
+
+---
 
 # Handoff — 2026-12-02 — T03 — Carbon (high) ทำส่วนใหญ่ แล้ว Claude Opus 5.5 ปิดงานตามที่บลูสั่ง
 

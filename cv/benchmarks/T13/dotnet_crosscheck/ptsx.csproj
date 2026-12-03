@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Sptb.Media"><HintPath>C:\SPTRACKBALL_WT\t05m\src\Sptb.Media\bin\Debug\net10.0\Sptb.Media.dll</HintPath></Reference>
+    <Reference Include="Sptb.Domain"><HintPath>C:\SPTRACKBALL_WT\t05m\src\Sptb.Media\bin\Debug\net10.0\Sptb.Domain.dll</HintPath></Reference>
+    <Reference Include="FFmpeg.AutoGen"><HintPath>C:\Users\sport\.nuget\packages\ffmpeg.autogen\9.0.1.1\lib\net8.0\FFmpeg.AutoGen.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

@@ -73,7 +73,21 @@
         }
       },
       "onnx_filename": "yolox-s.onnx",
-      "onnx_sha256_local": "e5dcd910b567c58c23ab1767b6ac9ac4e890a6640a87963949f8079699036ec9"
+      "onnx_sha256_local": "e5dcd910b567c58c23ab1767b6ac9ac4e890a6640a87963949f8079699036ec9",
+      "dynamic_batch": {
+        "onnx_filename": "yolox-s-dynbatch.onnx",
+        "onnx_sha256_local": "a9a0a923446128d807c897577e9fcd142d764934126911c9ad00ef9652cc68c0",
+        "export": {
+          "script": "sptb_cv.detect.yolox_export.export_yolox_onnx(dynamic_batch=True, uint8_nhwc_input=True) via cv/benchmarks/T13/export_dynamic.py",
+          "opset": 11,
+          "input": "images uint8 [batch, 640, 640, 3] BGR (letterboxed, pad 114)",
+          "packages": {
+            "torch": "2.9.1+cu126",
+            "onnx": "1.23.2"
+          },
+          "check": "max abs diff vs static batch-1 on 3 random uint8 inputs (CPU EP): 0"
+        }
+      }
     },
     "yolox-m": {
       "name": "yolox-m",
@@ -90,7 +104,21 @@
         }
       },
       "onnx_filename": "yolox-m.onnx",
-      "onnx_sha256_local": "18f44a4a2982473cf901c3cab1e0a5cfa926c5263fd8a9619dd2957a06e8373c"
+      "onnx_sha256_local": "18f44a4a2982473cf901c3cab1e0a5cfa926c5263fd8a9619dd2957a06e8373c",
+      "dynamic_batch": {
+        "onnx_filename": "yolox-m-dynbatch.onnx",
+        "onnx_sha256_local": "262d5dce6f19bb8a14ce1b163a4e64eb31c1e0875db10a45a8c7ccc660eab848",
+        "export": {
+          "script": "sptb_cv.detect.yolox_export.export_yolox_onnx(dynamic_batch=True, uint8_nhwc_input=True) via cv/benchmarks/T13/export_dynamic.py",
+          "opset": 11,
+          "input": "images uint8 [batch, 640, 640, 3] BGR (letterboxed, pad 114)",
+          "packages": {
+            "torch": "2.9.1+cu126",
+            "onnx": "1.23.2"
+          },
+          "check": "max abs diff vs static batch-1 on 3 random uint8 inputs (CPU EP): 0"
+        }
+      }
     }
   }
 }

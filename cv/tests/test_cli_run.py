@@ -332,10 +332,73 @@ def test_detect_stride_3_fills_skipped_frames_as_interpolated(baseline, tmp_path
     frames = np.asarray(trks.column("frame").to_pylist())
     assert set(src.tolist()) == {"cv", "interpolated"}
     assert set(frames[src == "cv"].tolist()) <= set(range(0, 60, 3)) | {59}
-    interp_conf = np.asarray(trks.column("confidence").to_pylist())[src == "interpolated"]
-    assert (interp_conf <= 0.9 + 1e-6).all()
+    # contract bound checked on the stored float32 values: interp <= min(real ends) * 0.9 ** distance
+    conf = np.asarray(trks.column("confidence").to_pylist(), dtype=np.float64)
+    tids = np.asarray(trks.column("track_id").to_pylist())
+    real = {(int(t), int(f)): c for t, f, c, s in zip(tids, frames, conf, src) if s == "cv"}
+    detect = sorted(set(range(0, 60, 3)) | {59})
+    checked = 0
+    for t, f, c, s in zip(tids, frames, conf, src):
+        if s != "interpolated":
+            continue
+        p = max(x for x in detect if x < f)
+        n = min(x for x in detect if x > f)
+        bound = min(real[(int(t), p)], real[(int(t), n)]) * 0.9 ** min(f - p, n - f)
+        assert c <= bound, (t, f, c, bound)
+        checked += 1
+    assert checked > 0
     m = _manifest(out)
     assert m["config_effective"]["detector"]["detect_stride"] == 3
+
+
+def test_stride_3_cancel_then_resume_equals_single_run(baseline, tmp_path) -> None:
+    cfg = json.loads(json.dumps(BASE_CONFIG))
+    cfg["detector"]["detect_stride"] = 3
+    cfg_path = _write_config(tmp_path / "c.json", cfg)
+    single = tmp_path / "single"
+    run = _run(baseline["video"], single, cfg_path)
+    assert run.finish() == 0, run.stderr()[-3000:]
+    out = tmp_path / "out"
+    run = _run(baseline["video"], out, cfg_path)
+    run.wait_for(lambda m: m["type"] == "progress" and m.get("stage") == "detect" and m["frame"] >= 25)
+    run.send("cancel")
+    assert run.finish() == 2, run.stderr()[-3000:]
+    m = _manifest(out)
+    assert m["status"] == "cancelled" and m["frames_done"]["end"] < 59
+    # finalised frames end on a detected frame (rows between detected frames are only written once both ends exist)
+    assert m["frames_done"]["end"] % 3 == 0
+    resumed = _run(baseline["video"], out, cfg_path, "--resume")
+    assert resumed.finish() == 0, resumed.stderr()[-3000:]
+    _assert_same_results(out, single)
+
+
+def test_cancel_during_hash_is_quick(baseline, tmp_path) -> None:
+    """Cancel works before `started` too (hash/index/model load), review T13 #2."""
+    video = fixture_path("cfr-long-gop.mp4")
+    env_before = os.environ.get("SPTB_CV_TEST_HASH_DELAY_S")
+    os.environ["SPTB_CV_TEST_HASH_DELAY_S"] = "0.5"
+    try:
+        run = _run(video, tmp_path / "out", baseline["config"])
+    finally:
+        if env_before is None:
+            os.environ.pop("SPTB_CV_TEST_HASH_DELAY_S")
+        else:
+            os.environ["SPTB_CV_TEST_HASH_DELAY_S"] = env_before
+    run.wait_for(lambda m: m["type"] == "progress" and m.get("stage") == "hash" and m["done"] > 0)
+    t0 = time.monotonic()
+    run.send("cancel")
+    assert run.finish() == 2, run.stderr()[-3000:]
+    assert time.monotonic() - t0 < 10.0
+    last = run.messages()[-1]
+    assert last["type"] == "cancelled" and last["frames_done"] == 0
+    assert not any(m["type"] == "started" for m in run.messages())
+
+
+def test_run_help_keeps_stdout_clean(tmp_path) -> None:
+    run = CliRun(["run", "--help"])
+    assert run.finish() == 0
+    assert run.lines == []
+    assert "--video" in run.stderr()
 
 
 def test_existing_results_without_resume_is_usage(baseline, tmp_path) -> None:

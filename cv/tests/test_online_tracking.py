@@ -7,7 +7,7 @@ import pickle
 import numpy as np
 import pytest
 
-from sptb_cv.track.interpolate import interpolate_between
+from sptb_cv.track.interpolate import INTERPOLATION_DECAY, interpolate_between
 from sptb_cv.track.runners import OnlineTracker, TrackerConfig, track_from_detections
 
 
@@ -123,3 +123,20 @@ class TestInterpolation:
             4, prev, 5, np.array([1]), np.array([[1.0, 1.0, 2.0, 2.0]]), np.array([0.9])
         )
         assert len(frames) == 0 and len(ids) == 0 and boxes.shape == (0, 4) and len(conf) == 0
+
+    def test_confidence_never_exceeds_contract_bound_after_float32_storage(self) -> None:
+        """Stored float32 value <= min(stored float32 ends) * 0.9 ** d, compared exactly (review T13 #1)."""
+        rng = np.random.default_rng(7)
+        bad = 0
+        for _ in range(300):
+            c0, c1 = rng.uniform(0.3, 1.0, 2)
+            gap = int(rng.integers(2, 6))
+            prev = {1: (np.array([0.0, 0.0, 1.0, 1.0]), c0)}
+            frames, _, _, conf = interpolate_between(0, prev, gap, np.array([1]), np.array([[1.0, 1.0, 2.0, 2.0]]),
+                                                     np.array([c1]))
+            ends = min(float(np.float32(c0)), float(np.float32(c1)))
+            for f, c in zip(frames, conf):
+                d = min(f, gap - f)
+                stored = float(np.float32(c))
+                bad += stored > ends * INTERPOLATION_DECAY ** int(d)
+        assert bad == 0

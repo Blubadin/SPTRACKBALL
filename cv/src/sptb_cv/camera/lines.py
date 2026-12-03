@@ -37,7 +37,7 @@ def boxes_mask(shape: tuple[int, int], boxes: np.ndarray | None, scale: float, p
 
 
 def line_mask(bgr: np.ndarray, region: np.ndarray, exclude: np.ndarray | None = None,
-              tophat_thr: int = 35, sat_max: int = 90, min_area: int = 6) -> np.ndarray:
+              tophat_thr: int = 22, sat_max: int = 110, min_area: int = 6) -> np.ndarray:
     """White, thin, bright structures inside the pitch region (255 = line pixel)."""
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
     k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (LINE_TOPHAT_PX, LINE_TOPHAT_PX))

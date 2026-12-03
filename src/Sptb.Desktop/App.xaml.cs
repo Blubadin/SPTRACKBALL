@@ -63,7 +63,6 @@ public partial class App : Application
     public static ProjectViewModel CreateProject(IFilePicker videoPicker, bool realPlayer) => new(
         new ProjectStoreOpener(),
         new RecentProjectsStore(RecentProjectsStore.DefaultPath),
-        new BoundVideoPaths(BoundVideoPaths.DefaultPath),
         new WpfProjectFilePicker(),
         videoPicker,
         ProjectFolderAdvisor.Default,

@@ -100,6 +100,9 @@ public static class StorageErrorCodes
     /// <summary>The referenced video is not bound to the project.</summary>
     public const string VideoNotBound = "ST-VIDEO-NOT-BOUND";
 
+    /// <summary>RelocateVideo: the video id is not bound to the project (relocating only changes the path of a bound video, it never binds).</summary>
+    public const string RelocateUnboundVideo = "ST-RELOCATE-UNBOUND";
+
     /// <summary>The entity does not exist.</summary>
     public const string NotFound = "ST-NOT-FOUND";
 
@@ -143,6 +146,7 @@ public static class StorageErrorText
         StorageErrorCodes.SyncFolder => "ไม่สามารถเก็บไฟล์โปรเจกต์ไว้ในโฟลเดอร์ที่ซิงก์กับคลาวด์ (เช่น OneDrive, Dropbox, Google Drive) เพราะการซิงก์ระหว่างเขียนอาจทำให้ไฟล์เสียและงานแท็กหาย กรุณาย้ายโปรเจกต์ไปโฟลเดอร์ในเครื่องที่ไม่ซิงก์ เช่น C:\\SPTRACKBALL\\projects",
         StorageErrorCodes.NetworkPath => "ไม่สามารถเก็บไฟล์โปรเจกต์ไว้บนไดรฟ์เครือข่าย เพราะถ้าเครือข่ายหลุดระหว่างเขียน ไฟล์อาจเสียและงานแท็กหาย กรุณาย้ายโปรเจกต์ไปไว้ในไดรฟ์ของเครื่องนี้",
         StorageErrorCodes.Locked => "โปรเจกต์นี้เปิดอยู่ในโปรแกรม SPTRACKBALL อีกหน้าต่างหนึ่ง กรุณาปิดหน้าต่างนั้นก่อน แล้วค่อยเปิดอีกครั้ง",
+        StorageErrorCodes.RelocateUnboundVideo => "เปลี่ยนที่ตั้งของวิดีโอนี้ไม่ได้ เพราะวิดีโอนี้ยังไม่ได้ถูกเพิ่มเข้าโปรเจกต์ กรุณาเพิ่มวิดีโอเข้าโปรเจกต์ก่อน",
         _ => null,
     };
 
@@ -152,6 +156,7 @@ public static class StorageErrorText
         StorageErrorCodes.SyncFolder => "The project file cannot be kept in a cloud-sync folder (OneDrive, Dropbox, Google Drive). Syncing while the app writes can corrupt the file and lose tagging work. Move the project to a local folder that is not synced, for example C:\\SPTRACKBALL\\projects.",
         StorageErrorCodes.NetworkPath => "The project file cannot be kept on a network drive. If the network drops while the app writes, the file can be corrupted and tagging work lost. Move the project to a drive of this computer.",
         StorageErrorCodes.Locked => "This project is already open in another SPTRACKBALL window. Close it there first, then open it again.",
+        StorageErrorCodes.RelocateUnboundVideo => "The location of this video cannot be changed because the video has not been added to the project. Add the video to the project first.",
         _ => null,
     };
 }

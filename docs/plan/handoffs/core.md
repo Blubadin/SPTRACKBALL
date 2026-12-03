@@ -19,13 +19,14 @@
 
 ## ไฟล์ที่เปลี่ยน
 - `src/Sptb.Media/Playback/FfmpegVideoPlayer.cs`
-- `src/Sptb.Desktop/Project/{RecentProjectsStore,BoundVideoPaths,ProjectServices,ProjectViewModel}.cs` (ใหม่), `Pages/ProjectPanel.xaml(.cs)` (ใหม่), `Pages/ImportPage.xaml`, `Pages/ImportPageViewModel.cs`, `Shell/ShellViewModel.cs`, `Shell/AutomationIds.cs`, `App.xaml.cs`, `Resources/Strings.cs`, `Strings.resx`, `Strings.th.resx`
+- `src/Sptb.Desktop/Project/{RecentProjectsStore,ProjectServices,ProjectViewModel}.cs` (ใหม่), `Pages/ProjectPanel.xaml(.cs)` (ใหม่), `Pages/ImportPage.xaml`, `Pages/ImportPageViewModel.cs`, `Shell/ShellViewModel.cs`, `Shell/AutomationIds.cs`, `App.xaml.cs`, `Resources/Strings.cs`, `Strings.resx`, `Strings.th.resx`
 - `tests/Sptb.Media.Tests/CreateVerifiedVideoTests.cs` (ใหม่), `tests/Sptb.Desktop.Tests/ProjectFlowTests.cs`, `ProjectStoresTests.cs` (ใหม่), `AutomationIdPolicyTests.cs`
 - `docs/plan/handoffs/core.md`
-- ไม่มี packages.lock.json เปลี่ยน, ไม่มี dependency ใหม่
+- `src/Sptb.Storage/ProjectStore.Videos.cs` (ใหม่), `src/Sptb.Storage/StorageErrors.cs` (เพิ่ม 1 โค้ด + ข้อความ), `tests/Sptb.Storage.Tests/VideoTests.cs` (ใหม่) — ขยายขอบเขตตามคำสั่งของ Claude
+- ไม่มี packages.lock.json เปลี่ยน, ไม่มี dependency ใหม่, ไม่มี schema เปลี่ยน
 
 ## ข้อที่ต่างจากแคปซูล (ต้องให้ Claude/บลูตัดสิน)
-1. **Storage ไม่มี API ที่แคปซูลต้องการ 2 อย่าง และแคปซูลห้ามแก้ `src/Sptb.Storage`:** (ก) ไม่มี `ListVideos()` (ข) ไม่มีทางเปลี่ยน `original_path` ของวิดีโอที่ผูกแล้ว (`BindVideo` ซ้ำ id เดิมคืนแถวเดิมโดยไม่แก้ path) จึงทำ **ดัชนีต่อเครื่อง** `BoundVideoPaths` (`%LOCALAPPDATA%\SPTRACKBALL\video-paths.json`: projectId → videoId → path, เขียนแบบ atomic) แล้ว**ยืนยันทุกวิดีโอด้วย `ProjectStore.GetVideo`** (รายการที่ Storage ไม่รู้จักไม่แสดง) ข้อจำกัด: โปรเจกต์ที่ผูกวิดีโอบนเครื่องอื่นจะไม่เห็นรายการนี้บนเครื่องนี้ (ผูกซ้ำได้ ไม่เสียหาย) **แนะนำงานต่อ T06:** เพิ่ม `ListVideos()` + `RelocateVideo(VerifiedVideo, newPath)` แล้วเปลี่ยน `ProjectViewModel.LoadVideos`/`Bind` (จุดเดียว) ไปใช้ ดัชนีนี้อยู่หลัง interface `IBoundVideoPaths` จึงเปลี่ยนง่าย
+1. **(แก้แล้วตามคำตัดสินของ Claude) Storage ขาด API 2 อย่าง:** ไฟล์โปรเจกต์ต้องเป็นแหล่งความจริง จึงเพิ่มใน `ProjectStore` (ไฟล์ใหม่ `ProjectStore.Videos.cs`, ไม่เปลี่ยน schema): `ListVideos()` (เรียงตาม video_id) และ `RelocateVideo(VerifiedVideo, newPath, actor)` (แก้เฉพาะ `original_path`, ตรวจ frame index เดิม, audit ใน transaction เดียว, id ที่ยังไม่ผูก = `ST-RELOCATE-UNBOUND` ใหม่ใน `StorageErrorCodes` + ข้อความไทย/อังกฤษใน `StorageErrorText`, path เดิมซ้ำ = ไม่ทำอะไร) ลบ `BoundVideoPaths`/`IBoundVideoPaths`/`video-paths.json` ออกแล้ว; `ProjectViewModel` ใช้ API ใหม่ทั้งรายการและการย้ายไฟล์ (ไม่มีดัชนีต่อเครื่องอีก)
 2. `VerifyVideoIdAsync` รับพารามิเตอร์ที่ไม่บังคับ `IProgress<double>? progress = null` เพิ่ม (แคปซูลให้เพิ่ม "เมธอดเดียว") เพื่อให้แสดงความคืบหน้าระหว่าง hash ได้ตามข้อกำหนด; ผู้เรียกเดิมไม่ต้องแก้
 3. โฟลเดอร์ที่แนะนำ: บนเครื่องบลู `Documents` อยู่ใน OneDrive อยู่แล้ว (`Documents\SPTRACKBALL Projects` จึงถูกข้าม) ระบบเลยเสนอ `C:\Users\sport\SPTRACKBALL Projects` และ**สร้างโฟลเดอร์ที่แนะนำเปล่า ๆ ตอนกด "โปรเจกต์ใหม่"** เพื่อให้ dialog เริ่มที่นั่น (ไม่ให้เริ่มใน OneDrive)
 4. Red-first: เทสต์ทั้งหมดเขียนก่อนโค้ด (build ล้มด้วย CS0246/CS1061 = red ก่อน) ไม่ได้รันแบบ "ล้มด้วยเหตุผลของ logic" ทีละตัว ชดเชยด้วย mutation check: ปิดการเทียบ VideoId ตอนย้ายไฟล์ + การเทียบ id ที่หน้าแสดง → `A_different_file_in_place_of_the_moved_one_is_refused...` และ `A_file_that_changed_since_it_was_shown_is_not_bound` ล้ม แล้วคืนโค้ด → ผ่าน
@@ -33,11 +34,12 @@
 ## ทดสอบ
 | คำสั่ง/ขั้นตอน | เครื่อง | ผล |
 |---|---|---|
-| `scripts/verify.ps1` (worktree t31; log รอบสุดท้าย `C:\SPTRACKBALL\data\reports\T31\verify-run2.out`) | เครื่องบลู Win11 | PASS: restore locked, Debug 0 warning/0 error, Release 0 warning/0 error; Foundation 3/3, Storage 60/60, Desktop 205/205 (เดิม 165), Media 101 ผ่าน + 2 ข้าม (ช้า ต้องตั้ง SPTB_MEDIA_SLOW_TESTS=1) จาก 103 (เดิม 99); log `C:\SPTRACKBALL\data\reports\T31\verify.log` |
+| `scripts/verify.ps1` (worktree t31; รอบสุดท้ายหลังแก้ตามคำสั่ง Storage; ถือ `.verify-lock`; log `C:\SPTRACKBALL\data\reports\T31\verify.log`) | เครื่องบลู Win11 | PASS: restore locked, Debug 0 warning/0 error, Release 0 warning/0 error; Foundation 3/3, Storage 67/67 (เดิม 60), Desktop 203/203, Media 101 ผ่าน + 2 ข้าม (ช้า ต้องตั้ง SPTB_MEDIA_SLOW_TESTS=1) จาก 103 |
 | `dotnet test tests\Sptb.Media.Tests --filter CreateVerifiedVideoTests` (จริง: cfr-bframes, vfr, edit-list) | เครื่องบลู | PASS 4/4: ข้อเท็จจริงของ VerifiedVideo ตรงกับ `VideoInfo`, decode count = จำนวนเฟรมใน index, progress ไม่ย้อนกลับ มี 0.5 และจบ 1.0, VFR ตั้ง `IsConstantFrameRate=false`, id ที่ reuse ผิดโยน `VideoIdMismatchException`, cancel หยุดได้ |
-| `dotnet test tests\Sptb.Desktop.Tests --filter ProjectFlowTests\|ProjectStoresTests` (Storage จริงบนไฟล์ชั่วคราวใน %TEMP%) | เครื่องบลู | PASS 40/40 (รวม: ปฏิเสธ OneDrive **จริงของเครื่อง** `C:\Users\sport\OneDrive`, ไฟล์ย้าย รับเมื่อ id ตรง/ปฏิเสธเมื่อไม่ตรง, thread ของ Storage, ภาษาไทย/อังกฤษ, ปิดแล้วเปิดใหม่) |
+| `dotnet test tests\Sptb.Desktop.Tests --filter ProjectFlowTests\|ProjectStoresTests` (Storage จริงบนไฟล์ชั่วคราวใน %TEMP%) | เครื่องบลู | PASS 38/38 (รวม: ปฏิเสธ OneDrive **จริงของเครื่อง** `C:\Users\sport\OneDrive`, ไฟล์ย้าย รับเมื่อ id ตรง/ปฏิเสธเมื่อไม่ตรง ผ่าน `RelocateVideo`, รายการวิดีโอมาจากไฟล์โปรเจกต์อย่างเดียว, thread ของ Storage, ภาษาไทย/อังกฤษ, ปิดแล้วเปิดใหม่) |
+| `dotnet test tests\Sptb.Storage.Tests --filter VideoTests` (เขียนก่อนโค้ด: build ล้ม CS1061/CS0117 ก่อน) | เครื่องบลู | PASS 7/7: `ListVideos` ว่าง/เรียงตาม id/ไม่ซ้ำ/อยู่หลังเปิดใหม่; `RelocateVideo` แก้เฉพาะ path (record ที่เหลือเท่าเดิม) อยู่หลังเปิดใหม่ มีแถว audit `RelocateVideo` (before/after path) ใน transaction เดียว, path เดิมซ้ำ = ไม่แก้ไม่ audit, id ที่ยังไม่ผูก = `ST-RELOCATE-UNBOUND` (มีข้อความไทย/อังกฤษ) ไม่เปลี่ยนอะไร, id เดิมแต่ frame index ต่าง = `ST-VIDEO-MISMATCH`, อาร์กิวเมนต์ว่าง |
 | mutation check (ดูข้อ 4 ด้านบน) | เครื่องบลู | ล้ม 2 ตัวตามคาด แล้วคืนโค้ดผ่านครบ |
-| UI Automation บน `SPTRACKBALL.exe` Release จริง `data\reports\T31\t31-capture.ps1` (dialog ด้วย WM_CHAR + BM_CLICK ทาง handle ไม่ใช้คีย์บอร์ด/เมาส์) | เครื่องบลู | PASS ทั้ง 3 ชุด (รันซ้ำบน exe ที่ build จากโค้ดสุดท้าย): ดู `uia-run.log` และผลสรุป `ACCEPTANCE 2/3/4 RESULT` ในไฟล์นั้น; ระหว่างทำมีรันล้มก่อนหน้า 4 ครั้งจากสคริปต์ (save dialog ต้องพิมพ์ชื่อไฟล์ด้วย WM_CHAR) ไม่ใช่จากแอป |
+| UI Automation บน `SPTRACKBALL.exe` Release จริง `data\reports\T31\t31-capture.ps1` (dialog ด้วย WM_CHAR + BM_CLICK ทาง handle ไม่ใช้คีย์บอร์ด/เมาส์) | เครื่องบลู | PASS ทั้ง 3 ชุด (รันซ้ำบน exe ที่ build หลังเปลี่ยนไปใช้ ListVideos/RelocateVideo (ถือ .verify-lock)): ดู `uia-run.log` และผลสรุป `ACCEPTANCE 2/3/4 RESULT` ในไฟล์นั้น; ระหว่างทำมีรันล้มก่อนหน้า 4 ครั้งจากสคริปต์ (save dialog ต้องพิมพ์ชื่อไฟล์ด้วย WM_CHAR) ไม่ใช่จากแอป |
 | pytest (CV) | – | NOT RUN: งานนี้ไม่แตะ Python |
 | โปรเจกต์บนไดรฟ์เครือข่ายจริง | – | NOT RUN: ไม่มีไดรฟ์เครือข่าย (ครอบคลุมด้วยเทสต์ fake `ST-NETWORK-PATH` และเทสต์ policy ของ T06) |
 | วิดีโอยาว (แมตช์ 45 นาที) ผูกเข้าโปรเจกต์ | – | NOT RUN: ใช้ cfr-bframes 15,000 เฟรม 1080p = 19.5 s (hash เสร็จเร็ว นับเฟรมเป็นส่วนใหญ่) แมตช์เต็มจะนานตามสัดส่วน (นาที) |
@@ -59,11 +61,10 @@
 - ปุ่ม "เปิด" วิดีโอที่ผูกไว้เทียบ id ที่ตัวเล่นรายงาน (hash เต็มครั้งแรก; ครั้งต่อไปไฟล์เดิมไม่เปลี่ยนใช้ fingerprint เดิมตาม T05m) ไม่ hash ใหม่ทั้งไฟล์ทุกครั้ง; การตรวจเต็มไฟล์ทำเฉพาะตอนเพิ่มและตอนชี้ไฟล์ที่ย้าย
 - ระหว่างตรวจเต็มไฟล์ (นาทีสำหรับแมตช์ยาว) ปุ่มโปรเจกต์ทั้งหมดถูกล็อก ยกเลิกได้ด้วยปุ่ม "ยกเลิก"
 - `ProjectViewModel.Store` เปิดให้หน้าอื่น (T07/T08) ใช้ ต้องเรียกนอก UI thread เอง (ตามหมายเหตุ T06)
-- ดัชนี path ต่อเครื่อง (ข้อ 1 ด้านบน)
 - UI Automation ต้องใช้ WM_CHAR กับช่องชื่อไฟล์ของ **save dialog** (WM_SETTEXT อย่างเดียว dialog ละเลยและบันทึกด้วยชื่อเริ่มต้น) — บันทึกไว้ใน `t31-capture.ps1`
 
 ## คำถามถึง Claude/บลู
-- ให้เปิดงาน T06 ต่อ (เพิ่ม `ListVideos` + `RelocateVideo`) แล้วย้าย `BoundVideoPaths` ออกหรือไม่ (ดูข้อ 1)
+- ไม่มีคำถามค้างสำหรับ T31 (ข้อ 1 เดิมเรื่องดัชนี path ถูกแก้แล้ว: ใช้ Storage API)
 
 ## งานถัดไปที่ทำได้
 1. ให้ Claude (Opus, R1) ตรวจ T31 แล้วบลูสั่ง merge (ลำดับ merge: T31 → T15 → …; ไฟล์ที่ชนกับ T15/T07/T08: `Strings.resx`, `Strings.th.resx`, `Strings.cs`, `AutomationIds.cs`)

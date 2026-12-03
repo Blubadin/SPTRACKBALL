@@ -136,8 +136,8 @@ public sealed class BoundVideoViewModel : ObservableObject
 /// <item>Every <see cref="ProjectStore"/> call runs on a worker thread (T06: it blocks); this class only touches the UI state before and after.</item>
 /// <item>A video is bound only with a <see cref="VerifiedVideo"/> from <see cref="IVideoVerifier"/> (whole-file SHA-256 and frame count). A moved file is accepted only when
 /// its verified id equals the bound id; anything else is refused and nothing is changed.</item>
-/// <item>Storage has no call that lists the bound videos or changes a bound path, so where each video is on this computer is kept in <see cref="IBoundVideoPaths"/>
-/// and every listed video is confirmed with <see cref="ProjectStore.GetVideo"/>.</item>
+/// <item>The project file is the truth about its videos: they are listed with <see cref="ProjectStore.ListVideos"/> and a moved file is recorded with
+/// <see cref="ProjectStore.RelocateVideo"/>.</item>
 /// </list>
 /// </summary>
 public sealed class ProjectViewModel : LocalizedObject, IDisposable
@@ -147,7 +147,6 @@ public sealed class ProjectViewModel : LocalizedObject, IDisposable
 
     private readonly IProjectStoreOpener _opener;
     private readonly IRecentProjects _recents;
-    private readonly IBoundVideoPaths _videoPaths;
     private readonly IProjectFilePicker _projectPicker;
     private readonly IFilePicker _videoPicker;
     private readonly ProjectFolderAdvisor _advisor;
@@ -167,7 +166,6 @@ public sealed class ProjectViewModel : LocalizedObject, IDisposable
     /// <summary>Creates the project view model.</summary>
     /// <param name="opener">Creates and opens project files.</param>
     /// <param name="recents">The recent-project list.</param>
-    /// <param name="videoPaths">Where the bound videos are on this computer.</param>
     /// <param name="projectPicker">The project file dialogs.</param>
     /// <param name="videoPicker">The video file dialog (to find a moved video).</param>
     /// <param name="advisor">Offers a folder outside OneDrive.</param>
@@ -175,7 +173,6 @@ public sealed class ProjectViewModel : LocalizedObject, IDisposable
     public ProjectViewModel(
         IProjectStoreOpener opener,
         IRecentProjects recents,
-        IBoundVideoPaths videoPaths,
         IProjectFilePicker projectPicker,
         IFilePicker videoPicker,
         ProjectFolderAdvisor advisor,
@@ -183,7 +180,6 @@ public sealed class ProjectViewModel : LocalizedObject, IDisposable
     {
         _opener = opener ?? throw new ArgumentNullException(nameof(opener));
         _recents = recents ?? throw new ArgumentNullException(nameof(recents));
-        _videoPaths = videoPaths ?? throw new ArgumentNullException(nameof(videoPaths));
         _projectPicker = projectPicker ?? throw new ArgumentNullException(nameof(projectPicker));
         _videoPicker = videoPicker ?? throw new ArgumentNullException(nameof(videoPicker));
         _advisor = advisor ?? throw new ArgumentNullException(nameof(advisor));
@@ -486,7 +482,7 @@ public sealed class ProjectViewModel : LocalizedObject, IDisposable
             }
 
             // Same id: Storage checks the frame-index facts as well (a different index under the same id is refused), then the new place is remembered.
-            var rows = await Task.Run(() => Bind(store, verified, newPath), cts.Token).ConfigureAwait(true);
+            var rows = await Task.Run(() => Relocate(store, verified, newPath), cts.Token).ConfigureAwait(true);
             ShowVideos(rows);
             _status = () => Text[Strings.ProjectRelocated];
             return true;
@@ -642,8 +638,7 @@ public sealed class ProjectViewModel : LocalizedObject, IDisposable
         var store = create ? _opener.Create(path) : _opener.Open(path);
         try
         {
-            var info = store.GetProjectInfo();
-            return (store, LoadVideos(store, info.Id));
+            return (store, LoadVideos(store));
         }
         catch
         {
@@ -652,47 +647,23 @@ public sealed class ProjectViewModel : LocalizedObject, IDisposable
         }
     }
 
-    /// <summary>Runs on a worker thread: binds the verified video (Storage checks its facts), remembers where it is, and lists the project's videos again.</summary>
-    private List<BoundRow> Bind(ProjectStore store, VerifiedVideo verified, string path)
+    /// <summary>Runs on a worker thread: binds the verified video (Storage checks its facts), then lists the project's videos again.</summary>
+    private static List<BoundRow> Bind(ProjectStore store, VerifiedVideo verified, string path)
     {
         store.BindVideo(verified, path, Actor);
-        var projectId = store.GetProjectInfo().Id;
-        try
-        {
-            _videoPaths.Remember(projectId, verified.Id, path);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            // The video is bound in the project (that is what counts); only the memory of where it is on this computer could not be saved. It is listed
-            // with the path Storage holds.
-            return LoadVideos(store, projectId, fallback: (verified.Id, path));
-        }
-
-        return LoadVideos(store, projectId);
+        return LoadVideos(store);
     }
 
-    /// <summary>Runs on a worker thread: the videos this computer knows for the project, each confirmed by Storage.</summary>
-    private List<BoundRow> LoadVideos(ProjectStore store, Guid projectId, (VideoId Id, string Path)? fallback = null)
+    /// <summary>Runs on a worker thread: records the new place of a bound video (Storage checks that it is bound and that the frame index matches), then lists again.</summary>
+    private static List<BoundRow> Relocate(ProjectStore store, VerifiedVideo verified, string newPath)
     {
-        var known = new Dictionary<string, string>(_videoPaths.VideosOf(projectId), StringComparer.Ordinal);
-        if (fallback is { } extra)
-        {
-            known[extra.Id.Hex] = extra.Path;
-        }
-
-        var rows = new List<BoundRow>();
-        foreach (var (hex, path) in known)
-        {
-            if (!VideoId.TryParse(hex, out var id) || store.GetVideo(id) is not { } video)
-            {
-                continue; // Storage is the truth: an index entry it does not know is not listed
-            }
-
-            rows.Add(new BoundRow(video, path, File.Exists(path)));
-        }
-
-        return [.. rows.OrderBy(r => r.Path, StringComparer.OrdinalIgnoreCase)];
+        store.RelocateVideo(verified, newPath, Actor);
+        return LoadVideos(store);
     }
+
+    /// <summary>Runs on a worker thread: the videos bound to the project (the project file is the truth), with whether each file is at its saved path.</summary>
+    private static List<BoundRow> LoadVideos(ProjectStore store) =>
+        [.. store.ListVideos().Select(video => new BoundRow(video, video.OriginalPath, File.Exists(video.OriginalPath))).OrderBy(r => r.Path, StringComparer.OrdinalIgnoreCase)];
 
     private void ShowVideos(List<BoundRow> rows)
     {

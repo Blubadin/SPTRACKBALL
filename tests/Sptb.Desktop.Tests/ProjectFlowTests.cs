@@ -155,22 +155,19 @@ public sealed class ProjectFlowTests : IDisposable
 
         public required RecentProjectsStore Recents { get; init; }
 
-        public required BoundVideoPaths Paths { get; init; }
-
         public required string SuggestedFolder { get; init; }
     }
 
-    private Rig NewRig(RecentProjectsStore? recents = null, BoundVideoPaths? paths = null, SpyOpener? opener = null, IVideoVerifier? verifier = null)
+    private Rig NewRig(RecentProjectsStore? recents = null, SpyOpener? opener = null, IVideoVerifier? verifier = null)
     {
         var suggested = Abs("suggested");
         var pickers = new Pickers();
         var hashing = verifier as HashingVerifier ?? new HashingVerifier();
         var spy = opener ?? new SpyOpener();
         var r = recents ?? new RecentProjectsStore(Abs("recent.json"));
-        var p = paths ?? new BoundVideoPaths(Abs("video-paths.json"));
-        var project = new ProjectViewModel(spy, r, p, pickers, pickers, new ProjectFolderAdvisor(new FakeMachine(), [suggested]), verifier ?? hashing);
+        var project = new ProjectViewModel(spy, r, pickers, pickers, new ProjectFolderAdvisor(new FakeMachine(), [suggested]), verifier ?? hashing);
         _open.Add(project);
-        return new Rig { Project = project, Pick = pickers, Verifier = hashing, Opener = spy, Recents = r, Paths = p, SuggestedFolder = suggested };
+        return new Rig { Project = project, Pick = pickers, Verifier = hashing, Opener = spy, Recents = r, SuggestedFolder = suggested };
     }
 
     private sealed class FakeMachine : IStorageLocationEnvironment
@@ -615,7 +612,7 @@ public sealed class ProjectFlowTests : IDisposable
         firstRun.Project.Dispose();
 
         // "Restart": a new view model and new stores over the same files.
-        var secondRun = NewRig(new RecentProjectsStore(Abs("recent.json")), new BoundVideoPaths(Abs("video-paths.json")));
+        var secondRun = NewRig(new RecentProjectsStore(Abs("recent.json")));
         Assert.Single(secondRun.Project.Recent);
         await secondRun.Project.Recent[0].OpenCommand.ExecuteAsync();
 
@@ -629,19 +626,24 @@ public sealed class ProjectFlowTests : IDisposable
     });
 
     [Fact]
-    public Task A_video_the_project_does_not_have_is_never_listed() => Sta.RunAsync(async () =>
+    public Task The_videos_come_from_the_project_file_alone_with_no_local_memory_of_them() => Sta.RunAsync(async () =>
     {
-        var paths = new BoundVideoPaths(Abs("video-paths.json"));
-        var rig = NewRig(paths: paths);
-        await rig.Project.CreateAsync(Abs("M.sptb"));
-        var projectId = rig.Project.Store!.GetProjectInfo().Id;
-        paths.Remember(projectId, VideoId.Parse(new string('d', 64)), Abs("ghost.mp4")); // an index entry Storage does not know
+        var video = Video("a.mp4", "match video");
+        var first = NewRig();
+        await first.Project.CreateAsync(Abs("M.sptb"));
+        await first.Project.AddVideoAsync(video, shownVideoId: null);
+        await first.Project.CloseAsync();
 
-        await rig.Project.CloseAsync();
-        await rig.Project.OpenAsync(Abs("M.sptb"));
+        // Another "computer": no recent list, nothing written anywhere but the project file itself.
+        var other = NewRig(new RecentProjectsStore(Abs("other-recent.json")));
+        await other.Project.OpenAsync(Abs("M.sptb"));
 
-        Assert.Empty(rig.Project.Videos);
+        var row = Assert.Single(other.Project.Videos);
+        Assert.Equal(IdOf(video), row.VideoIdText);
+        Assert.Equal(video, row.PathText);
+        Assert.False(File.Exists(Abs("video-paths.json")));
     });
+
 
     // ------------------------------------------------------------------ moved video
 
@@ -775,7 +777,7 @@ public sealed class ProjectFlowTests : IDisposable
         var video = new VideoViewModel(player, new DispatcherUiDispatcher(Sta.Dispatcher));
         _open.Add(player);
         _open.Add(video);
-        var noChecker = new ProjectViewModel(new SpyOpener(), rig.Recents, rig.Paths, rig.Pick, rig.Pick, new ProjectFolderAdvisor(new FakeMachine(), [rig.SuggestedFolder]), verifier: null);
+        var noChecker = new ProjectViewModel(new SpyOpener(), rig.Recents, rig.Pick, rig.Pick, new ProjectFolderAdvisor(new FakeMachine(), [rig.SuggestedFolder]), verifier: null);
         _open.Add(noChecker);
         var page = new ImportPageViewModel(player, rig.Pick, video, simulatedPlayer: true, libraryCheck: null, project: noChecker);
         rig.Pick.VideoAnswers.Enqueue(Video("a.mp4", "x"));

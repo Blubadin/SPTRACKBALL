@@ -1,5 +1,4 @@
 using Sptb.Desktop.Project;
-using Sptb.Domain;
 using Sptb.Storage.Sqlite;
 using Xunit;
 
@@ -90,37 +89,6 @@ public sealed class ProjectStoresTests : IDisposable
     {
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         Assert.Equal(Path.Combine(local, "SPTRACKBALL", "recent.json"), RecentProjectsStore.DefaultPath);
-        Assert.Equal(Path.Combine(local, "SPTRACKBALL", "video-paths.json"), BoundVideoPaths.DefaultPath);
-    }
-
-    [Fact]
-    public void Video_paths_are_kept_per_project_and_a_new_path_replaces_the_old()
-    {
-        var index = new BoundVideoPaths(Abs("video-paths.json"));
-        var project1 = Guid.NewGuid();
-        var project2 = Guid.NewGuid();
-        var id = VideoId.Parse(new string('a', 64));
-        Assert.Empty(index.VideosOf(project1));
-
-        index.Remember(project1, id, Abs("one.mp4"));
-        index.Remember(project2, id, Abs("other.mp4"));
-        Assert.Equal(Abs("one.mp4"), new BoundVideoPaths(Abs("video-paths.json")).VideosOf(project1)[id.Hex]);
-        Assert.Equal(Abs("other.mp4"), index.VideosOf(project2)[id.Hex]);
-
-        index.Remember(project1, id, Abs("moved.mp4"));
-        Assert.Single(index.VideosOf(project1));
-        Assert.Equal(Abs("moved.mp4"), index.VideosOf(project1)[id.Hex]);
-    }
-
-    [Fact]
-    public void A_damaged_video_index_is_empty_and_can_be_rewritten()
-    {
-        File.WriteAllText(Abs("video-paths.json"), "\0\0\0");
-        var index = new BoundVideoPaths(Abs("video-paths.json"));
-        var project = Guid.NewGuid();
-        Assert.Empty(index.VideosOf(project));
-        index.Remember(project, VideoId.Parse(new string('b', 64)), Abs("x.mp4"));
-        Assert.Single(index.VideosOf(project));
     }
 
     /// <summary>A machine whose OneDrive is <c>C:\Users\someone\OneDrive</c>; every other folder is local.</summary>

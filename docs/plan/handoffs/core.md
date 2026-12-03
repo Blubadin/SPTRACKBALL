@@ -17,6 +17,22 @@
   - ข้อความใหม่ 51 คีย์ TH+EN, AutomationId ใหม่ทุก control (area ใหม่ `Project`; id ของแถวสร้างจาก builder `ProjectRecent(i)` / `ProjectVideo(i, part)` และขึ้นทะเบียนใน `ReviewedBindings`)
   - `App.CreateProject` ประกอบ: ตัวตรวจเต็มไฟล์มีเฉพาะกับตัวเล่นจริง; Exit ปิดโปรเจกต์ก่อน (คืน lock)
 
+## แก้ตามรีวิว R1 (รอบแก้ commit e65f892 + ตรวจยืนยันรอบหลัง)
+agent ตัวแก้เดิมล่มหลัง commit e65f892 ก่อนรันอะไร รอบนี้ตรวจ diff ทีละข้อ รันเทสต์/verify เอง ไม่มีข้อไหนขาด จึงไม่มีโค้ดเพิ่ม
+1. **recent.json มี null:** `RecentProjectsStore.cs:92` ใช้ `.Select(e => e?.Path).OfType<string>()` · เทสต์ `Null_entries_in_the_recent_file_are_skipped_not_a_crash` (`{"Projects":[null,{"Path":null}]}` ได้ว่าง แล้วเขียนใหม่ได้)
+2. **`SuggestFolder` นอก UI thread:** `ProjectViewModel.cs:351-361` (โปรเจกต์ใหม่), `:377` (เปิดโปรเจกต์), `:754` (ข้อเสนอโฟลเดอร์ตอนถูกปฏิเสธ; `ShowProjectErrorAsync`) ล้วน `Task.Run` · เทสต์ `The_folder_suggestion_runs_off_the_ui_thread_in_every_place_it_is_used`
+3. **ปุ่ม "เปิด" ของแถวตามสถานะ busy ของหน้านำเข้า:** `ProjectViewModel.cs:53` (CanExecute มี `!owner.IsVideoPageBusy`), `:223-226` (`VideoPageBusy`), `ImportPageViewModel.cs:76` (ตั้ง hook), `:245` (return เมื่อ busy), เทียบ id เฉพาะเมื่อ `_path == row.PathText` · เทสต์ `A_row_cannot_open_its_video_while_the_import_page_is_busy_opening_a_file`, `A_cancelled_open_of_a_row_does_not_judge_the_file_that_was_already_shown`
+4. **เปิดเสร็จหลัง Dispose:** `ProjectViewModel.cs:626` ปิด store ที่เพิ่งเปิดแล้ว return; `CloseAsync` (`:414`) ตั้ง `_store = null` ก่อน dispose (`:417-420`) · เทสต์ `A_project_that_finishes_opening_after_the_view_model_was_disposed_is_closed`
+5. **เทสต์ thread ครอบ Bind/Relocate/ListVideos:** hook `StorageCallObserver` (`ProjectViewModel.cs:223`, เรียกที่ `:668 :684 :692 :700 :419`) · เทสต์ `Every_storage_call_of_the_view_model_runs_off_the_ui_thread` (Create/Open/Bind/Relocate/ListVideos/Dispose)
+
+ผลรอบนี้ (ทั้งหมดรันจริง บนเครื่องบลู ใน worktree t31 ที่ commit e65f892):
+| คำสั่ง | ผล |
+|---|---|
+| `dotnet test tests/Sptb.Desktop.Tests -c Release` | PASS 209/209 |
+| `dotnet test tests/Sptb.Storage.Tests -c Release` | PASS 67/67 |
+| `scripts/verify.ps1` (ถือ `.verify-lock` แล้วคืน) | PASS: Build Debug+Release 0 warning/0 error; Foundation 3/3, Desktop 209/209, Storage 67/67, Media 101 ผ่าน + 2 ข้าม (ช้า ต้องตั้ง SPTB_MEDIA_SLOW_TESTS=1) จาก 103 |
+| UI Automation บน exe จริง (acceptance ข้อ 2-4) หลังแก้รอบนี้ | NOT RUN: รอบนี้ไม่ได้รันซ้ำ ผลเดิมในตารางด้านบนเป็นของก่อนแก้ตามรีวิว (แก้ครั้งนี้แตะเฉพาะ logic เบื้องหลังที่เทสต์หน่วยครอบแล้ว) |
+
 ## ไฟล์ที่เปลี่ยน
 - `src/Sptb.Media/Playback/FfmpegVideoPlayer.cs`
 - `src/Sptb.Desktop/Project/{RecentProjectsStore,ProjectServices,ProjectViewModel}.cs` (ใหม่), `Pages/ProjectPanel.xaml(.cs)` (ใหม่), `Pages/ImportPage.xaml`, `Pages/ImportPageViewModel.cs`, `Shell/ShellViewModel.cs`, `Shell/AutomationIds.cs`, `App.xaml.cs`, `Resources/Strings.cs`, `Strings.resx`, `Strings.th.resx`

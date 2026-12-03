@@ -84,7 +84,13 @@ class TestParse:
             lambda c: c.update(frames={"start": 10, "end": 5}),
             lambda c: c.update(frames={"start": -1, "end": None}),
             lambda c: c.update(checkpoint_every=0),
-            lambda c: c["team"].update(enabled=True),
+            lambda c: c["team"].update(enabled="yes"),
+            lambda c: c["team"].update(references=[1, 2]),
+            lambda c: c["team"].update(references={"a": {"kit": [1, 2]}}),
+            lambda c: c["team"].update(references={"a": {"kit": [1, 2, 300]}}),
+            lambda c: c["team"].update(references={"a": {"kit": [1, 2, 3], "shorts": [1, 2, 3]}}),
+            lambda c: c["team"].update(references={"c": {"kit": [1, 2, 3]}}),
+            lambda c: c["team"].update(references={"referee": [[0, 0]]}),
         ],
     )
     def test_invalid_values_are_usage_errors(self, mutate) -> None:
@@ -156,3 +162,25 @@ class TestBatch:
     def test_integer_batch(self) -> None:
         b = resolve_batch(4, num_regions=8, has_dynamic_variant=True)
         assert b.batch_size == 4 and b.onnx_variant == "dynamic_batch"
+
+
+class TestTeamConfig:
+    def test_enabled_without_references(self) -> None:
+        raw = copy.deepcopy(EXAMPLE)
+        raw["team"] = {"enabled": True, "references": None}
+        cfg = parse_config(raw)
+        assert cfg.team_enabled is True and cfg.team_references is None
+
+    def test_references_are_validated_and_normalised(self) -> None:
+        raw = copy.deepcopy(EXAMPLE)
+        raw["team"] = {
+            "enabled": True,
+            "references": {"a": {"kit": [250, 250, 250], "goalkeeper": [200, 0, 0]}, "referee": [[0, 0, 0], [10, 10, 10]]},
+        }
+        cfg = parse_config(raw)
+        assert cfg.team_references == {
+            "a": {"kit": [250, 250, 250], "goalkeeper": [200, 0, 0]},
+            "b": None,
+            "referee": [[0, 0, 0], [10, 10, 10]],
+        }
+        assert cfg.as_dict()["team"]["references"] == cfg.team_references

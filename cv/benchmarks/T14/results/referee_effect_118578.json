@@ -1,0 +1,37 @@
+{
+  "before": {
+    "precision": 0.902611,
+    "recall": 0.923795,
+    "tp": 121941,
+    "fp": 13157,
+    "fn": 10059,
+    "boxes": 135098
+  },
+  "after_referee_removed": {
+    "precision": 0.967508,
+    "recall": 0.902545,
+    "tp": 119136,
+    "fp": 4001,
+    "fn": 12864,
+    "boxes": 123137
+  },
+  "after_referee_and_other_removed": {
+    "precision": 0.967508,
+    "recall": 0.902545,
+    "tp": 119136,
+    "fp": 4001,
+    "fn": 12864,
+    "boxes": 123137
+  },
+  "delta_precision": 0.064897,
+  "delta_recall": -0.02125,
+  "referee_tracks": 11,
+  "roles": {
+    "player": 127,
+    "goalkeeper": 9,
+    "referee": 11,
+    "other": 25,
+    "unknown": 103
+  },
+  "clip": "118578"
+}

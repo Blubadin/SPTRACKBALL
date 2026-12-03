@@ -112,6 +112,39 @@ class RunConfig:
         }
 
 
+def _rgb(section: str, value: Any) -> list[int]:
+    if not isinstance(value, (list, tuple)) or len(value) != 3:
+        raise usage(f"{section} must be [r, g, b], got {value!r}")
+    return [_int(section, "channel", v, 0, 255) for v in value]
+
+
+def _parse_team_references(raw: Any) -> dict[str, Any] | None:
+    """cv-io-v1 section 2 `team.references`: human-picked colours (RGB 0..255), or null to let CV cluster alone."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise usage("team.references must be null or an object")
+    _check_keys("team.references", raw, {"a", "b", "referee"})
+    out: dict[str, Any] = {"a": None, "b": None, "referee": []}
+    for team in ("a", "b"):
+        side = raw.get(team)
+        if side is None:
+            continue
+        if not isinstance(side, dict):
+            raise usage(f"team.references.{team} must be an object")
+        _check_keys(f"team.references.{team}", side, {"kit", "goalkeeper"})
+        out[team] = {
+            "kit": None if side.get("kit") is None else _rgb(f"team.references.{team}.kit", side["kit"]),
+            "goalkeeper": None if side.get("goalkeeper") is None else _rgb(f"team.references.{team}.goalkeeper", side["goalkeeper"]),
+        }
+    refs = raw.get("referee")
+    if refs is not None:
+        if not isinstance(refs, list):
+            raise usage("team.references.referee must be null or a list of [r, g, b]")
+        out["referee"] = [_rgb("team.references.referee", c) for c in refs]
+    return out
+
+
 def parse_config(raw: Any) -> RunConfig:
     """Validate a config.json object; any problem is a `usage` error (exit 64)."""
     if not isinstance(raw, dict):
@@ -181,8 +214,7 @@ def parse_config(raw: Any) -> RunConfig:
     team_enabled = team.get("enabled", False)
     if not isinstance(team_enabled, bool):
         raise usage("team.enabled must be true or false")
-    if team_enabled:
-        raise usage("team.enabled=true is not implemented by this CV version (team classification is task T14)")
+    team_references = _parse_team_references(team.get("references"))
 
     frames = raw.get("frames", DEFAULTS["frames"])
     if not isinstance(frames, dict):
@@ -200,7 +232,7 @@ def parse_config(raw: Any) -> RunConfig:
         tracker=tracker,
         pitch_polygon=polygon,
         team_enabled=team_enabled,
-        team_references=team.get("references"),
+        team_references=team_references,
         frames_start=start,
         frames_end=end,
         checkpoint_every=_int("config", "checkpoint_every", raw.get("checkpoint_every", DEFAULTS["checkpoint_every"]), 1),

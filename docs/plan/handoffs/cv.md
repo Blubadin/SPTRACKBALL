@@ -1,5 +1,32 @@
 # Handoffs — lane cv (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-03 — T14 — WIP — paused at 08:45 (Claude Sonnet 5.5 sub-agent)
+
+**WIP — paused at 08:45 (ยังไม่พร้อมให้ตรวจ T14)**
+
+## ทำแล้ว
+- `cv/src/sptb_cv/team/` (features, accumulate, classify, table): สีเสื้อเป็น median HSV-circle (ตัดสินใจ) + LAB (คอลัมน์ output) บนหน้าต่าง y 20-80% x ตัด 20% ของกรอบ, ตัดหญ้าด้วยหน้ากาก HSV; KMeans(seed 0) 2 ทีม + กลุ่มสีพิเศษ -> goalkeeper/referee/other/unknown; สีอ้างอิงจากคน (`team.references`) ชนะผลอัตโนมัติ
+- ต่อเข้า `sptb_cv run` (`cvio/config.py`, `cvio/runner.py`: เปิด `team.enabled`, ตัวสะสมสีอยู่ใน checkpoint, เขียน `teams/part-00000.parquet` ตอนจบ/ยกเลิก, manifest บันทึก params)
+- เทสต์: test_team_classify (16), test_team_features (11), test_cvio_config (+team), test_cli_team (6, รันผ่านก่อนแก้กฎกรรมการรอบสุดท้าย; ต้องรันซ้ำ)
+- เลือก HSV แทน LAB: บน 117093 (ติดป้ายเอง, ตามแทร็กตรวจจับ) decided accuracy 91.7% vs 84.0%; ภูมิภาคกรอบ y20-80% ดีกว่า "ครึ่งบน" ของแคปซูลบนคลิปจูน 3 คลิป
+- รันเต็ม CLI (team on, DML) แล้วที่ `C:\SPTRACKBALL\datauns\T14	eam_{117093,118578,132877}` (ใช้โค้ดจำแนกรุ่นเก่า; state ใน checkpoint ใช้จำแนกซ้ำออฟไลน์ได้ด้วย `referee_effect.py --reclassify`)
+- สคริปต์ benchmark: `cv/benchmarks/T14/` (common, tune_features, referee_effect, make_label_sheets)
+
+## ผลล่าสุด (acceptance 2, จำแนกซ้ำออฟไลน์ด้วยกฎปัจจุบัน, in_pitch, IoU 0.5)
+- 118578: P 0.9026->0.9035, R 0.9238->0.9238 (referee 1 แทร็ก)
+- 132877: P/R ไม่เปลี่ยนเมื่อตัด referee (0 แทร็ก); ตัด referee+other: P 0.9105->0.9375, R เท่าเดิม
+- กฎ referee เข้มมาก (referee_min_vote 0.9): ก่อนเข้มขึ้น 118578 ได้ P +0.046 แต่ R -0.014 เพราะแทร็กกรรมการสลับ id ไปติดผู้เล่น (หางแทร็ก ~30%)
+
+## ยังไม่ทำ
+1. เลือก `referee_min_vote` บน 117093 ด้วย `referee_effect.py --reclassify --param referee_min_vote=...` (รัน 117093 เสร็จแล้ว)
+2. รัน CLI ซ้ำ 3 คลิปด้วยโค้ดสุดท้าย (~30 นาที ขนาน) แล้ววัด acceptance 2 จริง; รัน `pytest cv/tests` ทั้งหมด (โดยเฉพาะ test_cli_team, test_cli_run)
+3. acceptance 3: `make_label_sheets.py --run ... --clip 118578|132877 --reports C:\SPTRACKBALL\dataeports\T14 --n 80` แล้วรอคนติดป้าย (ยังไม่ได้สร้าง; ห้ามติดป้ายเอง)
+4. acceptance 4 บนข้อมูลจริง (เทสต์ CLI ครอบคลุมคลิปเล็กบน CPU แล้ว)
+5. รายงานเต็ม (Write ปฏิเสธไฟล์ .md) + handoff ฉบับเต็ม
+
+## Next step ที่แน่นอน
+รัน `referee_effect.py --run C:\SPTRACKBALL\datauns\T14	eam_117093 --clip 117093 --reclassify --param referee_min_vote=0.9` (และ 0.75/0.6) เพื่อเลือกค่า แล้วทำข้อ 2
+
 # Handoff — 2026-12-02 — T16b (ข้อมูลบอล + ค่าฐานการหาบอล) — Claude sub-agent (Opus 5.5)
 
 **พร้อมให้ Claude ตรวจ T16b แบบ "ครบเท่าที่ทำได้": ข้อมูลบอลสำหรับวัดยังไม่มี (GSR ไม่มีบอล) จึงยังวัด recall/FP ไม่ได้ ต้องให้บลูตัดสินขั้นถัดไป**

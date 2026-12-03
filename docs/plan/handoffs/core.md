@@ -1,5 +1,73 @@
 # Handoffs — lane core (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-03 — T15 — Claude Sonnet 5.5
+
+## ทำแล้ว
+- **`Sptb.CvHost`** (library ล้วน ไม่มี NuGet ใหม่; อ้างอิง `Sptb.Domain` + `Sptb.Storage`):
+  - `CvPythonLocator`: `SPTB_CV_PYTHON` (ตั้งแล้วแต่ไม่มีไฟล์ = error ไม่ถอยไปใช้ตัวอื่นเงียบ ๆ) → `<app>\cv\python.exe` → `C:\SPTRACKBALL\cv\.venv\Scripts\python.exe` ไม่เจอ = `CV-PYTHON-NOT-FOUND` พร้อมรายการที่ลอง
+  - `CvRunLayout`: `%LOCALAPPDATA%\SPTRACKBALL\cv-runs\<projectId>\<runId>\` มี `out\` (`--out`), `config.json`, `stderr.log` (นอก `out\`)
+  - `CvRunner.Start/RunAsync` + `CvRun` (`Completion`, `Cancel()`, `DisposeAsync()`): เรียก `python -m sptb_cv run --video --out --config --device [--resume]` โดยตั้ง cwd = โฟลเดอร์ run (กัน `-m` ไปหยิบโมดูลจาก cwd) และ `PYTHONIOENCODING/PYTHONUTF8`; ส่ง env เพิ่มได้ผ่าน `ExtraEnvironment` (เช่น `PYTHONPATH` ของ dev)
+  - **Job Object ต่อ 1 run** (`CvJob`, KILL_ON_JOB_CLOSE; ลอกแนวจาก v2 `ChildProcessJob.cs` ใส่ที่มาที่หัวไฟล์): ฆ่าทั้งต้นไม้ด้วย `TerminateJobObject` ตอนค้าง/ยกเลิกไม่ทัน และเมื่อโปรเซสแอปตายด้วยเหตุใดก็ตาม OS ปิด handle แล้วฆ่า python ทั้งหมด ถ้าใส่ job ไม่สำเร็จ = ไม่รัน (`CV-START-FAILED`) เพราะ CV อาจรอดแอป
+  - event ชัดเจน: `CvStarted`, `CvProgress` (รวม `hash`/`index`), `CvWarning`, `CvCompleted`, `CvCancelled`, `CvFailed` + `CvProtocolError` (บรรทัดเสีย รายงานแล้วข้าม ไม่ทำให้ล้ม) + `CvStalled`; ส่งตามลำดับผ่าน `IProgress<CvEvent>` (callback ที่โยน exception ไม่ทำให้ตัวคุมล้ม)
+  - **ค้าง:** ไม่มีข้อความที่ถูกต้องเกิน 30 วินาที (ตั้งได้ `StallTimeout`) → ฆ่าทั้ง job → `Stalled`
+  - **ยกเลิก:** ส่งบรรทัด `cancel` ทาง stdin (ถ้า stdin พังจะสร้างไฟล์ `<out>\cancel`) รอ 10 วินาที (`CancelGrace`) ไม่จบ → ฆ่าทั้ง job → `CancelTimedOut`
+  - รหัสออก → `CvRunOutcomeKind`: 0+completed=`Completed`, 0 ไม่มี completed=`Crashed(no_terminal_message)`, 1=`Failed`, 2=`Cancelled`, 64=`UsageError`, อื่น ๆ=`Crashed(exit_code)`; `CvRunResult.IsImportable` = Completed/Cancelled เท่านั้น
+  - `CvImporter.ImportAsync` เรียก `ProjectStore.ImportCvRunAsync` ผ่าน `Task.Run` (นอก UI thread/sync context) แล้วแปลง `StorageException` เป็น `CvImportStatus.Rejected` พร้อมรหัส `ST-*` (run ที่ไม่ใช่ completed/cancelled ไม่ถูกส่งให้ Storage); `CvPipeline.RunAndImportAsync` = รันแล้วนำเข้า (token ยกเลิกหยุดเฉพาะตัวรัน; ผลที่ยกเลิกแล้วยังถูกนำเข้าเฉพาะช่วงที่ทำ)
+  - `CvHostErrorText.Thai/English` สำหรับรหัส host และรหัส `failed` ของ CV (ให้ Desktop เอาไปใส่ resx)
+- **เทสต์** `tests/Sptb.CvHost.Tests` (55 ตัว): parser/locator/layout, **Python ปลอม** (`FakeCv\sptb_cv\__main__.py` เรียกด้วย `-m sptb_cv` จริง คุมด้วย env `SPTB_FAKE_SCENARIO`) ครอบคลุม ลำดับข้อความ / ค้าง / ยกเลิก (รหัส 2 ภายใน 10 วิ) / ยกเลิกไม่เชื่อฟัง / 64 / 1 / บรรทัดเสีย 7 แบบ / crash + log นอก out / exit 0 ไม่มี completed / argv + config + env / resume / request ผิด; `HostHelper` (โปรเซสโฮสต์จริง ถูกเทสต์ฆ่าด้วย TerminateProcess แล้วตรวจว่าไม่มี python เหลือ); เทสต์ import กับ Storage จริง; เทสต์ CV จริง 2 ตัว (opt-in)
+
+## ไฟล์ที่เปลี่ยน
+- `src/Sptb.CvHost/**` (csproj เพิ่ม ProjectReference → Storage, `AllowUnsafeBlocks` เพราะ LibraryImport generator, `packages.lock.json`; ไฟล์ใหม่ `CvPythonLocator/CvRunLayout/CvEvents/CvMessageParser/CvRunRequest/CvRunResult/CvRunner/CvRun/CvJob/CvImporter/CvHostErrors.cs`)
+- `tests/Sptb.CvHost.Tests/**` (ใหม่ รวม `HostHelper/` และ `FakeCv/`), `SPTRACKBALL.slnx`
+- `tests/Sptb.Foundation.Tests/BoundaryTests.cs` (CvHost อ้าง Storage ได้; เพิ่ม `Sptb.CvHost.Tests` ในรายการที่ห้ามมีแพ็กเกจนอกชุดมาตรฐาน)
+- `src/Sptb.Desktop/packages.lock.json` และ `tests/Sptb.Desktop.Tests/packages.lock.json` (**นอกรายการที่อนุญาต** บรรทัดละ 1 จุด: CvHost อ้าง Storage ทำให้ lock ของโปรเจกต์ที่อ้าง CvHost ต้องมี `Sptb.Storage` ในรายการ dependency ของ `sptb.cvhost`; ถ้าไม่แก้ `--locked-mode` ล้ม; ไม่ได้แตะโค้ด Desktop)
+- `docs/plan/handoffs/core.md`
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| red ก่อน: stub `CvRun/CvImporter` โยน NotImplemented แล้วรัน `dotnet test tests/Sptb.CvHost.Tests` | เครื่องบลู Win11 | FAIL 27 / PASS 26 (26 ตัวที่ผ่านคือ parser/locator/layout ที่เขียนโค้ดไว้ก่อนเทสต์ ดูด้านล่าง) |
+| หลังเขียนโค้ด: เทสต์ CvHost (Debug) | เครื่องบลู | PASS 53/53 (10 วินาที) |
+| `powershell -NoProfile -File scripts/verify.ps1` (worktree t15) | เครื่องบลู | PASS: restore locked, Debug 0 warning, Release 0 warning, Foundation 3/3, Desktop 165/165, CvHost 53 ผ่าน + 2 SKIPPED (CV จริง opt-in), Storage 60/60, Media 97 ผ่าน + 2 SKIPPED (6 นาที 12 วินาที), log `%TEMP%\sptb-verify-20261203-210941.log` |
+| mutation: ให้ `TryAssign` ไม่ใส่ job จริง แล้วรัน KillTests + เทสต์ dispose | เครื่องบลู | FAIL ทั้ง 2 ตัวตามคาด ("process ... is still running") แล้วคืนโค้ด → PASS; ล้าง python กำพร้าของ mutation แล้ว (เฉพาะ PID ที่เทสต์รายงาน) |
+| mutation: locator ถอยไปตัวอื่นเมื่อ env ตั้งแต่ไฟล์ไม่มี / parser ไม่ตรวจชนิด number | เครื่องบลู | FAIL 3 ตัวตามคาด แล้วคืนโค้ด |
+| เทสต์ CV จริง `SPTB_CVHOST_REAL_TESTS=1` (CPU, yolox-s, คลิป 60 เฟรม, python `C:\SPTRACKBALL_WT\t03\cv\.venv\Scripts\python.exe`, `PYTHONPATH=C:\SPTRACKBALL\cv\src`) | เครื่องบลู | PASS ทั้ง 2 ตัว (รันทีละตัว): (1) รัน→นำเข้า = 17 แทร็ก 923 จุด 52 วินาที; (2) ยกเลิกที่เฟรม 17 → นำเข้าเฉพาะช่วงนั้น → `--resume` เริ่มที่เฟรม 17 → completed → นำเข้า (2 CvRun, 17 แทร็ก) 40 วินาที |
+| เทสต์ CV จริง ตอน `verify.ps1` (ไม่ตั้ง env) | – | SKIPPED 2 ตัว (opt-in; เหตุผลขึ้นใน output) |
+
+## เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 `verify.ps1` ผ่าน | ทำแล้ว | ดูตาราง (0 warning ทั้ง Debug และ Release) |
+| 2 เทสต์สคริปต์ปลอมทุกกรณี | ทำแล้ว | `RunnerFakeTests`: `A_run_reports_its_messages_in_contract_order_and_completes`, `A_silent_process_is_declared_stalled_and_the_whole_tree_is_killed`, `Cancel_makes_the_process_stop_with_exit_code_2_within_ten_seconds` (ใช้ grace 10 วิจริง), `A_process_that_ignores_cancel_is_killed_after_the_grace_time`, `Exit_code_64_is_a_usage_error...`, `Bad_lines_are_reported_as_errors_and_skipped...` |
+| 3 ฆ่าโปรเซสเทสต์แล้วไม่มี python เหลือ | ทำแล้ว | `KillTests.Killing_the_host_process_leaves_no_python_process_behind` (ฆ่าโฮสต์ด้วย TerminateProcess ตรวจ PID ของ launcher + python + ลูกหลาน ทุกตัวหายภายใน 15 วิ) + `A_process_the_test_disposes_while_running...`; mutation ยืนยันว่าเทสต์นี้จับได้ |
+| 4 เทสต์ CV จริง (opt-in) | ทำแล้ว (รันด้วยมือ) | ดูแถว "เทสต์ CV จริง" ในตาราง; ใน `verify.ps1` ปกติเป็น SKIPPED |
+
+## ข้อที่ต่างจากแคปซูล / สิ่งที่ Claude ควรดู
+- **Red-first ไม่ครบ:** `CvPythonLocator`, `CvMessageParser`, `CvRunLayout` เขียนโค้ดก่อนเทสต์ (ส่วน process/import ทำ red จริง) ชดเชยด้วย mutation check 2 จุด (ด้านบน)
+- **`CvHost` อ้าง `Sptb.Storage`:** กฎเดิมให้ไลบรารีอ้างได้แค่ Domain แต่ `ImportCvRunAsync` อยู่ใน Storage แคปซูลอนุญาตให้แก้ BoundaryTests "เฉพาะส่วนที่จำเป็น" จึงแก้ให้ CvHost อ้าง Storage ได้ (กราฟยังไม่วน) ทางเลือกอื่นคือให้ Desktop ต่อสายผ่าน interface ซึ่งไม่ทำเพราะต้องแตะ Desktop
+- **`VerifiedVideo` ในเทสต์สร้างด้วย reflection** (`TestVerified.Create`): ctor เป็น internal และ `Sptb.Domain` ให้ InternalsVisibleTo แค่ Media/Storage.Tests (แก้ Domain ไม่อยู่ในไฟล์ที่อนุญาต) และ T31 ยังไม่ได้ทำตัวสร้างใน Media ใน production ไม่มีโค้ดแบบนี้ เทสต์ CV จริงคำนวณ id/ดัชนีเฟรม/จำนวนเฟรมที่ decode ด้วย `FfmpegVideoPlayer` ของแอปเอง (อิสระจาก CV) แล้วค่อยนำเข้า
+- `AllowUnsafeBlocks=true` ใน CvHost.csproj เพราะ LibraryImport source generator สร้างโค้ด unsafe (โค้ดที่เขียนเองไม่มี unsafe)
+- `config.json` ส่งเป็นข้อความ JSON (`CvRunRequest.ConfigJson`) host ตรวจแค่ว่าเป็น JSON object ส่วนการตรวจค่าให้ฝั่ง Python (ยังไม่มี builder ค่าตั้งแบบมีชนิด: T15-UI/T31 ตัดสินใจ)
+- ข้อความ `unknown type` (JSON ถูกแต่ type ไม่รู้จัก) ถูกข้ามเงียบ ๆ และนับเป็นสัญญาณว่ายังมีชีวิต (ตามสัญญา v1.x ที่เพิ่มข้อความได้) แต่บรรทัดเสียไม่นับเป็นสัญญาณชีวิต
+
+## ความเสี่ยงที่ยังเปิดอยู่
+- **ช่วงแข่งก่อนใส่ Job:** `Process.Start` ไม่สร้างแบบ suspended จึงมีช่องว่างสั้น ๆ ระหว่างสร้างโปรเซสกับ `AssignProcessToJobObject` ถ้า python (หรือ venv launcher ซึ่งเปิด python จริงเป็นลูก) เปิดลูกก่อนถึงตอนนั้นลูกจะหลุด job; เทสต์ที่รัน (venv launcher + ลูกหลาน 3 ชั้นในเทสต์ฆ่า) ไม่พบหลุด แต่ไม่ได้ทดสอบซ้ำจำนวนมาก (ถ้าต้องการแน่นอน 100%: ใช้ `CreateProcess` + `CREATE_SUSPENDED` เอง)
+- venv launcher ทำให้ `CvRun.ProcessId` เป็น PID ของ launcher ไม่ใช่ PID ของ python จริง (ใช้เพื่อวินิจฉัยเท่านั้น)
+- การวัด RAM/เวลา ของ `ImportCvRunAsync` กับผลครึ่งเกม (ค้างจาก T06 S4): NOT RUN (วัดแค่คลิป 60 เฟรม)
+- `DisposeAsync` ระหว่างรัน = ฆ่าทั้ง job (ผลเป็น `Crashed`/`disposed`) ผลในโฟลเดอร์ out ไม่น่าเชื่อถือแต่ resume ได้ถ้า CV เขียน checkpoint ไว้ (CV ตัดสินเองตอน `--resume`)
+- ไม่ได้ทดสอบกับ GPU (DirectML/CUDA) เพราะแคปซูลกำหนด CPU
+
+## Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี (CvHost ไม่มี PackageReference; Parquet.Net/SQLite มากับ Storage ที่มีในตารางแล้ว)
+
+## คำถามถึง Claude/บลู
+- ต้องการให้ `ConfigJson` มี builder แบบมีชนิดใน `Sptb.CvHost` หรือให้ T15-UI ประกอบเอง?
+
+## งานถัดไปที่ทำได้
+1. T15-UI: ปุ่มรัน CV จากหน้าตรวจแทร็ก ใช้ `CvPipeline.RunAndImportAsync` + `CvHostErrorText`
+2. T31: ตัวสร้าง `VerifiedVideo` ใน `Sptb.Media` แล้วเอา reflection ออกจาก `TestVerified`
+
+
 # Handoff — 2026-12-02 — T06 — Claude Opus 5.5
 
 ## แก้ตามรีวิวแยก (รอบ 2, commit ต่อจาก bf30241)

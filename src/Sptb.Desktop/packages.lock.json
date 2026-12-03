@@ -98,7 +98,8 @@
       "sptb.cvhost": {
         "type": "Project",
         "dependencies": {
-          "Sptb.Domain": "[1.0.0, )"
+          "Sptb.Domain": "[1.0.0, )",
+          "Sptb.Storage": "[1.0.0, )"
         }
       },
       "sptb.domain": {

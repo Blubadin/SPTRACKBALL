@@ -1,5 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Only because the LibraryImport source generator (kernel32 Job Object calls in CvJob.cs) emits unsafe code; our own sources contain none. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
   <ItemGroup>
+    <!-- ImportCvRunAsync lives in Sptb.Storage (T15: the host imports a finished run). No NuGet package of its own. -->
     <ProjectReference Include="..\Sptb.Domain\Sptb.Domain.csproj" />
+    <ProjectReference Include="..\Sptb.Storage\Sptb.Storage.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sptb.CvHost.Tests" />
   </ItemGroup>
 </Project>

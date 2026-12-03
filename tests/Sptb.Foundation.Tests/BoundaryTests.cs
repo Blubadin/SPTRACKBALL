@@ -70,7 +70,9 @@ public sealed class BoundaryTests
                 else
                 {
                     Assert.Contains(name, DomainPeers);
-                    Assert.Equal(["Sptb.Domain"], references);
+                    // T15: the CV host imports a finished run through ProjectStore.ImportCvRunAsync, so it may also reference Sptb.Storage.
+                    var allowedReferences = name == "Sptb.CvHost" ? new[] { "Sptb.Domain", "Sptb.Storage" } : ["Sptb.Domain"];
+                    Assert.Equal(allowedReferences, references.OrderBy(x => x, StringComparer.Ordinal));
                 }
             }
         }
@@ -104,7 +106,7 @@ public sealed class BoundaryTests
             }
 
             var packages = GetPackageReferences(project);
-            if (name is "Sptb.Foundation.Tests" or "Sptb.Media.Tests" or WpfTestProject)
+            if (name is "Sptb.Foundation.Tests" or "Sptb.Media.Tests" or "Sptb.CvHost.Tests" or WpfTestProject)
             {
                 Assert.Equal(AllowedTestPackages.OrderBy(x => x, StringComparer.Ordinal), packages.OrderBy(x => x, StringComparer.Ordinal));
             }

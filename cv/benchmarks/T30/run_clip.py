@@ -99,6 +99,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--detect-stride", type=int, default=1)
     ap.add_argument("--camera-params", default="", help="JSON overrides of CameraParams")
     ap.add_argument("--team", action="store_true")
+    ap.add_argument("--resume", action="store_true", help="continue a run that was stopped (same config)")
     ap.add_argument("--summary-only", action="store_true")
     args = ap.parse_args(argv)
     if args.summary_only:
@@ -111,6 +112,8 @@ def main(argv: list[str] | None = None) -> int:
     env = dict(os.environ, PYTHONPATH=str(SRC) + os.pathsep + os.environ.get("PYTHONPATH", ""), PYTHONIOENCODING="utf-8")
     cmd = [sys.executable, "-m", "sptb_cv", "run", "--video", str(CLIPS / f"{args.clip}.mp4"), "--out", str(args.out),
            "--config", str(cfg_path), "--device", args.device]
+    if args.resume:
+        cmd.append("--resume")
     rc = subprocess.run(cmd, env=env, stdout=subprocess.DEVNULL).returncode
     print("exit", rc)
     print(json.dumps(summarise(args.out), indent=2))

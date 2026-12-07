@@ -106,7 +106,7 @@ public sealed class BoundaryTests
             }
 
             var packages = GetPackageReferences(project);
-            if (name is "Sptb.Foundation.Tests" or "Sptb.Media.Tests" or "Sptb.CvHost.Tests" or WpfTestProject)
+            if (name is "Sptb.Foundation.Tests" or "Sptb.Media.Tests" or "Sptb.CvHost.Tests" or "Sptb.Input.Tests" or WpfTestProject)
             {
                 Assert.Equal(AllowedTestPackages.OrderBy(x => x, StringComparer.Ordinal), packages.OrderBy(x => x, StringComparer.Ordinal));
             }

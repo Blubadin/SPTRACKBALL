@@ -231,51 +231,63 @@ public sealed partial class ProjectStore
 
     // ------------------------------------------------------------------ templates
 
-    /// <summary>Inserts or replaces a template and replaces its button list.</summary>
+    /// <summary>
+    /// Inserts or replaces a template and replaces its button list. A built-in template id (Basic, Standard, Research) is refused with
+    /// <see cref="StorageErrorCodes.InvalidValue"/>: built-ins are put in by <see cref="EnsureBuiltInTemplates"/> and edited as a Custom copy by
+    /// <see cref="SaveTemplateEdit"/>.
+    /// </summary>
     public void SaveTemplate(CodeTemplate template, IReadOnlyList<CodeButton> buttons, string actor)
     {
         ArgumentNullException.ThrowIfNull(template);
         ArgumentNullException.ThrowIfNull(buttons);
         RequireActor(actor);
+        if (BuiltInTemplates.IsBuiltInId(template.Id))
+            throw new StorageException(StorageErrorCodes.InvalidValue, "A built-in template cannot be overwritten; edit it with SaveTemplateEdit, which saves a Custom copy.");
         if (buttons.Any(b => b.TemplateId != template.Id))
             throw new StorageException(StorageErrorCodes.InvalidValue, "Every button must belong to the template being saved.");
-        var id = Sql.Id(template.Id);
         _db.Write((c, t) =>
         {
-            var before = Snapshot(c, t, "code_templates", "id", id);
-            Upsert(c, t, "code_templates", ["id"], new Cols
-            {
-                ["id"] = id,
-                ["name"] = template.Name,
-                ["level"] = template.Level.ToString(),
-                ["version"] = template.Version,
-            });
-            Sql.Exec(c, t, "delete from code_buttons where template_id = $p0", id);
-            foreach (var b in buttons)
-            {
-                Upsert(c, t, "code_buttons", ["template_id", "code"], new Cols
-                {
-                    ["template_id"] = id,
-                    ["code"] = b.Code,
-                    ["label_th"] = b.LabelTh,
-                    ["label_en"] = b.LabelEn,
-                    ["kind"] = b.Kind.ToString(),
-                    ["lead_ms"] = b.LeadMs,
-                    ["lag_ms"] = b.LagMs,
-                    ["requires_location"] = b.RequiresLocation ? 1L : 0L,
-                    ["allows_end_location"] = b.AllowsEndLocation ? 1L : 0L,
-                    ["outcomes_json"] = Json(b.Outcomes),
-                    ["descriptors_json"] = Json(b.Descriptors),
-                    ["spadl_type"] = Sql.Value(b.SpadlType),
-                    ["spadl_type_unk"] = Sql.Unk(b.SpadlType),
-                    ["hotkey"] = b.Hotkey,
-                    ["pad_binding"] = b.PadBinding,
-                });
-            }
-
-            Audit(c, t, actor, "SaveTemplate", Guid.NewGuid(), null, id, before, Snapshot(c, t, "code_templates", "id", id));
+            SaveTemplateCore(c, t, template, buttons, actor, "SaveTemplate");
             return 0;
         });
+    }
+
+    /// <summary>Writes a template and its buttons (in list order, which is the panel order) and one audit row, inside the caller's transaction.</summary>
+    private void SaveTemplateCore(SqliteConnection c, SqliteTransaction t, CodeTemplate template, IReadOnlyList<CodeButton> buttons, string actor, string command)
+    {
+        var id = Sql.Id(template.Id);
+        var before = Snapshot(c, t, "code_templates", "id", id);
+        Upsert(c, t, "code_templates", ["id"], new Cols
+        {
+            ["id"] = id,
+            ["name"] = template.Name,
+            ["level"] = template.Level.ToString(),
+            ["version"] = template.Version,
+        });
+        Sql.Exec(c, t, "delete from code_buttons where template_id = $p0", id);
+        foreach (var b in buttons)
+        {
+            Upsert(c, t, "code_buttons", ["template_id", "code"], new Cols
+            {
+                ["template_id"] = id,
+                ["code"] = b.Code,
+                ["label_th"] = b.LabelTh,
+                ["label_en"] = b.LabelEn,
+                ["kind"] = b.Kind.ToString(),
+                ["lead_ms"] = b.LeadMs,
+                ["lag_ms"] = b.LagMs,
+                ["requires_location"] = b.RequiresLocation ? 1L : 0L,
+                ["allows_end_location"] = b.AllowsEndLocation ? 1L : 0L,
+                ["outcomes_json"] = Json(b.Outcomes),
+                ["descriptors_json"] = Json(b.Descriptors),
+                ["spadl_type"] = Sql.Value(b.SpadlType),
+                ["spadl_type_unk"] = Sql.Unk(b.SpadlType),
+                ["hotkey"] = b.Hotkey,
+                ["pad_binding"] = b.PadBinding,
+            });
+        }
+
+        Audit(c, t, actor, command, Guid.NewGuid(), null, id, before, Snapshot(c, t, "code_templates", "id", id));
     }
 
     /// <summary>A template, or null.</summary>
@@ -288,9 +300,12 @@ public sealed partial class ProjectStore
             Version = (int)r.Long("version"),
         }).SingleOrDefault());
 
-    /// <summary>Buttons of a template.</summary>
+    /// <summary>
+    /// Buttons of a template in the order they were saved (the panel order). NOTE: this order depends on SQLite's <c>rowid</c> (no schema change in T08a);
+    /// a rewrite such as <c>VACUUM</c> is not promised to keep it. T08 adds a position column with a migration and then this must order by it.
+    /// </summary>
     public IReadOnlyList<CodeButton> ListButtons(Guid templateId) => _db.Read((c, t) =>
-        Sql.Query(c, t, "select * from code_buttons where template_id = $p0 order by code", Sql.Id(templateId)).Select(r => new CodeButton
+        Sql.Query(c, t, "select * from code_buttons where template_id = $p0 order by rowid", Sql.Id(templateId)).Select(r => new CodeButton
         {
             TemplateId = r.Guid("template_id"),
             Code = r.Str("code"),

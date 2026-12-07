@@ -13,6 +13,7 @@
     <Project Path="tests/Sptb.CvHost.Tests/Sptb.CvHost.Tests.csproj" />
     <Project Path="tests/Sptb.Desktop.Tests/Sptb.Desktop.Tests.csproj" />
     <Project Path="tests/Sptb.Foundation.Tests/Sptb.Foundation.Tests.csproj" />
+    <Project Path="tests/Sptb.Input.Tests/Sptb.Input.Tests.csproj" />
     <Project Path="tests/Sptb.Media.Tests/Sptb.Media.Tests.csproj" />
     <Project Path="tests/Sptb.Storage.Tests/FaultHelper/Sptb.Storage.FaultHelper.csproj" />
     <Project Path="tests/Sptb.Storage.Tests/Sptb.Storage.Tests.csproj" />

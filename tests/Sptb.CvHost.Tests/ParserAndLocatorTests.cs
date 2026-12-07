@@ -164,7 +164,7 @@ public sealed class LocatorAndLayoutTests
         foreach (var code in new[]
                  {
                      "usage", "model_hash_mismatch", "decode_error", "frame_count_mismatch", "vfr_not_supported", "rotated_video_not_supported", "resume_mismatch", "internal",
-                     CvHostErrorCodes.PythonNotFound, CvHostErrorCodes.BadRequest, CvHostErrorCodes.StartFailed,
+                     CvHostErrorCodes.PythonNotFound, CvHostErrorCodes.BadRequest, CvHostErrorCodes.StartFailed, CvHostErrorCodes.Io, CvHostErrorCodes.BadConfig, CvHostErrorCodes.VfrNotSupported,
                  })
         {
             Assert.False(string.IsNullOrWhiteSpace(CvHostErrorText.Thai(code)), code);

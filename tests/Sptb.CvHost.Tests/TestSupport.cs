@@ -105,12 +105,12 @@ internal static class TestVerified
     /// InternalsVisibleTo does not include this assembly (Domain is outside T15's allowed files), so the tests go through reflection. Production code
     /// never does this; T31 adds the real builder in Sptb.Media.
     /// </summary>
-    public static VerifiedVideo Create(VideoId id, int width, int height, long frames, string ptsSha256, long? decodedFrames)
+    public static VerifiedVideo Create(VideoId id, int width, int height, long frames, string ptsSha256, long? decodedFrames, bool isConstantFrameRate = true)
     {
         var constructor = typeof(VerifiedVideo).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single(c => c.GetParameters().Length == 12);
         return (VerifiedVideo)constructor.Invoke(
         [
-            id, width, height, frames, ptsSha256, 1, 12800, 25, 1, true, TimeSpan.FromSeconds(frames / 25.0).Ticks,
+            id, width, height, frames, ptsSha256, 1, 12800, 25, 1, isConstantFrameRate, TimeSpan.FromSeconds(frames / 25.0).Ticks,
             decodedFrames is { } d ? Known.Of(d) : Known.Unknown<long>(UnknownReason.NotObserved),
         ]);
     }

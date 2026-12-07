@@ -16,6 +16,12 @@ public static class CvHostErrorCodes
 
     /// <summary>A file system error (I/O or access denied) in the host itself, for example while the import reads the run folder or the project file.</summary>
     public const string Io = "CV-HOST-IO";
+
+    /// <summary>A value in the typed CV config cannot be written (not finite, frame range outside the video, relative path, and so on).</summary>
+    public const string BadConfig = "CV-BAD-CONFIG";
+
+    /// <summary>The video has a variable frame rate (VFR); the CV only accepts constant frame rate (cv-io-v1 §3), so the app refuses before writing a config.</summary>
+    public const string VfrNotSupported = "CV-VFR-NOT-SUPPORTED";
 }
 
 /// <summary>A failure of the CV host before the CV process was running. Carries a <see cref="Code"/> (<see cref="CvHostErrorCodes"/>).</summary>
@@ -46,6 +52,8 @@ public static class CvHostErrorText
         CvHostErrorCodes.BadRequest => "ค่าที่ส่งให้ตัว CV ไม่ถูกต้อง (ที่อยู่ไฟล์ต้องเป็นแบบเต็ม และไฟล์วิดีโอต้องมีอยู่จริง)",
         CvHostErrorCodes.StartFailed => "เริ่มโปรเซส CV ไม่สำเร็จ",
         CvHostErrorCodes.Io => "อ่านหรือเขียนไฟล์ไม่สำเร็จ (ไฟล์ถูกใช้งานอยู่ ไม่มีสิทธิ์ หรือดิสก์มีปัญหา) ไม่ได้นำผลเข้าโปรเจกต์",
+        CvHostErrorCodes.BadConfig => "ค่าตั้งของงาน CV ไม่ถูกต้อง (เช่น ช่วงเฟรมอยู่นอกวิดีโอ หรือค่าตัวเลขใช้ไม่ได้) ยังไม่ได้เริ่มงาน",
+        CvHostErrorCodes.VfrNotSupported => "วิดีโอนี้เฟรมเรตไม่คงที่ (VFR) จึงรัน CV ไม่ได้ ต้องแปลงเป็นเฟรมเรตคงที่ (CFR) ก่อน ยังไม่ได้เริ่มงาน",
         "usage" => "ค่าตั้งของงาน CV ไม่ถูกต้อง",
         "model_hash_mismatch" => "ไฟล์โมเดลไม่ตรงกับที่ลงทะเบียนไว้ (hash ไม่ตรง)",
         "decode_error" => "อ่านวิดีโอไม่ได้ระหว่างวิเคราะห์ (เฟรมเสีย)",
@@ -64,6 +72,8 @@ public static class CvHostErrorText
         CvHostErrorCodes.BadRequest => "The CV request is invalid (paths must be absolute and the video file must exist).",
         CvHostErrorCodes.StartFailed => "The CV process could not be started.",
         CvHostErrorCodes.Io => "A file could not be read or written (in use, access denied or a disk problem); the result was not imported into the project.",
+        CvHostErrorCodes.BadConfig => "A CV run setting is invalid (for example a frame range outside the video, or an unusable number). The run was not started.",
+        CvHostErrorCodes.VfrNotSupported => "This video has a variable frame rate (VFR), so CV cannot run on it; convert it to a constant frame rate (CFR) first. The run was not started.",
         "usage" => "The CV run settings are invalid.",
         "model_hash_mismatch" => "A model file does not match the registered hash.",
         "decode_error" => "The video could not be decoded during the analysis (damaged frame).",

@@ -1,5 +1,93 @@
 # Handoffs — lane core (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-03 — T31 (Project flow: สร้าง/เปิด/บันทึกโปรเจกต์ + นำเข้าวิดีโอ) — Claude Sonnet 5.5
+
+## ทำแล้ว
+- **Media (`FfmpegVideoPlayer.cs`):** เพิ่ม `Task<VerifiedVideo> CreateVerifiedVideoAsync(IProgress<double>?, CancellationToken)` เรียก `VerifyVideoIdAsync` (hash ไฟล์ทั้งไฟล์; `VideoIdMismatchException` ออกไปตามเดิม) แล้ว `VerifyDecodedFrameCountAsync` แล้วสร้าง `VerifiedVideo` จาก `Info` + `DecodedFrameCount = Known.Of(จำนวนที่ decode จริง)` แถบความคืบหน้าเดียว: 0–0.5 = hash, 0.5–1 = นับเฟรม (ไม่ย้อนกลับ จบที่ 1) ถ้ามีไฟล์อื่นถูกเปิดระหว่างตรวจ → `InvalidOperationException`
+- **Desktop (โฟลเดอร์ใหม่ `src/Sptb.Desktop/Project/`):**
+  - `RecentProjectsStore` → `%LOCALAPPDATA%\SPTRACKBALL\recent.json` (สูงสุด 10, ซ้ำ = ย้ายขึ้นบน, ไฟล์เสีย = ว่าง, เขียนไฟล์ชั่วคราว + flush + `File.Move(overwrite)` แบบ atomic)
+  - `ProjectViewModel`: ใหม่ / เปิด / ปิด / รายการล่าสุด / เพิ่มวิดีโอ / ชี้ไฟล์ที่ย้าย / ยกเลิก ทุกการเรียก `ProjectStore` (Create, Open, GetProjectInfo, GetVideo, BindVideo, Dispose) ทำใน `Task.Run` ไม่แตะ UI thread (มีเทสต์ตรวจ thread ของ Create/Open)
+  - **path ใน OneDrive/เครือข่าย:** ใช้ `StorageException` ของ T06 (ตรวจก่อนสร้างไฟล์ใด ๆ) แล้วแสดงข้อความไทย/อังกฤษ (ข้อความใน resx ตรงกับ `StorageErrorText` ทุกตัวอักษร มีเทสต์กันเพี้ยน) พร้อมปุ่ม "สร้างในโฟลเดอร์ที่แนะนำ" (`ProjectFolderAdvisor` เลือกโฟลเดอร์แรกที่ policy บอกว่า Local จาก `Documents\SPTRACKBALL Projects` → `%USERPROFILE%\SPTRACKBALL Projects` → `C:\SPTRACKBALL\projects`)
+  - `ST-LOCKED` → ข้อความไทย/อังกฤษ; `ST-MISSING` → ข้อความ + ลบออกจากรายการล่าสุด; `Location.Kind == Unknown` → แสดงคำเตือน (ตามที่ handoff T06 ขอ)
+  - **หน้านำเข้า:** ส่วนโปรเจกต์ (`ProjectPanel`) + ปุ่ม "เพิ่มเข้าโปรเจกต์" + คำอธิบายว่าทำไมกดไม่ได้ (ยังไม่เลือกไฟล์ / ยังไม่เปิดโปรเจกต์ / ตัวเล่นทดสอบ / อยู่ในโปรเจกต์แล้ว) แถบความคืบหน้ารวม + ข้อความบอกขั้น ("อ่านไฟล์ทั้งไฟล์เพื่อหารหัสวิดีโอ: n%" → "กำลังนับเฟรมทุกเฟรม: n%") + ปุ่มยกเลิก
+  - ตัวตรวจ (`FfmpegVideoVerifier`) ใช้ **ตัวเล่นของมันเอง** (FrameCache 32 MiB) ไม่รบกวนวิดีโอที่แสดงอยู่ และเทียบ id ที่ตรวจเต็มไฟล์กับ id ที่หน้าแสดง ถ้าไม่ตรง = ไม่ผูก
+  - **VFR:** ผูกได้ แต่แสดงคำเตือนไทย/อังกฤษ "CV จะไม่รับไฟล์นี้" ทั้งตอนเพิ่มและในรายการ
+  - **เปิดโปรเจกต์เดิม:** แสดงรายการวิดีโอ (ขนาด fps จำนวนเฟรม CFR/VFR, path, VideoId เต็ม, พบไฟล์/ไม่พบ) ปุ่ม "เปิด" เปิดในตัวเล่นแล้ว**เทียบ id ของตัวเล่นกับ id ที่ผูกไว้** ไม่ตรง = ไม่แสดงภาพ + ข้อความ; ไฟล์ย้ายที่ → "ชี้ไฟล์…" → ตรวจเต็มไฟล์ → รับเมื่อ VideoId ตรง (และ `BindVideo` ตรวจ index facts ซ้ำ) ไม่ตรง = ปฏิเสธ ไม่บันทึกอะไร
+  - แถบสถานะแสดงชื่อโปรเจกต์ (เปลี่ยนตามภาษา); `Status_NoProject` เปลี่ยนจาก "(T06)" เป็น "No project open / ยังไม่ได้เปิดโปรเจกต์"; `Import_Hint` ตัดข้อความ "T06" ออก
+  - ข้อความใหม่ 51 คีย์ TH+EN, AutomationId ใหม่ทุก control (area ใหม่ `Project`; id ของแถวสร้างจาก builder `ProjectRecent(i)` / `ProjectVideo(i, part)` และขึ้นทะเบียนใน `ReviewedBindings`)
+  - `App.CreateProject` ประกอบ: ตัวตรวจเต็มไฟล์มีเฉพาะกับตัวเล่นจริง; Exit ปิดโปรเจกต์ก่อน (คืน lock)
+
+## แก้ตามรีวิว R1 (รอบแก้ commit e65f892 + ตรวจยืนยันรอบหลัง)
+agent ตัวแก้เดิมล่มหลัง commit e65f892 ก่อนรันอะไร รอบนี้ตรวจ diff ทีละข้อ รันเทสต์/verify เอง ไม่มีข้อไหนขาด จึงไม่มีโค้ดเพิ่ม
+1. **recent.json มี null:** `RecentProjectsStore.cs:92` ใช้ `.Select(e => e?.Path).OfType<string>()` · เทสต์ `Null_entries_in_the_recent_file_are_skipped_not_a_crash` (`{"Projects":[null,{"Path":null}]}` ได้ว่าง แล้วเขียนใหม่ได้)
+2. **`SuggestFolder` นอก UI thread:** `ProjectViewModel.cs:351-361` (โปรเจกต์ใหม่), `:377` (เปิดโปรเจกต์), `:754` (ข้อเสนอโฟลเดอร์ตอนถูกปฏิเสธ; `ShowProjectErrorAsync`) ล้วน `Task.Run` · เทสต์ `The_folder_suggestion_runs_off_the_ui_thread_in_every_place_it_is_used`
+3. **ปุ่ม "เปิด" ของแถวตามสถานะ busy ของหน้านำเข้า:** `ProjectViewModel.cs:53` (CanExecute มี `!owner.IsVideoPageBusy`), `:223-226` (`VideoPageBusy`), `ImportPageViewModel.cs:76` (ตั้ง hook), `:245` (return เมื่อ busy), เทียบ id เฉพาะเมื่อ `_path == row.PathText` · เทสต์ `A_row_cannot_open_its_video_while_the_import_page_is_busy_opening_a_file`, `A_cancelled_open_of_a_row_does_not_judge_the_file_that_was_already_shown`
+4. **เปิดเสร็จหลัง Dispose:** `ProjectViewModel.cs:626` ปิด store ที่เพิ่งเปิดแล้ว return; `CloseAsync` (`:414`) ตั้ง `_store = null` ก่อน dispose (`:417-420`) · เทสต์ `A_project_that_finishes_opening_after_the_view_model_was_disposed_is_closed`
+5. **เทสต์ thread ครอบ Bind/Relocate/ListVideos:** hook `StorageCallObserver` (`ProjectViewModel.cs:223`, เรียกที่ `:668 :684 :692 :700 :419`) · เทสต์ `Every_storage_call_of_the_view_model_runs_off_the_ui_thread` (Create/Open/Bind/Relocate/ListVideos/Dispose)
+
+ผลรอบนี้ (ทั้งหมดรันจริง บนเครื่องบลู ใน worktree t31 ที่ commit e65f892):
+| คำสั่ง | ผล |
+|---|---|
+| `dotnet test tests/Sptb.Desktop.Tests -c Release` | PASS 209/209 |
+| `dotnet test tests/Sptb.Storage.Tests -c Release` | PASS 67/67 |
+| `scripts/verify.ps1` (ถือ `.verify-lock` แล้วคืน) | PASS: Build Debug+Release 0 warning/0 error; Foundation 3/3, Desktop 209/209, Storage 67/67, Media 101 ผ่าน + 2 ข้าม (ช้า ต้องตั้ง SPTB_MEDIA_SLOW_TESTS=1) จาก 103 |
+| UI Automation บน exe จริง (acceptance ข้อ 2-4) หลังแก้รอบนี้ | NOT RUN: รอบนี้ไม่ได้รันซ้ำ ผลเดิมในตารางด้านบนเป็นของก่อนแก้ตามรีวิว (แก้ครั้งนี้แตะเฉพาะ logic เบื้องหลังที่เทสต์หน่วยครอบแล้ว) |
+
+## ไฟล์ที่เปลี่ยน
+- `src/Sptb.Media/Playback/FfmpegVideoPlayer.cs`
+- `src/Sptb.Desktop/Project/{RecentProjectsStore,ProjectServices,ProjectViewModel}.cs` (ใหม่), `Pages/ProjectPanel.xaml(.cs)` (ใหม่), `Pages/ImportPage.xaml`, `Pages/ImportPageViewModel.cs`, `Shell/ShellViewModel.cs`, `Shell/AutomationIds.cs`, `App.xaml.cs`, `Resources/Strings.cs`, `Strings.resx`, `Strings.th.resx`
+- `tests/Sptb.Media.Tests/CreateVerifiedVideoTests.cs` (ใหม่), `tests/Sptb.Desktop.Tests/ProjectFlowTests.cs`, `ProjectStoresTests.cs` (ใหม่), `AutomationIdPolicyTests.cs`
+- `docs/plan/handoffs/core.md`
+- `src/Sptb.Storage/ProjectStore.Videos.cs` (ใหม่), `src/Sptb.Storage/StorageErrors.cs` (เพิ่ม 1 โค้ด + ข้อความ), `tests/Sptb.Storage.Tests/VideoTests.cs` (ใหม่) — ขยายขอบเขตตามคำสั่งของ Claude
+- ไม่มี packages.lock.json เปลี่ยน, ไม่มี dependency ใหม่, ไม่มี schema เปลี่ยน
+
+## ข้อที่ต่างจากแคปซูล (ต้องให้ Claude/บลูตัดสิน)
+1. **(แก้แล้วตามคำตัดสินของ Claude) Storage ขาด API 2 อย่าง:** ไฟล์โปรเจกต์ต้องเป็นแหล่งความจริง จึงเพิ่มใน `ProjectStore` (ไฟล์ใหม่ `ProjectStore.Videos.cs`, ไม่เปลี่ยน schema): `ListVideos()` (เรียงตาม video_id) และ `RelocateVideo(VerifiedVideo, newPath, actor)` (แก้เฉพาะ `original_path`, ตรวจ frame index เดิม, audit ใน transaction เดียว, id ที่ยังไม่ผูก = `ST-RELOCATE-UNBOUND` ใหม่ใน `StorageErrorCodes` + ข้อความไทย/อังกฤษใน `StorageErrorText`, path เดิมซ้ำ = ไม่ทำอะไร) ลบ `BoundVideoPaths`/`IBoundVideoPaths`/`video-paths.json` ออกแล้ว; `ProjectViewModel` ใช้ API ใหม่ทั้งรายการและการย้ายไฟล์ (ไม่มีดัชนีต่อเครื่องอีก)
+2. `VerifyVideoIdAsync` รับพารามิเตอร์ที่ไม่บังคับ `IProgress<double>? progress = null` เพิ่ม (แคปซูลให้เพิ่ม "เมธอดเดียว") เพื่อให้แสดงความคืบหน้าระหว่าง hash ได้ตามข้อกำหนด; ผู้เรียกเดิมไม่ต้องแก้
+3. โฟลเดอร์ที่แนะนำ: บนเครื่องบลู `Documents` อยู่ใน OneDrive อยู่แล้ว (`Documents\SPTRACKBALL Projects` จึงถูกข้าม) ระบบเลยเสนอ `C:\Users\sport\SPTRACKBALL Projects` และ**สร้างโฟลเดอร์ที่แนะนำเปล่า ๆ ตอนกด "โปรเจกต์ใหม่"** เพื่อให้ dialog เริ่มที่นั่น (ไม่ให้เริ่มใน OneDrive)
+4. Red-first: เทสต์ทั้งหมดเขียนก่อนโค้ด (build ล้มด้วย CS0246/CS1061 = red ก่อน) ไม่ได้รันแบบ "ล้มด้วยเหตุผลของ logic" ทีละตัว ชดเชยด้วย mutation check: ปิดการเทียบ VideoId ตอนย้ายไฟล์ + การเทียบ id ที่หน้าแสดง → `A_different_file_in_place_of_the_moved_one_is_refused...` และ `A_file_that_changed_since_it_was_shown_is_not_bound` ล้ม แล้วคืนโค้ด → ผ่าน
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| `scripts/verify.ps1` (worktree t31; รอบสุดท้ายหลังแก้ตามคำสั่ง Storage; ถือ `.verify-lock`; log `C:\SPTRACKBALL\data\reports\T31\verify.log`) | เครื่องบลู Win11 | PASS: restore locked, Debug 0 warning/0 error, Release 0 warning/0 error; Foundation 3/3, Storage 67/67 (เดิม 60), Desktop 203/203, Media 101 ผ่าน + 2 ข้าม (ช้า ต้องตั้ง SPTB_MEDIA_SLOW_TESTS=1) จาก 103 |
+| `dotnet test tests\Sptb.Media.Tests --filter CreateVerifiedVideoTests` (จริง: cfr-bframes, vfr, edit-list) | เครื่องบลู | PASS 4/4: ข้อเท็จจริงของ VerifiedVideo ตรงกับ `VideoInfo`, decode count = จำนวนเฟรมใน index, progress ไม่ย้อนกลับ มี 0.5 และจบ 1.0, VFR ตั้ง `IsConstantFrameRate=false`, id ที่ reuse ผิดโยน `VideoIdMismatchException`, cancel หยุดได้ |
+| `dotnet test tests\Sptb.Desktop.Tests --filter ProjectFlowTests\|ProjectStoresTests` (Storage จริงบนไฟล์ชั่วคราวใน %TEMP%) | เครื่องบลู | PASS 38/38 (รวม: ปฏิเสธ OneDrive **จริงของเครื่อง** `C:\Users\sport\OneDrive`, ไฟล์ย้าย รับเมื่อ id ตรง/ปฏิเสธเมื่อไม่ตรง ผ่าน `RelocateVideo`, รายการวิดีโอมาจากไฟล์โปรเจกต์อย่างเดียว, thread ของ Storage, ภาษาไทย/อังกฤษ, ปิดแล้วเปิดใหม่) |
+| `dotnet test tests\Sptb.Storage.Tests --filter VideoTests` (เขียนก่อนโค้ด: build ล้ม CS1061/CS0117 ก่อน) | เครื่องบลู | PASS 7/7: `ListVideos` ว่าง/เรียงตาม id/ไม่ซ้ำ/อยู่หลังเปิดใหม่; `RelocateVideo` แก้เฉพาะ path (record ที่เหลือเท่าเดิม) อยู่หลังเปิดใหม่ มีแถว audit `RelocateVideo` (before/after path) ใน transaction เดียว, path เดิมซ้ำ = ไม่แก้ไม่ audit, id ที่ยังไม่ผูก = `ST-RELOCATE-UNBOUND` (มีข้อความไทย/อังกฤษ) ไม่เปลี่ยนอะไร, id เดิมแต่ frame index ต่าง = `ST-VIDEO-MISMATCH`, อาร์กิวเมนต์ว่าง |
+| mutation check (ดูข้อ 4 ด้านบน) | เครื่องบลู | ล้ม 2 ตัวตามคาด แล้วคืนโค้ดผ่านครบ |
+| UI Automation บน `SPTRACKBALL.exe` Release จริง `data\reports\T31\t31-capture.ps1` (dialog ด้วย WM_CHAR + BM_CLICK ทาง handle ไม่ใช้คีย์บอร์ด/เมาส์) | เครื่องบลู | PASS ทั้ง 3 ชุด (รันซ้ำบน exe ที่ build หลังเปลี่ยนไปใช้ ListVideos/RelocateVideo (ถือ .verify-lock)): ดู `uia-run.log` และผลสรุป `ACCEPTANCE 2/3/4 RESULT` ในไฟล์นั้น; ระหว่างทำมีรันล้มก่อนหน้า 4 ครั้งจากสคริปต์ (save dialog ต้องพิมพ์ชื่อไฟล์ด้วย WM_CHAR) ไม่ใช่จากแอป |
+| pytest (CV) | – | NOT RUN: งานนี้ไม่แตะ Python |
+| โปรเจกต์บนไดรฟ์เครือข่ายจริง | – | NOT RUN: ไม่มีไดรฟ์เครือข่าย (ครอบคลุมด้วยเทสต์ fake `ST-NETWORK-PATH` และเทสต์ policy ของ T06) |
+| วิดีโอยาว (แมตช์ 45 นาที) ผูกเข้าโปรเจกต์ | – | NOT RUN: ใช้ cfr-bframes 15,000 เฟรม 1080p = 19.5 s (hash เสร็จเร็ว นับเฟรมเป็นส่วนใหญ่) แมตช์เต็มจะนานตามสัดส่วน (นาที) |
+
+ภาพและ log: `C:\SPTRACKBALL\data\reports\T31\` (`t31-1…t31-9-*.png`, `uia-run.log`, `t31-capture.ps1`)
+
+## เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 `scripts/verify.ps1` ผ่าน | ทำแล้ว | ตารางด้านบน |
+| 2 สร้างโปรเจกต์ → นำเข้า `cfr-bframes.mp4` → ปิด → เปิดใหม่ วิดีโอยังอยู่ VideoId ตรง | ทำแล้ว (UIA บน exe จริง) | ภาพ `t31-1…t31-4`; log: เพิ่มวิดีโอ 15,000 เฟรม 19.5 s (แถบ: อ่านไฟล์ทั้งไฟล์ → นับเฟรม 1–95%), ปิดแอป (exit 0) เปิดใหม่ เลือก `Derby` จากรายการล่าสุด → `Project.Video.Row0.VideoId` = `9cce0a6a…ed6ae9` ตรงกับตอนเพิ่ม และกับ `Import.Info.VideoId` หลังกด `เปิด` (Tag page เฟรม 0 ไม่มี error) |
+| 3 ย้ายไฟล์: ตรงรับ / ไม่ตรงปฏิเสธ | ทำแล้ว (UIA บน exe จริง + เทสต์หน่วย) | ภาพ `t31-5…t31-7`; ย้ายไฟล์ → แถวขึ้น 'ไม่พบไฟล์' + ปุ่มชี้ไฟล์; ชี้ `vfr.mp4` (คนละวิดีโอ) → REFUSED ข้อความ 'ไฟล์นั้นไม่ใช่วิดีโอเดียวกัน…' path เดิม ยังมี 1 แถว; ชี้ไฟล์ที่ย้าย → ACCEPTED id เดิม path ใหม่ 'พบไฟล์'; เปิดแอปใหม่ path ใหม่ยังอยู่ |
+| 4 path ใน OneDrive ปฏิเสธพร้อมข้อความไทย+อังกฤษ | ทำแล้ว (UIA บน exe จริง + เทสต์หน่วย) | ภาพ `t31-8` (อังกฤษ) `t31-9` (ไทย): `C:\Users\sport\OneDrive\sptb-t31-uia-refused.sptb` ถูกปฏิเสธ ไม่มีโปรเจกต์ ไม่มีไฟล์/.lock ใน OneDrive มีข้อเสนอ `C:\Users\sport\SPTRACKBALL Projects` กดแล้วสร้างได้ (ไฟล์ทดสอบถูกลบหลังรัน) |
+
+## Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี
+
+## ความเสี่ยงที่ยังเปิดอยู่
+- ปุ่ม "เปิด" วิดีโอที่ผูกไว้เทียบ id ที่ตัวเล่นรายงาน (hash เต็มครั้งแรก; ครั้งต่อไปไฟล์เดิมไม่เปลี่ยนใช้ fingerprint เดิมตาม T05m) ไม่ hash ใหม่ทั้งไฟล์ทุกครั้ง; การตรวจเต็มไฟล์ทำเฉพาะตอนเพิ่มและตอนชี้ไฟล์ที่ย้าย
+- ระหว่างตรวจเต็มไฟล์ (นาทีสำหรับแมตช์ยาว) ปุ่มโปรเจกต์ทั้งหมดถูกล็อก ยกเลิกได้ด้วยปุ่ม "ยกเลิก"
+- `ProjectViewModel.Store` เปิดให้หน้าอื่น (T07/T08) ใช้ ต้องเรียกนอก UI thread เอง (ตามหมายเหตุ T06)
+- UI Automation ต้องใช้ WM_CHAR กับช่องชื่อไฟล์ของ **save dialog** (WM_SETTEXT อย่างเดียว dialog ละเลยและบันทึกด้วยชื่อเริ่มต้น) — บันทึกไว้ใน `t31-capture.ps1`
+
+## คำถามถึง Claude/บลู
+- ไม่มีคำถามค้างสำหรับ T31 (ข้อ 1 เดิมเรื่องดัชนี path ถูกแก้แล้ว: ใช้ Storage API)
+
+## งานถัดไปที่ทำได้
+1. ให้ Claude (Opus, R1) ตรวจ T31 แล้วบลูสั่ง merge (ลำดับ merge: T31 → T15 → …; ไฟล์ที่ชนกับ T15/T07/T08: `Strings.resx`, `Strings.th.resx`, `Strings.cs`, `AutomationIds.cs`)
+2. T07 ตั้งแมตช์ใช้ `ProjectViewModel.Store` และ `IsOpen`/`PropertyChanged` ได้เลย
+
+---
+
 # Handoff — 2026-12-03 — T15 (แก้ตามรีวิวแยก) — Claude Sonnet 5.5
 
 ## แก้แล้ว (commit ต่อจาก f885687)
@@ -86,6 +174,7 @@
 1. T15-UI: ปุ่มรัน CV จากหน้าตรวจแทร็ก ใช้ `CvPipeline.RunAndImportAsync` + `CvHostErrorText`
 2. T31: ตัวสร้าง `VerifiedVideo` ใน `Sptb.Media` แล้วเอา reflection ออกจาก `TestVerified`
 
+---
 
 # Handoff — 2026-12-02 — T06 — Claude Opus 5.5
 

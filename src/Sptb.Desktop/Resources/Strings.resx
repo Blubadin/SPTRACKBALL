@@ -61,7 +61,7 @@
     <value>Project: {0}</value>
   </data>
   <data name="Status_NoProject" xml:space="preserve">
-    <value>No project yet (T06)</value>
+    <value>No project open</value>
   </data>
   <data name="Status_Frame" xml:space="preserve">
     <value>Frame {0}</value>
@@ -91,7 +91,7 @@
     <value>Import video</value>
   </data>
   <data name="Import_Hint" xml:space="preserve">
-    <value>Choose a video file to read its size, frame rate, frame count and video ID. Saving it into a project comes with T06.</value>
+    <value>Choose a video file to read its size, frame rate, frame count and video ID. Then add it to the open project: its whole file is checked first.</value>
   </data>
   <data name="Import_Choose" xml:space="preserve">
     <value>Choose video file…</value>
@@ -251,5 +251,158 @@
   </data>
   <data name="Import_Value_VideoIdUnknown" xml:space="preserve">
     <value>UNKNOWN (this player does not say)</value>
+  </data>
+  <data name="Project_Title" xml:space="preserve">
+    <value>Project</value>
+  </data>
+  <data name="Project_Hint" xml:space="preserve">
+    <value>A project is one .sptb file. It holds the videos you add, the match set-up and every tag. Keep it on this computer, not in OneDrive.</value>
+  </data>
+  <data name="Project_New" xml:space="preserve">
+    <value>New project…</value>
+  </data>
+  <data name="Project_Open" xml:space="preserve">
+    <value>Open project…</value>
+  </data>
+  <data name="Project_Close" xml:space="preserve">
+    <value>Close project</value>
+  </data>
+  <data name="Project_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Project_Label_Name" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="Project_Label_File" xml:space="preserve">
+    <value>File</value>
+  </data>
+  <data name="Project_Recent" xml:space="preserve">
+    <value>Recent projects</value>
+  </data>
+  <data name="Project_RecentNone" xml:space="preserve">
+    <value>No recent projects yet.</value>
+  </data>
+  <data name="Project_Creating" xml:space="preserve">
+    <value>Creating the project…</value>
+  </data>
+  <data name="Project_Opening" xml:space="preserve">
+    <value>Opening the project…</value>
+  </data>
+  <data name="Project_Created" xml:space="preserve">
+    <value>Project created and open.</value>
+  </data>
+  <data name="Project_Opened" xml:space="preserve">
+    <value>Project open.</value>
+  </data>
+  <data name="Project_Closed" xml:space="preserve">
+    <value>Project closed.</value>
+  </data>
+  <data name="Project_Cancelled" xml:space="preserve">
+    <value>Cancelled. Nothing was saved.</value>
+  </data>
+  <data name="Project_Dialog_NewTitle" xml:space="preserve">
+    <value>New project</value>
+  </data>
+  <data name="Project_Dialog_OpenTitle" xml:space="preserve">
+    <value>Open project</value>
+  </data>
+  <data name="Project_Dialog_LocateTitle" xml:space="preserve">
+    <value>Find the moved video</value>
+  </data>
+  <data name="Project_Dialog_Filter" xml:space="preserve">
+    <value>SPTRACKBALL project (*.sptb)|*.sptb|All files|*.*</value>
+  </data>
+  <data name="Project_DefaultFileName" xml:space="preserve">
+    <value>New match</value>
+  </data>
+  <data name="Project_Error_SyncFolder" xml:space="preserve">
+    <value>The project file cannot be kept in a cloud-sync folder (OneDrive, Dropbox, Google Drive). Syncing while the app writes can corrupt the file and lose tagging work. Move the project to a local folder that is not synced, for example C:\SPTRACKBALL\projects.</value>
+  </data>
+  <data name="Project_Error_NetworkPath" xml:space="preserve">
+    <value>The project file cannot be kept on a network drive. If the network drops while the app writes, the file can be corrupted and tagging work lost. Move the project to a drive of this computer.</value>
+  </data>
+  <data name="Project_Error_Locked" xml:space="preserve">
+    <value>This project is already open in another SPTRACKBALL window. Close it there first, then open it again.</value>
+  </data>
+  <data name="Project_Error_Missing" xml:space="preserve">
+    <value>The project file was not found. It may have been moved or deleted.</value>
+  </data>
+  <data name="Project_Error_Exists" xml:space="preserve">
+    <value>A project with that name already exists in that folder. Choose another name.</value>
+  </data>
+  <data name="Project_Error_Generic" xml:space="preserve">
+    <value>The project could not be created or opened. Nothing was changed.</value>
+  </data>
+  <data name="Project_Suggestion" xml:space="preserve">
+    <value>Suggested folder, outside OneDrive: {0}</value>
+  </data>
+  <data name="Project_UseSuggested" xml:space="preserve">
+    <value>Create it in the suggested folder</value>
+  </data>
+  <data name="Project_LocationUnknown" xml:space="preserve">
+    <value>Warning: the program could not tell whether this project's folder is synced to the cloud or on a network ({0}). Keep projects in a normal local folder.</value>
+  </data>
+  <data name="Project_Videos" xml:space="preserve">
+    <value>Videos in this project</value>
+  </data>
+  <data name="Project_NoVideos" xml:space="preserve">
+    <value>No video added yet. Choose a video file below and press Add to project.</value>
+  </data>
+  <data name="Project_Add" xml:space="preserve">
+    <value>Add to project</value>
+  </data>
+  <data name="Project_Add_NeedsFile" xml:space="preserve">
+    <value>Choose a video file first.</value>
+  </data>
+  <data name="Project_Add_NeedsProject" xml:space="preserve">
+    <value>Create or open a project first, then add this video.</value>
+  </data>
+  <data name="Project_Add_NotAvailable" xml:space="preserve">
+    <value>Adding videos is not available with the test player (it cannot check a whole file).</value>
+  </data>
+  <data name="Project_Add_Already" xml:space="preserve">
+    <value>This video is already in the project.</value>
+  </data>
+  <data name="Project_Checking" xml:space="preserve">
+    <value>Checking the video: the whole file is read to get its ID, then every frame is counted. A long match can take a while.</value>
+  </data>
+  <data name="Project_Check_Hashing" xml:space="preserve">
+    <value>Reading the whole file for its ID: {0}%</value>
+  </data>
+  <data name="Project_Check_Counting" xml:space="preserve">
+    <value>Counting every frame: {0}%</value>
+  </data>
+  <data name="Project_VideoAdded" xml:space="preserve">
+    <value>Video added to the project. Its ID and frame count were checked on the whole file.</value>
+  </data>
+  <data name="Project_VfrWarning" xml:space="preserve">
+    <value>This video has a variable frame rate (VFR). You can tag it, but CV will not accept this file.</value>
+  </data>
+  <data name="Project_Error_FileChanged" xml:space="preserve">
+    <value>The file is not the same as the one that was shown (its ID changed while it was checked). Nothing was added. Choose the file again.</value>
+  </data>
+  <data name="Project_Error_WrongFile" xml:space="preserve">
+    <value>That file is not the same video: its ID differs from the one in the project. It was not accepted and nothing was changed.</value>
+  </data>
+  <data name="Project_Error_CheckFailed" xml:space="preserve">
+    <value>The video could not be checked, so nothing was added or changed.</value>
+  </data>
+  <data name="Project_Row_Found" xml:space="preserve">
+    <value>File found</value>
+  </data>
+  <data name="Project_Row_Missing" xml:space="preserve">
+    <value>File not found at the saved location. Press Locate file and choose where it is now.</value>
+  </data>
+  <data name="Project_Row_Open" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="Project_Row_Locate" xml:space="preserve">
+    <value>Locate file…</value>
+  </data>
+  <data name="Project_Row_Summary" xml:space="preserve">
+    <value>{0} x {1}, {2} fps, {3} frames, {4}</value>
+  </data>
+  <data name="Project_Relocated" xml:space="preserve">
+    <value>File found again: its ID matches the video in the project.</value>
   </data>
 </root>

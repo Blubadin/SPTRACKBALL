@@ -158,8 +158,101 @@ public static partial class AutomationIds
     /// <summary>Video: technical detail of a player failure.</summary>
     public const string VideoErrorDetail = "Video.ErrorDetail";
 
+    /// <summary>Import: add the shown video to the open project.</summary>
+    public const string ImportAddToProject = "Import.AddToProject";
+
+    /// <summary>Import: why the video cannot be added yet.</summary>
+    public const string ImportAddHint = "Import.AddHint";
+
+    /// <summary>Project section of the Import page (our own control).</summary>
+    public const string ProjectPanel = "Project.Panel";
+
+    /// <summary>Project: new project.</summary>
+    public const string ProjectNew = "Project.New";
+
+    /// <summary>Project: open project.</summary>
+    public const string ProjectOpen = "Project.Open";
+
+    /// <summary>Project: close project.</summary>
+    public const string ProjectClose = "Project.Close";
+
+    /// <summary>Project: cancel the video check.</summary>
+    public const string ProjectCancel = "Project.Cancel";
+
+    /// <summary>Project: name of the open project.</summary>
+    public const string ProjectName = "Project.Name";
+
+    /// <summary>Project: path of the open project file.</summary>
+    public const string ProjectPath = "Project.Path";
+
+    /// <summary>Project: status line.</summary>
+    public const string ProjectStatus = "Project.Status";
+
+    /// <summary>Project: translated message of a failure.</summary>
+    public const string ProjectError = "Project.Error";
+
+    /// <summary>Project: technical detail of a failure.</summary>
+    public const string ProjectErrorDetail = "Project.ErrorDetail";
+
+    /// <summary>Project: warning that the folder could not be judged.</summary>
+    public const string ProjectLocationWarning = "Project.LocationWarning";
+
+    /// <summary>Project: the offered folder outside OneDrive.</summary>
+    public const string ProjectSuggestion = "Project.Suggestion";
+
+    /// <summary>Project: create the refused project in the offered folder.</summary>
+    public const string ProjectUseSuggested = "Project.UseSuggested";
+
+    /// <summary>Project: progress of the video check.</summary>
+    public const string ProjectProgress = "Project.Progress";
+
+    /// <summary>Project: progress text of the video check.</summary>
+    public const string ProjectProgressText = "Project.ProgressText";
+
+    /// <summary>Project: the recent-project list.</summary>
+    public const string ProjectRecentList = "Project.Recent";
+
+    /// <summary>Project: text when there are no recent projects.</summary>
+    public const string ProjectRecentNone = "Project.RecentNone";
+
+    /// <summary>Project: the list of videos bound to the open project.</summary>
+    public const string ProjectVideos = "Project.Videos";
+
+    /// <summary>Project: text when the project has no video yet.</summary>
+    public const string ProjectNoVideos = "Project.NoVideos";
+
+    /// <summary>Project: warning that the video just added has a variable frame rate.</summary>
+    public const string ProjectVfrNotice = "Project.VfrNotice";
+
+    /// <summary>Last part of a video row id: the open button.</summary>
+    public static readonly string ProjectVideoPartOpen = "Open";
+
+    /// <summary>Last part of a video row id: the locate button.</summary>
+    public static readonly string ProjectVideoPartLocate = "Locate";
+
+    /// <summary>Last part of a video row id: the file status text.</summary>
+    public static readonly string ProjectVideoPartStatus = "Status";
+
+    /// <summary>Last part of a video row id: the video id box.</summary>
+    public static readonly string ProjectVideoPartVideoId = "VideoId";
+
+    /// <summary>Last part of a video row id: the file path text.</summary>
+    public static readonly string ProjectVideoPartPath = "Path";
+
+    /// <summary>Last part of a video row id: the summary text.</summary>
+    public static readonly string ProjectVideoPartSummary = "Summary";
+
+    /// <summary>Last part of a video row id: the variable-frame-rate warning.</summary>
+    public static readonly string ProjectVideoPartVfr = "Vfr";
+
     /// <summary>Gets the registered areas (first part of every id).</summary>
-    public static IReadOnlyList<string> Areas { get; } = ["Shell", "Nav", "Status", "Page", "Import", "Video"];
+    public static IReadOnlyList<string> Areas { get; } = ["Shell", "Nav", "Status", "Page", "Import", "Project", "Video"];
+
+    /// <summary>Id of a recent-project button: <c>Project.Recent.Row&lt;index&gt;</c>.</summary>
+    public static string ProjectRecent(int index) => $"Project.Recent.Row{index}";
+
+    /// <summary>Id of a part of a bound-video row: <c>Project.Video.Row&lt;index&gt;.&lt;part&gt;</c> (the parts are the <c>ProjectVideoPart…</c> values).</summary>
+    public static string ProjectVideo(int index, string part) => $"Project.Video.Row{index}.{part}";
 
     /// <summary>Id of a page-bar item: <c>Nav.Page.&lt;WorkspaceId&gt;</c>.</summary>
     public static string NavPage(WorkspaceId id) => $"Nav.Page.{id}";

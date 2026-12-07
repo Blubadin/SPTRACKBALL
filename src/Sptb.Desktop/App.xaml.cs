@@ -3,6 +3,7 @@ using System.Windows;
 using Sptb.Desktop.Localization;
 using Sptb.Desktop.Mvvm;
 using Sptb.Desktop.Pages;
+using Sptb.Desktop.Project;
 using Sptb.Desktop.Shell;
 using Sptb.Desktop.Theming;
 using Sptb.Desktop.Video;
@@ -40,17 +41,32 @@ public partial class App : Application
         var player = CreatePlayer();
         var simulated = IsSimulated(player);
         var video = new VideoViewModel(player, new DispatcherUiDispatcher(Dispatcher), OverlaysFor(player));
+        var videoPicker = new WpfFilePicker();
+        var project = CreateProject(videoPicker, player is FfmpegVideoPlayer);
         Exit += (_, _) =>
         {
-            // The player stops playback and frees the decoder and its frame cache on exit.
+            // The project closes first (its lock is released); the player stops playback and frees the decoder and its frame cache on exit.
+            project.Dispose();
             video.Dispose();
             player.Dispose();
         };
-        var import = new ImportPageViewModel(player, new WpfFilePicker(), video, simulated, player is FfmpegVideoPlayer ? ProbeMediaLibrary : null);
+        var import = new ImportPageViewModel(player, videoPicker, video, simulated, player is FfmpegVideoPlayer ? ProbeMediaLibrary : null, project);
         var shell = new ShellViewModel(video, import, theme, simulated);
         MainWindow = new MainWindow { DataContext = shell };
         MainWindow.Show();
     }
+
+    /// <summary>
+    /// The project of the Import page (T31): the real store, the recent list in %LOCALAPPDATA%\SPTRACKBALL\recent.json, the WPF dialogs and, with the real player, the
+    /// whole-file video check (it has its own player, so checking never disturbs the video on screen). The test player has no such check: videos cannot be added then.
+    /// </summary>
+    public static ProjectViewModel CreateProject(IFilePicker videoPicker, bool realPlayer) => new(
+        new ProjectStoreOpener(),
+        new RecentProjectsStore(RecentProjectsStore.DefaultPath),
+        new WpfProjectFilePicker(),
+        videoPicker,
+        ProjectFolderAdvisor.Default,
+        realPlayer ? new FfmpegVideoVerifier() : null);
 
     /// <summary>
     /// The app's player: the frame-exact FFmpeg player (T05m) with default options: frame indexes cached under %SPTB_DATA_DIR%\cache\index, 512 MiB of decoded

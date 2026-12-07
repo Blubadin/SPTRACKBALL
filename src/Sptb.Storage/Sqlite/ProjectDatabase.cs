@@ -235,7 +235,7 @@ internal sealed class ProjectDatabase : IDisposable
         Write((connection, transaction) =>
         {
             Sql.Exec(connection, transaction, "pragma application_id = " + ApplicationId.ToString(CultureInfo.InvariantCulture));
-            foreach (var step in plan) Sql.Exec(connection, transaction, step.Sql);
+            foreach (var step in plan) Sql.ExecScript(connection, transaction, step.Sql);
             Sql.Exec(connection, transaction, "pragma user_version = " + _options.TargetVersion.ToString(CultureInfo.InvariantCulture));
             Sql.Exec(connection, transaction, "insert into project(singleton, id, created_at, app_version) values (1, $p0, $p1, $p2)",
                 Sql.Id(Guid.NewGuid()), Sql.Time(now), _options.AppVersion);
@@ -259,7 +259,7 @@ internal sealed class ProjectDatabase : IDisposable
             {
                 Write((connection, transaction) =>
                 {
-                    Sql.Exec(connection, transaction, step.Sql);
+                    Sql.ExecScript(connection, transaction, step.Sql);
                     Sql.Exec(connection, transaction, "pragma user_version = " + step.ToVersion.ToString(CultureInfo.InvariantCulture));
                     if (Sql.Query(connection, transaction, "pragma foreign_key_check").Count > 0)
                         throw new StorageException(StorageErrorCodes.MigrationFailed, $"Schema step {step.StepId} left foreign-key violations.");

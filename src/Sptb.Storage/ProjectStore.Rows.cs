@@ -10,6 +10,12 @@ public sealed partial class ProjectStore
 {
     private static readonly JsonSerializerOptions SnapshotJson = new() { WriteIndented = false };
 
+    /// <summary>audit_entries.entity_kind of an entry about an event (and of every entry written before schema v2).</summary>
+    internal const string AuditKindEvent = "Event";
+
+    /// <summary>audit_entries.entity_kind of an entry about a playlist (schema v2).</summary>
+    internal const string AuditKindPlaylist = "Playlist";
+
     /// <summary>Column map of one row. Keys are column names (constants of this assembly).</summary>
     internal sealed class Cols : Dictionary<string, object?>
     {
@@ -75,11 +81,11 @@ public sealed partial class ProjectStore
 
     /// <summary>Writes one audit row (domain-v1 §4) and returns its sequence number.</summary>
     internal long Audit(SqliteConnection c, SqliteTransaction t, string actor, string command, Guid commandId, Guid? undoGroupId, string entityId, string? before, string? after,
-        string undoState = "None")
+        string undoState = "None", string entityKind = AuditKindEvent)
     {
         Sql.Exec(c, t,
-            "insert into audit_entries(at, actor, command, command_id, undo_group_id, entity_id, before_json, after_json, undo_state) values ($p0, $p1, $p2, $p3, $p4, $p5, $p6, $p7, $p8)",
-            Sql.Time(Now), actor, command, Sql.Id(commandId), undoGroupId is { } g ? Sql.Id(g) : null, entityId, before, after, undoState);
+            "insert into audit_entries(at, actor, command, command_id, undo_group_id, entity_id, before_json, after_json, undo_state, entity_kind) values ($p0, $p1, $p2, $p3, $p4, $p5, $p6, $p7, $p8, $p9)",
+            Sql.Time(Now), actor, command, Sql.Id(commandId), undoGroupId is { } g ? Sql.Id(g) : null, entityId, before, after, undoState, entityKind);
         return Sql.ScalarLong(c, t, "select last_insert_rowid()");
     }
 

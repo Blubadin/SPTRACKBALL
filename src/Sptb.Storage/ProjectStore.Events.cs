@@ -150,14 +150,24 @@ public sealed partial class ProjectStore
                         ?? throw new StorageException(StorageErrorCodes.NothingToUndo, undo ? "There is nothing to undo." : "There is nothing to redo.");
             var entries = Sql.Query(c, t,
                 undo
-                    ? "select seq, entity_id, before_json, after_json from audit_entries where undo_group_id = $p0 and undo_state = 'Done' order by seq desc"
-                    : "select seq, entity_id, before_json, after_json from audit_entries where undo_group_id = $p0 and undo_state = 'Undone' order by seq",
+                    ? "select seq, entity_id, entity_kind, before_json, after_json from audit_entries where undo_group_id = $p0 and undo_state = 'Done' order by seq desc"
+                    : "select seq, entity_id, entity_kind, before_json, after_json from audit_entries where undo_group_id = $p0 and undo_state = 'Undone' order by seq",
                 group);
             foreach (var entry in entries)
             {
                 var eventId = entry.Str("entity_id");
                 var before = entry.StrOrNull("before_json");
                 var after = entry.StrOrNull("after_json");
+                var kind = entry.Str("entity_kind");
+                if (kind == AuditKindPlaylist)
+                {
+                    UndoRedoPlaylistStep(c, t, eventId, before, after, undo, name);
+                    continue;
+                }
+
+                if (kind != AuditKindEvent)
+                    throw new StorageException(StorageErrorCodes.Corrupt, $"{name} refused: audit entry {entry.Long("seq")} has an unknown entity kind. Nothing was changed.");
+
                 // The state this step expects to find. After undoing a CreateEvent the row is the created row, soft-deleted.
                 var expected = undo ? after : before ?? DeletedVersionOf(after);
                 if (!SameRow(Snapshot(c, t, EventsTable, "id", eventId), expected))
@@ -172,6 +182,7 @@ public sealed partial class ProjectStore
             var seq = Audit(c, t, actor, name, commandId, Guid.Parse(group), group, null, null);
             if (undo) Sql.Exec(c, t, "update audit_entries set undo_state = 'Undone', undone_by_seq = $p1 where undo_group_id = $p0 and undo_state = 'Done'", group, seq);
             else Sql.Exec(c, t, "update audit_entries set undo_state = 'Done', undone_by_seq = null where undo_group_id = $p0 and undo_state = 'Undone'", group);
+            // EventIds also lists playlist ids when the group touched a playlist (the ids are unique GUIDs across kinds).
             return new UndoResult(CommandOutcome.Applied, Guid.Parse(group), entries.Select(e => Guid.Parse(e.Str("entity_id"))).Distinct().ToList());
         });
     }

@@ -178,6 +178,8 @@ public sealed class TimelineViewModelTests
         rig.Vm.SelectTeamACommand.Execute(null);
         rig.Vm.HandlePreviewKeyDown(Key.D1, ModifierKeys.None, false, false, false);
         rig.Vm.HandleKeyUp(Key.D1);
+        rig.Vm.HandlePreviewKeyDown(Key.Escape, ModifierKeys.None, false, false, false);
+        rig.Vm.HandleKeyUp(Key.Escape);
         await rig.Vm.FlushPendingWritesAsync();
 
         // Cancel outcome to unknown
@@ -348,6 +350,8 @@ public sealed class TimelineViewModelTests
         rig.Vm.HandleKeyUp(Key.S);
         rig.Vm.HandlePreviewKeyDown(Key.D1, ModifierKeys.None, false, false, false);
         rig.Vm.HandleKeyUp(Key.D1);
+        rig.Vm.HandlePreviewKeyDown(Key.Escape, ModifierKeys.None, false, false, false);
+        rig.Vm.HandleKeyUp(Key.Escape);
         rig.Vm.HandlePreviewKeyDown(Key.E, ModifierKeys.None, false, false, false);
         rig.Vm.HandleKeyUp(Key.E);
         rig.Vm.ConfirmOutcomeCommand.Execute(null);

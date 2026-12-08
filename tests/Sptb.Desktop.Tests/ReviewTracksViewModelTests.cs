@@ -515,40 +515,50 @@ public sealed class ReviewTracksViewModelTests : IDisposable
             ShowInTaskbar = false,
         };
         window.Show();
-
-        shell.Select(WorkspaceId.Review);
-        var review = shell.ReviewPage;
-        review.SelectedDevice = review.Devices.Single(d => d.Device == CvDevice.Cpu);
-
-        var runTask = review.RunCommand.ExecuteAsync();
-        await WaitUntilAsync(() => review.IsCvRunActive && review.ActiveProcessId is not null);
-        var pid = review.ActiveProcessId!.Value;
-
-        // 1. User declines confirmation -> close is cancelled, CV keeps running
-        var promptCalls = 0;
-        window.ConfirmCloseWhileCvRunning = () =>
+        try
         {
-            promptCalls++;
-            return false;
-        };
-        window.Close();
-        await Sta.DrainAsync();
-        Assert.Equal(1, promptCalls);
-        Assert.True(window.IsVisible);
-        Assert.True(review.IsCvRunActive);
-        Assert.True(IsProcessAlive(pid));
+            shell.Select(WorkspaceId.Review);
+            var review = shell.ReviewPage;
+            review.SelectedDevice = review.Devices.Single(d => d.Device == CvDevice.Cpu);
 
-        // 2. User confirms -> close cancels/disposes CV cleanly and closes window with zero python remaining
-        window.ConfirmCloseWhileCvRunning = () =>
+            var runTask = review.RunCommand.ExecuteAsync();
+            await WaitUntilAsync(() => review.IsCvRunActive && review.ActiveProcessId is not null);
+            var pid = review.ActiveProcessId!.Value;
+
+            // 1. User declines confirmation -> close is cancelled, CV keeps running
+            var promptCalls = 0;
+            window.ConfirmCloseWhileCvRunning = () =>
+            {
+                promptCalls++;
+                return false;
+            };
+            window.Close();
+            await Sta.DrainAsync();
+            Assert.Equal(1, promptCalls);
+            Assert.True(window.IsVisible);
+            Assert.True(review.IsCvRunActive);
+            Assert.True(IsProcessAlive(pid));
+
+            // 2. User confirms -> close cancels/disposes CV cleanly and closes window with zero python remaining
+            window.ConfirmCloseWhileCvRunning = () =>
+            {
+                promptCalls++;
+                return true;
+            };
+            window.Close();
+            await WaitUntilAsync(() => !window.IsVisible && !review.IsCvRunActive);
+            await runTask;
+            Assert.Equal(2, promptCalls);
+            Assert.False(IsProcessAlive(pid));
+        }
+        finally
         {
-            promptCalls++;
-            return true;
-        };
-        window.Close();
-        await WaitUntilAsync(() => !window.IsVisible && !review.IsCvRunActive);
-        await runTask;
-        Assert.Equal(2, promptCalls);
-        Assert.False(IsProcessAlive(pid));
+            window.ConfirmCloseWhileCvRunning = null;
+            if (window.IsVisible)
+            {
+                window.Close();
+            }
+        }
     });
 
     [Fact]

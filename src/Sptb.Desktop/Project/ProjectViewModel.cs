@@ -610,6 +610,11 @@ public sealed class ProjectViewModel : LocalizedObject, IDisposable
     /// <inheritdoc/>
     protected override void OnLanguageChanged()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         base.OnLanguageChanged();
         foreach (var video in Videos)
         {

@@ -207,7 +207,7 @@ public sealed class ProjectFlowTests : IDisposable
         }
     }
 
-    private static async Task InEnglish(Func<Task> test)
+    private static Task InEnglish(Func<Task> test) => Sta.RunAsync(async () =>
     {
         var before = Loc.Instance.Language;
         try
@@ -219,7 +219,7 @@ public sealed class ProjectFlowTests : IDisposable
         {
             Loc.Instance.Language = before;
         }
-    }
+    });
 
     // ------------------------------------------------------------------ create / open / close
 

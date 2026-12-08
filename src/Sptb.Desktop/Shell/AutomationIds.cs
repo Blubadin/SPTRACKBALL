@@ -427,6 +427,74 @@ public static partial class AutomationIds
     /// <summary>Tag: template editor cancel button.</summary>
     public const string TagEditorCancel = "Tag.EditorCancel";
 
+    /// <summary>Tag: splitter between video surface and timeline.</summary>
+    public const string TagTimelineSplitter = "Tag.TimelineSplitter";
+    /// <summary>Tag: timeline user control.</summary>
+    public const string TagTimeline = "Tag.Timeline";
+    /// <summary>Tag: timeline group by code toggle button.</summary>
+    public const string TagTimelineGroupCode = "Tag.Timeline.GroupCode";
+    /// <summary>Tag: timeline group by team toggle button.</summary>
+    public const string TagTimelineGroupTeam = "Tag.Timeline.GroupTeam";
+    /// <summary>Tag: timeline zoom out button.</summary>
+    public const string TagTimelineZoomOut = "Tag.Timeline.ZoomOut";
+    /// <summary>Tag: timeline zoom fit button.</summary>
+    public const string TagTimelineZoomFit = "Tag.Timeline.ZoomFit";
+    /// <summary>Tag: timeline zoom in button.</summary>
+    public const string TagTimelineZoomIn = "Tag.Timeline.ZoomIn";
+    /// <summary>Tag: timeline zoom level text.</summary>
+    public const string TagTimelineZoomText = "Tag.Timeline.ZoomText";
+    /// <summary>Tag: timeline filtered/total event count text.</summary>
+    public const string TagTimelineCount = "Tag.Timeline.Count";
+    /// <summary>Tag: timeline code filter combo.</summary>
+    public const string TagTimelineFilterCode = "Tag.Timeline.FilterCode";
+    /// <summary>Tag: timeline team filter combo.</summary>
+    public const string TagTimelineFilterTeam = "Tag.Timeline.FilterTeam";
+    /// <summary>Tag: timeline player filter combo.</summary>
+    public const string TagTimelineFilterPlayer = "Tag.Timeline.FilterPlayer";
+    /// <summary>Tag: timeline outcome filter combo.</summary>
+    public const string TagTimelineFilterOutcome = "Tag.Timeline.FilterOutcome";
+    /// <summary>Tag: timeline period filter combo.</summary>
+    public const string TagTimelineFilterPeriod = "Tag.Timeline.FilterPeriod";
+    /// <summary>Tag: timeline missing-only filter check box.</summary>
+    public const string TagTimelineFilterMissing = "Tag.Timeline.FilterMissing";
+    /// <summary>Tag: timeline clear filters button.</summary>
+    public const string TagTimelineFilterClear = "Tag.Timeline.FilterClear";
+    /// <summary>Tag: timeline vertical scroll viewer.</summary>
+    public const string TagTimelineScroll = "Tag.Timeline.Scroll";
+    /// <summary>Tag: timeline row headers items control.</summary>
+    public const string TagTimelineRowHeaders = "Tag.Timeline.RowHeaders";
+    /// <summary>Tag: timeline track canvas.</summary>
+    public const string TagTimelineCanvas = "Tag.Timeline.Canvas";
+    /// <summary>Tag: timeline horizontal scroll bar.</summary>
+    public const string TagTimelineHorizontalScroll = "Tag.Timeline.HScroll";
+    /// <summary>Tag: timeline selected event summary text.</summary>
+    public const string TagTimelineDetailSummary = "Tag.Timeline.DetailSummary";
+    /// <summary>Tag: timeline detail jump to start button.</summary>
+    public const string TagTimelineDetailJump = "Tag.Timeline.DetailJump";
+    /// <summary>Tag: timeline detail code combo.</summary>
+    public const string TagTimelineDetailCode = "Tag.Timeline.DetailCode";
+    /// <summary>Tag: timeline detail team combo.</summary>
+    public const string TagTimelineDetailTeam = "Tag.Timeline.DetailTeam";
+    /// <summary>Tag: timeline detail player combo.</summary>
+    public const string TagTimelineDetailPlayer = "Tag.Timeline.DetailPlayer";
+    /// <summary>Tag: timeline detail outcome combo.</summary>
+    public const string TagTimelineDetailOutcome = "Tag.Timeline.DetailOutcome";
+    /// <summary>Tag: timeline detail soft delete button.</summary>
+    public const string TagTimelineDetailDelete = "Tag.Timeline.DetailDelete";
+
+    /// <summary>Context menu item id: jump to start.</summary>
+    public static readonly string TagTimelineCtxJump = "Tag.Timeline.CtxJump";
+    /// <summary>Context menu item id: change code.</summary>
+    public static readonly string TagTimelineCtxCode = "Tag.Timeline.CtxCode";
+    /// <summary>Context menu item id: change team.</summary>
+    public static readonly string TagTimelineCtxTeam = "Tag.Timeline.CtxTeam";
+    /// <summary>Context menu item id: change player.</summary>
+    public static readonly string TagTimelineCtxPlayer = "Tag.Timeline.CtxPlayer";
+    /// <summary>Context menu item id: change outcome.</summary>
+    public static readonly string TagTimelineCtxOutcome = "Tag.Timeline.CtxOutcome";
+    /// <summary>Context menu item id: soft delete event.</summary>
+    public static readonly string TagTimelineCtxDelete = "Tag.Timeline.CtxDelete";
+
     /// <summary>Gets the registered areas (first part of every id).</summary>
     public static IReadOnlyList<string> Areas { get; } = ["Shell", "Nav", "Status", "Page", "Import", "Project", "Video", "Match", "Color", "Tag"];
 
@@ -450,6 +518,9 @@ public static partial class AutomationIds
 
     /// <summary>Id of a recent event row: <c>Tag.Recent.Row&lt;index&gt;</c>.</summary>
     public static string TagRecentRow(int index) => $"Tag.Recent.Row{index}";
+
+    /// <summary>Id of a timeline pin/bar by EventId: <c>Tag.Timeline.Event.E&lt;32-hex&gt;</c>.</summary>
+    public static string TimelineEvent(Guid eventId) => $"Tag.Timeline.Event.E{eventId:N}";
 
     /// <summary>Id of a template editor row field: <c>Tag.Editor.Row&lt;index&gt;.&lt;part&gt;</c>.</summary>
     public static string TagEditorRow(int index, string part) => $"Tag.Editor.Row{index}.{part}";

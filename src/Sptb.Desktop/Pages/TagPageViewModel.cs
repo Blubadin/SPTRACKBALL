@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Sptb.Desktop.Input;
 using Sptb.Desktop.Localization;
@@ -10,6 +11,7 @@ using Sptb.Desktop.Mvvm;
 using Sptb.Desktop.Project;
 using Sptb.Desktop.Resources;
 using Sptb.Desktop.Shell;
+using Sptb.Desktop.Timeline;
 using Sptb.Desktop.Video;
 using Sptb.Domain;
 using Sptb.Input;
@@ -102,13 +104,17 @@ public sealed class CodeButtonViewModel : LocalizedObject
     private bool _isDurationActive;
     private bool _isHoverDelayed;
 
-    internal CodeButtonViewModel(TagPageViewModel owner, CodeButton button, int slot)
+    internal CodeButtonViewModel(TagPageViewModel owner, CodeButton button, int slot, int absoluteIndex)
     {
         _owner = owner;
         Button = button;
         Slot = slot;
+        ColorBrush = TimelineButtonPalette.BrushAt(absoluteIndex);
         TriggerCommand = new RelayCommand(_ => _owner.TriggerButton(this));
     }
+
+    /// <summary>Gets the deterministic template colour matching the timeline rows/bars.</summary>
+    public SolidColorBrush ColorBrush { get; }
 
     /// <summary>Gets the domain button definition.</summary>
     public CodeButton Button { get; }
@@ -387,6 +393,7 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
         Team? AwayTeam,
         IReadOnlyList<Player> HomePlayers,
         IReadOnlyList<Player> AwayPlayers,
+        IReadOnlyList<Period> Periods,
         IReadOnlyList<Event> Events,
         IReadOnlyDictionary<(Guid TemplateId, int Version, string Code), CodeButton?> ResolvedButtons);
 
@@ -443,8 +450,12 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
             _project.PropertyChanged += OnProjectChanged;
         }
 
+        Timeline = new TimelineViewModel(EnqueueTimelineEdit, EnqueueTimelineDelete, JumpToFrameAsync);
         LoadBuiltInPreviewTemplates();
     }
+
+    /// <summary>Gets the Tag page timeline ViewModel (T10).</summary>
+    public TimelineViewModel Timeline { get; }
 
     /// <summary>Raised synchronously when an event button becomes highlighted (used to measure render latency).</summary>
     public event EventHandler<ButtonHighlightEventArgs>? ButtonHighlighted;
@@ -478,6 +489,7 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
                 _pendingDuration = null;
                 RebuildVisibleButtons();
                 OpenTemplateEditorCommand.RaiseCanExecuteChanged();
+                Timeline?.UpdateActiveTemplate(value?.Id ?? Guid.Empty, value?.Version ?? 1, value?.Buttons ?? []);
             }
         }
     }
@@ -682,8 +694,11 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
     /// <summary>Refreshes templates, match/teams/players and events from the open <see cref="ProjectStore"/> off the UI thread.</summary>
     public Task ActivateAsync() => RefreshFromStoreAsync();
 
-    internal void AttachFrameSource(Func<long>? getPresentedFrame) =>
+    internal void AttachFrameSource(Func<long>? getPresentedFrame)
+    {
         _getPresentedFrame = getPresentedFrame ?? _defaultGetPresentedFrame;
+        Timeline.UpdatePlayhead(_getPresentedFrame());
+    }
 
     /// <summary>Waits until all queued background store writes have completed (used by tests and before closing).</summary>
     public Task FlushPendingWritesAsync() => _lastQueuedWrite;
@@ -905,6 +920,7 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
         _outcomeTimer.Dispose();
         _highlightTimer.Dispose();
         _scrubTimer.Dispose();
+        Timeline.Dispose();
         _video.PropertyChanged -= OnVideoChanged;
         if (_project is not null) _project.PropertyChanged -= OnProjectChanged;
         _storeGate.Dispose();
@@ -1264,6 +1280,20 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
             RebuildTeamOptions(null, null, null);
             MissingEvents.Clear();
             RecentEvents.Clear();
+            Timeline.ApplyData(
+                _video.Info,
+                _getPresentedFrame(),
+                null,
+                null,
+                null,
+                [],
+                [],
+                [],
+                _selectedTemplate?.Id ?? Guid.Empty,
+                _selectedTemplate?.Version ?? 1,
+                _selectedTemplate?.Buttons ?? [],
+                [],
+                new Dictionary<(Guid, int, string), CodeButton?>());
             RaiseStatusProperties();
             return Task.CompletedTask;
         }
@@ -1290,6 +1320,7 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
         Team? away = null;
         IReadOnlyList<Player> homePlayers = [];
         IReadOnlyList<Player> awayPlayers = [];
+        IReadOnlyList<Period> periods = [];
         IReadOnlyList<Event> events = [];
         var resolvedButtons = new Dictionary<(Guid, int, string), CodeButton?>();
 
@@ -1300,6 +1331,7 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
             teams.TryGetValue(match.AwayTeamId, out away);
             if (home is not null) homePlayers = store.ListPlayers(home.Id);
             if (away is not null) awayPlayers = store.ListPlayers(away.Id);
+            periods = store.ListPeriods(match.Id);
             events = store.ListEvents(match.Id);
             foreach (var ev in events)
             {
@@ -1311,7 +1343,7 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
             }
         }
 
-        return new StoreSnapshot(templates, isBound, match, home, away, homePlayers, awayPlayers, events, resolvedButtons);
+        return new StoreSnapshot(templates, isBound, match, home, away, homePlayers, awayPlayers, periods, events, resolvedButtons);
     }
 
     private void ApplySnapshot(StoreSnapshot snapshot)
@@ -1335,6 +1367,20 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
         RebuildTeamOptions(snapshot.Match, snapshot.HomeTeam, snapshot.AwayTeam);
 
         RebuildEventLists(snapshot.Events, snapshot.ResolvedButtons);
+        Timeline.ApplyData(
+            _video.Info,
+            _getPresentedFrame(),
+            snapshot.Match,
+            snapshot.HomeTeam,
+            snapshot.AwayTeam,
+            snapshot.HomePlayers,
+            snapshot.AwayPlayers,
+            snapshot.Periods,
+            _selectedTemplate?.Id ?? Guid.Empty,
+            _selectedTemplate?.Version ?? 1,
+            _selectedTemplate?.Buttons ?? [],
+            snapshot.Events,
+            snapshot.ResolvedButtons);
         RaiseStatusProperties();
     }
 
@@ -1387,10 +1433,11 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
         VisibleButtons.Clear();
         if (_selectedTemplate is { } t)
         {
-            var slice = t.Buttons.Skip(_currentPageIndex * BuiltInTemplates.PageSize).Take(BuiltInTemplates.PageSize).ToList();
+            var offset = _currentPageIndex * BuiltInTemplates.PageSize;
+            var slice = t.Buttons.Skip(offset).Take(BuiltInTemplates.PageSize).ToList();
             for (var i = 0; i < slice.Count; i++)
             {
-                VisibleButtons.Add(new CodeButtonViewModel(this, slice[i], i + 1));
+                VisibleButtons.Add(new CodeButtonViewModel(this, slice[i], i + 1, offset + i));
             }
         }
 
@@ -1508,11 +1555,42 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
         OpenTemplateEditorCommand.RaiseCanExecuteChanged();
     }
 
+    private void EnqueueTimelineEdit(Event updated)
+    {
+        if (_project?.Store is null) return;
+        if (IsOutcomePickerOpen) CommitOutcomePicker();
+        var cmdId = Guid.NewGuid();
+        var undoGroupId = Guid.NewGuid();
+        QueueStoreOperation(store =>
+        {
+            store.EditEvent(new EditEventCommand(cmdId, undoGroupId, ProjectViewModel.Actor, updated));
+            return ReadSnapshot(store);
+        });
+    }
+
+    private void EnqueueTimelineDelete(Guid eventId)
+    {
+        if (_project?.Store is null) return;
+        if (IsOutcomePickerOpen) CommitOutcomePicker();
+        var cmdId = Guid.NewGuid();
+        var undoGroupId = Guid.NewGuid();
+        QueueStoreOperation(store =>
+        {
+            store.DeleteEvent(new DeleteEventCommand(cmdId, undoGroupId, ProjectViewModel.Actor, eventId));
+            return ReadSnapshot(store);
+        });
+    }
+
     private void OnVideoChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(VideoViewModel.Info) or nameof(VideoViewModel.HasVideo))
+        if (e.PropertyName is nameof(VideoViewModel.PresentedFrame))
+        {
+            Timeline.UpdatePlayhead(_getPresentedFrame());
+        }
+        else if (e.PropertyName is nameof(VideoViewModel.Info) or nameof(VideoViewModel.HasVideo))
         {
             ClearPendingDurationVisual();
+            Timeline.UpdateVideo(_video.Info, _getPresentedFrame());
             _ = RefreshFromStoreAsync();
         }
     }

@@ -680,4 +680,32 @@ public static class Strings
     public const string TagEditorErrDuplicateCode = "Tag_Editor_ErrDuplicateCode";
     public const string TagEditorErrLabels = "Tag_Editor_ErrLabels";
     public const string TagEditorErrLeadLag = "Tag_Editor_ErrLeadLag";
+
+    // --- T10 Timeline ---
+    public const string TimelineTitle = "Timeline_Title";
+    public const string TimelineGroupByCode = "Timeline_Group_ByCode";
+    public const string TimelineGroupByTeam = "Timeline_Group_ByTeam";
+    public const string TimelineZoomIn = "Timeline_ZoomIn";
+    public const string TimelineZoomOut = "Timeline_ZoomOut";
+    public const string TimelineZoomFit = "Timeline_ZoomFit";
+    public const string TimelineEventCount = "Timeline_EventCount";
+    public const string TimelineNoVideo = "Timeline_NoVideo";
+    public const string TimelineFilterAll = "Timeline_Filter_All";
+    public const string TimelineFilterCode = "Timeline_Filter_Code";
+    public const string TimelineFilterTeam = "Timeline_Filter_Team";
+    public const string TimelineFilterPlayer = "Timeline_Filter_Player";
+    public const string TimelineFilterOutcome = "Timeline_Filter_Outcome";
+    public const string TimelineFilterPeriod = "Timeline_Filter_Period";
+    public const string TimelineFilterMissingOnly = "Timeline_Filter_MissingOnly";
+    public const string TimelineFilterClear = "Timeline_Filter_Clear";
+    public const string TimelineOutcomeUnknown = "Timeline_Outcome_Unknown";
+    public const string TimelineMissingBadge = "Timeline_Missing_Badge";
+    public const string TimelineDetailJump = "Timeline_Detail_Jump";
+    public const string TimelineDetailDelete = "Timeline_Detail_Delete";
+    public const string TimelineCtxJump = "Timeline_Ctx_Jump";
+    public const string TimelineCtxCode = "Timeline_Ctx_Code";
+    public const string TimelineCtxTeam = "Timeline_Ctx_Team";
+    public const string TimelineCtxPlayer = "Timeline_Ctx_Player";
+    public const string TimelineCtxOutcome = "Timeline_Ctx_Outcome";
+    public const string TimelineCtxDelete = "Timeline_Ctx_Delete";
 }

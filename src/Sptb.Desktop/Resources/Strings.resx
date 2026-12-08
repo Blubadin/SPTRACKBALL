@@ -822,4 +822,82 @@
   <data name="Tag_Editor_ErrLeadLag" xml:space="preserve">
     <value>Lead and lag must be 0 or greater.</value>
   </data>
+  <data name="Timeline_Title" xml:space="preserve">
+    <value>Timeline</value>
+  </data>
+  <data name="Timeline_Group_ByCode" xml:space="preserve">
+    <value>By Code</value>
+  </data>
+  <data name="Timeline_Group_ByTeam" xml:space="preserve">
+    <value>By Team</value>
+  </data>
+  <data name="Timeline_ZoomIn" xml:space="preserve">
+    <value>Zoom in</value>
+  </data>
+  <data name="Timeline_ZoomOut" xml:space="preserve">
+    <value>Zoom out</value>
+  </data>
+  <data name="Timeline_ZoomFit" xml:space="preserve">
+    <value>Fit</value>
+  </data>
+  <data name="Timeline_EventCount" xml:space="preserve">
+    <value>{0}/{1} events</value>
+  </data>
+  <data name="Timeline_NoVideo" xml:space="preserve">
+    <value>Open a bound video to view and edit the timeline.</value>
+  </data>
+  <data name="Timeline_Filter_All" xml:space="preserve">
+    <value>All</value>
+  </data>
+  <data name="Timeline_Filter_Code" xml:space="preserve">
+    <value>Code</value>
+  </data>
+  <data name="Timeline_Filter_Team" xml:space="preserve">
+    <value>Team</value>
+  </data>
+  <data name="Timeline_Filter_Player" xml:space="preserve">
+    <value>Player</value>
+  </data>
+  <data name="Timeline_Filter_Outcome" xml:space="preserve">
+    <value>Outcome</value>
+  </data>
+  <data name="Timeline_Filter_Period" xml:space="preserve">
+    <value>Period</value>
+  </data>
+  <data name="Timeline_Filter_MissingOnly" xml:space="preserve">
+    <value>Missing only</value>
+  </data>
+  <data name="Timeline_Filter_Clear" xml:space="preserve">
+    <value>Clear</value>
+  </data>
+  <data name="Timeline_Outcome_Unknown" xml:space="preserve">
+    <value>Unknown</value>
+  </data>
+  <data name="Timeline_Missing_Badge" xml:space="preserve">
+    <value>Missing</value>
+  </data>
+  <data name="Timeline_Detail_Jump" xml:space="preserve">
+    <value>Go to start</value>
+  </data>
+  <data name="Timeline_Detail_Delete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="Timeline_Ctx_Jump" xml:space="preserve">
+    <value>Jump to start frame</value>
+  </data>
+  <data name="Timeline_Ctx_Code" xml:space="preserve">
+    <value>Change code</value>
+  </data>
+  <data name="Timeline_Ctx_Team" xml:space="preserve">
+    <value>Change team</value>
+  </data>
+  <data name="Timeline_Ctx_Player" xml:space="preserve">
+    <value>Change player</value>
+  </data>
+  <data name="Timeline_Ctx_Outcome" xml:space="preserve">
+    <value>Change outcome</value>
+  </data>
+  <data name="Timeline_Ctx_Delete" xml:space="preserve">
+    <value>Delete event</value>
+  </data>
 </root>

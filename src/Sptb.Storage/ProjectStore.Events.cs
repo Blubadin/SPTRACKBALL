@@ -29,12 +29,43 @@ public abstract record EventCommand(Guid CommandId, Guid UndoGroupId, string Act
 /// <param name="Event">The new event.</param>
 public sealed record CreateEventCommand(Guid CommandId, Guid UndoGroupId, string Actor, Event Event) : EventCommand(CommandId, UndoGroupId, Actor);
 
-/// <summary>EditEvent: team, player, outcome, location(s), descriptors, time, confidence. Identity fields (id, match, video, template, creation) are kept.</summary>
+/// <summary>EditEvent: code, template, team, player, outcome, location(s), descriptors, time, confidence. Identity fields (id, match, video, creation) are kept.</summary>
 /// <param name="CommandId">Command id.</param>
 /// <param name="UndoGroupId">Undo group.</param>
 /// <param name="Actor">Who.</param>
 /// <param name="Event">The event with the new values.</param>
 public sealed record EditEventCommand(Guid CommandId, Guid UndoGroupId, string Actor, Event Event) : EventCommand(CommandId, UndoGroupId, Actor);
+
+/// <summary>View-only query filter for <see cref="ProjectStore.ListEvents(Guid, EventQueryFilter, bool)"/> (T10).</summary>
+public sealed record EventQueryFilter
+{
+    /// <summary>Optional bound video filter.</summary>
+    public VideoId? VideoId { get; init; }
+
+    /// <summary>Optional exact event code filter.</summary>
+    public string? Code { get; init; }
+
+    /// <summary>Optional team id filter.</summary>
+    public Guid? TeamId { get; init; }
+
+    /// <summary>When true, matches only events with unknown team.</summary>
+    public bool UnassignedTeamOnly { get; init; }
+
+    /// <summary>Optional player id filter.</summary>
+    public Guid? PlayerId { get; init; }
+
+    /// <summary>Optional exact outcome filter.</summary>
+    public string? Outcome { get; init; }
+
+    /// <summary>When true, matches only events with unknown outcome.</summary>
+    public bool UnknownOutcomeOnly { get; init; }
+
+    /// <summary>Optional period index filter (matched against the match's <see cref="Period"/> video and frame span).</summary>
+    public int? PeriodIndex { get; init; }
+
+    /// <summary>When true, matches only events missing required location (✔) and/or button outcomes.</summary>
+    public bool MissingOnly { get; init; }
+}
 
 /// <summary>DeleteEvent (soft delete, domain-v1 §5).</summary>
 /// <param name="CommandId">Command id.</param>
@@ -85,9 +116,9 @@ public sealed partial class ProjectStore
                 CommandId = current.CommandId,
                 MatchId = current.MatchId,
                 VideoId = current.VideoId,
-                TemplateId = current.TemplateId,
-                TemplateVersion = current.TemplateVersion,
-                Code = current.Code,
+                TemplateId = command.Event.TemplateId == Guid.Empty ? current.TemplateId : command.Event.TemplateId,
+                TemplateVersion = command.Event.TemplateVersion <= 0 ? current.TemplateVersion : command.Event.TemplateVersion,
+                Code = command.Event.Code,
                 CreatedBy = current.CreatedBy,
                 CreatedAt = current.CreatedAt,
                 IsDeleted = false,
@@ -115,6 +146,83 @@ public sealed partial class ProjectStore
     public IReadOnlyList<Event> ListEvents(Guid matchId, bool includeDeleted = false) => _db.Read((c, t) =>
         Sql.Query(c, t, "select * from events where match_id = $p0 and (is_deleted = 0 or $p1 = 1) order by span_start, created_at, id", Sql.Id(matchId), includeDeleted ? 1L : 0L)
             .Select(ToEvent).ToList());
+
+    /// <summary>View-only filtered query for events of a match in frame order; never mutates data (T10).</summary>
+    public IReadOnlyList<Event> ListEvents(Guid matchId, EventQueryFilter filter, bool includeDeleted = false)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        return _db.Read((c, t) =>
+        {
+            var sql = new System.Text.StringBuilder("select * from events where match_id = $p0");
+            var args = new List<object?> { Sql.Id(matchId) };
+            void AddParam(string clause, object? val)
+            {
+                sql.Append(" and ").Append(clause.Replace("$p", "$p" + args.Count, StringComparison.Ordinal));
+                args.Add(val);
+            }
+
+            if (!includeDeleted) sql.Append(" and is_deleted = 0");
+            if (filter.VideoId is { } vid) AddParam("video_id = $p", vid.Hex);
+            if (!string.IsNullOrEmpty(filter.Code)) AddParam("code = $p", filter.Code);
+            if (filter.UnassignedTeamOnly) sql.Append(" and team_id is null");
+            else if (filter.TeamId is { } tid) AddParam("team_id = $p", Sql.Id(tid));
+            if (filter.PlayerId is { } pid) AddParam("player_id = $p", Sql.Id(pid));
+            if (filter.UnknownOutcomeOnly) sql.Append(" and outcome is null");
+            else if (!string.IsNullOrEmpty(filter.Outcome)) AddParam("outcome = $p", filter.Outcome);
+
+            Period? period = null;
+            if (filter.PeriodIndex is { } pidx)
+            {
+                period = Sql.Query(c, t, "select * from periods where match_id = $p0 and idx = $p1", Sql.Id(matchId), pidx)
+                    .Select(r => new Period
+                    {
+                        MatchId = r.Guid("match_id"),
+                        Index = (int)r.Long("idx"),
+                        VideoId = VideoId.Parse(r.Str("video_id")),
+                        Span = new KnownFrameSpan(r.Known("span_start", r.Long), r.Known("span_end", r.Long)),
+                    }).SingleOrDefault();
+                if (period is null) return [];
+                AddParam("video_id = $p", period.VideoId.Hex);
+                if (period.Span.Start.IsKnown) AddParam("span_end >= $p", period.Span.Start.Value);
+                if (period.Span.End.IsKnown) AddParam("span_start <= $p", period.Span.End.Value);
+            }
+
+            sql.Append(" order by span_start, created_at, id");
+            var rows = Sql.Query(c, t, sql.ToString(), [.. args]).Select(ToEvent).ToList();
+            if (!filter.MissingOnly) return (IReadOnlyList<Event>)rows;
+
+            var buttons = new Dictionary<(Guid TemplateId, int Version, string Code), CodeButton?>();
+            var missing = new List<Event>(rows.Count);
+            foreach (var ev in rows)
+            {
+                var key = (ev.TemplateId, ev.TemplateVersion, ev.Code);
+                if (!buttons.TryGetValue(key, out var btn))
+                {
+                    btn = Sql.Query(c, t,
+                        "select * from code_button_versions where template_id = $p0 and template_version = $p1 and code = $p2",
+                        Sql.Id(ev.TemplateId), ev.TemplateVersion, ev.Code).Select(ToButton).SingleOrDefault();
+                    buttons[key] = btn;
+                }
+
+                if (IsEventMissingData(ev, btn))
+                {
+                    missing.Add(ev);
+                }
+            }
+
+            return missing;
+        });
+    }
+
+    /// <summary>Returns true when an event lacks required location (✔) and/or button outcomes.</summary>
+    public static bool IsEventMissingData(Event ev, CodeButton? button)
+    {
+        ArgumentNullException.ThrowIfNull(ev);
+        if (button is null) return false;
+        var missingLocation = button.RequiresLocation && !ev.Location.IsKnown;
+        var missingOutcome = button.Outcomes.Count > 0 && !ev.Outcome.IsKnown;
+        return missingLocation || missingOutcome;
+    }
 
     /// <summary>
     /// Undoes the most recent undo group that is still done. Idempotent by <paramref name="commandId"/>: a resend after

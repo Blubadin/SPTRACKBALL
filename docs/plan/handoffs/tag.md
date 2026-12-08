@@ -1,5 +1,54 @@
 # Handoffs — lane tag (ใหม่สุดอยู่บนสุด)
 
+## Handoff — 2026-12-08 — T10 (ไทม์ไลน์: ดู ลาก ตัด เปลี่ยนป้าย ลบ กรอง) — Gemini 4 Hydrogen
+
+### ทำแล้ว
+- **Storage Filter Query & EditEvent Code Support (ไม่เปลี่ยน schema; `src/Sptb.Storage/ProjectStore.Events.cs`):**
+  - เพิ่ม `EventQueryFilter` และ `ProjectStore.ListEvents(Guid matchId, EventQueryFilter filter, bool includeDeleted = false)` สำหรับกรองตาม VideoId, Code, TeamId/UnassignedTeamOnly, PlayerId, Outcome/UnknownOutcomeOnly, PeriodIndex และ `MissingOnly` โดยไม่แก้ข้อมูล
+  - เพิ่ม `ProjectStore.IsEventMissingData(Event, CodeButton?)` และปรับ `EditEvent` ให้อนุญาตแก้ `Code` (และ `TemplateId`/`TemplateVersion` เมื่อเปลี่ยนรหัส) โดยคง identity fields (`CommandId`, `MatchId`, `VideoId`, `CreatedBy`, `CreatedAt`) และรองรับ Undo/Redo ผ่าน `AuditEntry` เต็มรูปแบบ
+- **Pure Logic (`src/Sptb.Desktop/Timeline/TimelineCoordinateMapper.cs`, `TimelineButtonPalette.cs`):**
+  - `TimelineCoordinateMapper`: แปลงพิกเซล ↔ เฟรมตรงทุกเฟรมในทุกระดับซูม (`ViewportXToFrame(FrameToViewportX(f)) == f`), `ZoomAt` รอบตำแหน่งเมาส์, `PanBy`, `GetVisibleFrameRange`, `MoveSpan` (รักษาความยาว + clamp `[0, FrameCount-1]`), `TrimStart`/`TrimEnd` (enforce `Start <= End` และขอบวิดีโอ)
+  - `TimelineTimeAxis.BuildTicks`: แกนเวลาเฟรมแสดงป้าย `mm:ss` เท่านั้น (คืนว่างเมื่อเป็น VFR ตาม MASTER §3 invariant 2)
+  - `TimelineButtonPalette`: ชุดสี deterministic แบบ frozen ใช้ร่วมกันระหว่างปุ่มเทมเพลตบน `TagPage` กับหมุด/แถบในไทม์ไลน์
+- **Timeline ViewModel & Custom Render Canvas (`src/Sptb.Desktop/Timeline/{TimelineViewModel.cs,TimelineTrackCanvas.cs,TimelineControl.xaml*}`):**
+  - สลับแถวตาม Code หรือตาม Team พร้อมสีปุ่มเทมเพลต และ sub-lane อัตโนมัติเมื่อ Event ซ้อนกัน
+  - Event แบบ 1 เฟรมเป็นหมุด vs ช่วงเป็นแถบ, เส้น playhead ตาม `VideoSurface.PresentedFrame` (คลิก/ลากรางบนไม้บรรทัดกระโดดเฟรมได้), ซูมด้วย `Ctrl+Wheel` และเลื่อนด้วย `Wheel` + scrollbar, เครื่องหมายบอก Event ที่ยังขาดข้อมูล (`Status.Warning`)
+  - คลิก Event → กระโดดไปเฟรมเริ่ม; ลากตัว → เลื่อน `Span`; ลากขอบซ้าย/ขวา → ตัดหัว/ท้าย; ลากหนึ่งครั้งส่ง `EditEventCommand` **ครั้งเดียว**ตอนปล่อยเมาส์; แก้ Code/Team/Player/Outcome จากทั้งแผงรายละเอียดและ Context Menu คลิกขวา; ลบแบบ soft (`DeleteEventCommand`); ใช้กอง Undo/Redo ร่วมกับ T08
+  - ตัวกรอง view-only 6 ด้าน (Code, Team, Player, Outcome, Period, Missing only + Clear) ไม่แก้ข้อมูลในฐานข้อมูล
+  - Viewport culling + cache brush/pen/geometry/text ใน `OnRender` สำหรับ 2,000 Event และ `TimelineCanvasAutomationPeer` + `TimelineEventAutomationPeer` (รองรับ `IInvokeProvider` และ `ITransformProvider` พร้อม `AutomationIds.TimelineEvent(Event.Id)` รูปแบบ `Tag.Timeline.Event.E<32hex>`)
+- **TagPage Hooks, TH+EN & AutomationIds (`src/Sptb.Desktop/Pages/{TagPage.xaml,TagPageViewModel.cs}`, `Resources/Strings.*`, `Shell/AutomationIds.cs`):**
+  - วาง `TimelineControl` ใต้ `VideoSurface` พร้อม `GridSplitter` ใน `TagPage.xaml` (isolated hook) และเพิ่มแถบสีเทมเพลตบนปุ่มแท็ก
+  - เพิ่มข้อความ TH+EN และ `AutomationId` ครบทุก control ผ่าน `TextResourceTests` และ `AutomationIdPolicyTests`
+
+### ไฟล์ที่เปลี่ยน
+- ใหม่: `src/Sptb.Desktop/Timeline/{TimelineButtonPalette.cs,TimelineControl.xaml,TimelineControl.xaml.cs,TimelineCoordinateMapper.cs,TimelineTrackCanvas.cs,TimelineViewModel.cs}`, `tests/Sptb.Desktop.Tests/{TimelineCoordinateMapperTests.cs,TimelineRenderPerfTests.cs,TimelineViewModelTests.cs}`, `tests/Sptb.Storage.Tests/TimelineFilterAndEditTests.cs`
+- แก้: `src/Sptb.Storage/ProjectStore.Events.cs`, `src/Sptb.Desktop/Pages/{TagPage.xaml,TagPageViewModel.cs}`, `src/Sptb.Desktop/Resources/{Strings.cs,Strings.resx,Strings.th.resx}`, `src/Sptb.Desktop/Shell/AutomationIds.cs`, `tests/Sptb.Desktop.Tests/AutomationIdPolicyTests.cs`, `docs/plan/handoffs/tag.md`
+- ไม่ได้แตะ `src/Sptb.Domain/**`, `src/Sptb.Input/**`, schema SQLite, `packages.lock.json`, `docs/licenses.md`, `C:\dev\SportScout`
+
+### ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| Red-first: `TimelineFilterAndEditTests`, `TimelineCoordinateMapperTests`, `TimelineViewModelTests` ก่อนเขียนโค้ด | Win 11 | FAIL ตามคาด (`EventQueryFilter` / `Sptb.Desktop.Timeline` ยังไม่มี) |
+| `dotnet test tests\Sptb.Desktop.Tests -c Debug --filter TimelineRenderPerfTests` (2,000 Event, 135,000 เฟรม, zoom=8x, n=40) | Win 11 | PASS: `DispatcherRender p50=2.699 ms, p95=4.737 ms, max=14.547 ms \| OnRender p95=1.895 ms` (≤ 16 ms) |
+| `powershell -NoProfile -File scripts/verify.ps1` (หลังแก้ไฟล์ครั้งสุดท้าย) | Win 11 | PASS (`VERIFY PASSED`): locked restore, Debug+Release 0 warnings/0 errors; Foundation 3/3, Input 101/101, CvHost 70/70 (+5 skipped), Storage 166/166, Desktop 250/250, Media 101/101 (+2 skipped); log `C:\Users\sport\AppData\Local\Temp\sptb-verify-20261208-165838.log` |
+| Live UIA (`C:\SPTRACKBALL\data\reports\T10\t10-capture.ps1` บน Release `SPTRACKBALL.exe`) | Win 11 | PASS (`T10 UIA RUN PASSED`): แท็ก 3 Event (`BALL_WON`@200, `BALL_LOST`@400, `SHOT`@600) → ย้าย `BALL_WON` ไป 3683 (`TransformPattern.Move` fallback เพราะ session Windows ถูกล็อก; pointer drag บน WPF จริงครอบคลุมเพิ่มใน `Rendered_TimelineTrackCanvas_pointer_drag_moves_event_and_emits_one_EditEvent`) → SQLite `EditEvent` = 1 รายการ → ปิด/เปิดใหม่ได้เฟรม 3683 ตรงตัว → Undo กลับ 200 → Delete เหลือ 2/2 → Undo กลับมาครบ 3/3 (`[["BALL_WON", 200, 200, 0], ["BALL_LOST", 400, 400, 0], ["SHOT", 600, 600, 0]]`), exit code 0 (ภาพหน้าจอที่ `C:\SPTRACKBALL\data\reports\T10\t10-*.png`) |
+| pytest (CV) | - | NOT RUN (ไม่แตะ Python/CV) |
+
+### เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 `scripts/verify.ps1` ผ่าน | ทำแล้ว | `sptb-verify-20261208-165838.log` (ทุกชุดเทสต์ผ่าน, 0 warning) |
+| 2 เทสต์ logic ไม่ผูก WPF: พิกเซล↔เฟรมตรง, clamp ขอบ, start ≤ end | ทำแล้ว | `TimelineCoordinateMapperTests` (6 ทฤษฎี/เทสต์ผ่านทั้งหมด) |
+| 3 UIA โปรแกรมจริง: 3 Event → ลาก → ปิด/เปิดใหม่ตรงตัว → Undo กลับ → ลบ+Undo ครบ | ทำแล้ว | `C:\SPTRACKBALL\data\reports\T10\uia-run.log` (`T10 UIA RUN PASSED`) + `t10-*.png` + `Rendered_TimelineTrackCanvas_pointer_drag_moves_event_and_emits_one_EditEvent` |
+| 4 ลาก 1 ครั้งเกิด `EditEvent` 1 รายการใน audit | ทำแล้ว | `TimelineViewModelTests.Single_drag_and_trim_emit_exactly_one_EditEvent_in_audit_and_share_UndoRedo_with_T08`, `Rendered_TimelineTrackCanvas_pointer_drag_moves_event_and_emits_one_EditEvent`, UIA SQLite `BALL_WON EditEvent count=[[1]]` |
+| 5 วัดเวลาวาดกับ 2,000 Event p95 ≤ 16 ms | ทำแล้ว | `TimelineRenderPerfTests`: `DispatcherRender p95=4.737 ms` (`OnRender p95=1.895 ms`) |
+
+### Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี
+
+### ข้อสังเกตสำหรับ merge / งานถัดไป
+- `main` มี T12 merge เข้าไปแล้วที่ `5a47546` ซึ่งแก้ `TagPage.xaml`, `TagPageViewModel.cs`, `Strings.*`, `AutomationIds.cs`, `AutomationIdPolicyTests.cs`, `handoffs/tag.md` เช่นกัน การ merge `task/t10-timeline` จะเป็น additive merge (Timeline ใน Row 2 Col 0 vs MiniPitch ใน Col 1 / overlay)
+
 ## Handoff — 2026-12-08 — T08 (แผงปุ่มแท็ก + registry คำสั่ง + คีย์ลัด + T08a carry-overs) — Gemini 4 Hydrogen
 
 ### ทำแล้ว

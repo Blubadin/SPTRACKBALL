@@ -164,6 +164,9 @@ public sealed class AutomationIdPolicyTests
         Assert.All(ids, id => Assert.True(AutomationIds.IsWellFormed(id), id));
         Assert.Equal(ids.Count, ids.Distinct(StringComparer.Ordinal).Count());
         Assert.DoesNotContain(ids, id => Constants().Contains(id) && id != AutomationIds.PageImport);
+
+        Assert.True(AutomationIds.IsWellFormed(AutomationIds.TimelineEvent(Guid.Empty)));
+        Assert.True(AutomationIds.IsWellFormed(AutomationIds.TimelineEvent(Guid.Parse("abcdef12-3456-7890-abcd-ef1234567890"))));
     }
 
     [Fact]

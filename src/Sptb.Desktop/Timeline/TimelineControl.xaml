@@ -1,0 +1,215 @@
+<UserControl x:Class="Sptb.Desktop.Timeline.TimelineControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:Sptb.Desktop.Localization"
+             xmlns:timeline="clr-namespace:Sptb.Desktop.Timeline">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="TimelineBoolToVis"/>
+    </UserControl.Resources>
+
+    <Border Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0" Padding="8,6">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Row 0: Grouping toggle + zoom + count -->
+            <DockPanel Grid.Row="0" Margin="0,0,0,4" LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                    <Button AutomationProperties.AutomationId="Tag.Timeline.GroupCode"
+                            Content="{loc:Tr Timeline_Group_ByCode}"
+                            Command="{Binding SetGroupByCodeCommand}"
+                            Margin="0,0,4,0" Padding="8,2">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource Button.Secondary}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsByCodeMode}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource Accent.Subtle}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource Focus.Ring}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <Button AutomationProperties.AutomationId="Tag.Timeline.GroupTeam"
+                            Content="{loc:Tr Timeline_Group_ByTeam}"
+                            Command="{Binding SetGroupByTeamCommand}"
+                            Margin="0,0,12,0" Padding="8,2">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource Button.Secondary}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsByTeamMode}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource Accent.Subtle}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource Focus.Ring}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+
+                    <Button AutomationProperties.AutomationId="Tag.Timeline.ZoomOut"
+                            Content="-" AutomationProperties.Name="{loc:Tr Timeline_ZoomOut}"
+                            ToolTip="{loc:Tr Timeline_ZoomOut}"
+                            Command="{Binding ZoomOutCommand}" MinWidth="28" Padding="6,2" Margin="0,0,2,0"/>
+                    <Button AutomationProperties.AutomationId="Tag.Timeline.ZoomFit"
+                            Content="{loc:Tr Timeline_ZoomFit}"
+                            Command="{Binding ZoomFitCommand}" Padding="8,2" Margin="0,0,2,0"/>
+                    <Button AutomationProperties.AutomationId="Tag.Timeline.ZoomIn"
+                            Content="+" AutomationProperties.Name="{loc:Tr Timeline_ZoomIn}"
+                            ToolTip="{loc:Tr Timeline_ZoomIn}"
+                            Command="{Binding ZoomInCommand}" MinWidth="28" Padding="6,2" Margin="0,0,6,0"/>
+                    <TextBlock AutomationProperties.AutomationId="Tag.Timeline.ZoomText"
+                               Text="{Binding ZoomText}" Style="{StaticResource TextStyle.Secondary}"
+                               FontFamily="{DynamicResource Font.Family.Mono}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                </StackPanel>
+
+                <TextBlock DockPanel.Dock="Right" AutomationProperties.AutomationId="Tag.Timeline.Count"
+                           Text="{Binding EventCountText}" Style="{StaticResource TextStyle.Secondary}"
+                           VerticalAlignment="Center"/>
+            </DockPanel>
+
+            <!-- Row 1: View-only filters -->
+            <WrapPanel Grid.Row="1" Margin="0,0,0,4" VerticalAlignment="Center">
+                <TextBlock Text="{loc:Tr Timeline_Filter_Code}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center" Margin="0,2,4,2"/>
+                <ComboBox AutomationProperties.AutomationId="Tag.Timeline.FilterCode"
+                          AutomationProperties.Name="{loc:Tr Timeline_Filter_Code}"
+                          ItemsSource="{Binding FilterCodeOptions}" SelectedItem="{Binding SelectedFilterCodeOption}"
+                          DisplayMemberPath="DisplayName" MinWidth="105" Margin="0,2,8,2"/>
+
+                <TextBlock Text="{loc:Tr Timeline_Filter_Team}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center" Margin="0,2,4,2"/>
+                <ComboBox AutomationProperties.AutomationId="Tag.Timeline.FilterTeam"
+                          AutomationProperties.Name="{loc:Tr Timeline_Filter_Team}"
+                          ItemsSource="{Binding FilterTeamOptions}" SelectedItem="{Binding SelectedFilterTeam}"
+                          DisplayMemberPath="DisplayName" MinWidth="105" Margin="0,2,8,2"/>
+
+                <TextBlock Text="{loc:Tr Timeline_Filter_Player}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center" Margin="0,2,4,2"/>
+                <ComboBox AutomationProperties.AutomationId="Tag.Timeline.FilterPlayer"
+                          AutomationProperties.Name="{loc:Tr Timeline_Filter_Player}"
+                          ItemsSource="{Binding FilterPlayerOptions}" SelectedItem="{Binding SelectedFilterPlayer}"
+                          DisplayMemberPath="DisplayName" MinWidth="105" Margin="0,2,8,2"/>
+
+                <TextBlock Text="{loc:Tr Timeline_Filter_Outcome}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center" Margin="0,2,4,2"/>
+                <ComboBox AutomationProperties.AutomationId="Tag.Timeline.FilterOutcome"
+                          AutomationProperties.Name="{loc:Tr Timeline_Filter_Outcome}"
+                          ItemsSource="{Binding FilterOutcomeOptions}" SelectedItem="{Binding SelectedFilterOutcome}"
+                          DisplayMemberPath="DisplayName" MinWidth="95" Margin="0,2,8,2"/>
+
+                <TextBlock Text="{loc:Tr Timeline_Filter_Period}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center" Margin="0,2,4,2"/>
+                <ComboBox AutomationProperties.AutomationId="Tag.Timeline.FilterPeriod"
+                          AutomationProperties.Name="{loc:Tr Timeline_Filter_Period}"
+                          ItemsSource="{Binding FilterPeriodOptions}" SelectedItem="{Binding SelectedFilterPeriod}"
+                          DisplayMemberPath="DisplayName" MinWidth="85" Margin="0,2,8,2"/>
+
+                <CheckBox AutomationProperties.AutomationId="Tag.Timeline.FilterMissing"
+                          AutomationProperties.Name="{loc:Tr Timeline_Filter_MissingOnly}"
+                          Content="{loc:Tr Timeline_Filter_MissingOnly}"
+                          IsChecked="{Binding FilterMissingOnly}"
+                          VerticalAlignment="Center" Margin="0,2,8,2"/>
+
+                <Button AutomationProperties.AutomationId="Tag.Timeline.FilterClear"
+                        Content="{loc:Tr Timeline_Filter_Clear}"
+                        Command="{Binding ClearFiltersCommand}" Padding="8,2" Margin="0,2,0,2"/>
+            </WrapPanel>
+
+            <!-- Row 2: Vertical scrollable row headers + custom-drawn track canvas -->
+            <ScrollViewer Grid.Row="2" AutomationProperties.AutomationId="Tag.Timeline.Scroll"
+                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="128"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,1,0">
+                        <StackPanel>
+                            <Border Height="24" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="6,0">
+                                <TextBlock Text="{loc:Tr Timeline_Title}" Style="{StaticResource TextStyle.Secondary}"
+                                           FontWeight="{DynamicResource Font.Weight.SemiBold}" VerticalAlignment="Center"/>
+                            </Border>
+                            <ItemsControl AutomationProperties.AutomationId="Tag.Timeline.RowHeaders" ItemsSource="{Binding Rows}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Height="28" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="4,0">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Border Width="4" Height="16" CornerRadius="2" Background="{Binding AccentBrush}" Margin="0,0,6,0"/>
+                                                <TextBlock Text="{Binding Title}" FontSize="{DynamicResource Font.Size.Caption}"
+                                                           Foreground="{DynamicResource Text.Primary}" TextTrimming="CharacterEllipsis"
+                                                           VerticalAlignment="Center" MaxWidth="106"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <timeline:TimelineTrackCanvas x:Name="TrackCanvas" Grid.Column="1"
+                                                  AutomationProperties.AutomationId="Tag.Timeline.Canvas"/>
+                </Grid>
+            </ScrollViewer>
+
+            <!-- Row 3: Horizontal pan scrollbar -->
+            <Grid Grid.Row="3" Margin="0,2,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="128"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <ScrollBar Grid.Column="1" AutomationProperties.AutomationId="Tag.Timeline.HScroll"
+                           Orientation="Horizontal" Minimum="0"
+                           Maximum="{Binding MaxScrollOffsetPx, Mode=OneWay}"
+                           ViewportSize="{Binding ViewportWidth, Mode=OneWay}"
+                           Value="{Binding ScrollOffsetPx, Mode=TwoWay}"
+                           SmallChange="40" LargeChange="200"/>
+            </Grid>
+
+            <!-- Row 4: Selected event detail edit panel -->
+            <Border Grid.Row="4" Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
+                    CornerRadius="{DynamicResource Radius.Control}" Padding="6,4" Margin="0,4,0,0"
+                    Visibility="{Binding HasSelection, Converter={StaticResource TimelineBoolToVis}}">
+                <WrapPanel VerticalAlignment="Center">
+                    <TextBlock AutomationProperties.AutomationId="Tag.Timeline.DetailSummary"
+                               Text="{Binding SelectedEventSummary}" Style="{StaticResource TextStyle.Body}"
+                               FontSize="{DynamicResource Font.Size.Dense}" FontWeight="{DynamicResource Font.Weight.SemiBold}"
+                               VerticalAlignment="Center" Margin="0,2,10,2"/>
+
+                    <Button AutomationProperties.AutomationId="Tag.Timeline.DetailJump"
+                            Content="{loc:Tr Timeline_Detail_Jump}"
+                            Command="{Binding JumpToSelectedCommand}" Padding="8,2" Margin="0,2,8,2"/>
+
+                    <TextBlock Text="{loc:Tr Timeline_Filter_Code}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center" Margin="0,2,4,2"/>
+                    <ComboBox AutomationProperties.AutomationId="Tag.Timeline.DetailCode"
+                              AutomationProperties.Name="{loc:Tr Timeline_Filter_Code}"
+                              ItemsSource="{Binding DetailCodeOptions}" SelectedItem="{Binding SelectedDetailCode}"
+                              DisplayMemberPath="DisplayName" MinWidth="105" Margin="0,2,8,2"/>
+
+                    <TextBlock Text="{loc:Tr Timeline_Filter_Team}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center" Margin="0,2,4,2"/>
+                    <ComboBox AutomationProperties.AutomationId="Tag.Timeline.DetailTeam"
+                              AutomationProperties.Name="{loc:Tr Timeline_Filter_Team}"
+                              ItemsSource="{Binding DetailTeamOptions}" SelectedItem="{Binding SelectedDetailTeam}"
+                              DisplayMemberPath="DisplayName" MinWidth="105" Margin="0,2,8,2"/>
+
+                    <TextBlock Text="{loc:Tr Timeline_Filter_Player}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center" Margin="0,2,4,2"/>
+                    <ComboBox AutomationProperties.AutomationId="Tag.Timeline.DetailPlayer"
+                              AutomationProperties.Name="{loc:Tr Timeline_Filter_Player}"
+                              ItemsSource="{Binding DetailPlayerOptions}" SelectedItem="{Binding SelectedDetailPlayer}"
+                              DisplayMemberPath="DisplayName" MinWidth="105" Margin="0,2,8,2"/>
+
+                    <TextBlock Text="{loc:Tr Timeline_Filter_Outcome}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center" Margin="0,2,4,2"/>
+                    <ComboBox AutomationProperties.AutomationId="Tag.Timeline.DetailOutcome"
+                              AutomationProperties.Name="{loc:Tr Timeline_Filter_Outcome}"
+                              ItemsSource="{Binding DetailOutcomeOptions}" SelectedItem="{Binding SelectedDetailOutcome}"
+                              DisplayMemberPath="DisplayName" MinWidth="95" Margin="0,2,8,2"/>
+
+                    <Button AutomationProperties.AutomationId="Tag.Timeline.DetailDelete"
+                            Content="{loc:Tr Timeline_Detail_Delete}"
+                            Command="{Binding DeleteSelectedCommand}"
+                            Foreground="{DynamicResource Status.Error}" Padding="8,2" Margin="0,2,0,2"/>
+                </WrapPanel>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>

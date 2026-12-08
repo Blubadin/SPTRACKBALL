@@ -855,4 +855,82 @@
   <data name="Tag_MiniPitch_EditLoc" xml:space="preserve">
     <value>จิ้มตำแหน่ง</value>
   </data>
+  <data name="Timeline_Title" xml:space="preserve">
+    <value>ไทม์ไลน์</value>
+  </data>
+  <data name="Timeline_Group_ByCode" xml:space="preserve">
+    <value>ตามรหัส</value>
+  </data>
+  <data name="Timeline_Group_ByTeam" xml:space="preserve">
+    <value>ตามทีม</value>
+  </data>
+  <data name="Timeline_ZoomIn" xml:space="preserve">
+    <value>ซูมเข้า</value>
+  </data>
+  <data name="Timeline_ZoomOut" xml:space="preserve">
+    <value>ซูมออก</value>
+  </data>
+  <data name="Timeline_ZoomFit" xml:space="preserve">
+    <value>พอดีจอ</value>
+  </data>
+  <data name="Timeline_EventCount" xml:space="preserve">
+    <value>{0}/{1} เหตุการณ์</value>
+  </data>
+  <data name="Timeline_NoVideo" xml:space="preserve">
+    <value>เปิดวิดีโอที่ผูกกับโปรเจกต์เพื่อดูและแก้ไขไทม์ไลน์</value>
+  </data>
+  <data name="Timeline_Filter_All" xml:space="preserve">
+    <value>ทั้งหมด</value>
+  </data>
+  <data name="Timeline_Filter_Code" xml:space="preserve">
+    <value>รหัส</value>
+  </data>
+  <data name="Timeline_Filter_Team" xml:space="preserve">
+    <value>ทีม</value>
+  </data>
+  <data name="Timeline_Filter_Player" xml:space="preserve">
+    <value>ผู้เล่น</value>
+  </data>
+  <data name="Timeline_Filter_Outcome" xml:space="preserve">
+    <value>ผล</value>
+  </data>
+  <data name="Timeline_Filter_Period" xml:space="preserve">
+    <value>ครึ่ง</value>
+  </data>
+  <data name="Timeline_Filter_MissingOnly" xml:space="preserve">
+    <value>เฉพาะที่ยังขาด</value>
+  </data>
+  <data name="Timeline_Filter_Clear" xml:space="preserve">
+    <value>ล้างตัวกรอง</value>
+  </data>
+  <data name="Timeline_Outcome_Unknown" xml:space="preserve">
+    <value>ไม่รู้</value>
+  </data>
+  <data name="Timeline_Missing_Badge" xml:space="preserve">
+    <value>ยังขาด</value>
+  </data>
+  <data name="Timeline_Detail_Jump" xml:space="preserve">
+    <value>ไปเฟรมเริ่ม</value>
+  </data>
+  <data name="Timeline_Detail_Delete" xml:space="preserve">
+    <value>ลบ</value>
+  </data>
+  <data name="Timeline_Ctx_Jump" xml:space="preserve">
+    <value>กระโดดไปเฟรมเริ่ม</value>
+  </data>
+  <data name="Timeline_Ctx_Code" xml:space="preserve">
+    <value>เปลี่ยนรหัส</value>
+  </data>
+  <data name="Timeline_Ctx_Team" xml:space="preserve">
+    <value>เปลี่ยนทีม</value>
+  </data>
+  <data name="Timeline_Ctx_Player" xml:space="preserve">
+    <value>เปลี่ยนผู้เล่น</value>
+  </data>
+  <data name="Timeline_Ctx_Outcome" xml:space="preserve">
+    <value>เปลี่ยนผล</value>
+  </data>
+  <data name="Timeline_Ctx_Delete" xml:space="preserve">
+    <value>ลบเหตุการณ์</value>
+  </data>
 </root>

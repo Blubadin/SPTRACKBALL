@@ -3,24 +3,40 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="clr-namespace:Sptb.Desktop.Localization"
              xmlns:pages="clr-namespace:Sptb.Desktop.Pages"
+             xmlns:timeline="clr-namespace:Sptb.Desktop.Timeline"
              xmlns:video="clr-namespace:Sptb.Desktop.Video">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="TagBoolToVis"/>
     </UserControl.Resources>
 
     <Grid x:Name="Root">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" MinHeight="240"/>
+            <RowDefinition Height="5"/>
+            <RowDefinition Height="285" MinHeight="185"/>
+        </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
             <ColumnDefinition Width="460"/>
         </Grid.ColumnDefinitions>
 
         <!-- Shared video surface (Tag reads VideoSurface.PresentedFrame directly). -->
-        <video:VideoSurface x:Name="VideoSurfaceControl" Grid.Column="0"
+        <video:VideoSurface x:Name="VideoSurfaceControl" Grid.Row="0" Grid.Column="0"
                             AutomationProperties.AutomationId="{Binding DataContext.SurfaceAutomationId, ElementName=Root}"
                             DataContext="{Binding Video}"/>
 
+        <GridSplitter Grid.Row="1" Grid.Column="0" Height="5" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                      Background="{DynamicResource Border.Subtle}"
+                      AutomationProperties.AutomationId="Tag.TimelineSplitter"
+                      AutomationProperties.Name="{loc:Tr Timeline_Title}"/>
+
+        <!-- T10 Timeline -->
+        <timeline:TimelineControl Grid.Row="2" Grid.Column="0"
+                                  AutomationProperties.AutomationId="Tag.Timeline"
+                                  DataContext="{Binding Timeline}"/>
+
         <!-- Right code panel -->
-        <Border Grid.Column="1" Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1,0,0,0" Padding="12">
+        <Border Grid.Row="0" Grid.RowSpan="3" Grid.Column="1" Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1,0,0,0" Padding="12">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -120,30 +136,37 @@
                                     </Style>
                                 </Button.Style>
                                 <Grid>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="*"/>
-                                    </Grid.RowDefinitions>
-                                    <DockPanel Grid.Row="0" LastChildFill="False">
-                                        <TextBlock DockPanel.Dock="Left" Text="&#x2714;" FontSize="{DynamicResource Font.Size.Caption}"
-                                                   Foreground="{DynamicResource Status.Warning}" Margin="0,0,4,0"
-                                                   Visibility="{Binding RequiresLocation, Converter={StaticResource TagBoolToVis}}"/>
-                                        <TextBlock DockPanel.Dock="Left" Text="&#x23F1;" FontSize="{DynamicResource Font.Size.Caption}"
-                                                   Foreground="{DynamicResource Status.Info}"
-                                                   Visibility="{Binding IsDuration, Converter={StaticResource TagBoolToVis}}"/>
-                                        <Border DockPanel.Dock="Right" Background="{DynamicResource Accent.Subtle}" BorderBrush="{DynamicResource Border.Strong}"
-                                                BorderThickness="1" CornerRadius="{DynamicResource Radius.Control}" Padding="4,1"
-                                                Visibility="{Binding ShowBadge, Converter={StaticResource TagBoolToVis}}">
-                                            <TextBlock Text="{Binding ShortcutText}" FontFamily="{DynamicResource Font.Family.Mono}"
-                                                       FontSize="{DynamicResource Font.Size.Caption}" Foreground="{DynamicResource Text.Primary}"/>
-                                        </Border>
-                                    </DockPanel>
-                                    <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="0,2,0,0">
-                                        <TextBlock Text="{Binding PrimaryLabel}" FontSize="{DynamicResource Font.Size.Dense}"
-                                                   FontWeight="{DynamicResource Font.Weight.SemiBold}" TextTrimming="CharacterEllipsis"/>
-                                        <TextBlock Text="{Binding SecondaryLabel}" FontSize="{DynamicResource Font.Size.Caption}"
-                                                   Foreground="{DynamicResource Text.Secondary}" TextTrimming="CharacterEllipsis"/>
-                                    </StackPanel>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="4"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.Column="0" Background="{Binding ColorBrush}" CornerRadius="2" Margin="0,2,0,2"/>
+                                    <Grid Grid.Column="1" Margin="6,0,0,0">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="*"/>
+                                        </Grid.RowDefinitions>
+                                        <DockPanel Grid.Row="0" LastChildFill="False">
+                                            <TextBlock DockPanel.Dock="Left" Text="&#x2714;" FontSize="{DynamicResource Font.Size.Caption}"
+                                                       Foreground="{DynamicResource Status.Warning}" Margin="0,0,4,0"
+                                                       Visibility="{Binding RequiresLocation, Converter={StaticResource TagBoolToVis}}"/>
+                                            <TextBlock DockPanel.Dock="Left" Text="&#x23F1;" FontSize="{DynamicResource Font.Size.Caption}"
+                                                       Foreground="{DynamicResource Status.Info}"
+                                                       Visibility="{Binding IsDuration, Converter={StaticResource TagBoolToVis}}"/>
+                                            <Border DockPanel.Dock="Right" Background="{DynamicResource Accent.Subtle}" BorderBrush="{DynamicResource Border.Strong}"
+                                                    BorderThickness="1" CornerRadius="{DynamicResource Radius.Control}" Padding="4,1"
+                                                    Visibility="{Binding ShowBadge, Converter={StaticResource TagBoolToVis}}">
+                                                <TextBlock Text="{Binding ShortcutText}" FontFamily="{DynamicResource Font.Family.Mono}"
+                                                           FontSize="{DynamicResource Font.Size.Caption}" Foreground="{DynamicResource Text.Primary}"/>
+                                            </Border>
+                                        </DockPanel>
+                                        <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="0,2,0,0">
+                                            <TextBlock Text="{Binding PrimaryLabel}" FontSize="{DynamicResource Font.Size.Dense}"
+                                                       FontWeight="{DynamicResource Font.Weight.SemiBold}" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding SecondaryLabel}" FontSize="{DynamicResource Font.Size.Caption}"
+                                                       Foreground="{DynamicResource Text.Secondary}" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                    </Grid>
                                 </Grid>
                             </Button>
                         </DataTemplate>
@@ -248,7 +271,7 @@
         </Border>
 
         <!-- T12 Mini-Pitch Overlay over Right Panel (keeps VideoSurface unobstructed) -->
-        <pages:MiniPitchControl Grid.Column="1"
+        <pages:MiniPitchControl Grid.Row="0" Grid.RowSpan="3" Grid.Column="1"
                                 AutomationProperties.AutomationId="Tag.MiniPitch"
                                 DataContext="{Binding MiniPitch}"
                                 Visibility="{Binding IsOpen, Converter={StaticResource TagBoolToVis}}"
@@ -256,7 +279,7 @@
                                 VerticalAlignment="Center"/>
 
         <!-- Key Map Overlay (Ctrl+/) -->
-        <Border Grid.ColumnSpan="2" Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Strong}" BorderThickness="1"
+        <Border Grid.Row="0" Grid.RowSpan="3" Grid.Column="0" Grid.ColumnSpan="2" Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Strong}" BorderThickness="1"
                 CornerRadius="{DynamicResource Radius.Card}" Margin="48" Padding="16"
                 Visibility="{Binding IsKeyMapOverlayOpen, Converter={StaticResource TagBoolToVis}}">
             <Grid>
@@ -296,7 +319,7 @@
         </Border>
 
         <!-- 3-Way Key Rebind Modal Dialog -->
-        <Border Grid.ColumnSpan="2" Background="{DynamicResource Surface.Canvas}" Opacity="0.96"
+        <Border Grid.Row="0" Grid.RowSpan="3" Grid.Column="0" Grid.ColumnSpan="2" Background="{DynamicResource Surface.Canvas}" Opacity="0.96"
                 Visibility="{Binding IsKeyRebindOpen, Converter={StaticResource TagBoolToVis}}">
             <Border Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Strong}" BorderThickness="1"
                     CornerRadius="{DynamicResource Radius.Card}" MaxWidth="760" MaxHeight="620" Margin="32" Padding="16">
@@ -362,7 +385,7 @@
         </Border>
 
         <!-- Custom Template Editor Modal Dialog -->
-        <Border Grid.ColumnSpan="2" Background="{DynamicResource Surface.Canvas}" Opacity="0.96"
+        <Border Grid.Row="0" Grid.RowSpan="3" Grid.Column="0" Grid.ColumnSpan="2" Background="{DynamicResource Surface.Canvas}" Opacity="0.96"
                 Visibility="{Binding IsTemplateEditorOpen, Converter={StaticResource TagBoolToVis}}">
             <Border Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Strong}" BorderThickness="1"
                     CornerRadius="{DynamicResource Radius.Card}" MaxWidth="980" MaxHeight="680" Margin="24" Padding="16">

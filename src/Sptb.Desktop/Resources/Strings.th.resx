@@ -162,9 +162,6 @@
   <data name="Page_Calibrate_Body" xml:space="preserve">
     <value>งาน T16 จะเติมหน้านี้: คลิกจุดที่รู้ตำแหน่งบนสนามอย่างน้อย 4 จุด ตรวจค่าคลาดเคลื่อน และดูมินิแมป 2D</value>
   </data>
-  <data name="Page_Review_Body" xml:space="preserve">
-    <value>งาน T18 จะวาดกรอบ ID และเส้นทางบอลทับวิดีโอที่หน้านี้ และให้รวมหรือแยก ID ได้</value>
-  </data>
   <data name="Page_Analyze_Body" xml:space="preserve">
     <value>งาน T20–T22 และ T27 จะเติมหน้านี้: ภาพรวม แผนที่ยิง เครือข่ายการส่ง ฮีตแมป รูปทรงทีม และค่ากายภาพ</value>
   </data>
@@ -821,5 +818,206 @@
   </data>
   <data name="Tag_Editor_ErrLeadLag" xml:space="preserve">
     <value>เวลาเผื่อก่อนและหลังต้องไม่ติดลบ</value>
+  </data>
+  <data name="Review_Title" xml:space="preserve">
+    <value>ตรวจแทร็กและรัน CV</value>
+  </data>
+  <data name="Review_Section_Video" xml:space="preserve">
+    <value>วิดีโอและกรอบแทร็ก</value>
+  </data>
+  <data name="Review_OverlayToggle" xml:space="preserve">
+    <value>แสดงกรอบแทร็ก</value>
+  </data>
+  <data name="Review_OverlayStatus_Count" xml:space="preserve">
+    <value>เฟรม {0}: {1} กรอบแทร็ก</value>
+  </data>
+  <data name="Review_OverlayStatus_Hidden" xml:space="preserve">
+    <value>ซ่อนกรอบแทร็กอยู่</value>
+  </data>
+  <data name="Review_OverlayStatus_NoVideo" xml:space="preserve">
+    <value>เปิดวิดีโอเพื่อดูกรอบแทร็ก</value>
+  </data>
+  <data name="Review_OverlayStatus_NoTracks" xml:space="preserve">
+    <value>เฟรม {0}: ไม่มีกรอบแทร็ก</value>
+  </data>
+  <data name="Review_Label_Video" xml:space="preserve">
+    <value>วิดีโอในโปรเจกต์</value>
+  </data>
+  <data name="Review_NoVideos" xml:space="preserve">
+    <value>ยังไม่มีวิดีโอในโปรเจกต์</value>
+  </data>
+  <data name="Review_OpenVideo" xml:space="preserve">
+    <value>เปิดในตัวเล่น</value>
+  </data>
+  <data name="Review_VfrWarning" xml:space="preserve">
+    <value>วิดีโอนี้เฟรมเรตไม่คงที่ (VFR) จึงรัน CV ไม่ได้ (CV-VFR-NOT-SUPPORTED) ต้องแปลงเป็น CFR ก่อน</value>
+  </data>
+  <data name="Review_Section_Options" xml:space="preserve">
+    <value>ตัวเลือกการรัน CV</value>
+  </data>
+  <data name="Review_Label_Device" xml:space="preserve">
+    <value>อุปกรณ์</value>
+  </data>
+  <data name="Review_Device_DirectMl" xml:space="preserve">
+    <value>DirectML (การ์ดจอ)</value>
+  </data>
+  <data name="Review_Device_Cpu" xml:space="preserve">
+    <value>ซีพียู (CPU)</value>
+  </data>
+  <data name="Review_Label_FrameRange" xml:space="preserve">
+    <value>ช่วงเฟรม</value>
+  </data>
+  <data name="Review_Range_Full" xml:space="preserve">
+    <value>ทั้งวิดีโอ</value>
+  </data>
+  <data name="Review_Range_Custom" xml:space="preserve">
+    <value>ช่วงที่เลือก</value>
+  </data>
+  <data name="Review_Range_Start" xml:space="preserve">
+    <value>เริ่ม</value>
+  </data>
+  <data name="Review_Range_End" xml:space="preserve">
+    <value>จบ</value>
+  </data>
+  <data name="Review_Teams_Configured" xml:space="preserve">
+    <value>ใช้สีเสื้อแมตช์แล้ว ({0} พบ {1})</value>
+  </data>
+  <data name="Review_Teams_Disabled" xml:space="preserve">
+    <value>ยังไม่ได้ตั้งสีเสื้อแมตช์: ปิดการแยกทีม</value>
+  </data>
+  <data name="Review_Run" xml:space="preserve">
+    <value>รัน CV</value>
+  </data>
+  <data name="Review_Resume" xml:space="preserve">
+    <value>ทำต่อ</value>
+  </data>
+  <data name="Review_Cancel" xml:space="preserve">
+    <value>ยกเลิก</value>
+  </data>
+  <data name="Review_OpenLog" xml:space="preserve">
+    <value>เปิดไฟล์ log</value>
+  </data>
+  <data name="Review_Stage_Idle" xml:space="preserve">
+    <value>พร้อมทำงาน</value>
+  </data>
+  <data name="Review_Stage_Verifying" xml:space="preserve">
+    <value>ขั้น: ตรวจยืนยันวิดีโอ</value>
+  </data>
+  <data name="Review_Stage_Hash" xml:space="preserve">
+    <value>ขั้น: คำนวณแฮชไฟล์ (hash)</value>
+  </data>
+  <data name="Review_Stage_Index" xml:space="preserve">
+    <value>ขั้น: สร้างดัชนีเฟรม (index)</value>
+  </data>
+  <data name="Review_Stage_Detect" xml:space="preserve">
+    <value>ขั้น: ตรวจจับผู้เล่น (detect)</value>
+  </data>
+  <data name="Review_Stage_Track" xml:space="preserve">
+    <value>ขั้น: ติดตามแทร็ก (track)</value>
+  </data>
+  <data name="Review_Stage_Team" xml:space="preserve">
+    <value>ขั้น: แยกทีม (team)</value>
+  </data>
+  <data name="Review_Stage_Write" xml:space="preserve">
+    <value>ขั้น: เขียนผลลัพธ์ (write)</value>
+  </data>
+  <data name="Review_Stage_Importing" xml:space="preserve">
+    <value>ขั้น: นำเข้าแทร็กสู่โปรเจกต์</value>
+  </data>
+  <data name="Review_Stage_StepsFormat" xml:space="preserve">
+    <value>ขั้นตอน: {0}</value>
+  </data>
+  <data name="Review_Progress_Frames" xml:space="preserve">
+    <value>เฟรม {0} / {1} ({2}%)</value>
+  </data>
+  <data name="Review_Progress_FramesFps" xml:space="preserve">
+    <value>เฟรม {0} / {1} ({2}%) · {3} fps</value>
+  </data>
+  <data name="Review_Progress_Bytes" xml:space="preserve">
+    <value>ดำเนินการ {0} / {1} ({2}%)</value>
+  </data>
+  <data name="Review_Eta_Unknown" xml:space="preserve">
+    <value>เวลาที่เหลือ: ไม่ทราบ</value>
+  </data>
+  <data name="Review_Eta_Value" xml:space="preserve">
+    <value>เวลาที่เหลือ: {0}</value>
+  </data>
+  <data name="Review_Status_Completed" xml:space="preserve">
+    <value>เสร็จสมบูรณ์และนำเข้า {0} แทร็ก ({1} จุด, เฟรม {2}..{3})</value>
+  </data>
+  <data name="Review_Status_CancelledImported" xml:space="preserve">
+    <value>ยกเลิกและนำเข้าผลบางส่วนแล้ว ({0} แทร็ก, เฟรม {1}..{2})</value>
+  </data>
+  <data name="Review_Status_CancelledNotImported" xml:space="preserve">
+    <value>ยกเลิกงาน CV ก่อนนำเข้าผลลัพธ์</value>
+  </data>
+  <data name="Review_Warning_ProviderFallback" xml:space="preserve">
+    <value>ไม่พร้อมใช้ DirectML จึงสลับไปรันบน CPU</value>
+  </data>
+  <data name="Review_Warning_ProtocolErrors" xml:space="preserve">
+    <value>ข้ามข้อความรูปแบบผิดจาก CV จำนวน {0} บรรทัด ดูรายละเอียดในไฟล์ log</value>
+  </data>
+  <data name="Review_Error_RangeInvalid" xml:space="preserve">
+    <value>กรอกเลขเฟรมเริ่มและจบให้ถูกต้องในช่วงวิดีโอ (0..{0})</value>
+  </data>
+  <data name="Review_Error_Stalled" xml:space="preserve">
+    <value>โปรเซส CV ค้างไม่ตอบสนองและถูกยุติแล้ว ดูรายละเอียดในไฟล์ log</value>
+  </data>
+  <data name="Review_Error_CancelTimeout" xml:space="preserve">
+    <value>โปรเซส CV ไม่หยุดทันเวลาหลังยกเลิก จึงถูกบังคับปิด</value>
+  </data>
+  <data name="Review_Error_Crashed" xml:space="preserve">
+    <value>โปรเซส CV หยุดทำงานผิดปกติ ดูรายละเอียดในไฟล์ log</value>
+  </data>
+  <data name="Review_Error_Usage" xml:space="preserve">
+    <value>ตัว CV ปฏิเสธคำสั่งหรือค่าตั้ง (usage) ดูรายละเอียดในไฟล์ log</value>
+  </data>
+  <data name="Review_Error_Failed" xml:space="preserve">
+    <value>ตัววิเคราะห์ภาพล้มเหลว ({0}) ดูรายละเอียดในไฟล์ log</value>
+  </data>
+  <data name="Review_Error_Host" xml:space="preserve">
+    <value>ไม่สามารถรัน CV ได้ ({0})</value>
+  </data>
+  <data name="Review_Error_ImportRejected" xml:space="preserve">
+    <value>นำเข้าผล CV ไม่สำเร็จ ({0})</value>
+  </data>
+  <data name="Review_Error_VideoVerify" xml:space="preserve">
+    <value>ตรวจยืนยันวิดีโอก่อนรัน CV ไม่สำเร็จ</value>
+  </data>
+  <data name="Review_Error_OpenLog" xml:space="preserve">
+    <value>ไม่สามารถเปิดไฟล์ log ได้</value>
+  </data>
+  <data name="Review_St_CvCoverage" xml:space="preserve">
+    <value>งาน CV ที่เสร็จสมบูรณ์ต้องครอบคลุมทั้งวิดีโอ (ST-CV-COVERAGE) ช่วงย่อยยังนำเข้าไม่ได้</value>
+  </data>
+  <data name="Review_St_CvVideoMismatch" xml:space="preserve">
+    <value>ผล CV ไม่ตรงกับดัชนีเฟรมของวิดีโอนี้ (ST-CV-VIDEO-MISMATCH) ปฏิเสธทั้งชุด</value>
+  </data>
+  <data name="Review_St_CvFrameCount" xml:space="preserve">
+    <value>ยืนยันจำนวนเฟรมที่ถอดรหัสไม่สำเร็จ (ST-CV-FRAMECOUNT) กรุณาตรวจวิดีโอก่อน</value>
+  </data>
+  <data name="Review_St_CvManifest" xml:space="preserve">
+    <value>ไม่พบหรืออ่านไฟล์ manifest.json ของ CV ไม่ได้ (ST-CV-MANIFEST)</value>
+  </data>
+  <data name="Review_St_CvContract" xml:space="preserve">
+    <value>เวอร์ชันสัญญาผล CV ไม่ใช่ cv-io-v1 (ST-CV-CONTRACT)</value>
+  </data>
+  <data name="Review_St_CvStatus" xml:space="preserve">
+    <value>สถานะงาน CV นี้ไม่สามารถนำเข้าได้ (ST-CV-STATUS)</value>
+  </data>
+  <data name="Review_St_CvPart" xml:space="preserve">
+    <value>ไฟล์ผลลัพธ์ Parquet ของ CV ขาดหายหรือไม่ถูกต้อง (ST-CV-PART)</value>
+  </data>
+  <data name="Review_St_VideoNotBound" xml:space="preserve">
+    <value>วิดีโอที่เลือกไม่ได้ผูกอยู่กับโปรเจกต์ที่เปิด (ST-VIDEO-NOT-BOUND)</value>
+  </data>
+  <data name="Review_Note_T18" xml:space="preserve">
+    <value>การแก้เลขแทร็ก/ทีมด้วยมือและเส้นบอลจะเพิ่มใน T18</value>
+  </data>
+  <data name="Review_CloseConfirm_Title" xml:space="preserve">
+    <value>กำลังรันการวิเคราะห์ CV</value>
+  </data>
+  <data name="Review_CloseConfirm_Body" xml:space="preserve">
+    <value>งานวิเคราะห์ CV กำลังทำงานอยู่ หากปิดโปรแกรมระบบจะยกเลิกและหยุดโปรเซสทั้งหมด ต้องการปิดหรือไม่?</value>
   </data>
 </root>

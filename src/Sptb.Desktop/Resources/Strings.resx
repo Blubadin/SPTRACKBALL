@@ -162,9 +162,6 @@
   <data name="Page_Calibrate_Body" xml:space="preserve">
     <value>Task T16 fills this page: click at least 4 known points on the pitch, check the error and see the 2D mini-map.</value>
   </data>
-  <data name="Page_Review_Body" xml:space="preserve">
-    <value>Task T18 draws boxes, IDs and the ball path over the video here and lets you merge or split IDs.</value>
-  </data>
   <data name="Page_Analyze_Body" xml:space="preserve">
     <value>Tasks T20–T22 and T27 fill this page: overview, shot map, passing network, heatmaps, team shape and physical data.</value>
   </data>
@@ -821,5 +818,206 @@
   </data>
   <data name="Tag_Editor_ErrLeadLag" xml:space="preserve">
     <value>Lead and lag must be 0 or greater.</value>
+  </data>
+  <data name="Review_Title" xml:space="preserve">
+    <value>Review Tracks &amp; Run CV</value>
+  </data>
+  <data name="Review_Section_Video" xml:space="preserve">
+    <value>Video &amp; Overlay</value>
+  </data>
+  <data name="Review_OverlayToggle" xml:space="preserve">
+    <value>Show track boxes</value>
+  </data>
+  <data name="Review_OverlayStatus_Count" xml:space="preserve">
+    <value>Frame {0}: {1} track boxes</value>
+  </data>
+  <data name="Review_OverlayStatus_Hidden" xml:space="preserve">
+    <value>Track boxes hidden</value>
+  </data>
+  <data name="Review_OverlayStatus_NoVideo" xml:space="preserve">
+    <value>Open a video to view track boxes</value>
+  </data>
+  <data name="Review_OverlayStatus_NoTracks" xml:space="preserve">
+    <value>Frame {0}: no track boxes</value>
+  </data>
+  <data name="Review_Label_Video" xml:space="preserve">
+    <value>Bound video</value>
+  </data>
+  <data name="Review_NoVideos" xml:space="preserve">
+    <value>No bound video in the open project</value>
+  </data>
+  <data name="Review_OpenVideo" xml:space="preserve">
+    <value>Open in player</value>
+  </data>
+  <data name="Review_VfrWarning" xml:space="preserve">
+    <value>This video has a variable frame rate (VFR), so CV cannot run on it (CV-VFR-NOT-SUPPORTED). Convert to CFR first.</value>
+  </data>
+  <data name="Review_Section_Options" xml:space="preserve">
+    <value>CV Options</value>
+  </data>
+  <data name="Review_Label_Device" xml:space="preserve">
+    <value>Device</value>
+  </data>
+  <data name="Review_Device_DirectMl" xml:space="preserve">
+    <value>DirectML (GPU)</value>
+  </data>
+  <data name="Review_Device_Cpu" xml:space="preserve">
+    <value>CPU</value>
+  </data>
+  <data name="Review_Label_FrameRange" xml:space="preserve">
+    <value>Frame range</value>
+  </data>
+  <data name="Review_Range_Full" xml:space="preserve">
+    <value>Full video</value>
+  </data>
+  <data name="Review_Range_Custom" xml:space="preserve">
+    <value>Selected range</value>
+  </data>
+  <data name="Review_Range_Start" xml:space="preserve">
+    <value>Start</value>
+  </data>
+  <data name="Review_Range_End" xml:space="preserve">
+    <value>End</value>
+  </data>
+  <data name="Review_Teams_Configured" xml:space="preserve">
+    <value>Match kit colours active ({0} vs {1})</value>
+  </data>
+  <data name="Review_Teams_Disabled" xml:space="preserve">
+    <value>No match kit colours configured; team detection disabled.</value>
+  </data>
+  <data name="Review_Run" xml:space="preserve">
+    <value>Run CV</value>
+  </data>
+  <data name="Review_Resume" xml:space="preserve">
+    <value>Resume</value>
+  </data>
+  <data name="Review_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Review_OpenLog" xml:space="preserve">
+    <value>Open log file</value>
+  </data>
+  <data name="Review_Stage_Idle" xml:space="preserve">
+    <value>Ready</value>
+  </data>
+  <data name="Review_Stage_Verifying" xml:space="preserve">
+    <value>Stage: Verifying video</value>
+  </data>
+  <data name="Review_Stage_Hash" xml:space="preserve">
+    <value>Stage: Hashing file (hash)</value>
+  </data>
+  <data name="Review_Stage_Index" xml:space="preserve">
+    <value>Stage: Indexing frames (index)</value>
+  </data>
+  <data name="Review_Stage_Detect" xml:space="preserve">
+    <value>Stage: Detecting players (detect)</value>
+  </data>
+  <data name="Review_Stage_Track" xml:space="preserve">
+    <value>Stage: Tracking (track)</value>
+  </data>
+  <data name="Review_Stage_Team" xml:space="preserve">
+    <value>Stage: Classifying teams (team)</value>
+  </data>
+  <data name="Review_Stage_Write" xml:space="preserve">
+    <value>Stage: Writing output (write)</value>
+  </data>
+  <data name="Review_Stage_Importing" xml:space="preserve">
+    <value>Stage: Importing tracks into project</value>
+  </data>
+  <data name="Review_Stage_StepsFormat" xml:space="preserve">
+    <value>Stages: {0}</value>
+  </data>
+  <data name="Review_Progress_Frames" xml:space="preserve">
+    <value>Frame {0} / {1} ({2}%)</value>
+  </data>
+  <data name="Review_Progress_FramesFps" xml:space="preserve">
+    <value>Frame {0} / {1} ({2}%) · {3} fps</value>
+  </data>
+  <data name="Review_Progress_Bytes" xml:space="preserve">
+    <value>{0} / {1} ({2}%)</value>
+  </data>
+  <data name="Review_Eta_Unknown" xml:space="preserve">
+    <value>ETA: Unknown</value>
+  </data>
+  <data name="Review_Eta_Value" xml:space="preserve">
+    <value>ETA: {0}</value>
+  </data>
+  <data name="Review_Status_Completed" xml:space="preserve">
+    <value>Completed and imported {0} tracks ({1} points, frames {2}..{3}).</value>
+  </data>
+  <data name="Review_Status_CancelledImported" xml:space="preserve">
+    <value>Cancelled and imported partial results ({0} tracks, frames {1}..{2}).</value>
+  </data>
+  <data name="Review_Status_CancelledNotImported" xml:space="preserve">
+    <value>CV run was cancelled before importing results.</value>
+  </data>
+  <data name="Review_Warning_ProviderFallback" xml:space="preserve">
+    <value>Requested DirectML was unavailable; session fell back to CPU.</value>
+  </data>
+  <data name="Review_Warning_ProtocolErrors" xml:space="preserve">
+    <value>Skipped {0} invalid protocol lines from CV stdout; see the log file.</value>
+  </data>
+  <data name="Review_Error_RangeInvalid" xml:space="preserve">
+    <value>Enter valid non-negative start and end frame numbers within the video (0..{0}).</value>
+  </data>
+  <data name="Review_Error_Stalled" xml:space="preserve">
+    <value>The CV process stopped responding (stalled) and was terminated. Check the log file.</value>
+  </data>
+  <data name="Review_Error_CancelTimeout" xml:space="preserve">
+    <value>The CV process did not exit in time after cancellation and was killed.</value>
+  </data>
+  <data name="Review_Error_Crashed" xml:space="preserve">
+    <value>The CV process exited unexpectedly. Check the log file.</value>
+  </data>
+  <data name="Review_Error_Usage" xml:space="preserve">
+    <value>The CV rejected its command line or settings (usage). Check the log file.</value>
+  </data>
+  <data name="Review_Error_Failed" xml:space="preserve">
+    <value>The CV analyser failed ({0}). Check the log file.</value>
+  </data>
+  <data name="Review_Error_Host" xml:space="preserve">
+    <value>Could not run CV ({0}).</value>
+  </data>
+  <data name="Review_Error_ImportRejected" xml:space="preserve">
+    <value>Could not import CV results ({0}).</value>
+  </data>
+  <data name="Review_Error_VideoVerify" xml:space="preserve">
+    <value>Could not verify the video before running CV.</value>
+  </data>
+  <data name="Review_Error_OpenLog" xml:space="preserve">
+    <value>Could not open the log file.</value>
+  </data>
+  <data name="Review_St_CvCoverage" xml:space="preserve">
+    <value>Completed CV run must cover the full video (ST-CV-COVERAGE). Partial ranges cannot be imported as completed.</value>
+  </data>
+  <data name="Review_St_CvVideoMismatch" xml:space="preserve">
+    <value>CV results do not match this video's frame index (ST-CV-VIDEO-MISMATCH). Refused without shifting frames.</value>
+  </data>
+  <data name="Review_St_CvFrameCount" xml:space="preserve">
+    <value>Decoded frame count could not be verified (ST-CV-FRAMECOUNT). Run full video verification first.</value>
+  </data>
+  <data name="Review_St_CvManifest" xml:space="preserve">
+    <value>CV manifest.json is missing or unreadable (ST-CV-MANIFEST).</value>
+  </data>
+  <data name="Review_St_CvContract" xml:space="preserve">
+    <value>CV result contract version is not cv-io-v1 (ST-CV-CONTRACT).</value>
+  </data>
+  <data name="Review_St_CvStatus" xml:space="preserve">
+    <value>CV run status cannot be imported (ST-CV-STATUS).</value>
+  </data>
+  <data name="Review_St_CvPart" xml:space="preserve">
+    <value>CV Parquet output is missing or invalid (ST-CV-PART).</value>
+  </data>
+  <data name="Review_St_VideoNotBound" xml:space="preserve">
+    <value>The selected video is not bound to the open project (ST-VIDEO-NOT-BOUND).</value>
+  </data>
+  <data name="Review_Note_T18" xml:space="preserve">
+    <value>Manual track ID/team editing and ball path are added in T18.</value>
+  </data>
+  <data name="Review_CloseConfirm_Title" xml:space="preserve">
+    <value>CV Analysis Running</value>
+  </data>
+  <data name="Review_CloseConfirm_Body" xml:space="preserve">
+    <value>A CV analysis is still running. Closing the app will cancel it and stop the worker process. Close anyway?</value>
   </data>
 </root>

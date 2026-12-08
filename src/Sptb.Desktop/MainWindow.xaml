@@ -23,8 +23,8 @@
         <DataTemplate DataType="{x:Type pages:PlaceholderPageViewModel}">
             <pages:PlaceholderPage AutomationProperties.AutomationId="{Binding AutomationId}"/>
         </DataTemplate>
-        <DataTemplate DataType="{x:Type pages:VideoPageViewModel}">
-            <pages:VideoPage AutomationProperties.AutomationId="{Binding AutomationId}"/>
+        <DataTemplate DataType="{x:Type pages:ReviewTracksViewModel}">
+            <pages:ReviewTracksPage AutomationProperties.AutomationId="{Binding AutomationId}"/>
         </DataTemplate>
         <DataTemplate DataType="{x:Type pages:TagPageViewModel}">
             <pages:TagPage AutomationProperties.AutomationId="{Binding AutomationId}"/>

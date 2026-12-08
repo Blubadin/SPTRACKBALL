@@ -6,6 +6,7 @@ using Sptb.Desktop.Mvvm;
 using Sptb.Desktop.Pages;
 using Sptb.Desktop.Project;
 using Sptb.Desktop.Resources;
+using Sptb.Desktop.Review;
 using Sptb.Desktop.Theming;
 using Sptb.Desktop.Video;
 
@@ -71,11 +72,19 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
     private readonly bool _simulatedPlayer;
     private readonly ProjectViewModel? _project;
     private readonly TagPageViewModel _tagPage;
+    private readonly ReviewTracksViewModel _reviewPage;
     private readonly Dictionary<WorkspaceId, object> _pages;
     private WorkspaceId _current = WorkspaceId.Import;
 
     /// <summary>Creates the shell.</summary>
-    public ShellViewModel(VideoViewModel video, ImportPageViewModel import, IThemeService theme, bool simulatedPlayer, IKeyBindingsStore? keyBindings = null)
+    public ShellViewModel(
+        VideoViewModel video,
+        ImportPageViewModel import,
+        IThemeService theme,
+        bool simulatedPlayer,
+        IKeyBindingsStore? keyBindings = null,
+        ICvRunService? cvService = null,
+        string? cvRunsRoot = null)
     {
         Video = video ?? throw new ArgumentNullException(nameof(video));
         ArgumentNullException.ThrowIfNull(import);
@@ -83,6 +92,8 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
         _theme = theme ?? throw new ArgumentNullException(nameof(theme));
         _simulatedPlayer = simulatedPlayer;
         _tagPage = new TagPageViewModel(video, _project, keyBindings: keyBindings);
+        _reviewPage = new ReviewTracksViewModel(video, _project, cvService, cvRunsRoot);
+        _reviewPage.SetActive(false);
         Workspaces =
         [
             new(this, WorkspaceId.Import, Strings.NavPageImport, ""),
@@ -97,7 +108,7 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
             [WorkspaceId.Import] = import,
             [WorkspaceId.Calibrate] = new PlaceholderPageViewModel(WorkspaceId.Calibrate, Strings.NavPageCalibrate, Strings.PageCalibrateBody),
             [WorkspaceId.Tag] = _tagPage,
-            [WorkspaceId.Review] = new VideoPageViewModel(WorkspaceId.Review, video, Strings.PageReviewBody),
+            [WorkspaceId.Review] = _reviewPage,
             [WorkspaceId.Analyze] = new PlaceholderPageViewModel(WorkspaceId.Analyze, Strings.NavPageAnalyze, Strings.PageAnalyzeBody),
             [WorkspaceId.Present] = new PlaceholderPageViewModel(WorkspaceId.Present, Strings.NavPagePresent, Strings.PagePresentBody),
         };
@@ -115,6 +126,15 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
             _project.PropertyChanged += (_, _) => OnPropertyChanged(nameof(ProjectText));
         }
     }
+
+    /// <summary>Gets the Review Tracks page view model.</summary>
+    public ReviewTracksViewModel ReviewPage => _reviewPage;
+
+    /// <summary>Gets whether a CV analysis job is currently running.</summary>
+    public bool IsCvRunActive => _reviewPage.IsCvRunActive;
+
+    /// <summary>Cancels and disposes any active CV run cleanly on application shutdown.</summary>
+    public Task StopCvForShutdownAsync() => _reviewPage.StopForShutdownAsync();
 
     /// <summary>Gets the shared video area.</summary>
     public VideoViewModel Video { get; }
@@ -208,6 +228,8 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
         {
             _ = _tagPage.ActivateAsync();
         }
+
+        _reviewPage.SetActive(id == WorkspaceId.Review);
     }
 
     /// <summary>Runs a resolved shell shortcut; returns true when it was handled.</summary>
@@ -238,5 +260,9 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
     }
 
     /// <inheritdoc/>
-    public void Dispose() => _tagPage.Dispose();
+    public void Dispose()
+    {
+        _reviewPage.Dispose();
+        _tagPage.Dispose();
+    }
 }

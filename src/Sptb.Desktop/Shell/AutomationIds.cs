@@ -62,9 +62,6 @@ public static partial class AutomationIds
     /// <summary>Placeholder page text (which task fills the page).</summary>
     public const string PagePlaceholderBody = "Page.Placeholder.Body";
 
-    /// <summary>Note on a video page (which tasks complete it).</summary>
-    public const string PageVideoNote = "Page.Video.Note";
-
     /// <summary>Import: choose file.</summary>
     public const string ImportChooseFile = "Import.ChooseFile";
 
@@ -427,8 +424,83 @@ public static partial class AutomationIds
     /// <summary>Tag: template editor cancel button.</summary>
     public const string TagEditorCancel = "Tag.EditorCancel";
 
+    /// <summary>Review: side panel scroll viewer.</summary>
+    public const string ReviewScroll = "Review.Scroll";
+
+    /// <summary>Review: overlay visibility toggle.</summary>
+    public const string ReviewOverlayToggle = "Review.OverlayToggle";
+
+    /// <summary>Review: overlay status text.</summary>
+    public const string ReviewOverlayStatus = "Review.OverlayStatus";
+
+    /// <summary>Review: bound video selector.</summary>
+    public const string ReviewVideoSelect = "Review.VideoSelect";
+
+    /// <summary>Review: open selected video in player button.</summary>
+    public const string ReviewOpenVideo = "Review.OpenVideo";
+
+    /// <summary>Review: VFR warning text.</summary>
+    public const string ReviewVfrWarning = "Review.VfrWarning";
+
+    /// <summary>Review: device selector.</summary>
+    public const string ReviewDeviceSelect = "Review.DeviceSelect";
+
+    /// <summary>Review: full video frame range radio button.</summary>
+    public const string ReviewRangeFull = "Review.RangeFull";
+
+    /// <summary>Review: custom frame range radio button.</summary>
+    public const string ReviewRangeCustom = "Review.RangeCustom";
+
+    /// <summary>Review: custom range start frame box.</summary>
+    public const string ReviewRangeStart = "Review.RangeStart";
+
+    /// <summary>Review: custom range end frame box.</summary>
+    public const string ReviewRangeEnd = "Review.RangeEnd";
+
+    /// <summary>Review: match team kit colour mapping summary.</summary>
+    public const string ReviewTeamMappingSummary = "Review.TeamMappingSummary";
+
+    /// <summary>Review: run CV button.</summary>
+    public const string ReviewRun = "Review.Run";
+
+    /// <summary>Review: resume CV button.</summary>
+    public const string ReviewResume = "Review.Resume";
+
+    /// <summary>Review: cancel CV button.</summary>
+    public const string ReviewCancel = "Review.Cancel";
+
+    /// <summary>Review: progress bar.</summary>
+    public const string ReviewProgress = "Review.Progress";
+
+    /// <summary>Review: current stage text.</summary>
+    public const string ReviewStageText = "Review.StageText";
+
+    /// <summary>Review: per-stage steps text.</summary>
+    public const string ReviewStageSteps = "Review.StageSteps";
+
+    /// <summary>Review: progress detail text.</summary>
+    public const string ReviewProgressText = "Review.ProgressText";
+
+    /// <summary>Review: ETA text.</summary>
+    public const string ReviewEtaText = "Review.EtaText";
+
+    /// <summary>Review: run status summary text.</summary>
+    public const string ReviewStatus = "Review.Status";
+
+    /// <summary>Review: warning banner text.</summary>
+    public const string ReviewWarning = "Review.Warning";
+
+    /// <summary>Review: error text.</summary>
+    public const string ReviewError = "Review.Error";
+
+    /// <summary>Review: technical error detail text.</summary>
+    public const string ReviewErrorDetail = "Review.ErrorDetail";
+
+    /// <summary>Review: open log file button.</summary>
+    public const string ReviewOpenLog = "Review.OpenLog";
+
     /// <summary>Gets the registered areas (first part of every id).</summary>
-    public static IReadOnlyList<string> Areas { get; } = ["Shell", "Nav", "Status", "Page", "Import", "Project", "Video", "Match", "Color", "Tag"];
+    public static IReadOnlyList<string> Areas { get; } = ["Shell", "Nav", "Status", "Page", "Import", "Project", "Video", "Match", "Color", "Tag", "Review"];
 
     /// <summary>Id of a team editor field: <c>Match.&lt;side&gt;.&lt;part&gt;</c>.</summary>
     public static string MatchTeam(string side, string part) => $"Match.{side}.{part}";

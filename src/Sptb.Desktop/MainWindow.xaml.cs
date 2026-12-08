@@ -8,6 +8,7 @@ using System.Windows.Interop;
 using System.Windows.Markup;
 using Sptb.Desktop.Localization;
 using Sptb.Desktop.Pages;
+using Sptb.Desktop.Resources;
 using Sptb.Desktop.Shell;
 using Sptb.Desktop.Theming;
 
@@ -17,6 +18,7 @@ namespace Sptb.Desktop;
 public partial class MainWindow : Window
 {
     private ShellViewModel? _shell;
+    private bool _closingAfterCvStop;
 
     /// <summary>Creates the window.</summary>
     public MainWindow()
@@ -38,9 +40,13 @@ public partial class MainWindow : Window
             Loc.Instance.LanguageChanged -= OnLanguageChanged;
             var shell = _shell;
             Listen(null);
+            DataContext = null;
             (shell as IDisposable)?.Dispose();
         };
     }
+
+    /// <summary>Optional confirmation callback used when closing while CV is running (for tests; defaults to a Yes/No dialog).</summary>
+    public Func<bool>? ConfirmCloseWhileCvRunning { get; set; }
 
     /// <summary>
     /// Resolves and runs a shell shortcut from the virtual key, before the focused control sees the key (tunnelling preview): Space toggles playback and never also
@@ -51,6 +57,53 @@ public partial class MainWindow : Window
         ArgumentNullException.ThrowIfNull(shell);
         var textInput = focused is TextBoxBase or PasswordBox or ComboBox { IsEditable: true };
         return shell.Run(ShellShortcuts.Resolve(key, modifiers, textInput, isRepeat));
+    }
+
+    /// <inheritdoc/>
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        base.OnClosing(e);
+        if (e.Cancel || _closingAfterCvStop || _shell is not { IsCvRunActive: true } shell)
+        {
+            return;
+        }
+
+        var confirmed = ConfirmCloseWhileCvRunning?.Invoke() ?? PromptCloseWhileCvRunning();
+        if (!confirmed)
+        {
+            e.Cancel = true;
+            return;
+        }
+
+        e.Cancel = true;
+        IsEnabled = false;
+        _ = StopCvAndCloseAsync(shell);
+    }
+
+    private bool PromptCloseWhileCvRunning()
+    {
+        var result = MessageBox.Show(
+            this,
+            Loc.Instance[Strings.ReviewCloseConfirmBody],
+            Loc.Instance[Strings.ReviewCloseConfirmTitle],
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning,
+            MessageBoxResult.No);
+        return result == MessageBoxResult.Yes;
+    }
+
+    private async Task StopCvAndCloseAsync(ShellViewModel shell)
+    {
+        try
+        {
+            await shell.StopCvForShutdownAsync().ConfigureAwait(true);
+        }
+        finally
+        {
+            _closingAfterCvStop = true;
+            Close();
+        }
     }
 
     /// <inheritdoc/>

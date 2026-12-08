@@ -263,7 +263,9 @@ public sealed class EventRowViewModel : LocalizedObject
         MissingLocation = missingLocation;
         MissingOutcome = missingOutcome;
         AutomationId = isMissingRow ? AutomationIds.TagMissingRow(index) : AutomationIds.TagRecentRow(index);
+        LocationAutomationId = isMissingRow ? AutomationIds.TagMissingLocation(index) : AutomationIds.TagRecentLocation(index);
         JumpCommand = new RelayCommand(_ => _ = _owner.JumpToFrameAsync(ev.Span.Start));
+        EditLocationCommand = new RelayCommand(_ => _owner.OpenMiniPitchForEvent(ev, button));
     }
 
     /// <summary>Gets the 0-based row index.</summary>
@@ -283,6 +285,14 @@ public sealed class EventRowViewModel : LocalizedObject
 
     /// <summary>Gets the AutomationId.</summary>
     public string AutomationId { get; }
+
+    /// <summary>Gets the AutomationId of the location button on this row.</summary>
+    public string LocationAutomationId { get; }
+
+    /// <summary>Gets the compact location button text (coordinate if known, or localized Locate label).</summary>
+    public string LocationButtonText => Event.Location.IsKnown
+        ? string.Create(CultureInfo.InvariantCulture, $"({Event.Location.Value.X:0.0}, {Event.Location.Value.Y:0.0})")
+        : Text[Strings.TagMiniPitchEditLoc];
 
     /// <summary>Gets the display title (label from historical button version + frame).</summary>
     public string SummaryText
@@ -311,6 +321,9 @@ public sealed class EventRowViewModel : LocalizedObject
 
     /// <summary>Gets the click command that jumps to the event's frame.</summary>
     public RelayCommand JumpCommand { get; }
+
+    /// <summary>Gets the command that opens the Mini-pitch to set or edit this event's location.</summary>
+    public RelayCommand EditLocationCommand { get; }
 }
 
 /// <summary>One row in the Ctrl+/ on-screen keymap overlay (spec §7).</summary>
@@ -347,6 +360,7 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
     private readonly ITagTimer _outcomeTimer;
     private readonly ITagTimer _highlightTimer;
     private readonly ITagTimer _scrubTimer;
+    private readonly MiniPitchViewModel _miniPitch;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly SemaphoreSlim _storeGate = new(1, 1);
 
@@ -355,12 +369,18 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
     private bool _isCtrlHeld;
     private bool _isCurrentVideoBound;
     private Guid? _activeMatchId;
+    private Match? _activeMatch;
+    private Team? _homeTeam;
+    private Team? _awayTeam;
     private string? _matchTitle;
     private IReadOnlyList<Player> _homePlayers = [];
     private IReadOnlyList<Player> _awayPlayers = [];
+    private IReadOnlyList<Period> _periods = [];
+    private IReadOnlyList<AttackingDirection> _attackingDirections = [];
     private TeamChoiceViewModel _selectedTeam;
     private PlayerChoiceViewModel _selectedPlayer;
     private PendingDuration? _pendingDuration;
+    private ActiveMiniPitchSession? _activeMiniPitch;
     private ActiveOutcomeSession? _activeOutcome;
     private int _highlightedOutcomeIndex = -1;
     private CodeButtonViewModel? _lastHighlightedButton;
@@ -377,6 +397,8 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
 
     private sealed record PendingDuration(CodeButton Button, long StartFrame, Guid? TeamId, Guid? PlayerId);
 
+    private sealed record ActiveMiniPitchSession(Event Event, Guid UndoGroupId, CodeButton? Button, bool OpenOutcomeAfter);
+
     private sealed record ActiveOutcomeSession(Event Event, Guid UndoGroupId, CodeButton Button);
 
     private sealed record StoreSnapshot(
@@ -387,6 +409,8 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
         Team? AwayTeam,
         IReadOnlyList<Player> HomePlayers,
         IReadOnlyList<Player> AwayPlayers,
+        IReadOnlyList<Period> Periods,
+        IReadOnlyList<AttackingDirection> AttackingDirections,
         IReadOnlyList<Event> Events,
         IReadOnlyDictionary<(Guid TemplateId, int Version, string Code), CodeButton?> ResolvedButtons);
 
@@ -418,6 +442,7 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
         _highlightTimer.Tick += (_, _) => ClearHighlight();
         _scrubTimer = scrubTimer ?? new DispatcherTagTimer();
         _scrubTimer.Tick += (_, _) => OnScrubTick();
+        _miniPitch = new MiniPitchViewModel(OnMiniPitchConfirm, OnMiniPitchSkip);
 
         _selectedTeam = new TeamChoiceViewModel(null, string.Empty);
         _selectedPlayer = new PlayerChoiceViewModel(null, string.Empty);
@@ -570,6 +595,15 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
     /// <summary>Gets whether the Outcome Picker is open (spec §3).</summary>
     public bool IsOutcomePickerOpen => _activeOutcome is not null;
 
+    /// <summary>Gets the Mini-pitch location picker ViewModel (T12).</summary>
+    public MiniPitchViewModel MiniPitch => _miniPitch;
+
+    /// <summary>Gets whether the Mini-pitch location picker is currently open (CommandLayer.MiniPitch).</summary>
+    public bool IsMiniPitchOpen => _miniPitch.IsOpen;
+
+    /// <summary>Gets whether event code buttons can be triggered (blocked while Mini-pitch is open).</summary>
+    public bool CanTriggerCodeButtons => !_miniPitch.IsOpen;
+
     /// <summary>Gets the title of the active Outcome Picker.</summary>
     public string OutcomePickerTitle => _activeOutcome is { } session
         ? Text.Format(Strings.TagOutcomePickerTitle, Loc.Instance.Language == AppLanguage.Thai ? session.Button.LabelTh : session.Button.LabelEn)
@@ -675,9 +709,11 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
 
     private CommandLayer CurrentLayer => IsModalDialogOpen
         ? CommandLayer.Dialog
-        : IsOutcomePickerOpen
-            ? CommandLayer.OutcomePicker
-            : CommandLayer.Normal;
+        : IsMiniPitchOpen
+            ? CommandLayer.MiniPitch
+            : IsOutcomePickerOpen
+                ? CommandLayer.OutcomePicker
+                : CommandLayer.Normal;
 
     /// <summary>Refreshes templates, match/teams/players and events from the open <see cref="ProjectStore"/> off the UI thread.</summary>
     public Task ActivateAsync() => RefreshFromStoreAsync();
@@ -730,7 +766,7 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
 
         if (result.Status is DispatchStatus.Fired or DispatchStatus.Repeated && result.Command is { } cmd)
         {
-            ExecuteCommand(cmd, startTs);
+            ExecuteCommand(cmd, startTs, mods);
         }
 
         return result.Handled;
@@ -764,6 +800,7 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
     public void TriggerButton(CodeButtonViewModel buttonVm, long? inputTimestamp = null)
     {
         ArgumentNullException.ThrowIfNull(buttonVm);
+        if (IsMiniPitchOpen) return;
         var ts = inputTimestamp ?? Stopwatch.GetTimestamp();
         HighlightButton(buttonVm, ts);
 
@@ -860,10 +897,26 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
             return ReadSnapshot(store);
         });
 
-        if (btn.Outcomes.Count > 0)
+        if (btn.RequiresLocation)
+        {
+            _video.Pause();
+            OpenMiniPitchSession(ev, undoGroupId, btn, openOutcomeAfter: btn.Outcomes.Count > 0);
+        }
+        else if (btn.Outcomes.Count > 0)
         {
             OpenOutcomePicker(ev, undoGroupId, btn);
         }
+    }
+
+    /// <summary>Opens the Mini-pitch retroactively for an existing event (from Missing or Recent list).</summary>
+    public void OpenMiniPitchForEvent(Event ev, CodeButton? button = null)
+    {
+        ArgumentNullException.ThrowIfNull(ev);
+        if (IsMiniPitchOpen) return;
+        if (IsOutcomePickerOpen) CommitOutcomePicker();
+        _video.Pause();
+        _ = JumpToFrameAsync(ev.Span.Start);
+        OpenMiniPitchSession(ev, Guid.NewGuid(), button, openOutcomeAfter: false);
     }
 
     /// <summary>Selects outcome <paramref name="index"/> and confirms immediately (mouse click).</summary>
@@ -910,7 +963,7 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
         _storeGate.Dispose();
     }
 
-    private void ExecuteCommand(CommandDefinition cmd, long startTs)
+    private void ExecuteCommand(CommandDefinition cmd, long startTs, KeyModifiers modifiers)
     {
         if (cmd.EventSlot is { } slot)
         {
@@ -934,6 +987,12 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
             case "outcome.cycle.down": CycleOutcome(1); break;
             case "outcome.confirm": ConfirmOutcomePicker(); break;
             case "outcome.unknown": CancelOutcomeToUnknown(); break;
+            case "location.confirm": _miniPitch.Confirm(); break;
+            case "location.skip": _miniPitch.Skip(); break;
+            case "location.move.left": MoveMiniPitchCursor(-1, 0, modifiers); break;
+            case "location.move.right": MoveMiniPitchCursor(1, 0, modifiers); break;
+            case "location.move.up": MoveMiniPitchCursor(0, -1, modifiers); break;
+            case "location.move.down": MoveMiniPitchCursor(0, 1, modifiers); break;
             case "playback.toggle": _video.TogglePlay(); break;
             case "scrub.back": StartHoldScrub(-1); break;
             case "scrub.forward": StartHoldScrub(1); break;
@@ -1049,6 +1108,119 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
 
     private void ClearPlayer() => SelectedPlayer = PlayerOptions[0];
 
+    private void MoveMiniPitchCursor(int dx, int dy, KeyModifiers modifiers)
+    {
+        var step = modifiers.HasFlag(KeyModifiers.Shift) ? 5.0 : 1.0;
+        _miniPitch.MoveCursor(dx * step, dy * step);
+    }
+
+    private void OpenMiniPitchSession(Event ev, Guid undoGroupId, CodeButton? btn, bool openOutcomeAfter)
+    {
+        var (lengthM, widthM, isAssumed) = ResolvePitchDimensions(_activeMatch);
+        var (direction, teamLabel, isHome, isAway) = ResolveTeamAttackDirection(ev);
+        var label = btn is null
+            ? ev.Code
+            : (Loc.Instance.Language == AppLanguage.Thai ? btn.LabelTh : btn.LabelEn);
+        var initialLocation = ev.Location.IsKnown ? ev.Location.Value : (PitchPoint?)null;
+        _activeMiniPitch = new ActiveMiniPitchSession(ev, undoGroupId, btn, openOutcomeAfter);
+        _miniPitch.Open(label, lengthM, widthM, isAssumed, direction, teamLabel, isHome, isAway, initialLocation);
+        RaiseMiniPitchProperties();
+    }
+
+    private void OnMiniPitchConfirm(PitchPoint point)
+    {
+        if (_activeMiniPitch is not { } session) return;
+        _activeMiniPitch = null;
+        RaiseMiniPitchProperties();
+
+        var cmdId = Guid.NewGuid();
+        QueueStoreOperation(store =>
+        {
+            var stored = store.GetEvent(session.Event.Id);
+            if (stored is null) return ReadSnapshot(store);
+            var updated = stored with
+            {
+                Location = Known.Of(point),
+                LocationSource = Known.Of(Source.Human),
+                LocationTrackId = Known.Unknown<Guid>(UnknownReason.NotApplicable),
+                LocationFrame = Known.Unknown<long>(UnknownReason.NotApplicable),
+                LocationConfidence = Known.Unknown<double>(UnknownReason.NotApplicable),
+            };
+            store.EditEvent(new EditEventCommand(cmdId, session.UndoGroupId, ProjectViewModel.Actor, updated));
+            return ReadSnapshot(store);
+        });
+
+        if (session.OpenOutcomeAfter && session.Button is { Outcomes.Count: > 0 } btn)
+        {
+            OpenOutcomePicker(session.Event, session.UndoGroupId, btn);
+        }
+    }
+
+    private void OnMiniPitchSkip()
+    {
+        if (_activeMiniPitch is not { } session) return;
+        _activeMiniPitch = null;
+        RaiseMiniPitchProperties();
+
+        if (session.OpenOutcomeAfter && session.Button is { Outcomes.Count: > 0 } btn)
+        {
+            OpenOutcomePicker(session.Event, session.UndoGroupId, btn);
+        }
+    }
+
+    private void CancelMiniPitchSilent()
+    {
+        _activeMiniPitch = null;
+        _miniPitch.CloseSilent();
+        RaiseMiniPitchProperties();
+    }
+
+    private void RaiseMiniPitchProperties()
+    {
+        OnPropertyChanged(nameof(IsMiniPitchOpen));
+        OnPropertyChanged(nameof(CanTriggerCodeButtons));
+    }
+
+    private static (double LengthM, double WidthM, bool IsAssumed) ResolvePitchDimensions(Match? match)
+    {
+        if (match is not null
+            && match.PitchLength.TryGetValue(out var length)
+            && match.PitchWidth.TryGetValue(out var width)
+            && length > 0 && width > 0
+            && double.IsFinite(length) && double.IsFinite(width))
+        {
+            return (length, width, false);
+        }
+
+        return (PitchCoordinateMapper.DefaultPitchLengthM, PitchCoordinateMapper.DefaultPitchWidthM, true);
+    }
+
+    private (Known<PlayDirection> Direction, string? TeamLabel, bool IsHome, bool IsAway) ResolveTeamAttackDirection(Event ev)
+    {
+        var unknown = Known.Unknown<PlayDirection>(UnknownReason.NotTagged);
+        if (!ev.TeamId.IsKnown || _activeMatch is null) return (unknown, null, false, false);
+
+        var teamId = ev.TeamId.Value;
+        var isHome = teamId == _activeMatch.HomeTeamId;
+        var isAway = teamId == _activeMatch.AwayTeamId;
+        var team = isHome ? _homeTeam : isAway ? _awayTeam : null;
+        var teamLabel = team is null ? null : (string.IsNullOrWhiteSpace(team.ShortName) ? team.Name : team.ShortName);
+
+        var videoPeriods = _periods.Where(p => p.VideoId == ev.VideoId).ToList();
+        var period = videoPeriods.FirstOrDefault(p =>
+            p.Span.Start.IsKnown && p.Span.End.IsKnown && ev.Span.Start >= p.Span.Start.Value && ev.Span.Start <= p.Span.End.Value)
+            ?? videoPeriods.FirstOrDefault(p =>
+                (!p.Span.Start.IsKnown || ev.Span.Start >= p.Span.Start.Value) && (!p.Span.End.IsKnown || ev.Span.Start <= p.Span.End.Value))
+            ?? (videoPeriods.Count == 1 ? videoPeriods[0] : null);
+
+        if (period is null) return (unknown, teamLabel, isHome, isAway);
+
+        var dir = _attackingDirections.FirstOrDefault(d => d.PeriodIndex == period.Index && d.TeamId == teamId);
+        return dir is not null && dir.Direction.IsKnown
+            ? (dir.Direction, teamLabel, isHome, isAway)
+            : (unknown, teamLabel, isHome, isAway);
+    }
+
     private void OpenOutcomePicker(Event ev, Guid undoGroupId, CodeButton btn)
     {
         _activeOutcome = new ActiveOutcomeSession(ev, undoGroupId, btn);
@@ -1148,6 +1320,7 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
     private void EnqueueUndoRedo(bool undo)
     {
         if (_project?.Store is null) return;
+        CancelMiniPitchSilent();
         if (IsOutcomePickerOpen) CommitOutcomePicker();
         var cmdId = Guid.NewGuid();
         QueueStoreOperation(store =>
@@ -1257,9 +1430,15 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
         _lastKnownVideoCount = _project?.Videos.Count ?? 0;
         if (_project?.Store is null)
         {
+            CancelMiniPitchSilent();
             _isCurrentVideoBound = false;
             _activeMatchId = null;
+            _activeMatch = null;
+            _homeTeam = null;
+            _awayTeam = null;
             _matchTitle = null;
+            _periods = [];
+            _attackingDirections = [];
             LoadBuiltInPreviewTemplates();
             RebuildTeamOptions(null, null, null);
             MissingEvents.Clear();
@@ -1290,6 +1469,8 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
         Team? away = null;
         IReadOnlyList<Player> homePlayers = [];
         IReadOnlyList<Player> awayPlayers = [];
+        IReadOnlyList<Period> periods = [];
+        IReadOnlyList<AttackingDirection> directions = [];
         IReadOnlyList<Event> events = [];
         var resolvedButtons = new Dictionary<(Guid, int, string), CodeButton?>();
 
@@ -1300,6 +1481,8 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
             teams.TryGetValue(match.AwayTeamId, out away);
             if (home is not null) homePlayers = store.ListPlayers(home.Id);
             if (away is not null) awayPlayers = store.ListPlayers(away.Id);
+            periods = store.ListPeriods(match.Id);
+            directions = store.ListAttackingDirections(match.Id);
             events = store.ListEvents(match.Id);
             foreach (var ev in events)
             {
@@ -1311,7 +1494,7 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
             }
         }
 
-        return new StoreSnapshot(templates, isBound, match, home, away, homePlayers, awayPlayers, events, resolvedButtons);
+        return new StoreSnapshot(templates, isBound, match, home, away, homePlayers, awayPlayers, periods, directions, events, resolvedButtons);
     }
 
     private void ApplySnapshot(StoreSnapshot snapshot)
@@ -1329,9 +1512,14 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
 
         _isCurrentVideoBound = snapshot.IsVideoBound;
         _activeMatchId = snapshot.Match?.Id;
+        _activeMatch = snapshot.Match;
+        _homeTeam = snapshot.HomeTeam;
+        _awayTeam = snapshot.AwayTeam;
         _matchTitle = snapshot.Match is null || snapshot.Match.Title == PlaceholderMatchTitle ? null : snapshot.Match.Title;
         _homePlayers = snapshot.HomePlayers;
         _awayPlayers = snapshot.AwayPlayers;
+        _periods = snapshot.Periods;
+        _attackingDirections = snapshot.AttackingDirections;
         RebuildTeamOptions(snapshot.Match, snapshot.HomeTeam, snapshot.AwayTeam);
 
         RebuildEventLists(snapshot.Events, snapshot.ResolvedButtons);
@@ -1477,7 +1665,7 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
             KeyMapRows.Add(new KeyMapRowViewModel(b.ShortcutText, b.PadText, $"{b.PrimaryLabel} ({b.SecondaryLabel})"));
         }
 
-        foreach (var cmdId in new[] { "page.next", "team.a", "team.b", "player.next", "player.prev", "player.clear", "playback.toggle", "step.back", "step.forward", "undo", "redo", "overlay.toggle" })
+        foreach (var cmdId in new[] { "page.next", "team.a", "team.b", "player.next", "player.prev", "player.clear", "location.confirm", "location.skip", "playback.toggle", "step.back", "step.forward", "undo", "redo", "overlay.toggle" })
         {
             var def = _registry.Get(cmdId);
             var keys = string.Join(" / ", _registry.KeysOf(cmdId).Select(k => k.Label));
@@ -1512,6 +1700,7 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
     {
         if (e.PropertyName is nameof(VideoViewModel.Info) or nameof(VideoViewModel.HasVideo))
         {
+            CancelMiniPitchSilent();
             ClearPendingDurationVisual();
             _ = RefreshFromStoreAsync();
         }
@@ -1524,6 +1713,7 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
         if (e.PropertyName is nameof(ProjectViewModel.IsOpen) or nameof(ProjectViewModel.Videos)
             || openNow != _lastKnownIsOpen || countNow != _lastKnownVideoCount)
         {
+            CancelMiniPitchSilent();
             ClearPendingDurationVisual();
             _ = RefreshFromStoreAsync();
         }

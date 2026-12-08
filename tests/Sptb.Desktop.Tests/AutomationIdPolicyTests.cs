@@ -60,6 +60,7 @@ public sealed class AutomationIdPolicyTests
         ["{Binding OutcomesId}"] = "template editor row (T08): AutomationIds.TagEditorRow(index, \"Outcomes\")",
         ["{Binding UpId}"] = "template editor row (T08): AutomationIds.TagEditorRow(index, \"Up\")",
         ["{Binding DownId}"] = "template editor row (T08): AutomationIds.TagEditorRow(index, \"Down\")",
+        ["{Binding LocationAutomationId}"] = "missing/recent event row location button (T12): AutomationIds.TagMissingLocation / AutomationIds.TagRecentLocation",
     };
 
     /// <summary>Elements a person can operate.</summary>

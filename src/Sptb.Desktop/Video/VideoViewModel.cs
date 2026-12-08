@@ -334,6 +334,24 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
         });
     }
 
+    /// <summary>Pauses playback if currently playing (used when Mini-pitch opens on a ✔ button).</summary>
+    public void Pause()
+    {
+        if (!HasVideo)
+        {
+            return;
+        }
+
+        _pendingTarget = null;
+        Guard(() =>
+        {
+            if (_player.IsPlaying)
+            {
+                _player.Pause();
+            }
+        });
+    }
+
     /// <inheritdoc/>
     public void Dispose()
     {

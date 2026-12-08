@@ -680,4 +680,17 @@ public static class Strings
     public const string TagEditorErrDuplicateCode = "Tag_Editor_ErrDuplicateCode";
     public const string TagEditorErrLabels = "Tag_Editor_ErrLabels";
     public const string TagEditorErrLeadLag = "Tag_Editor_ErrLeadLag";
+
+    // --- T12 Mini-Pitch ---
+    public const string TagMiniPitchTitle = "Tag_MiniPitch_Title";
+    public const string TagMiniPitchAssumed = "Tag_MiniPitch_Assumed";
+    public const string TagMiniPitchDimensions = "Tag_MiniPitch_Dimensions";
+    public const string TagMiniPitchDirG2 = "Tag_MiniPitch_DirG2";
+    public const string TagMiniPitchDirG1 = "Tag_MiniPitch_DirG1";
+    public const string TagMiniPitchDirUnknown = "Tag_MiniPitch_DirUnknown";
+    public const string TagMiniPitchCursor = "Tag_MiniPitch_Cursor";
+    public const string TagMiniPitchHint = "Tag_MiniPitch_Hint";
+    public const string TagMiniPitchConfirm = "Tag_MiniPitch_Confirm";
+    public const string TagMiniPitchSkip = "Tag_MiniPitch_Skip";
+    public const string TagMiniPitchEditLoc = "Tag_MiniPitch_EditLoc";
 }

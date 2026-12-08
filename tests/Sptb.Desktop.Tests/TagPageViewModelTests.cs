@@ -328,7 +328,12 @@ public sealed class TagPageViewModelTests
         rig.Vm.HandleKeyUp(Key.D1);
         await rig.Vm.FlushPendingWritesAsync();
 
-        // Outcome picker opened immediately, event already persisted with Unknown outcome and Unknown location
+        // Mini-pitch opens first; Esc skips location -> Outcome picker opens; event already persisted with Unknown location and Unknown outcome
+        Assert.True(rig.Vm.IsMiniPitchOpen);
+        Assert.False(rig.Vm.IsOutcomePickerOpen);
+        Assert.True(rig.Vm.HandlePreviewKeyDown(Key.Escape, ModifierKeys.None, false, false, false));
+        rig.Vm.HandleKeyUp(Key.Escape);
+        Assert.False(rig.Vm.IsMiniPitchOpen);
         Assert.True(rig.Vm.IsOutcomePickerOpen);
         var events = rig.Project.Store!.ListEvents(rig.Vm.ActiveMatchId!.Value);
         var ev = Assert.Single(events);
@@ -377,9 +382,12 @@ public sealed class TagPageViewModelTests
         await rig.Video.GoToFrameAsync(50);
         await Sta.DrainAsync();
 
-        // Press 1 -> SHOT opens outcome picker
+        // Press 1 -> SHOT opens Mini-pitch first; Esc skips location -> Outcome picker opens
         rig.Vm.HandlePreviewKeyDown(Key.D1, ModifierKeys.None, false, false, false);
         rig.Vm.HandleKeyUp(Key.D1);
+        Assert.True(rig.Vm.IsMiniPitchOpen);
+        rig.Vm.HandlePreviewKeyDown(Key.Escape, ModifierKeys.None, false, false, false);
+        rig.Vm.HandleKeyUp(Key.Escape);
         Assert.True(rig.Vm.IsOutcomePickerOpen);
         Assert.Equal(TimeSpan.FromSeconds(3), rig.OutcomeTimer.LastInterval);
 

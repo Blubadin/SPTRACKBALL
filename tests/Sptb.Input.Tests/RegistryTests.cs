@@ -44,10 +44,10 @@ public sealed class RegistryTests
         rows.Add("outcome.unknown", [P], ["Backspace"], "DPadLeft");
         rows.Add("location.confirm", [M], ["Enter"], "A");
         rows.Add("location.skip", [M], ["Esc"], "B");
-        rows.Add("location.move.left", [M], ["Left"], "LStickLeft");
-        rows.Add("location.move.right", [M], ["Right"], "LStickRight");
-        rows.Add("location.move.up", [M], ["Up"], "LStickUp");
-        rows.Add("location.move.down", [M], ["Down"], "LStickDown");
+        rows.Add("location.move.left", [M], ["Left", "Shift+Left"], "LStickLeft");
+        rows.Add("location.move.right", [M], ["Right", "Shift+Right"], "LStickRight");
+        rows.Add("location.move.up", [M], ["Up", "Shift+Up"], "LStickUp");
+        rows.Add("location.move.down", [M], ["Down", "Shift+Down"], "LStickDown");
         rows.Add("playback.toggle", [N], ["Space"], "RT");
         rows.Add("scrub.back", [N], ["J"], "LStickLeft");
         rows.Add("scrub.forward", [N], ["L"], "LStickRight");

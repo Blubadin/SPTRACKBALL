@@ -195,4 +195,48 @@ public sealed class RebindTests
         Assert.Equal(RebindStatus.Conflict, attempt.Status);
         Assert.False(attempt.CanSwap);
     }
+
+    [Fact]
+    public void Exporting_and_applying_key_overrides_preserves_rebinds_and_unbound_commands()
+    {
+        var source = CommandRegistry.CreateDefault();
+        Assert.Equal(RebindStatus.Applied, source.TryRebindKey("team.a", 0, new KeyChord(VirtualKey.F5)).Status);
+        var clash = source.TryRebindKey("team.b", 0, D1);
+        Assert.Equal(RebindStatus.Applied, source.Resolve(clash, RebindChoice.Replace).Status);
+
+        var exported = source.ExportKeyOverrides();
+        Assert.Equal(3, exported.Count);
+        Assert.Equal(["F5"], exported["team.a"].Select(k => k.Label));
+        Assert.Equal(["1"], exported["team.b"].Select(k => k.Label));
+        Assert.Empty(exported["event.01"]);
+
+        // event.01 was left unbound by Replace, so it must also be recorded in overrides.
+        Assert.Equal(RebindStatus.Applied, source.TryRebindKey("team.b", 0, new KeyChord(VirtualKey.F6)).Status);
+        var exportedWithUnbound = source.ExportKeyOverrides();
+        Assert.Empty(exportedWithUnbound["event.01"]);
+
+        var restored = CommandRegistry.CreateDefault();
+        Assert.True(restored.ApplyKeyOverrides(exportedWithUnbound));
+        Assert.Equal(["F5"], restored.KeysOf("team.a").Select(k => k.Label));
+        Assert.Equal(["F6"], restored.KeysOf("team.b").Select(k => k.Label));
+        Assert.Empty(restored.KeysOf("event.01"));
+        Assert.Contains("event.01", restored.UnboundCommandIds);
+        Assert.Empty(restored.FindKeyConflicts());
+    }
+
+    [Fact]
+    public void Conflicting_key_overrides_are_rejected_without_changing_the_registry()
+    {
+        var registry = CommandRegistry.CreateDefault();
+        var beforeRevision = registry.Revision;
+        var conflicting = new Dictionary<string, IReadOnlyList<KeyChord>>
+        {
+            ["team.a"] = [new KeyChord(VirtualKey.F5)],
+            ["team.b"] = [new KeyChord(VirtualKey.F5)],
+        };
+        Assert.False(registry.ApplyKeyOverrides(conflicting));
+        Assert.Equal(beforeRevision, registry.Revision);
+        Assert.Equal(["Q"], registry.KeysOf("team.a").Select(k => k.Label));
+        Assert.Equal(["W"], registry.KeysOf("team.b").Select(k => k.Label));
+    }
 }

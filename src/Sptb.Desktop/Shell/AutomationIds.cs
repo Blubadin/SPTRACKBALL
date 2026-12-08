@@ -350,8 +350,85 @@ public static partial class AutomationIds
     /// <summary>Colour picker: blue channel input box.</summary>
     public const string ColorBlueInput = "Color.BlueInput";
 
+    /// <summary>Tag: template selector combo.</summary>
+    public const string TagTemplateSelect = "Tag.TemplateSelect";
+    /// <summary>Tag: F2 page toggle button.</summary>
+    public const string TagPageNext = "Tag.PageNext";
+    /// <summary>Tag: current button page text.</summary>
+    public const string TagPageIndicator = "Tag.PageIndicator";
+    /// <summary>Tag: edit template button.</summary>
+    public const string TagEditTemplate = "Tag.EditTemplate";
+    /// <summary>Tag: key bindings dialog button.</summary>
+    public const string TagKeyBindings = "Tag.KeyBindings";
+    /// <summary>Tag: key map overlay toggle button.</summary>
+    public const string TagKeyMapToggle = "Tag.KeyMapToggle";
+    /// <summary>Tag: undo button.</summary>
+    public const string TagUndo = "Tag.Undo";
+    /// <summary>Tag: redo button.</summary>
+    public const string TagRedo = "Tag.Redo";
+    /// <summary>Tag: match status text.</summary>
+    public const string TagMatchStatus = "Tag.MatchStatus";
+    /// <summary>Tag: draft team selector.</summary>
+    public const string TagTeamSelect = "Tag.TeamSelect";
+    /// <summary>Tag: draft player selector.</summary>
+    public const string TagPlayerSelect = "Tag.PlayerSelect";
+    /// <summary>Tag: status/warning text.</summary>
+    public const string TagStatus = "Tag.Status";
+    /// <summary>Tag: code button grid items control.</summary>
+    public const string TagButtonGrid = "Tag.ButtonGrid";
+    /// <summary>Tag: outcome picker panel.</summary>
+    public const string TagOutcomePicker = "Tag.OutcomePicker";
+    /// <summary>Tag: outcome picker items list.</summary>
+    public const string TagOutcomeList = "Tag.OutcomeList";
+    /// <summary>Tag: outcome picker confirm button.</summary>
+    public const string TagOutcomeConfirm = "Tag.OutcomeConfirm";
+    /// <summary>Tag: outcome picker unknown button.</summary>
+    public const string TagOutcomeUnknown = "Tag.OutcomeUnknown";
+    /// <summary>Tag: missing events list.</summary>
+    public const string TagMissingList = "Tag.MissingList";
+    /// <summary>Tag: recent events toggle button.</summary>
+    public const string TagRecentToggle = "Tag.RecentToggle";
+    /// <summary>Tag: recent events list.</summary>
+    public const string TagRecentList = "Tag.RecentList";
+    /// <summary>Tag: key map overlay close button.</summary>
+    public const string TagKeyMapClose = "Tag.KeyMapClose";
+    /// <summary>Tag: key map list.</summary>
+    public const string TagKeyMapList = "Tag.KeyMapList";
+    /// <summary>Tag: key rebind dialog command list.</summary>
+    public const string TagRebindList = "Tag.RebindList";
+    /// <summary>Tag: key rebind dialog change key button.</summary>
+    public const string TagRebindChange = "Tag.RebindChange";
+    /// <summary>Tag: key rebind dialog feedback text.</summary>
+    public const string TagRebindFeedback = "Tag.RebindFeedback";
+    /// <summary>Tag: key rebind conflict text.</summary>
+    public const string TagRebindConflictText = "Tag.RebindConflictText";
+    /// <summary>Tag: key rebind Swap button.</summary>
+    public const string TagRebindSwap = "Tag.RebindSwap";
+    /// <summary>Tag: key rebind Replace button.</summary>
+    public const string TagRebindReplace = "Tag.RebindReplace";
+    /// <summary>Tag: key rebind Cancel button.</summary>
+    public const string TagRebindCancel = "Tag.RebindCancel";
+    /// <summary>Tag: key rebind Reset defaults button.</summary>
+    public const string TagRebindReset = "Tag.RebindReset";
+    /// <summary>Tag: key rebind Close button.</summary>
+    public const string TagRebindClose = "Tag.RebindClose";
+    /// <summary>Tag: template editor custom name text box.</summary>
+    public const string TagEditorName = "Tag.EditorName";
+    /// <summary>Tag: template editor button list.</summary>
+    public const string TagEditorList = "Tag.EditorList";
+    /// <summary>Tag: template editor scroll viewer.</summary>
+    public const string TagEditorScroll = "Tag.EditorScroll";
+    /// <summary>Tag: template editor add button.</summary>
+    public const string TagEditorAdd = "Tag.EditorAdd";
+    /// <summary>Tag: template editor error text.</summary>
+    public const string TagEditorError = "Tag.EditorError";
+    /// <summary>Tag: template editor save button.</summary>
+    public const string TagEditorSave = "Tag.EditorSave";
+    /// <summary>Tag: template editor cancel button.</summary>
+    public const string TagEditorCancel = "Tag.EditorCancel";
+
     /// <summary>Gets the registered areas (first part of every id).</summary>
-    public static IReadOnlyList<string> Areas { get; } = ["Shell", "Nav", "Status", "Page", "Import", "Project", "Video", "Match", "Color"];
+    public static IReadOnlyList<string> Areas { get; } = ["Shell", "Nav", "Status", "Page", "Import", "Project", "Video", "Match", "Color", "Tag"];
 
     /// <summary>Id of a team editor field: <c>Match.&lt;side&gt;.&lt;part&gt;</c>.</summary>
     public static string MatchTeam(string side, string part) => $"Match.{side}.{part}";
@@ -361,6 +438,21 @@ public static partial class AutomationIds
 
     /// <summary>Id of a period row field: <c>Match.Period.Row&lt;index&gt;.&lt;part&gt;</c>.</summary>
     public static string MatchPeriod(int index, string part) => $"Match.Period.Row{index}.{part}";
+
+    /// <summary>Id of a code button slot: <c>Tag.Button.Slot&lt;slot&gt;</c>.</summary>
+    public static string TagButton(int slot) => $"Tag.Button.Slot{slot}";
+
+    /// <summary>Id of an outcome option: <c>Tag.Outcome.Row&lt;index&gt;</c>.</summary>
+    public static string TagOutcome(int index) => $"Tag.Outcome.Row{index}";
+
+    /// <summary>Id of a missing event row: <c>Tag.Missing.Row&lt;index&gt;</c>.</summary>
+    public static string TagMissingRow(int index) => $"Tag.Missing.Row{index}";
+
+    /// <summary>Id of a recent event row: <c>Tag.Recent.Row&lt;index&gt;</c>.</summary>
+    public static string TagRecentRow(int index) => $"Tag.Recent.Row{index}";
+
+    /// <summary>Id of a template editor row field: <c>Tag.Editor.Row&lt;index&gt;.&lt;part&gt;</c>.</summary>
+    public static string TagEditorRow(int index, string part) => $"Tag.Editor.Row{index}.{part}";
 
     /// <summary>Id of a recent-project button: <c>Project.Recent.Row&lt;index&gt;</c>.</summary>
     public static string ProjectRecent(int index) => $"Project.Recent.Row{index}";

@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Markup;
 using Sptb.Desktop.Localization;
+using Sptb.Desktop.Pages;
 using Sptb.Desktop.Shell;
 using Sptb.Desktop.Theming;
 
@@ -25,10 +26,19 @@ public partial class MainWindow : Window
         Loc.Instance.LanguageChanged += OnLanguageChanged;
         DataContextChanged += OnDataContextChanged;
         SourceInitialized += (_, _) => ApplyTitleBar();
+        Deactivated += (_, _) =>
+        {
+            if (_shell?.CurrentPage is TagPageViewModel tagPage)
+            {
+                tagPage.ReleaseAllHeldKeys();
+            }
+        };
         Closed += (_, _) =>
         {
             Loc.Instance.LanguageChanged -= OnLanguageChanged;
+            var shell = _shell;
             Listen(null);
+            (shell as IDisposable)?.Dispose();
         };
     }
 
@@ -48,10 +58,69 @@ public partial class MainWindow : Window
     {
         ArgumentNullException.ThrowIfNull(e);
         base.OnPreviewKeyDown(e);
-        if (!e.Handled && DataContext is ShellViewModel shell
-            && HandleShortcut(shell, e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers, Keyboard.FocusedElement, e.IsRepeat))
+        if (e.Handled || DataContext is not ShellViewModel shell)
+        {
+            return;
+        }
+
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        var modifiers = Keyboard.Modifiers;
+        var focused = Keyboard.FocusedElement;
+
+        if (shell.CurrentPage is TagPageViewModel tagPage)
+        {
+            if (!tagPage.IsModalDialogOpen && modifiers == ModifierKeys.Control
+                && key is (>= Key.D1 and <= Key.D6) or (>= Key.NumPad1 and <= Key.NumPad6))
+            {
+                var ws = ShellShortcuts.Resolve(key, modifiers, Input.WpfKeyMapper.IsTextEntryElement(focused), e.IsRepeat);
+                if (shell.Run(ws))
+                {
+                    e.Handled = true;
+                    return;
+                }
+            }
+
+            if (tagPage.HandlePreviewKeyDown(key, modifiers, focused, e.IsRepeat))
+            {
+                e.Handled = true;
+            }
+
+            return;
+        }
+
+        if (HandleShortcut(shell, key, modifiers, focused, e.IsRepeat))
         {
             e.Handled = true;
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnPreviewKeyUp(KeyEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        base.OnPreviewKeyUp(e);
+        if (!e.Handled && DataContext is ShellViewModel { CurrentPage: TagPageViewModel tagPage })
+        {
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (tagPage.HandleKeyUp(key, Keyboard.Modifiers))
+            {
+                e.Handled = true;
+            }
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        base.OnKeyUp(e);
+        if (!e.Handled && DataContext is ShellViewModel { CurrentPage: TagPageViewModel tagPage })
+        {
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (tagPage.HandleKeyUp(key, Keyboard.Modifiers))
+            {
+                e.Handled = true;
+            }
         }
     }
 

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Windows;
+using Sptb.Desktop.Input;
 using Sptb.Desktop.Localization;
 using Sptb.Desktop.Mvvm;
 using Sptb.Desktop.Pages;
@@ -52,7 +53,8 @@ public partial class App : Application
         };
         var import = new ImportPageViewModel(player, videoPicker, video, simulated, player is FfmpegVideoPlayer ? ProbeMediaLibrary : null, project);
         Exit += (_, _) => import.Dispose();
-        var shell = new ShellViewModel(video, import, theme, simulated);
+        var shell = new ShellViewModel(video, import, theme, simulated, new KeyBindingsStore(KeyBindingsStore.DefaultPath));
+        Exit += (_, _) => shell.Dispose();
         MainWindow = new MainWindow { DataContext = shell };
         MainWindow.Show();
     }

@@ -1,0 +1,414 @@
+<UserControl x:Class="Sptb.Desktop.Pages.TagPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:Sptb.Desktop.Localization"
+             xmlns:video="clr-namespace:Sptb.Desktop.Video">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="TagBoolToVis"/>
+    </UserControl.Resources>
+
+    <Grid x:Name="Root">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="460"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Shared video surface (Tag reads VideoSurface.PresentedFrame directly). -->
+        <video:VideoSurface x:Name="VideoSurfaceControl" Grid.Column="0"
+                            AutomationProperties.AutomationId="{Binding DataContext.SurfaceAutomationId, ElementName=Root}"
+                            DataContext="{Binding Video}"/>
+
+        <!-- Right code panel -->
+        <Border Grid.Column="1" Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1,0,0,0" Padding="12">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- Row 0: Template selector + page toggle + tools -->
+                <WrapPanel Grid.Row="0" Margin="0,0,0,8">
+                    <TextBlock Text="{loc:Tr Tag_Template_Label}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center" Margin="0,0,6,4"/>
+                    <ComboBox AutomationProperties.AutomationId="Tag.TemplateSelect"
+                              AutomationProperties.Name="{loc:Tr Tag_Template_Label}"
+                              ItemsSource="{Binding Templates}" SelectedItem="{Binding SelectedTemplate}" DisplayMemberPath="DisplayName"
+                              MinWidth="150" Margin="0,0,6,4"/>
+                    <Button AutomationProperties.AutomationId="Tag.PageNext" Content="{loc:Tr Tag_Page_Next}" Command="{Binding NextPageCommand}"
+                            Visibility="{Binding HasMultiplePages, Converter={StaticResource TagBoolToVis}}" Margin="0,0,6,4"/>
+                    <TextBlock AutomationProperties.AutomationId="Tag.PageIndicator" Text="{Binding PageIndicatorText}"
+                               Style="{StaticResource TextStyle.Secondary}" VerticalAlignment="Center"
+                               Visibility="{Binding HasMultiplePages, Converter={StaticResource TagBoolToVis}}" Margin="0,0,6,4"/>
+                    <Button AutomationProperties.AutomationId="Tag.EditTemplate" Content="{loc:Tr Tag_EditTemplate}" Command="{Binding OpenTemplateEditorCommand}" Margin="0,0,6,4"/>
+                    <Button AutomationProperties.AutomationId="Tag.KeyBindings" Content="{loc:Tr Tag_KeyBindings}" Command="{Binding OpenKeyBindingsCommand}" Margin="0,0,6,4"/>
+                    <Button AutomationProperties.AutomationId="Tag.KeyMapToggle" Content="{loc:Tr Tag_KeyMap}" Command="{Binding ToggleKeyMapOverlayCommand}" Margin="0,0,6,4"/>
+                    <Button AutomationProperties.AutomationId="Tag.Undo" Content="{loc:Tr Tag_Undo}" Command="{Binding UndoCommand}" Margin="0,0,6,4"/>
+                    <Button AutomationProperties.AutomationId="Tag.Redo" Content="{loc:Tr Tag_Redo}" Command="{Binding RedoCommand}" Margin="0,0,0,4"/>
+                </WrapPanel>
+
+                <!-- Row 1: Draft team and optional player (F-11) -->
+                <Border Grid.Row="1" Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
+                        CornerRadius="{DynamicResource Radius.Card}" Padding="8" Margin="0,0,0,8">
+                    <StackPanel>
+                        <TextBlock AutomationProperties.AutomationId="Tag.MatchStatus" Text="{Binding MatchStatusText}"
+                                   Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,6"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr Tag_Draft_Team}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,2"/>
+                                <ComboBox AutomationProperties.AutomationId="Tag.TeamSelect"
+                                          AutomationProperties.Name="{loc:Tr Tag_Draft_Team}"
+                                          ItemsSource="{Binding TeamOptions}" SelectedItem="{Binding SelectedTeam}" DisplayMemberPath="DisplayName"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr Tag_Draft_Player}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,2"/>
+                                <ComboBox AutomationProperties.AutomationId="Tag.PlayerSelect"
+                                          AutomationProperties.Name="{loc:Tr Tag_Draft_Player}"
+                                          ItemsSource="{Binding PlayerOptions}" SelectedItem="{Binding SelectedPlayer}" DisplayMemberPath="DisplayName"/>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Row 2: Status / Warning banner -->
+                <Border Grid.Row="2" Background="{DynamicResource Status.Info.Surface}" BorderBrush="{DynamicResource Status.Info}" BorderThickness="1"
+                        CornerRadius="{DynamicResource Radius.Control}" Padding="8,6" Margin="0,0,0,8"
+                        Visibility="{Binding HasStatusText, Converter={StaticResource TagBoolToVis}}">
+                    <TextBlock AutomationProperties.AutomationId="Tag.Status" Text="{Binding StatusText}" Style="{StaticResource TextStyle.Body}"
+                               FontSize="{DynamicResource Font.Size.Dense}"/>
+                </Border>
+
+                <!-- Row 3: Code panel buttons (up to 20 per page) -->
+                <ItemsControl Grid.Row="3" AutomationProperties.AutomationId="Tag.ButtonGrid" ItemsSource="{Binding VisibleButtons}" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="4" VerticalAlignment="Top"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button AutomationProperties.AutomationId="{Binding AutomationId}"
+                                    AutomationProperties.Name="{Binding PrimaryLabel}"
+                                    Command="{Binding TriggerCommand}"
+                                    ToolTipService.InitialShowDelay="500"
+                                    ToolTip="{Binding TooltipText}"
+                                    MouseEnter="OnCodeButtonMouseEnter"
+                                    MouseLeave="OnCodeButtonMouseLeave"
+                                    Margin="3" Padding="6,6" MinHeight="56" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource Button.Secondary}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsHighlighted}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource Accent.Subtle}"/>
+                                                <Setter Property="BorderBrush" Value="{DynamicResource Focus.Ring}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsDurationActive}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource Status.Warning.Surface}"/>
+                                                <Setter Property="BorderBrush" Value="{DynamicResource Status.Warning}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                    </Grid.RowDefinitions>
+                                    <DockPanel Grid.Row="0" LastChildFill="False">
+                                        <TextBlock DockPanel.Dock="Left" Text="&#x2714;" FontSize="{DynamicResource Font.Size.Caption}"
+                                                   Foreground="{DynamicResource Status.Warning}" Margin="0,0,4,0"
+                                                   Visibility="{Binding RequiresLocation, Converter={StaticResource TagBoolToVis}}"/>
+                                        <TextBlock DockPanel.Dock="Left" Text="&#x23F1;" FontSize="{DynamicResource Font.Size.Caption}"
+                                                   Foreground="{DynamicResource Status.Info}"
+                                                   Visibility="{Binding IsDuration, Converter={StaticResource TagBoolToVis}}"/>
+                                        <Border DockPanel.Dock="Right" Background="{DynamicResource Accent.Subtle}" BorderBrush="{DynamicResource Border.Strong}"
+                                                BorderThickness="1" CornerRadius="{DynamicResource Radius.Control}" Padding="4,1"
+                                                Visibility="{Binding ShowBadge, Converter={StaticResource TagBoolToVis}}">
+                                            <TextBlock Text="{Binding ShortcutText}" FontFamily="{DynamicResource Font.Family.Mono}"
+                                                       FontSize="{DynamicResource Font.Size.Caption}" Foreground="{DynamicResource Text.Primary}"/>
+                                        </Border>
+                                    </DockPanel>
+                                    <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="0,2,0,0">
+                                        <TextBlock Text="{Binding PrimaryLabel}" FontSize="{DynamicResource Font.Size.Dense}"
+                                                   FontWeight="{DynamicResource Font.Weight.SemiBold}" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding SecondaryLabel}" FontSize="{DynamicResource Font.Size.Caption}"
+                                                   Foreground="{DynamicResource Text.Secondary}" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- Row 4: Outcome picker (spec §3, 3s auto-close) -->
+                <ContentControl Grid.Row="4" AutomationProperties.AutomationId="Tag.OutcomePicker" Focusable="False"
+                                Visibility="{Binding IsOutcomePickerOpen, Converter={StaticResource TagBoolToVis}}" Margin="0,8,0,0">
+                    <Border Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Focus.Ring}" BorderThickness="1"
+                            CornerRadius="{DynamicResource Radius.Card}" Padding="10">
+                        <StackPanel>
+                            <TextBlock Text="{Binding OutcomePickerTitle}" Style="{StaticResource TextStyle.Body}"
+                                       FontWeight="{DynamicResource Font.Weight.SemiBold}" Margin="0,0,0,4"/>
+                            <TextBlock Text="{loc:Tr Tag_Outcome_Hint}" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,6"/>
+                            <ItemsControl AutomationProperties.AutomationId="Tag.OutcomeList" ItemsSource="{Binding OutcomeOptions}" Focusable="False">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button AutomationProperties.AutomationId="{Binding AutomationId}" Content="{Binding Code}"
+                                                Command="{Binding SelectCommand}" Margin="0,0,6,6">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource Button.Secondary}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                            <Setter Property="Background" Value="{DynamicResource Accent.Subtle}"/>
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource Focus.Ring}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                <Button AutomationProperties.AutomationId="Tag.OutcomeConfirm" Style="{StaticResource Button.Primary}"
+                                        Content="{loc:Tr Tag_Outcome_Confirm}" Command="{Binding ConfirmOutcomeCommand}" Margin="0,0,6,0"/>
+                                <Button AutomationProperties.AutomationId="Tag.OutcomeUnknown" Content="{loc:Tr Tag_Outcome_Unknown}"
+                                        Command="{Binding CancelOutcomeCommand}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </ContentControl>
+
+                <!-- Row 5: Missing / ยังขาด list -->
+                <Border Grid.Row="5" Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
+                        CornerRadius="{DynamicResource Radius.Card}" Padding="8" Margin="0,8,0,0">
+                    <StackPanel>
+                        <TextBlock Text="{Binding MissingHeaderText}" Style="{StaticResource TextStyle.Body}"
+                                   FontWeight="{DynamicResource Font.Weight.SemiBold}" Margin="0,0,0,4"/>
+                        <TextBlock Text="{loc:Tr Tag_Missing_None}" Style="{StaticResource TextStyle.Secondary}"
+                                   Visibility="{Binding HasNoMissingEvents, Converter={StaticResource TagBoolToVis}}"/>
+                        <ItemsControl AutomationProperties.AutomationId="Tag.MissingList" ItemsSource="{Binding MissingEvents}" MaxHeight="130" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button AutomationProperties.AutomationId="{Binding AutomationId}" AutomationProperties.Name="{Binding SummaryText}"
+                                            Style="{StaticResource Button.Quiet}"
+                                            Command="{Binding JumpCommand}" HorizontalContentAlignment="Left" Padding="4,2" MinHeight="26">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding SummaryText}" Style="{StaticResource TextStyle.Body}" FontSize="{DynamicResource Font.Size.Dense}" Margin="0,0,8,0"/>
+                                            <TextBlock Text="{Binding MissingDetailText}" FontSize="{DynamicResource Font.Size.Caption}" Foreground="{DynamicResource Status.Warning}"/>
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!-- Row 6: Recent events drawer (H) -->
+                <StackPanel Grid.Row="6" Margin="0,6,0,0">
+                    <Button AutomationProperties.AutomationId="Tag.RecentToggle" Style="{StaticResource Button.Quiet}"
+                            Content="{Binding RecentHeaderText}" Command="{Binding ToggleRecentEventsCommand}" HorizontalAlignment="Left"/>
+                    <ItemsControl AutomationProperties.AutomationId="Tag.RecentList" ItemsSource="{Binding RecentEvents}" MaxHeight="110"
+                                  Visibility="{Binding IsRecentDrawerOpen, Converter={StaticResource TagBoolToVis}}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button AutomationProperties.AutomationId="{Binding AutomationId}" Style="{StaticResource Button.Quiet}"
+                                        Command="{Binding JumpCommand}" Content="{Binding SummaryText}" HorizontalContentAlignment="Left" Padding="4,2" MinHeight="24"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Key Map Overlay (Ctrl+/) -->
+        <Border Grid.ColumnSpan="2" Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Strong}" BorderThickness="1"
+                CornerRadius="{DynamicResource Radius.Card}" Margin="48" Padding="16"
+                Visibility="{Binding IsKeyMapOverlayOpen, Converter={StaticResource TagBoolToVis}}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                    <TextBlock Text="{loc:Tr Tag_KeyMap_Title}" Style="{StaticResource TextStyle.Title}" DockPanel.Dock="Left"/>
+                    <Button AutomationProperties.AutomationId="Tag.KeyMapClose" Content="{loc:Tr Tag_KeyMap_Close}"
+                            Command="{Binding ToggleKeyMapOverlayCommand}" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
+                </DockPanel>
+                <ItemsControl Grid.Row="1" AutomationProperties.AutomationId="Tag.KeyMapList" ItemsSource="{Binding KeyMapRows}" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="2"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="4,3" Margin="4,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="90"/>
+                                        <ColumnDefinition Width="100"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{Binding KeyText}" FontFamily="{DynamicResource Font.Family.Mono}" FontSize="{DynamicResource Font.Size.Caption}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding PadText}" FontFamily="{DynamicResource Font.Family.Mono}" FontSize="{DynamicResource Font.Size.Caption}" Foreground="{DynamicResource Text.Secondary}"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding LabelText}" FontSize="{DynamicResource Font.Size.Dense}"/>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Grid>
+        </Border>
+
+        <!-- 3-Way Key Rebind Modal Dialog -->
+        <Border Grid.ColumnSpan="2" Background="{DynamicResource Surface.Canvas}" Opacity="0.96"
+                Visibility="{Binding IsKeyRebindOpen, Converter={StaticResource TagBoolToVis}}">
+            <Border Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Strong}" BorderThickness="1"
+                    CornerRadius="{DynamicResource Radius.Card}" MaxWidth="760" MaxHeight="620" Margin="32" Padding="16">
+                <Grid DataContext="{Binding KeyRebindDialog}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Text="{loc:Tr Tag_Rebind_Title}" Style="{StaticResource TextStyle.Title}" Margin="0,0,0,10"/>
+                    <ListBox Grid.Row="1" AutomationProperties.AutomationId="Tag.RebindList"
+                             AutomationProperties.Name="{loc:Tr Tag_Rebind_Title}"
+                             ItemsSource="{Binding Commands}" SelectedItem="{Binding SelectedCommand}"
+                             Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Border.Subtle}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="4,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="220"/>
+                                        <ColumnDefinition Width="140"/>
+                                        <ColumnDefinition Width="140"/>
+                                        <ColumnDefinition Width="120"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{Binding DisplayName}" Foreground="{DynamicResource Text.Primary}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding LayerText}" Foreground="{DynamicResource Text.Secondary}" FontSize="{DynamicResource Font.Size.Caption}"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding KeyText}" FontFamily="{DynamicResource Font.Family.Mono}" Foreground="{DynamicResource Text.Primary}"/>
+                                    <TextBlock Grid.Column="3" Text="{Binding PadText}" FontFamily="{DynamicResource Font.Family.Mono}" Foreground="{DynamicResource Text.Secondary}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock Grid.Row="2" AutomationProperties.AutomationId="Tag.RebindFeedback" Text="{Binding FeedbackText}"
+                               Style="{StaticResource TextStyle.Body}" Margin="0,8,0,4"
+                               Visibility="{Binding HasFeedback, Converter={StaticResource TagBoolToVis}}"/>
+                    <Border Grid.Row="3" Background="{DynamicResource Status.Warning.Surface}" BorderBrush="{DynamicResource Status.Warning}" BorderThickness="1"
+                            CornerRadius="{DynamicResource Radius.Control}" Padding="10" Margin="0,4,0,8"
+                            Visibility="{Binding HasConflict, Converter={StaticResource TagBoolToVis}}">
+                        <StackPanel>
+                            <TextBlock AutomationProperties.AutomationId="Tag.RebindConflictText" Text="{Binding ConflictSummaryText}"
+                                       Style="{StaticResource TextStyle.Body}" Margin="0,0,0,8"/>
+                            <StackPanel Orientation="Horizontal">
+                                <Button AutomationProperties.AutomationId="Tag.RebindSwap" Style="{StaticResource Button.Primary}"
+                                        Content="{loc:Tr Tag_Rebind_Swap}" Command="{Binding ResolveSwapCommand}" Margin="0,0,8,0"/>
+                                <Button AutomationProperties.AutomationId="Tag.RebindReplace" Content="{loc:Tr Tag_Rebind_Replace}"
+                                        Command="{Binding ResolveReplaceCommand}" Margin="0,0,8,0"/>
+                                <Button AutomationProperties.AutomationId="Tag.RebindCancel" Content="{loc:Tr Tag_Rebind_Cancel}"
+                                        Command="{Binding ResolveCancelCommand}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <DockPanel Grid.Row="4" LastChildFill="False" Margin="0,8,0,0">
+                        <Button DockPanel.Dock="Left" AutomationProperties.AutomationId="Tag.RebindChange" Style="{StaticResource Button.Primary}"
+                                Content="{loc:Tr Tag_Rebind_Change}" Command="{Binding StartCaptureCommand}" Margin="0,0,8,0"/>
+                        <Button DockPanel.Dock="Left" AutomationProperties.AutomationId="Tag.RebindReset"
+                                Content="{loc:Tr Tag_Rebind_Reset}" Command="{Binding ResetDefaultsCommand}"/>
+                        <Button DockPanel.Dock="Right" AutomationProperties.AutomationId="Tag.RebindClose"
+                                Content="{loc:Tr Tag_Rebind_Close}" Command="{Binding CloseCommand}"/>
+                    </DockPanel>
+                </Grid>
+            </Border>
+        </Border>
+
+        <!-- Custom Template Editor Modal Dialog -->
+        <Border Grid.ColumnSpan="2" Background="{DynamicResource Surface.Canvas}" Opacity="0.96"
+                Visibility="{Binding IsTemplateEditorOpen, Converter={StaticResource TagBoolToVis}}">
+            <Border Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Strong}" BorderThickness="1"
+                    CornerRadius="{DynamicResource Radius.Card}" MaxWidth="980" MaxHeight="680" Margin="24" Padding="16">
+                <Grid DataContext="{Binding TemplateEditor}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Text="{loc:Tr Tag_Editor_Title}" Style="{StaticResource TextStyle.Title}" Margin="0,0,0,6"/>
+                    <TextBlock Grid.Row="1" Text="{Binding NoticeText}" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,8"/>
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,8"
+                                Visibility="{Binding IsCreatingCustomCopy, Converter={StaticResource TagBoolToVis}}">
+                        <TextBlock Text="{loc:Tr Tag_Editor_NameLabel}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBox AutomationProperties.AutomationId="Tag.EditorName"
+                                 AutomationProperties.Name="{loc:Tr Tag_Editor_NameLabel}"
+                                 Text="{Binding CustomName, UpdateSourceTrigger=PropertyChanged}" MinWidth="260"/>
+                    </StackPanel>
+                    <ScrollViewer Grid.Row="3" AutomationProperties.AutomationId="Tag.EditorScroll" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl AutomationProperties.AutomationId="Tag.EditorList" ItemsSource="{Binding Buttons}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="0,4">
+                                        <WrapPanel VerticalAlignment="Center">
+                                            <TextBox AutomationProperties.AutomationId="{Binding CodeId}" AutomationProperties.Name="{loc:Tr Tag_Editor_ColCode}"
+                                                     Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}" MinWidth="95" Margin="0,0,4,0"/>
+                                            <TextBox AutomationProperties.AutomationId="{Binding LabelThId}" AutomationProperties.Name="{loc:Tr Tag_Editor_ColLabelTh}"
+                                                     Text="{Binding LabelTh, UpdateSourceTrigger=PropertyChanged}" MinWidth="105" Margin="0,0,4,0"/>
+                                            <TextBox AutomationProperties.AutomationId="{Binding LabelEnId}" AutomationProperties.Name="{loc:Tr Tag_Editor_ColLabelEn}"
+                                                     Text="{Binding LabelEn, UpdateSourceTrigger=PropertyChanged}" MinWidth="105" Margin="0,0,4,0"/>
+                                            <ComboBox AutomationProperties.AutomationId="{Binding KindId}" AutomationProperties.Name="{loc:Tr Tag_Editor_ColKind}"
+                                                      ItemsSource="{Binding DataContext.TemplateEditor.Kinds, ElementName=Root}" SelectedItem="{Binding Kind}" MinWidth="90" Margin="0,0,4,0"/>
+                                            <TextBox AutomationProperties.AutomationId="{Binding LeadId}" AutomationProperties.Name="{loc:Tr Tag_Editor_ColLead}"
+                                                     Text="{Binding LeadMs, UpdateSourceTrigger=PropertyChanged}" MinWidth="56" Margin="0,0,4,0"/>
+                                            <TextBox AutomationProperties.AutomationId="{Binding LagId}" AutomationProperties.Name="{loc:Tr Tag_Editor_ColLag}"
+                                                     Text="{Binding LagMs, UpdateSourceTrigger=PropertyChanged}" MinWidth="56" Margin="0,0,4,0"/>
+                                            <CheckBox AutomationProperties.AutomationId="{Binding LocationId}" AutomationProperties.Name="{loc:Tr Tag_Editor_ColLocation}"
+                                                      Content="{loc:Tr Tag_Editor_ColLocation}" IsChecked="{Binding RequiresLocation}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                            <TextBox AutomationProperties.AutomationId="{Binding OutcomesId}" AutomationProperties.Name="{loc:Tr Tag_Editor_ColOutcomes}"
+                                                     Text="{Binding OutcomesText, UpdateSourceTrigger=PropertyChanged}" MinWidth="130" Margin="0,0,6,0"/>
+                                            <Button AutomationProperties.AutomationId="{Binding UpId}" Content="&#x2191;"
+                                                    Command="{Binding DataContext.TemplateEditor.MoveUpCommand, ElementName=Root}" CommandParameter="{Binding}" Margin="0,0,2,0"/>
+                                            <Button AutomationProperties.AutomationId="{Binding DownId}" Content="&#x2193;"
+                                                    Command="{Binding DataContext.TemplateEditor.MoveDownCommand, ElementName=Root}" CommandParameter="{Binding}" Margin="0,0,4,0"/>
+                                            <Button AutomationProperties.AutomationId="{Binding RemoveId}" Content="{loc:Tr Tag_Editor_Remove}"
+                                                    Command="{Binding DataContext.TemplateEditor.RemoveButtonCommand, ElementName=Root}" CommandParameter="{Binding}"/>
+                                        </WrapPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <TextBlock Grid.Row="4" AutomationProperties.AutomationId="Tag.EditorError" Text="{Binding ErrorText}"
+                               Foreground="{DynamicResource Status.Error}" Margin="0,6,0,4"
+                               Visibility="{Binding HasError, Converter={StaticResource TagBoolToVis}}"/>
+                    <DockPanel Grid.Row="5" LastChildFill="False" Margin="0,8,0,0">
+                        <Button DockPanel.Dock="Left" AutomationProperties.AutomationId="Tag.EditorAdd"
+                                Content="{loc:Tr Tag_Editor_AddButton}" Command="{Binding AddButtonCommand}"/>
+                        <Button DockPanel.Dock="Right" AutomationProperties.AutomationId="Tag.EditorCancel"
+                                Content="{loc:Tr Tag_Editor_Cancel}" Command="{Binding CancelCommand}" Margin="8,0,0,0"/>
+                        <Button DockPanel.Dock="Right" AutomationProperties.AutomationId="Tag.EditorSave" Style="{StaticResource Button.Primary}"
+                                Content="{loc:Tr Tag_Editor_Save}" Command="{Binding SaveCommand}"/>
+                    </DockPanel>
+                </Grid>
+            </Border>
+        </Border>
+    </Grid>
+</UserControl>

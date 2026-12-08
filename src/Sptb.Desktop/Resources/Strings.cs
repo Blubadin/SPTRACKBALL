@@ -186,9 +186,6 @@ public static class Strings
     /// <summary>Key of "Task T16 fills this page: click at least 4 known points on the pitch, check the error and see the 2D mini-map.".</summary>
     public const string PageCalibrateBody = "Page_Calibrate_Body";
 
-    /// <summary>Key of "Tasks T07–T12 add the match setup, code panel, gamepad, timeline, clips and pitch taps here.".</summary>
-    public const string PageTagBody = "Page_Tag_Body";
-
     /// <summary>Key of "Task T18 draws boxes, IDs and the ball path over the video here and lets you merge or split IDs.".</summary>
     public const string PageReviewBody = "Page_Review_Body";
 
@@ -613,4 +610,74 @@ public static class Strings
 
     /// <summary>Key of "Could not load match setup.".</summary>
     public const string MatchErrorLoadFailed = "Match_Error_LoadFailed";
+
+    // --- T08 Tag Page ---
+    public const string TagTemplateLabel = "Tag_Template_Label";
+    public const string TagPageNext = "Tag_Page_Next";
+    public const string TagPageIndicator = "Tag_Page_Indicator";
+    public const string TagEditTemplate = "Tag_EditTemplate";
+    public const string TagKeyBindings = "Tag_KeyBindings";
+    public const string TagKeyMap = "Tag_KeyMap";
+    public const string TagUndo = "Tag_Undo";
+    public const string TagRedo = "Tag_Redo";
+    public const string TagUndoDone = "Tag_Undo_Done";
+    public const string TagRedoDone = "Tag_Redo_Done";
+    public const string TagDraftTeam = "Tag_Draft_Team";
+    public const string TagDraftPlayer = "Tag_Draft_Player";
+    public const string TagDraftUnassigned = "Tag_Draft_Unassigned";
+    public const string TagDraftPlayerOptional = "Tag_Draft_PlayerOptional";
+    public const string TagNoMatch = "Tag_NoMatch";
+    public const string TagNeedProject = "Tag_NeedProject";
+    public const string TagNeedVideo = "Tag_NeedVideo";
+    public const string TagNeedBoundVideo = "Tag_NeedBoundVideo";
+    public const string TagDurationStarted = "Tag_Duration_Started";
+    public const string TagDurationInvalidOrder = "Tag_Duration_InvalidOrder";
+    public const string TagOutcomePickerTitle = "Tag_OutcomePicker_Title";
+    public const string TagOutcomeConfirm = "Tag_Outcome_Confirm";
+    public const string TagOutcomeUnknown = "Tag_Outcome_Unknown";
+    public const string TagOutcomeHint = "Tag_Outcome_Hint";
+    public const string TagMissingHeader = "Tag_Missing_Header";
+    public const string TagMissingNone = "Tag_Missing_None";
+    public const string TagMissingLocation = "Tag_Missing_Location";
+    public const string TagMissingOutcome = "Tag_Missing_Outcome";
+    public const string TagMissingBoth = "Tag_Missing_Both";
+    public const string TagRecentHeader = "Tag_Recent_Header";
+    public const string TagKeyMapTitle = "Tag_KeyMap_Title";
+    public const string TagKeyMapClose = "Tag_KeyMap_Close";
+    public const string TagRebindTitle = "Tag_Rebind_Title";
+    public const string TagRebindChange = "Tag_Rebind_Change";
+    public const string TagRebindReset = "Tag_Rebind_Reset";
+    public const string TagRebindClose = "Tag_Rebind_Close";
+    public const string TagRebindUnbound = "Tag_Rebind_Unbound";
+    public const string TagRebindPressKey = "Tag_Rebind_PressKey";
+    public const string TagRebindInvalidKey = "Tag_Rebind_InvalidKey";
+    public const string TagRebindApplied = "Tag_Rebind_Applied";
+    public const string TagRebindUpdated = "Tag_Rebind_Updated";
+    public const string TagRebindCancelled = "Tag_Rebind_Cancelled";
+    public const string TagRebindResetDone = "Tag_Rebind_ResetDone";
+    public const string TagRebindConflictPrompt = "Tag_Rebind_ConflictPrompt";
+    public const string TagRebindSwap = "Tag_Rebind_Swap";
+    public const string TagRebindReplace = "Tag_Rebind_Replace";
+    public const string TagRebindCancel = "Tag_Rebind_Cancel";
+    public const string TagEditorTitle = "Tag_Editor_Title";
+    public const string TagEditorBuiltInNotice = "Tag_Editor_BuiltInNotice";
+    public const string TagEditorCustomVersionNotice = "Tag_Editor_CustomVersionNotice";
+    public const string TagEditorNameLabel = "Tag_Editor_NameLabel";
+    public const string TagEditorAddButton = "Tag_Editor_AddButton";
+    public const string TagEditorRemove = "Tag_Editor_Remove";
+    public const string TagEditorSave = "Tag_Editor_Save";
+    public const string TagEditorCancel = "Tag_Editor_Cancel";
+    public const string TagEditorColCode = "Tag_Editor_ColCode";
+    public const string TagEditorColLabelTh = "Tag_Editor_ColLabelTh";
+    public const string TagEditorColLabelEn = "Tag_Editor_ColLabelEn";
+    public const string TagEditorColKind = "Tag_Editor_ColKind";
+    public const string TagEditorColLead = "Tag_Editor_ColLead";
+    public const string TagEditorColLag = "Tag_Editor_ColLag";
+    public const string TagEditorColLocation = "Tag_Editor_ColLocation";
+    public const string TagEditorColOutcomes = "Tag_Editor_ColOutcomes";
+    public const string TagEditorErrEmpty = "Tag_Editor_ErrEmpty";
+    public const string TagEditorErrCodeAscii = "Tag_Editor_ErrCodeAscii";
+    public const string TagEditorErrDuplicateCode = "Tag_Editor_ErrDuplicateCode";
+    public const string TagEditorErrLabels = "Tag_Editor_ErrLabels";
+    public const string TagEditorErrLeadLag = "Tag_Editor_ErrLeadLag";
 }

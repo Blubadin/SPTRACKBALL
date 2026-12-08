@@ -24,7 +24,7 @@ public sealed class ProjectStoreTests(Xunit.Abstractions.ITestOutputHelper outpu
         using (var store = ProjectStore.Create(path))
         {
             var info = store.GetProjectInfo();
-            Assert.Equal(2, info.SchemaVersion);
+            Assert.Equal(3, info.SchemaVersion);
             Assert.True(store.CheckIntegrity().IsOk);
             Assert.True(File.Exists(path + ".lock"));
             Assert.True(SqliteVersionPolicy.IsAcceptable(store.Runtime.Version, store.Runtime.SourceId, new HashSet<string>()));
@@ -195,5 +195,17 @@ public sealed class ProjectStoreTests(Xunit.Abstractions.ITestOutputHelper outpu
         store.DeleteEvent(new DeleteEventCommand(Guid.NewGuid(), Guid.NewGuid(), Kit.Actor, e.Id));
         var error = Assert.Throws<StorageException>(() => store.EditEvent(new EditEventCommand(Guid.NewGuid(), Guid.NewGuid(), Kit.Actor, e)));
         Assert.Equal(StorageErrorCodes.EventDeleted, error.Code);
+    }
+
+    [Fact]
+    public void ListMatches_returns_saved_matches_in_order()
+    {
+        using var temp = new TempFolder();
+        using var store = ProjectStore.Create(temp.File("p.sptb"));
+        Assert.Empty(store.ListMatches());
+        Kit.Seed(store);
+        var match = Assert.Single(store.ListMatches());
+        Assert.Equal(Kit.MatchId, match.Id);
+        Assert.Equal("Home v Away", match.Title);
     }
 }

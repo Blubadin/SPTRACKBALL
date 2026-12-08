@@ -26,6 +26,9 @@
         <DataTemplate DataType="{x:Type pages:VideoPageViewModel}">
             <pages:VideoPage AutomationProperties.AutomationId="{Binding AutomationId}"/>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type pages:TagPageViewModel}">
+            <pages:TagPage AutomationProperties.AutomationId="{Binding AutomationId}"/>
+        </DataTemplate>
 
         <!-- Page-bar item: icon, name and shortcut; the active page gets the raised surface and an accent bar (not colour alone: the bar is a shape). -->
         <Style x:Key="PageBar.Item" TargetType="RadioButton">

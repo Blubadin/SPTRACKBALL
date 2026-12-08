@@ -275,4 +275,22 @@ public sealed class DispatcherTests
             }
         }
     }
+
+    [Fact]
+    public void MiniPitch_layer_blocks_event_hotkeys_and_allows_shift_arrow_repeat()
+    {
+        var d = Make();
+        Assert.Equal(IgnoreReason.NoBinding, Down(d, VirtualKey.D1, 0, CommandLayer.MiniPitch).Reason);
+        d.KeyUp(VirtualKey.D1);
+        Assert.Equal(IgnoreReason.NoBinding, Down(d, VirtualKey.D6, 10, CommandLayer.MiniPitch).Reason);
+        d.KeyUp(VirtualKey.D6);
+        Assert.True(Down(d, VirtualKey.Space, 20, CommandLayer.MiniPitch).Handled);
+        d.KeyUp(VirtualKey.Space);
+
+        var first = Down(d, VirtualKey.Right, 100, CommandLayer.MiniPitch, KeyModifiers.Shift);
+        Assert.Equal(DispatchStatus.Fired, first.Status);
+        Assert.Equal("location.move.right", first.Command?.Id);
+        Assert.Equal(DispatchStatus.Repeated, Down(d, VirtualKey.Right, 460, CommandLayer.MiniPitch, KeyModifiers.Shift, repeat: true).Status);
+        d.KeyUp(VirtualKey.Right);
+    }
 }

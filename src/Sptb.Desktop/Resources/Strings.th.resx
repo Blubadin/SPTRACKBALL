@@ -822,4 +822,37 @@
   <data name="Tag_Editor_ErrLeadLag" xml:space="preserve">
     <value>เวลาเผื่อก่อนและหลังต้องไม่ติดลบ</value>
   </data>
+  <data name="Tag_MiniPitch_Title" xml:space="preserve">
+    <value>ตำแหน่งบนสนาม: {0}</value>
+  </data>
+  <data name="Tag_MiniPitch_Assumed" xml:space="preserve">
+    <value>105 × 68 ม. (assumed)</value>
+  </data>
+  <data name="Tag_MiniPitch_Dimensions" xml:space="preserve">
+    <value>{0} × {1} ม.</value>
+  </data>
+  <data name="Tag_MiniPitch_DirG2" xml:space="preserve">
+    <value>{0} บุกไป G2</value>
+  </data>
+  <data name="Tag_MiniPitch_DirG1" xml:space="preserve">
+    <value>{0} บุกไป G1</value>
+  </data>
+  <data name="Tag_MiniPitch_DirUnknown" xml:space="preserve">
+    <value>ทิศทางบุก: ไม่ระบุ (ซ้าย G1 → ขวา G2)</value>
+  </data>
+  <data name="Tag_MiniPitch_Cursor" xml:space="preserve">
+    <value>X: {0} ม., Y: {1} ม. (G1→G2)</value>
+  </data>
+  <data name="Tag_MiniPitch_Hint" xml:space="preserve">
+    <value>คลิกสนามหรือใช้ลูกศร (Shift = 5 ม.) + Enter ยืนยัน · Esc ข้าม</value>
+  </data>
+  <data name="Tag_MiniPitch_Confirm" xml:space="preserve">
+    <value>ยืนยัน (Enter)</value>
+  </data>
+  <data name="Tag_MiniPitch_Skip" xml:space="preserve">
+    <value>ข้าม (Esc)</value>
+  </data>
+  <data name="Tag_MiniPitch_EditLoc" xml:space="preserve">
+    <value>จิ้มตำแหน่ง</value>
+  </data>
 </root>

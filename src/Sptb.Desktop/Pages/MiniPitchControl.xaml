@@ -1,0 +1,109 @@
+<UserControl x:Class="Sptb.Desktop.Pages.MiniPitchControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:Sptb.Desktop.Localization"
+             xmlns:pages="clr-namespace:Sptb.Desktop.Pages">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="MiniPitchBoolToVis"/>
+    </UserControl.Resources>
+
+    <Border Background="{DynamicResource Surface.Panel}"
+            BorderBrush="{DynamicResource Focus.Ring}"
+            BorderThickness="2"
+            CornerRadius="{DynamicResource Radius.Card}"
+            Padding="12">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Row 0: Title + Pitch dimension / assumed badge -->
+            <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                <TextBlock DockPanel.Dock="Left"
+                           AutomationProperties.AutomationId="Tag.MiniPitch.Title"
+                           Text="{Binding TitleText}"
+                           Style="{StaticResource TextStyle.Body}"
+                           FontWeight="{DynamicResource Font.Weight.SemiBold}"
+                           VerticalAlignment="Center"/>
+                <Border DockPanel.Dock="Right" HorizontalAlignment="Right"
+                        Background="{DynamicResource Status.Warning.Surface}"
+                        BorderBrush="{DynamicResource Status.Warning}"
+                        BorderThickness="1"
+                        CornerRadius="{DynamicResource Radius.Control}"
+                        Padding="6,2"
+                        Visibility="{Binding IsPitchAssumed, Converter={StaticResource MiniPitchBoolToVis}}">
+                    <TextBlock AutomationProperties.AutomationId="Tag.MiniPitch.AssumedBadge"
+                               Text="{Binding AssumedBadgeText}"
+                               FontSize="{DynamicResource Font.Size.Caption}"
+                               Foreground="{DynamicResource Status.Warning}"/>
+                </Border>
+                <TextBlock DockPanel.Dock="Right" HorizontalAlignment="Right"
+                           AutomationProperties.AutomationId="Tag.MiniPitch.Dimensions"
+                           Text="{Binding DimensionsText}"
+                           Style="{StaticResource TextStyle.Secondary}"
+                           VerticalAlignment="Center"
+                           Visibility="{Binding IsPitchConfirmed, Converter={StaticResource MiniPitchBoolToVis}}"/>
+            </DockPanel>
+
+            <!-- Row 1: Team attacking direction bar -->
+            <TextBlock Grid.Row="1"
+                       AutomationProperties.AutomationId="Tag.MiniPitch.DirectionText"
+                       Text="{Binding DirectionText}"
+                       Style="{StaticResource TextStyle.Secondary}"
+                       Margin="0,0,0,8"/>
+
+            <!-- Row 2: Interactive 2D Pitch Canvas -->
+            <Border Grid.Row="2"
+                    x:Name="TurfHost"
+                    Background="{DynamicResource Status.Success.Surface}"
+                    BorderBrush="{DynamicResource Status.Success}"
+                    BorderThickness="1"
+                    CornerRadius="{DynamicResource Radius.Control}"
+                    MinHeight="260"
+                    ClipToBounds="True"
+                    Cursor="Cross"
+                    MouseLeftButtonDown="OnTurfMouseLeftButtonDown"
+                    SizeChanged="OnTurfSizeChanged">
+                <pages:PitchFieldCanvas x:Name="PitchField"
+                                        AutomationProperties.AutomationId="Tag.MiniPitch.Canvas"
+                                        AutomationProperties.Name="{Binding TitleText}"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        ClipToBounds="False"/>
+            </Border>
+
+            <!-- Row 3: Cursor coordinate readout -->
+            <TextBlock Grid.Row="3"
+                       AutomationProperties.AutomationId="Tag.MiniPitch.CursorText"
+                       Text="{Binding CursorText}"
+                       FontFamily="{DynamicResource Font.Family.Mono}"
+                       FontSize="{DynamicResource Font.Size.Dense}"
+                       Foreground="{DynamicResource Text.Primary}"
+                       Margin="0,8,0,4"/>
+
+            <!-- Row 4: Controls hint -->
+            <TextBlock Grid.Row="4"
+                       Text="{loc:Tr Tag_MiniPitch_Hint}"
+                       Style="{StaticResource TextStyle.Secondary}"
+                       FontSize="{DynamicResource Font.Size.Caption}"
+                       Margin="0,0,0,8"/>
+
+            <!-- Row 5: Confirm / Skip buttons -->
+            <StackPanel Grid.Row="5" Orientation="Horizontal">
+                <Button AutomationProperties.AutomationId="Tag.MiniPitch.Confirm"
+                        Style="{StaticResource Button.Primary}"
+                        Content="{loc:Tr Tag_MiniPitch_Confirm}"
+                        Command="{Binding ConfirmCommand}"
+                        Margin="0,0,8,0"/>
+                <Button AutomationProperties.AutomationId="Tag.MiniPitch.Skip"
+                        Content="{loc:Tr Tag_MiniPitch_Skip}"
+                        Command="{Binding SkipCommand}"/>
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

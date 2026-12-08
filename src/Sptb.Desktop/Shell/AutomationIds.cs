@@ -427,6 +427,25 @@ public static partial class AutomationIds
     /// <summary>Tag: template editor cancel button.</summary>
     public const string TagEditorCancel = "Tag.EditorCancel";
 
+    /// <summary>Tag: mini-pitch location picker control.</summary>
+    public const string TagMiniPitch = "Tag.MiniPitch";
+    /// <summary>Tag: mini-pitch header title.</summary>
+    public const string TagMiniPitchTitle = "Tag.MiniPitch.Title";
+    /// <summary>Tag: mini-pitch assumed 105x68 badge.</summary>
+    public const string TagMiniPitchAssumedBadge = "Tag.MiniPitch.AssumedBadge";
+    /// <summary>Tag: mini-pitch confirmed dimensions text.</summary>
+    public const string TagMiniPitchDimensions = "Tag.MiniPitch.Dimensions";
+    /// <summary>Tag: mini-pitch team attacking direction text.</summary>
+    public const string TagMiniPitchDirection = "Tag.MiniPitch.DirectionText";
+    /// <summary>Tag: mini-pitch interactive canvas.</summary>
+    public const string TagMiniPitchCanvas = "Tag.MiniPitch.Canvas";
+    /// <summary>Tag: mini-pitch cursor coordinate readout.</summary>
+    public const string TagMiniPitchCursor = "Tag.MiniPitch.CursorText";
+    /// <summary>Tag: mini-pitch confirm button.</summary>
+    public const string TagMiniPitchConfirm = "Tag.MiniPitch.Confirm";
+    /// <summary>Tag: mini-pitch skip button.</summary>
+    public const string TagMiniPitchSkip = "Tag.MiniPitch.Skip";
+
     /// <summary>Gets the registered areas (first part of every id).</summary>
     public static IReadOnlyList<string> Areas { get; } = ["Shell", "Nav", "Status", "Page", "Import", "Project", "Video", "Match", "Color", "Tag"];
 
@@ -448,8 +467,14 @@ public static partial class AutomationIds
     /// <summary>Id of a missing event row: <c>Tag.Missing.Row&lt;index&gt;</c>.</summary>
     public static string TagMissingRow(int index) => $"Tag.Missing.Row{index}";
 
+    /// <summary>Id of a missing event row's location button: <c>Tag.Missing.Row&lt;index&gt;.Location</c>.</summary>
+    public static string TagMissingLocation(int index) => $"Tag.Missing.Row{index}.Location";
+
     /// <summary>Id of a recent event row: <c>Tag.Recent.Row&lt;index&gt;</c>.</summary>
     public static string TagRecentRow(int index) => $"Tag.Recent.Row{index}";
+
+    /// <summary>Id of a recent event row's location button: <c>Tag.Recent.Row&lt;index&gt;.Location</c>.</summary>
+    public static string TagRecentLocation(int index) => $"Tag.Recent.Row{index}.Location";
 
     /// <summary>Id of a template editor row field: <c>Tag.Editor.Row&lt;index&gt;.&lt;part&gt;</c>.</summary>
     public static string TagEditorRow(int index, string part) => $"Tag.Editor.Row{index}.{part}";

@@ -1,5 +1,25 @@
 # Handoffs — lane tag (ใหม่สุดอยู่บนสุด)
 
+## Handoff — 2026-12-08 — T12 (Mini-pitch สำหรับปุ่ม ✔ + PitchCoordinateMapper + แก้ตำแหน่งย้อนหลัง) — dev-t12
+- **Worktree / Branch:** `C:\SPTRACKBALL_WT\t12` / `task/t12-mini-pitch` (branched from `main` @ `8152825`)
+- **ทำอะไรไปบ้าง:**
+  - `src/Sptb.Desktop/Pages/PitchCoordinateMapper.cs`: pure C# uniform aspect-preserving mapper (`PitchToControl`, `ControlToPitch`, fallback `105 × 68 m`) ทดสอบ round-trip `<= 0.05 m` บน 4 มุม, จุดโทษ 2 ฝั่ง, จุดกลางสนาม ทั้งขนาดมาตรฐานและกำหนดเอง
+  - `src/Sptb.Desktop/Pages/MiniPitchViewModel.cs` + `MiniPitchControl.xaml` / `MiniPitchControl.xaml.cs`: custom WPF control (no external packages) วาดเส้นสนาม, ป้าย `G1`/`G2`, ลูกศรทิศบุกสีประจำทีม (เฉพาะช่วยมอง ไม่พลิกแกน `G1 -> G2` ตอนบันทึก), badge `"assumed"` เมื่อยังไม่ยืนยันขนาดสนาม, รองรับคลิกเมาส์ / ปุ่มลูกศร (`1 m`, `Shift = 5 m`) / `Enter` ยืนยัน / `Esc` ข้าม และแก้ `PitchFieldCanvas.AutomationPeer` ให้เช็ก `owner.IsVisible`
+  - `src/Sptb.Desktop/Pages/TagPageViewModel.cs` + `TagPage.xaml` + `Video/VideoViewModel.cs`: เมื่อกดปุ่มที่ `RequiresLocation` สร้าง Event ทันที (`Unknown(NotTagged)`), เรียก `Video.Pause()`, เปิด Mini-pitch ใน `CommandLayer.MiniPitch` (ปิดปุ่มรหัสและบล็อก hotkey เหตุการณ์ระหว่างเปิด), ยืนยันแล้ว `EditEvent` ตั้ง `Location` + `LocationSource=Human` ใน **`UndoGroupId` เดียวกับ `CreateEvent`** (Undo/Redo 1 ขั้น), ข้ามแล้วเก็บ `Unknown(NotTagged)` ใน `Missing / ยังขาด`, จากนั้นเปิด `OutcomePicker` ตามปกติ; เพิ่มปุ่มแก้ตำแหน่งย้อนหลังในรายการ `Missing` และ `Recent` (Human override ทับ `Inferred` พร้อมล้าง `LocationTrackId`/`LocationFrame`/`LocationConfidence` เป็น `Unknown(NotApplicable)`)
+  - `src/Sptb.Input/CommandRegistry.Defaults.cs`: เพิ่ม `Shift+Left/Right/Up/Down` คู่กับ `Left/Right/Up/Down` ใน `[CommandLayer.MiniPitch]` (`RepeatMode.Repeatable`) และคง gamepad bindings `A`/`B`/`LeftStick*` สำหรับ T09
+  - `src/Sptb.Desktop/Resources/{Strings.cs,Strings.resx,Strings.th.resx}` + `Shell/AutomationIds.cs`: เพิ่มข้อความ TH+EN (`Tag_MiniPitch_*`) และ AutomationId ครบทุกปุ่ม/ข้อความ/canvas (`Tag.MiniPitch*`, `Tag.Missing.Row*.Location`, `Tag.Recent.Row*.Location`)
+- **ไฟล์ที่สร้าง/แก้ไข (19 ไฟล์ อยู่ในขอบเขต T12 ทั้งหมด ไม่แตะ Storage schema หรือ `C:\dev\SportScout`):**
+  - Added: `src/Sptb.Desktop/Pages/{MiniPitchControl.xaml,MiniPitchControl.xaml.cs,MiniPitchViewModel.cs,PitchCoordinateMapper.cs}`, `tests/Sptb.Desktop.Tests/{MiniPitchFlowTests.cs,PitchCoordinateMapperTests.cs}`
+  - Modified: `src/Sptb.Desktop/Pages/{TagPage.xaml,TagPageViewModel.cs}`, `src/Sptb.Desktop/Resources/{Strings.cs,Strings.resx,Strings.th.resx}`, `src/Sptb.Desktop/Shell/AutomationIds.cs`, `src/Sptb.Desktop/Video/VideoViewModel.cs`, `src/Sptb.Input/CommandRegistry.Defaults.cs`, `tests/Sptb.Desktop.Tests/{AutomationIdPolicyTests.cs,TagPageViewModelTests.cs}`, `tests/Sptb.Input.Tests/{DispatcherTests.cs,RegistryTests.cs}`, `docs/plan/handoffs/tag.md`
+- **ผลตรวจที่รันจริง:**
+  - Full verify (`C:\SPTRACKBALL_WT\t12\scripts\verify.ps1`, log `C:\Users\sport\AppData\Local\Temp\sptb-verify-20261208-164256.log`): **VERIFY PASSED** — Build Debug & Release `0 warnings / 0 errors`; Release tests: `Sptb.Foundation.Tests` `3/3`, `Sptb.Input.Tests` `102/102`, `Sptb.CvHost.Tests` `70/70` (+5 skipped opt-in), `Sptb.Storage.Tests` `164/164`, `Sptb.Desktop.Tests` `248/248`, `Sptb.Media.Tests` `101/101` (+2 skipped slow)
+  - Live UIA (`C:\SPTRACKBALL\data\reports\T12\t12-capture.ps1`, log `C:\SPTRACKBALL\data\reports\T12\uia-run.log`): **T12 UIA RUN PASSED** — เปิดโปรเจกต์ + วิดีโอ, กด `SHOT` -> MiniPitch เปิดพร้อม badge `'105 × 68 m (assumed)'`, `Tag.Button.Slot6` disabled และ hotkey `6` ถูกบล็อก, เลื่อนเคอร์เซอร์ด้วยคีย์ลูกศร (`41x VK_RIGHT` -> `'X: 93.5 m, Y: 34.0 m (G1→G2)'`) + `Enter` ยืนยัน -> `OutcomePicker` (`goal`), กด `CORNER` + `Esc` -> เข้า `Missing` (`Corner @ 500`), Undo 1 ขั้นลบ `SHOT` ทั้ง Event+Location+Outcome แล้ว Redo คืน, ปิด-เปิดแอปใหม่ตรวจ SQLite: `[["SHOT", 500, "goal", 93.5, 34.0, null, "Human"]] | distance_to_G2_penalty=0.5000m`
+  - หมายเหตุข้อจำกัด UIA: Windows session ล็อกระหว่างรัน (`SetCursorPos=false` และภาพ DWM `t12-1..5*.png` ~12.5 KB เป็นพื้นที่ client ขาวเหมือน T07/T08) จึงเลื่อนด้วย `PostMessage(WM_KEYDOWN)` ลูกศรแทนการคลิกเมาส์บนจอ ส่วนการแปลงพิกัดคลิกเมาส์และการคลิกยืนยันตรวจผ่าน `PitchCoordinateMapperTests` และ `MiniPitchFlowTests` แล้ว
+  - Python `pytest`: **NOT RUN** (ไม่มีการแก้โค้ด Python/CV)
+- **Carry-over / หมายเหตุสำหรับงานถัดไป:**
+  - T09 (Gamepad) สามารถผูก `PadControl.LeftStick*` / `A` / `B` เข้ากับ `location.move.*` / `location.confirm` / `location.skip` ใน `CommandRegistry` ได้ทันที
+  - โค้ด UI ใน `TagPage.xaml` วาง MiniPitch overlay เฉพาะ `Grid.Column="1"` เพื่อหลีกเลี่ยงจุดแก้ของ T10 ใน Column 0
+
 ## Handoff — 2026-12-08 — T08 (แผงปุ่มแท็ก + registry คำสั่ง + คีย์ลัด + T08a carry-overs) — Gemini 4 Hydrogen
 
 ### ทำแล้ว

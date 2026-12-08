@@ -822,4 +822,37 @@
   <data name="Tag_Editor_ErrLeadLag" xml:space="preserve">
     <value>Lead and lag must be 0 or greater.</value>
   </data>
+  <data name="Tag_MiniPitch_Title" xml:space="preserve">
+    <value>Location: {0}</value>
+  </data>
+  <data name="Tag_MiniPitch_Assumed" xml:space="preserve">
+    <value>105 × 68 m (assumed)</value>
+  </data>
+  <data name="Tag_MiniPitch_Dimensions" xml:space="preserve">
+    <value>{0} × {1} m</value>
+  </data>
+  <data name="Tag_MiniPitch_DirG2" xml:space="preserve">
+    <value>{0} attacks → G2</value>
+  </data>
+  <data name="Tag_MiniPitch_DirG1" xml:space="preserve">
+    <value>{0} attacks ← G1</value>
+  </data>
+  <data name="Tag_MiniPitch_DirUnknown" xml:space="preserve">
+    <value>Direction: UNKNOWN (G1 left → G2 right)</value>
+  </data>
+  <data name="Tag_MiniPitch_Cursor" xml:space="preserve">
+    <value>X: {0} m, Y: {1} m (G1→G2)</value>
+  </data>
+  <data name="Tag_MiniPitch_Hint" xml:space="preserve">
+    <value>Click pitch or use Arrows (Shift = 5 m) + Enter; Esc to skip.</value>
+  </data>
+  <data name="Tag_MiniPitch_Confirm" xml:space="preserve">
+    <value>Confirm (Enter)</value>
+  </data>
+  <data name="Tag_MiniPitch_Skip" xml:space="preserve">
+    <value>Skip (Esc)</value>
+  </data>
+  <data name="Tag_MiniPitch_EditLoc" xml:space="preserve">
+    <value>Locate</value>
+  </data>
 </root>

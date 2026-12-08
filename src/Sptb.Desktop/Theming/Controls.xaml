@@ -329,4 +329,66 @@
         <Setter Property="Background" Value="{DynamicResource Surface.Raised}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource Border.Strong}"/>
     </Style>
+
+    <Style TargetType="TabItem">
+        <Setter Property="FontFamily" Value="{DynamicResource Font.Family.Ui}"/>
+        <Setter Property="FontSize" Value="{DynamicResource Font.Size.Dense}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}"/>
+        <Setter Property="MinHeight" Value="{DynamicResource Control.Height}"/>
+        <Setter Property="Padding" Value="14,6"/>
+        <Setter Property="FocusVisualStyle" Value="{DynamicResource Focus.Visual}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TabItem">
+                    <Border x:Name="Root" Background="{DynamicResource Surface.Transparent}" BorderBrush="{DynamicResource Border.Subtle}"
+                            BorderThickness="1,1,1,0" CornerRadius="{DynamicResource Radius.Control}" Margin="0,0,4,0" Padding="{TemplateBinding Padding}">
+                        <StackPanel>
+                            <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                            <Rectangle x:Name="Indicator" Height="2" Margin="0,4,0,-4" Fill="{DynamicResource Accent.Default}" Visibility="Hidden"/>
+                        </StackPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource Control.Hover}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Text.Primary}"/>
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource Accent.Subtle}"/>
+                            <Setter TargetName="Indicator" Property="Visibility" Value="Visible"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Text.Primary}"/>
+                            <Setter Property="FontWeight" Value="{DynamicResource Font.Weight.SemiBold}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource Text.Disabled}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="TabControl">
+        <Setter Property="Background" Value="{DynamicResource Surface.Canvas}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource Border.Subtle}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TabControl">
+                    <Grid KeyboardNavigation.TabNavigation="Local">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <Border Grid.Row="0" Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="16,6,16,0">
+                            <TabPanel x:Name="HeaderPanel" IsItemsHost="True"/>
+                        </Border>
+                        <Border Grid.Row="1" Background="{TemplateBinding Background}">
+                            <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
 </ResourceDictionary>

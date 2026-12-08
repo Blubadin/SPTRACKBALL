@@ -51,6 +51,7 @@ public partial class App : Application
             player.Dispose();
         };
         var import = new ImportPageViewModel(player, videoPicker, video, simulated, player is FfmpegVideoPlayer ? ProbeMediaLibrary : null, project);
+        Exit += (_, _) => import.Dispose();
         var shell = new ShellViewModel(video, import, theme, simulated);
         MainWindow = new MainWindow { DataContext = shell };
         MainWindow.Show();

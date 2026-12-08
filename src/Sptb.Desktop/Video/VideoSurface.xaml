@@ -9,7 +9,7 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <Border x:Name="Stage" Grid.Row="0" Background="{DynamicResource Surface.Video}" ClipToBounds="True">
+        <Border x:Name="Stage" Grid.Row="0" Background="{DynamicResource Surface.Video}" ClipToBounds="True" MouseLeftButtonDown="OnStageMouseLeftButtonDown">
             <Grid>
                 <Image x:Name="FrameImage" AutomationProperties.AutomationId="Video.Image" Source="{Binding Frame}" Stretch="Uniform"
                        HorizontalAlignment="Center" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="Linear"/>

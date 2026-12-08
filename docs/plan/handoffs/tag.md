@@ -1,5 +1,52 @@
 # Handoffs — lane tag (ใหม่สุดอยู่บนสุด)
 
+## Handoff — 2026-12-08 — T07 (Match Setup: ทีม ผู้เล่น สีเสื้อ ทิศทางเล่น) — Claude Sonnet / Gemini 4
+
+### ทำแล้ว
+- **Storage APIs (ไม่เปลี่ยน schema; `src/Sptb.Storage/ProjectStore.Entities.cs`, `Sqlite/Sql.cs`):**
+  - เพิ่ม `ListMatches()`, `GetTeam(Guid id)`, `DeletePlayer(Guid playerId, string actor)`, `DeletePeriod(Guid matchId, int index, string actor)` และ `SaveMatchSetup(MatchSetupSaveRequest, string actor)` ที่บันทึก Teams + Match + Players + Periods + AttackingDirections + Deletions ในธุรกรรมเดียวแบบ atomic พร้อม audit
+  - แก้บั๊กใน `Sql.Row.Enum<TEnum>` ที่ปฏิเสธชื่อ enum ที่มีตัวเลข (`PlayDirection.TowardG1` / `TowardG2`) โดยตรวจให้ตรงชื่อสมาชิก enum จริงแทน `!Any(char.IsDigit)` (ยังปฏิเสธเลขดิบ `"1"`/`"2"` เหมือนเดิม)
+- **Pure Helpers (`src/Sptb.Desktop/Match/`):**
+  - `FrameEyedropper.SampleAverage5x5`: คำนวณสีเฉลี่ย RGB 5×5 พิกเซลจาก buffer BGRA32 (clamp ที่ขอบภาพ, คืน `null` ถ้านอกภาพ) + `VideoViewModel.TrySamplePresentedColor` / `HandleFrameClick` และ `VideoSurface` click handler (ใช้ `LetterboxMapper.ControlToSource`)
+  - `ColorMath`: แปลง RGB ↔ HSV, parse/format `#RRGGBB`, และสร้างภาพ SV square / Hue bar เป็น BGRA32 โดยไม่ใช้ไลบรารีเพิ่ม
+  - `SavedTeamsStore` (`ISavedTeamsStore`): เก็บคลังทีมไว้ใช้ซ้ำที่ `%LOCALAPPDATA%\SPTRACKBALL\teams.json` เขียนแบบ atomic (temp + `Flush(flushToDisk: true)` + `File.Move(overwrite: true)`)
+  - `MatchCvMapping`: แปลง Home/Away `Team` → `CvTeamOptions` (`team.references.a/b` สำหรับ `CvConfigBuilder`, `cv-io-v1 §2`) และ `Match.PitchLength/Width` → `CvCameraOptions` (`assumed`/`confirmed`, `cv-io-v1 §10`)
+- **UI & MVVM (`src/Sptb.Desktop/`):**
+  - `ColorPickerControl.xaml/.cs`: Custom WPF HSV/RGB/Hex colour picker (ใช้ `WriteableBitmap` + theme tokens เท่านั้น)
+  - `MatchSetupViewModel`, `TeamEditorViewModel`, `PlayerRowViewModel`, `PeriodRowViewModel`: โหลด/บันทึกผ่าน `Task.Run` นอก UI thread; ช่องที่เว้นว่างเก็บเป็น `Known.Unknown(NotTagged)` ทั้งหมด (Date, Competition, Venue, PitchLength/Width, KitSecondary, GoalkeeperKit, ShirtNumber, Position, Period Start/End, AttackingDirection); แสดง `"assumed"` เมื่อยังไม่ยืนยันขนาดสนาม; เตือนเมื่อเบอร์เสื้อซ้ำในทีมเดียวกัน; ตรวจช่วงเฟรมของ Period กับ `FrameCount` ของวิดีโอที่ผูกกับโปรเจกต์
+  - `MatchSetupView.xaml/.cs`, `TeamEditorView.xaml/.cs`, และแท็บย่อย `Import.Tab.MatchSetup` ใน `ImportPage.xaml` / `ImportPageViewModel` + สไตล์ `TabControl`/`TabItem` (มี `PART_SelectedContentHost` ใน `Controls.xaml`)
+  - ข้อความ TH+EN ครบใน `Strings.resx` / `Strings.th.resx` / `Strings.cs` และ `AutomationId` ทุก control ใน `AutomationIds.cs` + `AutomationIdPolicyTests.cs`
+
+### ไฟล์ที่เปลี่ยน
+- แก้: `src/Sptb.Storage/ProjectStore.Entities.cs`, `src/Sptb.Storage/Sqlite/Sql.cs`, `src/Sptb.Desktop/App.xaml.cs`, `src/Sptb.Desktop/Pages/{ImportPage.xaml,ImportPageViewModel.cs}`, `src/Sptb.Desktop/Resources/{Strings.cs,Strings.resx,Strings.th.resx}`, `src/Sptb.Desktop/Shell/AutomationIds.cs`, `src/Sptb.Desktop/Theming/Controls.xaml`, `src/Sptb.Desktop/Video/{VideoSurface.xaml,VideoSurface.xaml.cs,VideoViewModel.cs}`, `tests/Sptb.Desktop.Tests/AutomationIdPolicyTests.cs`, `docs/plan/handoffs/tag.md`
+- ใหม่: `src/Sptb.Desktop/Controls/{ColorPickerControl.xaml,ColorPickerControl.xaml.cs}`, `src/Sptb.Desktop/Match/{ColorMath.cs,FrameEyedropper.cs,MatchCvMapping.cs,MatchSetupModels.cs,MatchSetupViewModel.cs,SavedTeamsStore.cs,TeamEditorViewModel.cs}`, `src/Sptb.Desktop/Pages/{MatchSetupView.xaml,MatchSetupView.xaml.cs,TeamEditorView.xaml,TeamEditorView.xaml.cs}`, `tests/Sptb.Storage.Tests/MatchSetupStorageTests.cs`, `tests/Sptb.Desktop.Tests/MatchSetupLogicTests.cs`
+- ไม่ได้แตะ: `TagPage*`, `src/Sptb.Input/**`, `Sptb.Domain`, schema SQLite, `packages.lock.json`, `docs/licenses.md`
+
+### ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| Red-first build (`MatchSetupStorageTests`, `MatchSetupLogicTests`) ก่อนเขียนโค้ด | เครื่องบลู Win 11 | FAIL ตามคาด (CS1061 / CS0246 / CS0234) |
+| `dotnet test tests\Sptb.Storage.Tests -c Debug -m:4` | เครื่องบลู | PASS 160/160 |
+| `dotnet test tests\Sptb.Desktop.Tests -c Debug -m:4` | เครื่องบลู | PASS 223/223 (รวม `AutomationIdPolicyTests`, `TextResourceTests`, `ThemeTests`, `MatchSetupLogicTests` 14 เทสต์) |
+| `powershell -NoProfile -File scripts\verify.ps1` (หลังแก้ไฟล์สุดท้าย) | เครื่องบลู | PASS (`VERIFY PASSED`): Debug/Release 0 warning 0 error; Foundation 3/3, Input 99/99, Desktop 223/223, CvHost 70/70 (+5 ข้าม), Storage 160/160, Media 101/101 (+2 ข้าม); log `C:\Users\sport\AppData\Local\Temp\sptb-verify-20261208-082948.log` |
+| UIA บน Release `SPTRACKBALL.exe` (`C:\SPTRACKBALL\data\reports\T07\t07-capture.ps1`) | เครื่องบลู | PASS (`T07 UIA ACCEPTANCE 2: PASS`, app exit code 0 ทั้ง 2 รอบ; ตรวจหลังรีสตาร์ต: title/comp/venue/pitch `assumed`/Home+Away ทีมละ 11 คน/Period 0..149/`teams.json` ครบ) — หมายเหตุ: session Windows ถูกล็อกระหว่างรัน ทำให้ `PrintWindow`/`CopyFromScreen` ใน `C:\SPTRACKBALL\data\reports\T07\t07-*.png` ได้ภาพบัฟเฟอร์ว่าง (`The handle is invalid`) |
+| pytest (CV) | - | NOT RUN: งานนี้ไม่แตะ Python |
+
+### เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 `scripts/verify.ps1` ผ่าน | ทำแล้ว | `VERIFY PASSED`, log `C:\Users\sport\AppData\Local\Temp\sptb-verify-20261208-082948.log` |
+| 2 UIA สร้างแมตช์ + 2 ทีม ทีมละ 11 คน → ปิด → เปิดใหม่ข้อมูลครบ | ทำแล้ว | `C:\SPTRACKBALL\data\reports\T07\uia-run.log` (`T07 UIA ACCEPTANCE 2: PASS`; ภาพหน้าจอที่ `C:\SPTRACKBALL\data\reports\T07\t07-*.png` ว่างเพราะ session ล็อก) |
+| 3 ดูดสีจากเฟรมได้ค่าตรงกับพิกเซลจริงในเทสต์ | ทำแล้ว | `MatchSetupLogicTests`: `Eyedropper_averages_5x5_bgra_pixels_*`, `Eyedropper_samples_real_rendered_pixels_from_VideoViewModel`, `Eyedropper_command_and_color_picker_update_team_kit_colors` |
+| 4 ช่องที่ไม่ได้กรอกเก็บเป็น UNKNOWN ห้ามเป็น 0 หรือข้อความว่าง | ทำแล้ว | `MatchSetupStorageTests` + `MatchSetupLogicTests.MatchSetupViewModel_validates_unknowns_*` |
+
+### Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี (custom WPF color picker เขียนเองทั้งหมด)
+
+### งานถัดไปที่ทำได้
+1. `@reviewer-tag` รีวิว branch `task/t07-match-setup`
+2. T08 ใช้ `ProjectStore.ListMatches()` / `GetTeam()` / `ListPlayers()` ต่อได้ทันที
+
 ## Handoff — 2026-12-03 — T11a (คำนวณช่วงคลิป + เพลย์ลิสต์ใน Storage) — Claude Sonnet 5.5
 
 ### ทำแล้ว

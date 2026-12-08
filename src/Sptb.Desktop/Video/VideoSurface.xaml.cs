@@ -2,6 +2,7 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Shapes;
 using Sptb.Desktop.Localization;
 using Sptb.Desktop.Resources;
@@ -102,6 +103,30 @@ public partial class VideoSurface : UserControl
         if (e.PropertyName is nameof(VideoViewModel.SourceWidth) or nameof(VideoViewModel.SourceHeight) or nameof(VideoViewModel.Frame) or "" or null)
         {
             RedrawOverlays();
+        }
+
+        if (e.PropertyName is nameof(VideoViewModel.IsEyedropperActive) or "" or null)
+        {
+            UpdateEyedropperCursor();
+        }
+    }
+
+    private void UpdateEyedropperCursor()
+    {
+        Stage.Cursor = (DataContext as VideoViewModel)?.IsEyedropperActive == true ? Cursors.Cross : null;
+    }
+
+    private void OnStageMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (DataContext is not VideoViewModel { IsEyedropperActive: true } video)
+        {
+            return;
+        }
+
+        var pos = e.GetPosition(OverlayCanvas);
+        if (Mapper.ControlToSource(pos.X, pos.Y) is { } src && video.HandleFrameClick(src.X, src.Y))
+        {
+            e.Handled = true;
         }
     }
 

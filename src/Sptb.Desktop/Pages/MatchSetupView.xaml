@@ -1,0 +1,205 @@
+<UserControl x:Class="Sptb.Desktop.Pages.MatchSetupView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Sptb.Desktop.Controls"
+             xmlns:loc="clr-namespace:Sptb.Desktop.Localization"
+             xmlns:pages="clr-namespace:Sptb.Desktop.Pages"
+             xmlns:video="clr-namespace:Sptb.Desktop.Video">
+    <!-- Match setup view (T07). DataContext: MatchSetupViewModel. -->
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="Visible"/>
+    </UserControl.Resources>
+    <ScrollViewer AutomationProperties.AutomationId="Match.Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="24,16" MaxWidth="1280" HorizontalAlignment="Left">
+            <DockPanel Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="{loc:Tr Match_Title}" Style="{StaticResource TextStyle.Title}"/>
+                    <TextBlock Text="{loc:Tr Match_Hint}" Style="{StaticResource TextStyle.Secondary}" Margin="0,4,0,0"/>
+                </StackPanel>
+                <Button DockPanel.Dock="Right" AutomationProperties.AutomationId="Match.Save" Style="{StaticResource Button.Primary}"
+                        Content="{loc:Tr Match_Save}" Command="{Binding SaveCommand}" VerticalAlignment="Center" Margin="16,0,0,0"/>
+            </DockPanel>
+
+            <TextBlock AutomationProperties.AutomationId="Match.Status" Text="{Binding StatusText}" Style="{StaticResource TextStyle.Body}" Margin="0,0,0,8"/>
+
+            <Border Background="{DynamicResource Status.Error.Surface}" BorderBrush="{DynamicResource Status.Error}" BorderThickness="1"
+                    CornerRadius="{DynamicResource Radius.Card}" Padding="12,8" Margin="0,0,0,12"
+                    Visibility="{Binding HasError, Converter={StaticResource Visible}}">
+                <StackPanel>
+                    <TextBlock AutomationProperties.AutomationId="Match.Error" Text="{Binding ErrorText}" Foreground="{DynamicResource Status.Error}" Style="{StaticResource TextStyle.Body}"/>
+                    <TextBlock AutomationProperties.AutomationId="Match.ErrorDetail" Text="{Binding ErrorDetail}" Style="{StaticResource TextStyle.Secondary}"
+                               Visibility="{Binding HasErrorDetail, Converter={StaticResource Visible}}" Margin="0,4,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Match Metadata -->
+            <Border Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
+                    CornerRadius="{DynamicResource Radius.Card}" Padding="16,12" Margin="0,0,0,12">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*" MinWidth="220"/>
+                            <ColumnDefinition Width="24"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*" MinWidth="220"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="{loc:Tr Match_Label_Title}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center"/>
+                        <TextBox Grid.Row="0" Grid.Column="1" AutomationProperties.AutomationId="Match.Title" AutomationProperties.Name="{loc:Tr Match_Label_Title}"
+                                 Text="{Binding MatchTitle, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8"/>
+
+                        <TextBlock Grid.Row="0" Grid.Column="3" Text="{loc:Tr Match_Label_Date}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center"/>
+                        <TextBox Grid.Row="0" Grid.Column="4" AutomationProperties.AutomationId="Match.Date" AutomationProperties.Name="{loc:Tr Match_Label_Date}"
+                                 Text="{Binding DateText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8"/>
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="{loc:Tr Match_Label_Competition}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center"/>
+                        <TextBox Grid.Row="1" Grid.Column="1" AutomationProperties.AutomationId="Match.Competition" AutomationProperties.Name="{loc:Tr Match_Label_Competition}"
+                                 Text="{Binding CompetitionText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8"/>
+
+                        <TextBlock Grid.Row="1" Grid.Column="3" Text="{loc:Tr Match_Label_Venue}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center"/>
+                        <TextBox Grid.Row="1" Grid.Column="4" AutomationProperties.AutomationId="Match.Venue" AutomationProperties.Name="{loc:Tr Match_Label_Venue}"
+                                 Text="{Binding VenueText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8"/>
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="{loc:Tr Match_Label_PitchLength}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center"/>
+                        <TextBox Grid.Row="2" Grid.Column="1" AutomationProperties.AutomationId="Match.PitchLength" AutomationProperties.Name="{loc:Tr Match_Label_PitchLength}"
+                                 Text="{Binding PitchLengthText, UpdateSourceTrigger=PropertyChanged}"/>
+
+                        <TextBlock Grid.Row="2" Grid.Column="3" Text="{loc:Tr Match_Label_PitchWidth}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center"/>
+                        <TextBox Grid.Row="2" Grid.Column="4" AutomationProperties.AutomationId="Match.PitchWidth" AutomationProperties.Name="{loc:Tr Match_Label_PitchWidth}"
+                                 Text="{Binding PitchWidthText, UpdateSourceTrigger=PropertyChanged}"/>
+                    </Grid>
+
+                    <WrapPanel Margin="0,10,0,0" VerticalAlignment="Center">
+                        <Button AutomationProperties.AutomationId="Match.PitchStandard" Content="{loc:Tr Match_Pitch_UseStandard}"
+                                Command="{Binding UseStandardPitchCommand}" Margin="0,0,12,0"/>
+                        <TextBlock AutomationProperties.AutomationId="Match.PitchStatus" Text="{Binding PitchStatusText}"
+                                   Style="{StaticResource TextStyle.Secondary}" VerticalAlignment="Center"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Saved Teams Library -->
+            <Border Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
+                    CornerRadius="{DynamicResource Radius.Card}" Padding="16,12" Margin="0,0,0,12">
+                <WrapPanel VerticalAlignment="Center">
+                    <TextBlock Text="{loc:Tr Match_SavedTeams_Title}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                    <ComboBox AutomationProperties.AutomationId="Match.SavedTeams.List" AutomationProperties.Name="{loc:Tr Match_SavedTeams_Title}"
+                              ItemsSource="{Binding SavedTeams}" SelectedItem="{Binding SelectedSavedTeam}" DisplayMemberPath="Name"
+                              MinWidth="220" Margin="0,0,8,0"/>
+                    <Button AutomationProperties.AutomationId="Match.SavedTeams.LoadHome" Content="{loc:Tr Match_SavedTeams_LoadHome}"
+                            Command="{Binding LoadSavedIntoHomeCommand}" Margin="0,0,6,0"/>
+                    <Button AutomationProperties.AutomationId="Match.SavedTeams.LoadAway" Content="{loc:Tr Match_SavedTeams_LoadAway}"
+                            Command="{Binding LoadSavedIntoAwayCommand}" Margin="0,0,6,0"/>
+                    <Button AutomationProperties.AutomationId="Match.SavedTeams.Delete" Content="{loc:Tr Match_SavedTeams_Delete}"
+                            Command="{Binding DeleteSavedTeamCommand}"/>
+                </WrapPanel>
+            </Border>
+
+            <!-- Inline Custom Colour Picker (shown when editing any kit colour slot) -->
+            <Border Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Border.Strong}" BorderThickness="1"
+                    CornerRadius="{DynamicResource Radius.Card}" Padding="16,12" Margin="0,0,0,12"
+                    Visibility="{Binding IsColorPickerOpen, Converter={StaticResource Visible}}">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,10">
+                        <TextBlock Text="{Binding ActiveColorSlotTitle}" FontWeight="{DynamicResource Font.Weight.SemiBold}" VerticalAlignment="Center"/>
+                        <Button DockPanel.Dock="Right" AutomationProperties.AutomationId="Match.ColorPicker.Close"
+                                Content="{loc:Tr Match_ColorPicker_Close}" Command="{Binding CloseColorPickerCommand}" HorizontalAlignment="Right"/>
+                    </DockPanel>
+                    <controls:ColorPickerControl AutomationProperties.AutomationId="Match.ColorPicker" SelectedColor="{Binding PickerColor, Mode=TwoWay}"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Home & Away Teams -->
+            <Grid Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <pages:TeamEditorView Grid.Column="0" AutomationProperties.AutomationId="Match.Home" DataContext="{Binding HomeTeam}"/>
+                <pages:TeamEditorView Grid.Column="2" AutomationProperties.AutomationId="Match.Away" DataContext="{Binding AwayTeam}"/>
+            </Grid>
+
+            <!-- Eyedropper Banner + Video Preview -->
+            <Border Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
+                    CornerRadius="{DynamicResource Radius.Card}" Padding="16,12" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="{loc:Tr Match_Eyedropper_VideoTitle}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,8"/>
+                    <Border Background="{DynamicResource Status.Info.Surface}" BorderBrush="{DynamicResource Status.Info}" BorderThickness="1"
+                            CornerRadius="{DynamicResource Radius.Control}" Padding="10,6" Margin="0,0,0,8"
+                            Visibility="{Binding IsEyedropperActive, Converter={StaticResource Visible}}">
+                        <DockPanel>
+                            <TextBlock Text="{loc:Tr Match_Eyedropper_Hint}" Style="{StaticResource TextStyle.Body}" VerticalAlignment="Center"/>
+                            <Button DockPanel.Dock="Right" AutomationProperties.AutomationId="Match.Eyedropper.Cancel"
+                                    Content="{loc:Tr Match_Eyedropper_Cancel}" Command="{Binding CancelEyedropperCommand}" HorizontalAlignment="Right"/>
+                        </DockPanel>
+                    </Border>
+                    <video:VideoSurface AutomationProperties.AutomationId="Match.Video.Surface" DataContext="{Binding Video}" MinHeight="320"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Periods & Attacking Directions -->
+            <Border Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
+                    CornerRadius="{DynamicResource Radius.Card}" Padding="16,12">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,8">
+                        <TextBlock Text="{loc:Tr Match_Periods_Title}" FontSize="{DynamicResource Font.Size.Subtitle}" FontWeight="{DynamicResource Font.Weight.SemiBold}" VerticalAlignment="Center"/>
+                        <Button DockPanel.Dock="Right" AutomationProperties.AutomationId="Match.Period.Add"
+                                Content="{loc:Tr Match_Periods_Add}" Command="{Binding AddPeriodCommand}" HorizontalAlignment="Right"/>
+                    </DockPanel>
+
+                    <ItemsControl AutomationProperties.AutomationId="Match.Periods.List" ItemsSource="{Binding Periods}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
+                                        CornerRadius="{DynamicResource Radius.Control}" Padding="10,8" Margin="0,0,0,6">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <TextBlock Text="{Binding TitleText}" FontWeight="{DynamicResource Font.Weight.SemiBold}" VerticalAlignment="Center"/>
+                                            <Button DockPanel.Dock="Right" AutomationProperties.AutomationId="{Binding RemoveId}"
+                                                    Content="{loc:Tr Match_Players_Remove}" Command="{Binding RemoveCommand}" HorizontalAlignment="Right"/>
+                                        </DockPanel>
+
+                                        <WrapPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{loc:Tr Match_Period_Video}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center" Margin="0,0,6,4"/>
+                                            <ComboBox AutomationProperties.AutomationId="{Binding VideoId}" AutomationProperties.Name="{loc:Tr Match_Period_Video}"
+                                                      ItemsSource="{Binding AvailableVideos}" SelectedItem="{Binding SelectedVideo}" DisplayMemberPath="Label"
+                                                      MinWidth="220" Margin="0,0,12,4"/>
+
+                                            <TextBlock Text="{loc:Tr Match_Period_StartFrame}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center" Margin="0,0,6,4"/>
+                                            <TextBox AutomationProperties.AutomationId="{Binding StartFrameId}" AutomationProperties.Name="{loc:Tr Match_Period_StartFrame}"
+                                                     Text="{Binding StartFrameText, UpdateSourceTrigger=PropertyChanged}" MinWidth="90" Margin="0,0,12,4"/>
+
+                                            <TextBlock Text="{loc:Tr Match_Period_EndFrame}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center" Margin="0,0,6,4"/>
+                                            <TextBox AutomationProperties.AutomationId="{Binding EndFrameId}" AutomationProperties.Name="{loc:Tr Match_Period_EndFrame}"
+                                                     Text="{Binding EndFrameText, UpdateSourceTrigger=PropertyChanged}" MinWidth="90" Margin="0,0,12,4"/>
+
+                                            <TextBlock Text="{loc:Tr Match_Period_HomeDir}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center" Margin="0,0,6,4"/>
+                                            <ComboBox AutomationProperties.AutomationId="{Binding HomeDirId}" AutomationProperties.Name="{loc:Tr Match_Period_HomeDir}"
+                                                      ItemsSource="{Binding DirectionChoices}" SelectedValue="{Binding HomeDirection}" SelectedValuePath="Value"
+                                                      DisplayMemberPath="Label" MinWidth="130" Margin="0,0,12,4"/>
+
+                                            <TextBlock Text="{loc:Tr Match_Period_AwayDir}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center" Margin="0,0,6,4"/>
+                                            <ComboBox AutomationProperties.AutomationId="{Binding AwayDirId}" AutomationProperties.Name="{loc:Tr Match_Period_AwayDir}"
+                                                      ItemsSource="{Binding DirectionChoices}" SelectedValue="{Binding AwayDirection}" SelectedValuePath="Value"
+                                                      DisplayMemberPath="Label" MinWidth="130" Margin="0,0,0,4"/>
+                                        </WrapPanel>
+
+                                        <TextBlock AutomationProperties.AutomationId="{Binding RangeHintId}" Text="{Binding RangeHintText}"
+                                                   Style="{StaticResource TextStyle.Secondary}" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

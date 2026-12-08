@@ -6,6 +6,17 @@ using Sptb.Storage.Sqlite;
 
 namespace Sptb.Storage;
 
+/// <summary>Atomic save payload for a match setup (teams, match metadata, players, periods, attacking directions, and any deleted players/periods).</summary>
+public sealed record MatchSetupSaveRequest(
+    Match Match,
+    Team HomeTeam,
+    Team AwayTeam,
+    IReadOnlyList<Player> Players,
+    IReadOnlyList<Period> Periods,
+    IReadOnlyList<AttackingDirection> AttackingDirections,
+    IReadOnlyList<Guid>? DeletedPlayerIds = null,
+    IReadOnlyList<int>? DeletedPeriodIndices = null);
+
 /// <summary>Videos, teams, matches, periods, players, directions, templates, ball-in-play and calibrations (domain-v1 §4). Every save writes an audit row.</summary>
 public sealed partial class ProjectStore
 {
@@ -87,31 +98,16 @@ public sealed partial class ProjectStore
     public void SaveTeam(Team team, string actor)
     {
         ArgumentNullException.ThrowIfNull(team);
-        SaveRow("teams", "id", Sql.Id(team.Id), "SaveTeam", actor, new Cols
-        {
-            ["id"] = Sql.Id(team.Id),
-            ["name"] = team.Name,
-            ["short_name"] = team.ShortName,
-            ["kit_primary"] = (long)team.KitPrimary.ToPacked(),
-            ["kit_secondary"] = Sql.Value(team.KitSecondary, rgb => (long)rgb.ToPacked()),
-            ["kit_secondary_unk"] = Sql.Unk(team.KitSecondary),
-            ["gk_kit"] = Sql.Value(team.GoalkeeperKit, rgb => (long)rgb.ToPacked()),
-            ["gk_kit_unk"] = Sql.Unk(team.GoalkeeperKit),
-            ["is_saved_for_reuse"] = team.IsSavedForReuse ? 1L : 0L,
-        });
+        SaveRow("teams", "id", Sql.Id(team.Id), "SaveTeam", actor, TeamCols(team));
     }
 
+    /// <summary>A team, or null.</summary>
+    public Team? GetTeam(Guid id) => _db.Read((c, t) =>
+        Sql.Query(c, t, "select * from teams where id = $p0", Sql.Id(id)).Select(ToTeam).SingleOrDefault());
+
     /// <summary>All teams.</summary>
-    public IReadOnlyList<Team> ListTeams() => _db.Read((c, t) => Sql.Query(c, t, "select * from teams order by name").Select(r => new Team
-    {
-        Id = r.Guid("id"),
-        Name = r.Str("name"),
-        ShortName = r.Str("short_name"),
-        KitPrimary = Rgb.FromPacked((int)r.Long("kit_primary")),
-        KitSecondary = r.Known("kit_secondary", col => Rgb.FromPacked((int)r.Long(col))),
-        GoalkeeperKit = r.Known("gk_kit", col => Rgb.FromPacked((int)r.Long(col))),
-        IsSavedForReuse = r.Bool("is_saved_for_reuse"),
-    }).ToList());
+    public IReadOnlyList<Team> ListTeams() => _db.Read((c, t) =>
+        Sql.Query(c, t, "select * from teams order by name").Select(ToTeam).ToList());
 
     // ------------------------------------------------------------------ matches, periods, players, directions
 
@@ -119,53 +115,23 @@ public sealed partial class ProjectStore
     public void SaveMatch(Match match, string actor)
     {
         ArgumentNullException.ThrowIfNull(match);
-        SaveRow("matches", "id", Sql.Id(match.Id), "SaveMatch", actor, new Cols
-        {
-            ["id"] = Sql.Id(match.Id),
-            ["title"] = match.Title,
-            ["match_date"] = Sql.Value(match.Date),
-            ["match_date_unk"] = Sql.Unk(match.Date),
-            ["competition"] = Sql.Value(match.Competition),
-            ["competition_unk"] = Sql.Unk(match.Competition),
-            ["venue"] = Sql.Value(match.Venue),
-            ["venue_unk"] = Sql.Unk(match.Venue),
-            ["pitch_length"] = Sql.Value(match.PitchLength),
-            ["pitch_length_unk"] = Sql.Unk(match.PitchLength),
-            ["pitch_width"] = Sql.Value(match.PitchWidth),
-            ["pitch_width_unk"] = Sql.Unk(match.PitchWidth),
-            ["home_team_id"] = Sql.Id(match.HomeTeamId),
-            ["away_team_id"] = Sql.Id(match.AwayTeamId),
-        });
+        SaveRow("matches", "id", Sql.Id(match.Id), "SaveMatch", actor, MatchCols(match));
     }
 
     /// <summary>A match, or null.</summary>
-    public Match? GetMatch(Guid id) => _db.Read((c, t) => Sql.Query(c, t, "select * from matches where id = $p0", Sql.Id(id)).Select(r => new Match
-    {
-        Id = r.Guid("id"),
-        Title = r.Str("title"),
-        Date = r.Known("match_date", col => DateOnly.ParseExact(r.Str(col), "yyyy-MM-dd", CultureInfo.InvariantCulture)),
-        Competition = r.Known("competition", r.Str),
-        Venue = r.Known("venue", r.Str),
-        PitchLength = r.Known("pitch_length", r.Dbl),
-        PitchWidth = r.Known("pitch_width", r.Dbl),
-        HomeTeamId = r.Guid("home_team_id"),
-        AwayTeamId = r.Guid("away_team_id"),
-    }).SingleOrDefault());
+    public Match? GetMatch(Guid id) => _db.Read((c, t) =>
+        Sql.Query(c, t, "select * from matches where id = $p0", Sql.Id(id)).Select(ToMatch).SingleOrDefault());
+
+    /// <summary>All matches ordered by title, then id.</summary>
+    public IReadOnlyList<Match> ListMatches() => _db.Read((c, t) =>
+        Sql.Query(c, t, "select * from matches order by title, id").Select(ToMatch).ToList());
 
     /// <summary>Inserts or replaces a period.</summary>
     public void SavePeriod(Period period, string actor)
     {
         ArgumentNullException.ThrowIfNull(period);
-        SaveRow("periods", null, null, "SavePeriod", actor, new Cols
-        {
-            ["match_id"] = Sql.Id(period.MatchId),
-            ["idx"] = period.Index,
-            ["video_id"] = period.VideoId.Hex,
-            ["span_start"] = Sql.Value(period.Span.Start),
-            ["span_start_unk"] = Sql.Unk(period.Span.Start),
-            ["span_end"] = Sql.Value(period.Span.End),
-            ["span_end_unk"] = Sql.Unk(period.Span.End),
-        }, key: ["match_id", "idx"], entityId: Sql.Id(period.MatchId) + "/" + period.Index.ToString(CultureInfo.InvariantCulture));
+        SaveRow("periods", null, null, "SavePeriod", actor, PeriodCols(period),
+            key: ["match_id", "idx"], entityId: Sql.Id(period.MatchId) + "/" + period.Index.ToString(CultureInfo.InvariantCulture));
     }
 
     /// <summary>Periods of a match.</summary>
@@ -178,20 +144,23 @@ public sealed partial class ProjectStore
             Span = new KnownFrameSpan(r.Known("span_start", r.Long), r.Known("span_end", r.Long)),
         }).ToList());
 
+    /// <summary>Deletes a period and its attacking directions in one transaction. Throws <see cref="StorageErrorCodes.NotFound"/> if absent.</summary>
+    public void DeletePeriod(Guid matchId, int index, string actor)
+    {
+        RequireActor(actor);
+        _db.Write((c, t) =>
+        {
+            if (!DeletePeriodInTx(c, t, matchId, index, actor))
+                throw new StorageException(StorageErrorCodes.NotFound, "No period with that match id and index.");
+            return 0;
+        });
+    }
+
     /// <summary>Inserts or replaces a player.</summary>
     public void SavePlayer(Player player, string actor)
     {
         ArgumentNullException.ThrowIfNull(player);
-        SaveRow("players", "id", Sql.Id(player.Id), "SavePlayer", actor, new Cols
-        {
-            ["id"] = Sql.Id(player.Id),
-            ["team_id"] = Sql.Id(player.TeamId),
-            ["display_name"] = player.DisplayName,
-            ["shirt_number"] = Sql.Value(player.ShirtNumber),
-            ["shirt_number_unk"] = Sql.Unk(player.ShirtNumber),
-            ["position"] = Sql.Value(player.Position),
-            ["position_unk"] = Sql.Unk(player.Position),
-        });
+        SaveRow("players", "id", Sql.Id(player.Id), "SavePlayer", actor, PlayerCols(player));
     }
 
     /// <summary>Players of a team.</summary>
@@ -205,18 +174,24 @@ public sealed partial class ProjectStore
             Position = r.Known("position", r.Str),
         }).ToList());
 
+    /// <summary>Deletes a player. Throws <see cref="StorageErrorCodes.NotFound"/> if absent, or <see cref="StorageErrorCodes.Constraint"/> if referenced.</summary>
+    public void DeletePlayer(Guid playerId, string actor)
+    {
+        RequireActor(actor);
+        _db.Write((c, t) =>
+        {
+            if (!DeletePlayerInTx(c, t, playerId, actor))
+                throw new StorageException(StorageErrorCodes.NotFound, "No player with that id.");
+            return 0;
+        });
+    }
+
     /// <summary>Inserts or replaces the direction of one team in one period.</summary>
     public void SaveAttackingDirection(AttackingDirection direction, string actor)
     {
         ArgumentNullException.ThrowIfNull(direction);
-        SaveRow("attacking_directions", null, null, "SaveAttackingDirection", actor, new Cols
-        {
-            ["match_id"] = Sql.Id(direction.MatchId),
-            ["period_index"] = direction.PeriodIndex,
-            ["team_id"] = Sql.Id(direction.TeamId),
-            ["direction"] = Sql.Value(direction.Direction),
-            ["direction_unk"] = Sql.Unk(direction.Direction),
-        }, key: ["match_id", "period_index", "team_id"], entityId: Sql.Id(direction.MatchId));
+        SaveRow("attacking_directions", null, null, "SaveAttackingDirection", actor, DirectionCols(direction),
+            key: ["match_id", "period_index", "team_id"], entityId: Sql.Id(direction.MatchId));
     }
 
     /// <summary>Directions of a match.</summary>
@@ -228,6 +203,204 @@ public sealed partial class ProjectStore
             TeamId = r.Guid("team_id"),
             Direction = r.Known("direction", r.Enum<PlayDirection>),
         }).ToList());
+
+    /// <summary>Saves teams, match metadata, players, periods, attacking directions, and any deletions in a single atomic transaction.</summary>
+    public void SaveMatchSetup(MatchSetupSaveRequest request, string actor)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        RequireActor(actor);
+        ValidateMatchSetup(request);
+
+        _db.Write((c, t) =>
+        {
+            SaveRowInTx(c, t, "teams", "id", Sql.Id(request.HomeTeam.Id), "SaveTeam", actor, TeamCols(request.HomeTeam));
+            SaveRowInTx(c, t, "teams", "id", Sql.Id(request.AwayTeam.Id), "SaveTeam", actor, TeamCols(request.AwayTeam));
+            SaveRowInTx(c, t, "matches", "id", Sql.Id(request.Match.Id), "SaveMatch", actor, MatchCols(request.Match));
+
+            if (request.DeletedPlayerIds is not null)
+            {
+                foreach (var playerId in request.DeletedPlayerIds)
+                {
+                    DeletePlayerInTx(c, t, playerId, actor);
+                }
+            }
+
+            foreach (var player in request.Players)
+            {
+                SaveRowInTx(c, t, "players", "id", Sql.Id(player.Id), "SavePlayer", actor, PlayerCols(player));
+            }
+
+            if (request.DeletedPeriodIndices is not null)
+            {
+                foreach (var periodIndex in request.DeletedPeriodIndices)
+                {
+                    DeletePeriodInTx(c, t, request.Match.Id, periodIndex, actor);
+                }
+            }
+
+            foreach (var period in request.Periods)
+            {
+                SaveRowInTx(c, t, "periods", null, null, "SavePeriod", actor, PeriodCols(period),
+                    key: ["match_id", "idx"], entityId: Sql.Id(period.MatchId) + "/" + period.Index.ToString(CultureInfo.InvariantCulture));
+            }
+
+            foreach (var direction in request.AttackingDirections)
+            {
+                SaveRowInTx(c, t, "attacking_directions", null, null, "SaveAttackingDirection", actor, DirectionCols(direction),
+                    key: ["match_id", "period_index", "team_id"], entityId: Sql.Id(direction.MatchId));
+            }
+
+            return 0;
+        });
+    }
+
+    private static void ValidateMatchSetup(MatchSetupSaveRequest request)
+    {
+        if (request.HomeTeam.Id == request.AwayTeam.Id)
+            throw new StorageException(StorageErrorCodes.InvalidValue, "Home and away teams must have distinct ids.");
+        if (request.Match.HomeTeamId != request.HomeTeam.Id || request.Match.AwayTeamId != request.AwayTeam.Id)
+            throw new StorageException(StorageErrorCodes.InvalidValue, "Match team ids must match HomeTeam and AwayTeam.");
+        if (string.IsNullOrWhiteSpace(request.Match.Title))
+            throw new StorageException(StorageErrorCodes.InvalidValue, "Match title must not be empty.");
+        if (string.IsNullOrWhiteSpace(request.HomeTeam.Name) || string.IsNullOrWhiteSpace(request.HomeTeam.ShortName)
+            || string.IsNullOrWhiteSpace(request.AwayTeam.Name) || string.IsNullOrWhiteSpace(request.AwayTeam.ShortName))
+            throw new StorageException(StorageErrorCodes.InvalidValue, "Team name and short name must not be empty.");
+
+        foreach (var p in request.Players)
+        {
+            if (p.TeamId != request.HomeTeam.Id && p.TeamId != request.AwayTeam.Id)
+                throw new StorageException(StorageErrorCodes.InvalidValue, "Every player must belong to the home or away team.");
+        }
+
+        var seenIndices = new HashSet<int>();
+        foreach (var period in request.Periods)
+        {
+            if (period.MatchId != request.Match.Id)
+                throw new StorageException(StorageErrorCodes.InvalidValue, "Every period must belong to the match.");
+            if (period.Index < 1 || !seenIndices.Add(period.Index))
+                throw new StorageException(StorageErrorCodes.InvalidValue, "Period indices must be >= 1 and unique.");
+            if (period.Span.Start.TryGetValue(out var start) && period.Span.End.TryGetValue(out var end) && end < start)
+                throw new StorageException(StorageErrorCodes.InvalidValue, "Period end frame must not be before start frame.");
+        }
+
+        foreach (var direction in request.AttackingDirections)
+        {
+            if (direction.MatchId != request.Match.Id)
+                throw new StorageException(StorageErrorCodes.InvalidValue, "Every attacking direction must belong to the match.");
+            if (direction.TeamId != request.HomeTeam.Id && direction.TeamId != request.AwayTeam.Id)
+                throw new StorageException(StorageErrorCodes.InvalidValue, "Every attacking direction must belong to the home or away team.");
+        }
+    }
+
+    private static Team ToTeam(Row r) => new()
+    {
+        Id = r.Guid("id"),
+        Name = r.Str("name"),
+        ShortName = r.Str("short_name"),
+        KitPrimary = Rgb.FromPacked((int)r.Long("kit_primary")),
+        KitSecondary = r.Known("kit_secondary", col => Rgb.FromPacked((int)r.Long(col))),
+        GoalkeeperKit = r.Known("gk_kit", col => Rgb.FromPacked((int)r.Long(col))),
+        IsSavedForReuse = r.Bool("is_saved_for_reuse"),
+    };
+
+    private static Match ToMatch(Row r) => new()
+    {
+        Id = r.Guid("id"),
+        Title = r.Str("title"),
+        Date = r.Known("match_date", col => DateOnly.ParseExact(r.Str(col), "yyyy-MM-dd", CultureInfo.InvariantCulture)),
+        Competition = r.Known("competition", r.Str),
+        Venue = r.Known("venue", r.Str),
+        PitchLength = r.Known("pitch_length", r.Dbl),
+        PitchWidth = r.Known("pitch_width", r.Dbl),
+        HomeTeamId = r.Guid("home_team_id"),
+        AwayTeamId = r.Guid("away_team_id"),
+    };
+
+    private static Cols TeamCols(Team team) => new()
+    {
+        ["id"] = Sql.Id(team.Id),
+        ["name"] = team.Name,
+        ["short_name"] = team.ShortName,
+        ["kit_primary"] = (long)team.KitPrimary.ToPacked(),
+        ["kit_secondary"] = Sql.Value(team.KitSecondary, rgb => (long)rgb.ToPacked()),
+        ["kit_secondary_unk"] = Sql.Unk(team.KitSecondary),
+        ["gk_kit"] = Sql.Value(team.GoalkeeperKit, rgb => (long)rgb.ToPacked()),
+        ["gk_kit_unk"] = Sql.Unk(team.GoalkeeperKit),
+        ["is_saved_for_reuse"] = team.IsSavedForReuse ? 1L : 0L,
+    };
+
+    private static Cols MatchCols(Match match) => new()
+    {
+        ["id"] = Sql.Id(match.Id),
+        ["title"] = match.Title,
+        ["match_date"] = Sql.Value(match.Date),
+        ["match_date_unk"] = Sql.Unk(match.Date),
+        ["competition"] = Sql.Value(match.Competition),
+        ["competition_unk"] = Sql.Unk(match.Competition),
+        ["venue"] = Sql.Value(match.Venue),
+        ["venue_unk"] = Sql.Unk(match.Venue),
+        ["pitch_length"] = Sql.Value(match.PitchLength),
+        ["pitch_length_unk"] = Sql.Unk(match.PitchLength),
+        ["pitch_width"] = Sql.Value(match.PitchWidth),
+        ["pitch_width_unk"] = Sql.Unk(match.PitchWidth),
+        ["home_team_id"] = Sql.Id(match.HomeTeamId),
+        ["away_team_id"] = Sql.Id(match.AwayTeamId),
+    };
+
+    private static Cols PeriodCols(Period period) => new()
+    {
+        ["match_id"] = Sql.Id(period.MatchId),
+        ["idx"] = period.Index,
+        ["video_id"] = period.VideoId.Hex,
+        ["span_start"] = Sql.Value(period.Span.Start),
+        ["span_start_unk"] = Sql.Unk(period.Span.Start),
+        ["span_end"] = Sql.Value(period.Span.End),
+        ["span_end_unk"] = Sql.Unk(period.Span.End),
+    };
+
+    private static Cols PlayerCols(Player player) => new()
+    {
+        ["id"] = Sql.Id(player.Id),
+        ["team_id"] = Sql.Id(player.TeamId),
+        ["display_name"] = player.DisplayName,
+        ["shirt_number"] = Sql.Value(player.ShirtNumber),
+        ["shirt_number_unk"] = Sql.Unk(player.ShirtNumber),
+        ["position"] = Sql.Value(player.Position),
+        ["position_unk"] = Sql.Unk(player.Position),
+    };
+
+    private static Cols DirectionCols(AttackingDirection direction) => new()
+    {
+        ["match_id"] = Sql.Id(direction.MatchId),
+        ["period_index"] = direction.PeriodIndex,
+        ["team_id"] = Sql.Id(direction.TeamId),
+        ["direction"] = Sql.Value(direction.Direction),
+        ["direction_unk"] = Sql.Unk(direction.Direction),
+    };
+
+    private bool DeletePlayerInTx(SqliteConnection c, SqliteTransaction t, Guid playerId, string actor)
+    {
+        var id = Sql.Id(playerId);
+        var before = Snapshot(c, t, "players", "id", id);
+        if (before is null) return false;
+        Sql.Exec(c, t, "delete from players where id = $p0", id);
+        Audit(c, t, actor, "DeletePlayer", Guid.NewGuid(), null, id, before, null);
+        return true;
+    }
+
+    private bool DeletePeriodInTx(SqliteConnection c, SqliteTransaction t, Guid matchId, int index, string actor)
+    {
+        var mid = Sql.Id(matchId);
+        var rows = Sql.Query(c, t, "select * from periods where match_id = $p0 and idx = $p1", mid, index);
+        if (rows.Count == 0) return false;
+        var map = new SortedDictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var col in rows[0].Columns) map[col] = rows[0][col];
+        var before = Json(map);
+        Sql.Exec(c, t, "delete from attacking_directions where match_id = $p0 and period_index = $p1", mid, index);
+        Sql.Exec(c, t, "delete from periods where match_id = $p0 and idx = $p1", mid, index);
+        Audit(c, t, actor, "DeletePeriod", Guid.NewGuid(), null, mid + "/" + index.ToString(CultureInfo.InvariantCulture), before, null);
+        return true;
+    }
 
     // ------------------------------------------------------------------ templates
 
@@ -401,15 +574,20 @@ public sealed partial class ProjectStore
     private void SaveRow(string table, string? keyColumn, string? keyValue, string command, string actor, Cols cols, string[]? key = null, string? entityId = null)
     {
         RequireActor(actor);
-        key ??= [keyColumn!];
-        entityId ??= keyValue!;
         _db.Write((c, t) =>
         {
-            var before = keyColumn is null ? null : Snapshot(c, t, table, keyColumn, keyValue!);
-            Upsert(c, t, table, key, cols);
-            var after = keyColumn is null ? Json(cols) : Snapshot(c, t, table, keyColumn, keyValue!);
-            Audit(c, t, actor, command, Guid.NewGuid(), null, entityId, before, after);
+            SaveRowInTx(c, t, table, keyColumn, keyValue, command, actor, cols, key, entityId);
             return 0;
         });
+    }
+
+    private void SaveRowInTx(SqliteConnection c, SqliteTransaction t, string table, string? keyColumn, string? keyValue, string command, string actor, Cols cols, string[]? key = null, string? entityId = null)
+    {
+        key ??= [keyColumn!];
+        entityId ??= keyValue!;
+        var before = keyColumn is null ? null : Snapshot(c, t, table, keyColumn, keyValue!);
+        Upsert(c, t, table, key, cols);
+        var after = keyColumn is null ? Json(cols) : Snapshot(c, t, table, keyColumn, keyValue!);
+        Audit(c, t, actor, command, Guid.NewGuid(), null, entityId, before, after);
     }
 }

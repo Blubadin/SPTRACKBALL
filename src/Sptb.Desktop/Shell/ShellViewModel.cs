@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using Sptb.Desktop.Input;
 using Sptb.Desktop.Localization;
 using Sptb.Desktop.Mvvm;
 using Sptb.Desktop.Pages;
@@ -64,22 +65,24 @@ public sealed class WorkspaceItemViewModel : LocalizedObject
 /// The shell (F-07 Resolve-like workspaces): page bar, header with theme and language switches, status bar. Pages: Import (real), Tag and Review Tracks (shared video
 /// area), Calibrate / Analyze / Present (placeholders naming the task that fills them).
 /// </summary>
-public sealed class ShellViewModel : LocalizedObject
+public sealed class ShellViewModel : LocalizedObject, IDisposable
 {
     private readonly IThemeService _theme;
     private readonly bool _simulatedPlayer;
     private readonly ProjectViewModel? _project;
+    private readonly TagPageViewModel _tagPage;
     private readonly Dictionary<WorkspaceId, object> _pages;
     private WorkspaceId _current = WorkspaceId.Import;
 
     /// <summary>Creates the shell.</summary>
-    public ShellViewModel(VideoViewModel video, ImportPageViewModel import, IThemeService theme, bool simulatedPlayer)
+    public ShellViewModel(VideoViewModel video, ImportPageViewModel import, IThemeService theme, bool simulatedPlayer, IKeyBindingsStore? keyBindings = null)
     {
         Video = video ?? throw new ArgumentNullException(nameof(video));
         ArgumentNullException.ThrowIfNull(import);
         _project = import.Project;
         _theme = theme ?? throw new ArgumentNullException(nameof(theme));
         _simulatedPlayer = simulatedPlayer;
+        _tagPage = new TagPageViewModel(video, _project, keyBindings: keyBindings);
         Workspaces =
         [
             new(this, WorkspaceId.Import, Strings.NavPageImport, ""),
@@ -93,7 +96,7 @@ public sealed class ShellViewModel : LocalizedObject
         {
             [WorkspaceId.Import] = import,
             [WorkspaceId.Calibrate] = new PlaceholderPageViewModel(WorkspaceId.Calibrate, Strings.NavPageCalibrate, Strings.PageCalibrateBody),
-            [WorkspaceId.Tag] = new VideoPageViewModel(WorkspaceId.Tag, video, Strings.PageTagBody),
+            [WorkspaceId.Tag] = _tagPage,
             [WorkspaceId.Review] = new VideoPageViewModel(WorkspaceId.Review, video, Strings.PageReviewBody),
             [WorkspaceId.Analyze] = new PlaceholderPageViewModel(WorkspaceId.Analyze, Strings.NavPageAnalyze, Strings.PageAnalyzeBody),
             [WorkspaceId.Present] = new PlaceholderPageViewModel(WorkspaceId.Present, Strings.NavPagePresent, Strings.PagePresentBody),
@@ -187,6 +190,11 @@ public sealed class ShellViewModel : LocalizedObject
             return;
         }
 
+        if (_current == WorkspaceId.Tag)
+        {
+            _tagPage.ReleaseAllHeldKeys();
+        }
+
         _current = id;
         OnPropertyChanged(nameof(Current));
         OnPropertyChanged(nameof(CurrentPage));
@@ -194,6 +202,11 @@ public sealed class ShellViewModel : LocalizedObject
         foreach (var item in Workspaces)
         {
             item.RaiseIsActive();
+        }
+
+        if (id == WorkspaceId.Tag)
+        {
+            _ = _tagPage.ActivateAsync();
         }
     }
 
@@ -223,4 +236,7 @@ public sealed class ShellViewModel : LocalizedObject
             OnPropertyChanged(nameof(TimecodeText));
         }
     }
+
+    /// <inheritdoc/>
+    public void Dispose() => _tagPage.Dispose();
 }

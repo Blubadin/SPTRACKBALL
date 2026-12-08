@@ -76,6 +76,31 @@ public sealed partial class ProjectStore
         });
     }
 
+    /// <summary>Gets a specific historical or current version of a template, or null when not found (F-14).</summary>
+    public CodeTemplate? GetTemplate(Guid id, int version) => _db.Read((c, t) =>
+        Sql.Query(c, t, "select * from code_template_versions where template_id = $p0 and version = $p1", Sql.Id(id), version)
+            .Select(r => new CodeTemplate
+            {
+                Id = r.Guid("template_id"),
+                Name = r.Str("name"),
+                Level = r.Enum<TemplateLevel>("level"),
+                Version = (int)r.Long("version"),
+            }).SingleOrDefault());
+
+    /// <summary>Buttons of a specific template version in panel order (F-14).</summary>
+    public IReadOnlyList<CodeButton> ListButtons(Guid templateId, int version) => _db.Read((c, t) =>
+        Sql.Query(c, t, "select * from code_button_versions where template_id = $p0 and template_version = $p1 order by position", Sql.Id(templateId), version)
+            .Select(ToButton).ToList());
+
+    /// <summary>Resolves one button definition at the exact <paramref name="version"/> an event was tagged with, or null when missing.</summary>
+    public CodeButton? GetButton(Guid templateId, int version, string code)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(code);
+        return _db.Read((c, t) =>
+            Sql.Query(c, t, "select * from code_button_versions where template_id = $p0 and template_version = $p1 and code = $p2", Sql.Id(templateId), version, code)
+                .Select(ToButton).SingleOrDefault());
+    }
+
     private static List<CodeTemplate> ReadTemplates(Microsoft.Data.Sqlite.SqliteConnection c, Microsoft.Data.Sqlite.SqliteTransaction t, Guid? id) =>
         (id is { } one
             ? Sql.Query(c, t, "select * from code_templates where id = $p0", Sql.Id(one))

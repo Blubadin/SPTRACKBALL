@@ -353,6 +353,106 @@ public sealed class BuiltInTemplateTests
         Assert.True(store.CheckIntegrity().IsOk);
     }
 
+    [Fact]
+    public void Editing_a_Custom_template_preserves_older_versions_for_existing_events()
+    {
+        using var temp = new TempFolder();
+        var path = temp.File("p.sptb");
+        Guid customId;
+        Guid eventV1Id;
+        Guid eventV2Id;
+        using (var store = ProjectStore.Create(path))
+        {
+            Kit.Seed(store);
+            store.EnsureBuiltInTemplates(Kit.Actor);
+            var v1Buttons = store.ListButtons(BuiltInTemplates.BasicId);
+            var custom = store.SaveTemplateEdit(BuiltInTemplates.BasicId, v1Buttons, Kit.Actor, "Research Copy");
+            customId = custom.Id;
+
+            var ev1 = Kit.Event(frame: 100) with
+            {
+                TemplateId = customId,
+                TemplateVersion = 1,
+                Code = "SHOT",
+            };
+            store.CreateEvent(Kit.Create(ev1));
+            eventV1Id = ev1.Id;
+
+            // Edit to v2: rename SHOT's label/lead and remove CORNER.
+            var v2Buttons = store.ListButtons(customId).Where(b => b.Code != "CORNER").ToList();
+            v2Buttons[0] = v2Buttons[0] with { LabelEn = "Shot v2", LeadMs = 9000, Outcomes = ["goal", "miss"] };
+            var v2 = store.SaveTemplateEdit(customId, v2Buttons, Kit.Actor);
+            Assert.Equal(2, v2.Version);
+
+            var ev2 = Kit.Event(frame: 200) with
+            {
+                TemplateId = customId,
+                TemplateVersion = 2,
+                Code = "SHOT",
+            };
+            store.CreateEvent(Kit.Create(ev2));
+            eventV2Id = ev2.Id;
+
+            // Edit to v3: drop SHOT completely and reverse remaining buttons.
+            var v3Buttons = store.ListButtons(customId).Where(b => b.Code != "SHOT").Reverse().ToList();
+            var v3 = store.SaveTemplateEdit(customId, v3Buttons, Kit.Actor);
+            Assert.Equal(3, v3.Version);
+        }
+
+        using var reopened = ProjectStore.Open(path);
+        Assert.Equal(3, reopened.GetTemplate(customId)!.Version);
+        Assert.Equal(6, reopened.ListButtons(customId).Count);
+
+        var e1 = reopened.GetEvent(eventV1Id)!;
+        var b1 = reopened.GetButton(e1.TemplateId, e1.TemplateVersion, e1.Code)!;
+        Assert.Equal("Shot", b1.LabelEn);
+        Assert.Equal(5000, b1.LeadMs);
+        Assert.Equal(["goal", "on_target", "off_target", "blocked"], b1.Outcomes);
+        Assert.Equal(8, reopened.ListButtons(customId, 1).Count);
+
+        var e2 = reopened.GetEvent(eventV2Id)!;
+        var b2 = reopened.GetButton(e2.TemplateId, e2.TemplateVersion, e2.Code)!;
+        Assert.Equal("Shot v2", b2.LabelEn);
+        Assert.Equal(9000, b2.LeadMs);
+        Assert.Equal(["goal", "miss"], b2.Outcomes);
+        Assert.Equal(7, reopened.ListButtons(customId, 2).Count);
+        Assert.Null(reopened.GetButton(customId, 3, "SHOT"));
+    }
+
+    [Fact]
+    public void ListButtons_orders_by_position_column_even_if_positions_differ_from_rowid()
+    {
+        using var temp = new TempFolder();
+        var path = temp.File("p.sptb");
+        using (var store = ProjectStore.Create(path))
+        {
+            store.EnsureBuiltInTemplates(Kit.Actor);
+        }
+
+        using (var raw = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={path};Pooling=False"))
+        {
+            raw.Open();
+            using var cmd = raw.CreateCommand();
+            var id = BuiltInTemplates.BasicId.ToString("D").ToLowerInvariant();
+            cmd.CommandText = """
+                update code_buttons set position = 100 where template_id = $id and code = 'ATTACK';
+                update code_buttons set position = 200 where template_id = $id and code = 'SHOT';
+                update code_buttons set position = 10 where template_id = $id and code = 'FOUL';
+                update code_buttons set position = 0 where template_id = $id and code = 'FOUL';
+                update code_buttons set position = 50 where template_id = $id and code = 'CORNER';
+                update code_buttons set position = 1 where template_id = $id and code = 'SHOT';
+                """;
+            cmd.Parameters.AddWithValue("$id", id);
+            cmd.ExecuteNonQuery();
+        }
+
+        using var reopened = ProjectStore.Open(path);
+        var codes = reopened.ListButtons(BuiltInTemplates.BasicId).Select(b => b.Code).ToList();
+        Assert.Equal("FOUL", codes[0]);
+        Assert.Equal("SHOT", codes[1]);
+        Assert.Equal("ATTACK", codes[^1]);
+    }
+
     private static void AssertEveryButtonIsComplete(IReadOnlyList<CodeButton> buttons)
     {
         Assert.Equal(buttons.Count, buttons.Select(b => b.Code).Distinct(StringComparer.Ordinal).Count());

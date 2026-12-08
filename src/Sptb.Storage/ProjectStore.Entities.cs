@@ -139,7 +139,12 @@ public sealed partial class ProjectStore
     }
 
     /// <summary>A match, or null.</summary>
-    public Match? GetMatch(Guid id) => _db.Read((c, t) => Sql.Query(c, t, "select * from matches where id = $p0", Sql.Id(id)).Select(r => new Match
+    public Match? GetMatch(Guid id) => _db.Read((c, t) => Sql.Query(c, t, "select * from matches where id = $p0", Sql.Id(id)).Select(ToMatch).SingleOrDefault());
+
+    /// <summary>All matches in the project, ordered by title then id.</summary>
+    public IReadOnlyList<Match> ListMatches() => _db.Read((c, t) => Sql.Query(c, t, "select * from matches order by title, id").Select(ToMatch).ToList());
+
+    private static Match ToMatch(Row r) => new()
     {
         Id = r.Guid("id"),
         Title = r.Str("title"),
@@ -150,7 +155,7 @@ public sealed partial class ProjectStore
         PitchWidth = r.Known("pitch_width", r.Dbl),
         HomeTeamId = r.Guid("home_team_id"),
         AwayTeamId = r.Guid("away_team_id"),
-    }).SingleOrDefault());
+    };
 
     /// <summary>Inserts or replaces a period.</summary>
     public void SavePeriod(Period period, string actor)
@@ -252,7 +257,7 @@ public sealed partial class ProjectStore
         });
     }
 
-    /// <summary>Writes a template and its buttons (in list order, which is the panel order) and one audit row, inside the caller's transaction.</summary>
+    /// <summary>Writes a template and its buttons (in list order, which is the panel order) and version snapshot, inside the caller's transaction.</summary>
     private void SaveTemplateCore(SqliteConnection c, SqliteTransaction t, CodeTemplate template, IReadOnlyList<CodeButton> buttons, string actor, string command)
     {
         var id = Sql.Id(template.Id);
@@ -264,31 +269,47 @@ public sealed partial class ProjectStore
             ["level"] = template.Level.ToString(),
             ["version"] = template.Version,
         });
-        Sql.Exec(c, t, "delete from code_buttons where template_id = $p0", id);
-        foreach (var b in buttons)
+        Upsert(c, t, "code_template_versions", ["template_id", "version"], new Cols
         {
-            Upsert(c, t, "code_buttons", ["template_id", "code"], new Cols
-            {
-                ["template_id"] = id,
-                ["code"] = b.Code,
-                ["label_th"] = b.LabelTh,
-                ["label_en"] = b.LabelEn,
-                ["kind"] = b.Kind.ToString(),
-                ["lead_ms"] = b.LeadMs,
-                ["lag_ms"] = b.LagMs,
-                ["requires_location"] = b.RequiresLocation ? 1L : 0L,
-                ["allows_end_location"] = b.AllowsEndLocation ? 1L : 0L,
-                ["outcomes_json"] = Json(b.Outcomes),
-                ["descriptors_json"] = Json(b.Descriptors),
-                ["spadl_type"] = Sql.Value(b.SpadlType),
-                ["spadl_type_unk"] = Sql.Unk(b.SpadlType),
-                ["hotkey"] = b.Hotkey,
-                ["pad_binding"] = b.PadBinding,
-            });
+            ["template_id"] = id,
+            ["version"] = template.Version,
+            ["name"] = template.Name,
+            ["level"] = template.Level.ToString(),
+        });
+        Sql.Exec(c, t, "delete from code_buttons where template_id = $p0", id);
+        Sql.Exec(c, t, "delete from code_button_versions where template_id = $p0 and template_version = $p1", id, template.Version);
+        for (var i = 0; i < buttons.Count; i++)
+        {
+            var b = buttons[i];
+            var cols = ButtonCols(id, b, i);
+            Upsert(c, t, "code_buttons", ["template_id", "code"], cols);
+            var versionCols = ButtonCols(id, b, i);
+            versionCols["template_version"] = template.Version;
+            Upsert(c, t, "code_button_versions", ["template_id", "template_version", "code"], versionCols);
         }
 
         Audit(c, t, actor, command, Guid.NewGuid(), null, id, before, Snapshot(c, t, "code_templates", "id", id));
     }
+
+    private static Cols ButtonCols(string templateId, CodeButton b, int position) => new()
+    {
+        ["template_id"] = templateId,
+        ["position"] = position,
+        ["code"] = b.Code,
+        ["label_th"] = b.LabelTh,
+        ["label_en"] = b.LabelEn,
+        ["kind"] = b.Kind.ToString(),
+        ["lead_ms"] = b.LeadMs,
+        ["lag_ms"] = b.LagMs,
+        ["requires_location"] = b.RequiresLocation ? 1L : 0L,
+        ["allows_end_location"] = b.AllowsEndLocation ? 1L : 0L,
+        ["outcomes_json"] = Json(b.Outcomes),
+        ["descriptors_json"] = Json(b.Descriptors),
+        ["spadl_type"] = Sql.Value(b.SpadlType),
+        ["spadl_type_unk"] = Sql.Unk(b.SpadlType),
+        ["hotkey"] = b.Hotkey,
+        ["pad_binding"] = b.PadBinding,
+    };
 
     /// <summary>A template, or null.</summary>
     public CodeTemplate? GetTemplate(Guid id) => _db.Read((c, t) =>
@@ -300,28 +321,27 @@ public sealed partial class ProjectStore
             Version = (int)r.Long("version"),
         }).SingleOrDefault());
 
-    /// <summary>
-    /// Buttons of a template in the order they were saved (the panel order). NOTE: this order depends on SQLite's <c>rowid</c> (no schema change in T08a);
-    /// a rewrite such as <c>VACUUM</c> is not promised to keep it. T08 adds a position column with a migration and then this must order by it.
-    /// </summary>
+    /// <summary>Buttons of a template in panel order (<c>position</c>).</summary>
     public IReadOnlyList<CodeButton> ListButtons(Guid templateId) => _db.Read((c, t) =>
-        Sql.Query(c, t, "select * from code_buttons where template_id = $p0 order by rowid", Sql.Id(templateId)).Select(r => new CodeButton
-        {
-            TemplateId = r.Guid("template_id"),
-            Code = r.Str("code"),
-            LabelTh = r.Str("label_th"),
-            LabelEn = r.Str("label_en"),
-            Kind = r.Enum<ButtonKind>("kind"),
-            LeadMs = (int)r.Long("lead_ms"),
-            LagMs = (int)r.Long("lag_ms"),
-            RequiresLocation = r.Bool("requires_location"),
-            AllowsEndLocation = r.Bool("allows_end_location"),
-            Outcomes = JsonSerializer.Deserialize<string[]>(r.Str("outcomes_json")) ?? [],
-            Descriptors = JsonSerializer.Deserialize<string[]>(r.Str("descriptors_json")) ?? [],
-            SpadlType = r.Known("spadl_type", r.Str),
-            Hotkey = r.StrOrNull("hotkey"),
-            PadBinding = r.StrOrNull("pad_binding"),
-        }).ToList());
+        Sql.Query(c, t, "select * from code_buttons where template_id = $p0 order by position", Sql.Id(templateId)).Select(ToButton).ToList());
+
+    private static CodeButton ToButton(Row r) => new()
+    {
+        TemplateId = r.Guid("template_id"),
+        Code = r.Str("code"),
+        LabelTh = r.Str("label_th"),
+        LabelEn = r.Str("label_en"),
+        Kind = r.Enum<ButtonKind>("kind"),
+        LeadMs = (int)r.Long("lead_ms"),
+        LagMs = (int)r.Long("lag_ms"),
+        RequiresLocation = r.Bool("requires_location"),
+        AllowsEndLocation = r.Bool("allows_end_location"),
+        Outcomes = JsonSerializer.Deserialize<string[]>(r.Str("outcomes_json")) ?? [],
+        Descriptors = JsonSerializer.Deserialize<string[]>(r.Str("descriptors_json")) ?? [],
+        SpadlType = r.Known("spadl_type", r.Str),
+        Hotkey = r.StrOrNull("hotkey"),
+        PadBinding = r.StrOrNull("pad_binding"),
+    };
 
     // ------------------------------------------------------------------ ball in play, calibrations
 

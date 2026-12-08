@@ -27,6 +27,17 @@ public sealed class AutomationIdPolicyTests
         ["{Binding SummaryId}"] = "bound-video row (T31): AutomationIds.ProjectVideo(index, ProjectVideoPartSummary)",
         ["{Binding VfrId}"] = "bound-video row (T31): AutomationIds.ProjectVideo(index, ProjectVideoPartVfr)",
         ["{Binding DataContext.SurfaceAutomationId, ElementName=Root}"] = "video surface of the Tag / Review Tracks page: AutomationIds.PageVideo(id) = Page.<WorkspaceId>.Video",
+        ["{Binding CodeId}"] = "template editor row (T08): AutomationIds.TagEditorRow(index, \"Code\")",
+        ["{Binding LabelThId}"] = "template editor row (T08): AutomationIds.TagEditorRow(index, \"LabelTh\")",
+        ["{Binding LabelEnId}"] = "template editor row (T08): AutomationIds.TagEditorRow(index, \"LabelEn\")",
+        ["{Binding KindId}"] = "template editor row (T08): AutomationIds.TagEditorRow(index, \"Kind\")",
+        ["{Binding LeadId}"] = "template editor row (T08): AutomationIds.TagEditorRow(index, \"Lead\")",
+        ["{Binding LagId}"] = "template editor row (T08): AutomationIds.TagEditorRow(index, \"Lag\")",
+        ["{Binding LocationId}"] = "template editor row (T08): AutomationIds.TagEditorRow(index, \"Location\")",
+        ["{Binding OutcomesId}"] = "template editor row (T08): AutomationIds.TagEditorRow(index, \"Outcomes\")",
+        ["{Binding UpId}"] = "template editor row (T08): AutomationIds.TagEditorRow(index, \"Up\")",
+        ["{Binding DownId}"] = "template editor row (T08): AutomationIds.TagEditorRow(index, \"Down\")",
+        ["{Binding RemoveId}"] = "template editor row (T08): AutomationIds.TagEditorRow(index, \"Remove\")",
     };
 
     /// <summary>Elements a person can operate.</summary>

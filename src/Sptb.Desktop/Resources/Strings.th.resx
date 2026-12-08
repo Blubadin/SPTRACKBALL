@@ -162,9 +162,6 @@
   <data name="Page_Calibrate_Body" xml:space="preserve">
     <value>งาน T16 จะเติมหน้านี้: คลิกจุดที่รู้ตำแหน่งบนสนามอย่างน้อย 4 จุด ตรวจค่าคลาดเคลื่อน และดูมินิแมป 2D</value>
   </data>
-  <data name="Page_Tag_Body" xml:space="preserve">
-    <value>งาน T07–T12 จะเติมการตั้งแมตช์ แผงปุ่ม จอย ไทม์ไลน์ คลิป และการจิ้มตำแหน่งที่หน้านี้</value>
-  </data>
   <data name="Page_Review_Body" xml:space="preserve">
     <value>งาน T18 จะวาดกรอบ ID และเส้นทางบอลทับวิดีโอที่หน้านี้ และให้รวมหรือแยก ID ได้</value>
   </data>
@@ -404,5 +401,209 @@
   </data>
   <data name="Project_Relocated" xml:space="preserve">
     <value>พบไฟล์อีกครั้ง รหัสวิดีโอตรงกับวิดีโอในโปรเจกต์</value>
+  </data>
+  <data name="Tag_Template_Label" xml:space="preserve">
+    <value>เทมเพลต</value>
+  </data>
+  <data name="Tag_Page_Next" xml:space="preserve">
+    <value>ชุดถัดไป (F2)</value>
+  </data>
+  <data name="Tag_Page_Indicator" xml:space="preserve">
+    <value>หน้า {0}/{1}</value>
+  </data>
+  <data name="Tag_EditTemplate" xml:space="preserve">
+    <value>แก้เทมเพลต…</value>
+  </data>
+  <data name="Tag_KeyBindings" xml:space="preserve">
+    <value>ตั้งคีย์…</value>
+  </data>
+  <data name="Tag_KeyMap" xml:space="preserve">
+    <value>ผังปุ่ม (Ctrl+/)</value>
+  </data>
+  <data name="Tag_Undo" xml:space="preserve">
+    <value>ย้อน (Ctrl+Z)</value>
+  </data>
+  <data name="Tag_Redo" xml:space="preserve">
+    <value>ทำซ้ำ (Ctrl+Y)</value>
+  </data>
+  <data name="Tag_Undo_Done" xml:space="preserve">
+    <value>ย้อนกลับแล้ว</value>
+  </data>
+  <data name="Tag_Redo_Done" xml:space="preserve">
+    <value>ทำซ้ำแล้ว</value>
+  </data>
+  <data name="Tag_Draft_Team" xml:space="preserve">
+    <value>ทีม (Q/W)</value>
+  </data>
+  <data name="Tag_Draft_Player" xml:space="preserve">
+    <value>ผู้เล่น (A/S/D)</value>
+  </data>
+  <data name="Tag_Draft_Unassigned" xml:space="preserve">
+    <value>ไม่ระบุ (UNKNOWN)</value>
+  </data>
+  <data name="Tag_Draft_PlayerOptional" xml:space="preserve">
+    <value>ไม่ระบุ (ไม่บังคับ)</value>
+  </data>
+  <data name="Tag_NoMatch" xml:space="preserve">
+    <value>ยังไม่ตั้งค่าแมตช์ (ทีม/ผู้เล่นไม่บังคับ)</value>
+  </data>
+  <data name="Tag_NeedProject" xml:space="preserve">
+    <value>กรุณาเปิดหรือสร้างโปรเจกต์ที่หน้านำเข้าก่อน</value>
+  </data>
+  <data name="Tag_NeedVideo" xml:space="preserve">
+    <value>กรุณาเปิดวิดีโอที่หน้านำเข้าก่อนเริ่มแท็ก</value>
+  </data>
+  <data name="Tag_NeedBoundVideo" xml:space="preserve">
+    <value>กรุณาเพิ่มวิดีโอนี้เข้าโปรเจกต์ที่หน้านำเข้าก่อนแท็ก</value>
+  </data>
+  <data name="Tag_Duration_Started" xml:space="preserve">
+    <value>เริ่มจับช่วง {0} ที่เฟรม {1} กดซ้ำเพื่อจบช่วง</value>
+  </data>
+  <data name="Tag_Duration_InvalidOrder" xml:space="preserve">
+    <value>เฟรมจบต้องไม่น้อยกว่าเฟรมเริ่ม</value>
+  </data>
+  <data name="Tag_OutcomePicker_Title" xml:space="preserve">
+    <value>เลือกผล: {0}</value>
+  </data>
+  <data name="Tag_Outcome_Confirm" xml:space="preserve">
+    <value>ยืนยัน (Enter)</value>
+  </data>
+  <data name="Tag_Outcome_Unknown" xml:space="preserve">
+    <value>เว้นเป็นไม่รู้ (Backspace)</value>
+  </data>
+  <data name="Tag_Outcome_Hint" xml:space="preserve">
+    <value>กดซ้ำหรือ E / Shift+E เพื่อวนผล ปิดอัตโนมัติใน 3 วินาที</value>
+  </data>
+  <data name="Tag_Missing_Header" xml:space="preserve">
+    <value>ยังขาด ({0})</value>
+  </data>
+  <data name="Tag_Missing_None" xml:space="preserve">
+    <value>ไม่มีรายการที่ขาดตำแหน่งหรือผล</value>
+  </data>
+  <data name="Tag_Missing_Location" xml:space="preserve">
+    <value>ยังขาดตำแหน่ง</value>
+  </data>
+  <data name="Tag_Missing_Outcome" xml:space="preserve">
+    <value>ยังขาดผล</value>
+  </data>
+  <data name="Tag_Missing_Both" xml:space="preserve">
+    <value>ยังขาดตำแหน่งและผล</value>
+  </data>
+  <data name="Tag_Recent_Header" xml:space="preserve">
+    <value>เหตุการณ์ล่าสุด ({0})</value>
+  </data>
+  <data name="Tag_KeyMap_Title" xml:space="preserve">
+    <value>ผังคีย์บอร์ดและจอย</value>
+  </data>
+  <data name="Tag_KeyMap_Close" xml:space="preserve">
+    <value>ปิด</value>
+  </data>
+  <data name="Tag_Rebind_Title" xml:space="preserve">
+    <value>ตั้งค่าคีย์ลัด</value>
+  </data>
+  <data name="Tag_Rebind_Change" xml:space="preserve">
+    <value>เปลี่ยนคีย์…</value>
+  </data>
+  <data name="Tag_Rebind_Reset" xml:space="preserve">
+    <value>คืนค่าเริ่มต้น</value>
+  </data>
+  <data name="Tag_Rebind_Close" xml:space="preserve">
+    <value>ปิด</value>
+  </data>
+  <data name="Tag_Rebind_Unbound" xml:space="preserve">
+    <value>(ยังไม่ผูก)</value>
+  </data>
+  <data name="Tag_Rebind_PressKey" xml:space="preserve">
+    <value>กดปุ่มคีย์บอร์ดที่ต้องการตอนนี้…</value>
+  </data>
+  <data name="Tag_Rebind_InvalidKey" xml:space="preserve">
+    <value>ไม่สามารถผูกปุ่มนี้ได้</value>
+  </data>
+  <data name="Tag_Rebind_Applied" xml:space="preserve">
+    <value>ผูกปุ่ม {0} แล้ว</value>
+  </data>
+  <data name="Tag_Rebind_Updated" xml:space="preserve">
+    <value>อัปเดตคีย์ลัดแล้ว</value>
+  </data>
+  <data name="Tag_Rebind_Cancelled" xml:space="preserve">
+    <value>ยกเลิกแล้ว ไม่มีการเปลี่ยนแปลง</value>
+  </data>
+  <data name="Tag_Rebind_ResetDone" xml:space="preserve">
+    <value>คืนค่าคีย์ลัดเริ่มต้นแล้ว</value>
+  </data>
+  <data name="Tag_Rebind_ConflictPrompt" xml:space="preserve">
+    <value>ปุ่ม {0} ถูกใช้อยู่โดย: {1} เลือก สลับ / แทนที่ / ยกเลิก</value>
+  </data>
+  <data name="Tag_Rebind_Swap" xml:space="preserve">
+    <value>สลับ</value>
+  </data>
+  <data name="Tag_Rebind_Replace" xml:space="preserve">
+    <value>แทนที่</value>
+  </data>
+  <data name="Tag_Rebind_Cancel" xml:space="preserve">
+    <value>ยกเลิก</value>
+  </data>
+  <data name="Tag_Editor_Title" xml:space="preserve">
+    <value>แก้ไขเทมเพลต</value>
+  </data>
+  <data name="Tag_Editor_BuiltInNotice" xml:space="preserve">
+    <value>"{0}" เป็นเทมเพลตในตัว เมื่อบันทึกจะสร้างเทมเพลตกำหนดเองใหม่โดยไม่แก้ต้นฉบับ</value>
+  </data>
+  <data name="Tag_Editor_CustomVersionNotice" xml:space="preserve">
+    <value>แก้ไข "{0}" จะบันทึกเป็น v{2} (เก็บ v{1} ไว้สำหรับข้อมูลเดิม)</value>
+  </data>
+  <data name="Tag_Editor_NameLabel" xml:space="preserve">
+    <value>ชื่อเทมเพลต</value>
+  </data>
+  <data name="Tag_Editor_AddButton" xml:space="preserve">
+    <value>เพิ่มปุ่ม</value>
+  </data>
+  <data name="Tag_Editor_Remove" xml:space="preserve">
+    <value>ลบ</value>
+  </data>
+  <data name="Tag_Editor_Save" xml:space="preserve">
+    <value>บันทึก</value>
+  </data>
+  <data name="Tag_Editor_Cancel" xml:space="preserve">
+    <value>ยกเลิก</value>
+  </data>
+  <data name="Tag_Editor_ColCode" xml:space="preserve">
+    <value>รหัส</value>
+  </data>
+  <data name="Tag_Editor_ColLabelTh" xml:space="preserve">
+    <value>ป้ายไทย</value>
+  </data>
+  <data name="Tag_Editor_ColLabelEn" xml:space="preserve">
+    <value>ป้ายอังกฤษ</value>
+  </data>
+  <data name="Tag_Editor_ColKind" xml:space="preserve">
+    <value>ชนิด</value>
+  </data>
+  <data name="Tag_Editor_ColLead" xml:space="preserve">
+    <value>ก่อน (ms)</value>
+  </data>
+  <data name="Tag_Editor_ColLag" xml:space="preserve">
+    <value>หลัง (ms)</value>
+  </data>
+  <data name="Tag_Editor_ColLocation" xml:space="preserve">
+    <value>ตำแหน่ง</value>
+  </data>
+  <data name="Tag_Editor_ColOutcomes" xml:space="preserve">
+    <value>ผลที่เลือกได้</value>
+  </data>
+  <data name="Tag_Editor_ErrEmpty" xml:space="preserve">
+    <value>เทมเพลตต้องมีอย่างน้อย 1 ปุ่ม</value>
+  </data>
+  <data name="Tag_Editor_ErrCodeAscii" xml:space="preserve">
+    <value>รหัสปุ่มต้องเป็นภาษาอังกฤษ ASCII ไม่มีช่องว่าง</value>
+  </data>
+  <data name="Tag_Editor_ErrDuplicateCode" xml:space="preserve">
+    <value>พบรหัสปุ่มซ้ำ: {0}</value>
+  </data>
+  <data name="Tag_Editor_ErrLabels" xml:space="preserve">
+    <value>ทุกปุ่มต้องมีทั้งชื่อภาษาไทยและภาษาอังกฤษ</value>
+  </data>
+  <data name="Tag_Editor_ErrLeadLag" xml:space="preserve">
+    <value>เวลาเผื่อก่อนและหลังต้องไม่ติดลบ</value>
   </data>
 </root>

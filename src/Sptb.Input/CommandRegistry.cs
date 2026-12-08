@@ -184,6 +184,52 @@ public sealed partial class CommandRegistry
         Revision++;
     }
 
+    /// <summary>Exports only commands whose bound keys differ from <see cref="CommandDefinition.DefaultKeys"/> (including empty lists from Replace).</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<KeyChord>> ExportKeyOverrides()
+    {
+        var overrides = new Dictionary<string, IReadOnlyList<KeyChord>>(StringComparer.Ordinal);
+        foreach (var command in _commands)
+        {
+            var current = _keys[command.Id];
+            if (!current.SequenceEqual(command.DefaultKeys))
+            {
+                overrides[command.Id] = current.ToArray();
+            }
+        }
+
+        return overrides;
+    }
+
+    /// <summary>
+    /// Applies saved key overrides on top of defaults. Rejects the entire override set (returns false without modifying the table) if applying it would
+    /// introduce duplicate keys on a command or a conflict in any layer.
+    /// </summary>
+    public bool ApplyKeyOverrides(IReadOnlyDictionary<string, IReadOnlyList<KeyChord>> overrides)
+    {
+        ArgumentNullException.ThrowIfNull(overrides);
+        var candidate = DefaultKeyMap(_commands);
+        foreach (var (commandId, chords) in overrides)
+        {
+            if (!_byId.ContainsKey(commandId) || chords is null) continue;
+            var cleaned = new List<KeyChord>(chords.Count);
+            foreach (var chord in chords)
+            {
+                if (chord.IsBindable && !cleaned.Contains(chord)) cleaned.Add(chord);
+            }
+
+            candidate[commandId] = cleaned;
+        }
+
+        if (HasDuplicateOnOneCommand(candidate) || FindKeyConflicts(_commands, candidate).Count > 0)
+        {
+            return false;
+        }
+
+        _keys = candidate;
+        Revision++;
+        return true;
+    }
+
     /// <summary>
     /// Changes one key of a command. <paramref name="slot"/> is the index of the key to replace, or the number of keys it has now to add one.
     /// A free key is applied at once. A key held by another command in a shared layer returns <see cref="RebindStatus.Conflict"/> and changes nothing;

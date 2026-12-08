@@ -162,9 +162,6 @@
   <data name="Page_Calibrate_Body" xml:space="preserve">
     <value>Task T16 fills this page: click at least 4 known points on the pitch, check the error and see the 2D mini-map.</value>
   </data>
-  <data name="Page_Tag_Body" xml:space="preserve">
-    <value>Tasks T07–T12 add the match setup, code panel, gamepad, timeline, clips and pitch taps here.</value>
-  </data>
   <data name="Page_Review_Body" xml:space="preserve">
     <value>Task T18 draws boxes, IDs and the ball path over the video here and lets you merge or split IDs.</value>
   </data>
@@ -404,5 +401,209 @@
   </data>
   <data name="Project_Relocated" xml:space="preserve">
     <value>File found again: its ID matches the video in the project.</value>
+  </data>
+  <data name="Tag_Template_Label" xml:space="preserve">
+    <value>Template</value>
+  </data>
+  <data name="Tag_Page_Next" xml:space="preserve">
+    <value>Next page (F2)</value>
+  </data>
+  <data name="Tag_Page_Indicator" xml:space="preserve">
+    <value>Page {0}/{1}</value>
+  </data>
+  <data name="Tag_EditTemplate" xml:space="preserve">
+    <value>Edit template…</value>
+  </data>
+  <data name="Tag_KeyBindings" xml:space="preserve">
+    <value>Keys…</value>
+  </data>
+  <data name="Tag_KeyMap" xml:space="preserve">
+    <value>Key map (Ctrl+/)</value>
+  </data>
+  <data name="Tag_Undo" xml:space="preserve">
+    <value>Undo (Ctrl+Z)</value>
+  </data>
+  <data name="Tag_Redo" xml:space="preserve">
+    <value>Redo (Ctrl+Y)</value>
+  </data>
+  <data name="Tag_Undo_Done" xml:space="preserve">
+    <value>Undone.</value>
+  </data>
+  <data name="Tag_Redo_Done" xml:space="preserve">
+    <value>Redone.</value>
+  </data>
+  <data name="Tag_Draft_Team" xml:space="preserve">
+    <value>Team (Q/W)</value>
+  </data>
+  <data name="Tag_Draft_Player" xml:space="preserve">
+    <value>Player (A/S/D)</value>
+  </data>
+  <data name="Tag_Draft_Unassigned" xml:space="preserve">
+    <value>Unassigned (UNKNOWN)</value>
+  </data>
+  <data name="Tag_Draft_PlayerOptional" xml:space="preserve">
+    <value>Optional (none)</value>
+  </data>
+  <data name="Tag_NoMatch" xml:space="preserve">
+    <value>No match configured (team/player optional)</value>
+  </data>
+  <data name="Tag_NeedProject" xml:space="preserve">
+    <value>Open or create a project on the Import page first.</value>
+  </data>
+  <data name="Tag_NeedVideo" xml:space="preserve">
+    <value>Open a video on the Import page to start tagging.</value>
+  </data>
+  <data name="Tag_NeedBoundVideo" xml:space="preserve">
+    <value>Add this video to the open project on the Import page before tagging.</value>
+  </data>
+  <data name="Tag_Duration_Started" xml:space="preserve">
+    <value>Recording {0} from frame {1}; press again to finish.</value>
+  </data>
+  <data name="Tag_Duration_InvalidOrder" xml:space="preserve">
+    <value>End frame cannot be earlier than start frame.</value>
+  </data>
+  <data name="Tag_OutcomePicker_Title" xml:space="preserve">
+    <value>Outcome: {0}</value>
+  </data>
+  <data name="Tag_Outcome_Confirm" xml:space="preserve">
+    <value>Confirm (Enter)</value>
+  </data>
+  <data name="Tag_Outcome_Unknown" xml:space="preserve">
+    <value>Leave unknown (Backspace)</value>
+  </data>
+  <data name="Tag_Outcome_Hint" xml:space="preserve">
+    <value>Repeat key or E / Shift+E to cycle; auto-closes in 3s.</value>
+  </data>
+  <data name="Tag_Missing_Header" xml:space="preserve">
+    <value>Missing ({0})</value>
+  </data>
+  <data name="Tag_Missing_None" xml:space="preserve">
+    <value>No events missing location or outcome.</value>
+  </data>
+  <data name="Tag_Missing_Location" xml:space="preserve">
+    <value>Needs location</value>
+  </data>
+  <data name="Tag_Missing_Outcome" xml:space="preserve">
+    <value>Needs outcome</value>
+  </data>
+  <data name="Tag_Missing_Both" xml:space="preserve">
+    <value>Needs location and outcome</value>
+  </data>
+  <data name="Tag_Recent_Header" xml:space="preserve">
+    <value>Recent events ({0})</value>
+  </data>
+  <data name="Tag_KeyMap_Title" xml:space="preserve">
+    <value>Key &amp; Gamepad Map</value>
+  </data>
+  <data name="Tag_KeyMap_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Tag_Rebind_Title" xml:space="preserve">
+    <value>Keyboard Shortcuts</value>
+  </data>
+  <data name="Tag_Rebind_Change" xml:space="preserve">
+    <value>Change key…</value>
+  </data>
+  <data name="Tag_Rebind_Reset" xml:space="preserve">
+    <value>Reset defaults</value>
+  </data>
+  <data name="Tag_Rebind_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Tag_Rebind_Unbound" xml:space="preserve">
+    <value>(unbound)</value>
+  </data>
+  <data name="Tag_Rebind_PressKey" xml:space="preserve">
+    <value>Press the new key combination now…</value>
+  </data>
+  <data name="Tag_Rebind_InvalidKey" xml:space="preserve">
+    <value>That key cannot be bound.</value>
+  </data>
+  <data name="Tag_Rebind_Applied" xml:space="preserve">
+    <value>Bound to {0}.</value>
+  </data>
+  <data name="Tag_Rebind_Updated" xml:space="preserve">
+    <value>Shortcut updated.</value>
+  </data>
+  <data name="Tag_Rebind_Cancelled" xml:space="preserve">
+    <value>Cancelled; nothing changed.</value>
+  </data>
+  <data name="Tag_Rebind_ResetDone" xml:space="preserve">
+    <value>Restored default shortcuts.</value>
+  </data>
+  <data name="Tag_Rebind_ConflictPrompt" xml:space="preserve">
+    <value>Key {0} is already used by: {1}. Choose Swap, Replace, or Cancel.</value>
+  </data>
+  <data name="Tag_Rebind_Swap" xml:space="preserve">
+    <value>Swap</value>
+  </data>
+  <data name="Tag_Rebind_Replace" xml:space="preserve">
+    <value>Replace</value>
+  </data>
+  <data name="Tag_Rebind_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Tag_Editor_Title" xml:space="preserve">
+    <value>Edit Template</value>
+  </data>
+  <data name="Tag_Editor_BuiltInNotice" xml:space="preserve">
+    <value>"{0}" is built-in. Saving creates a new Custom template; the original stays intact.</value>
+  </data>
+  <data name="Tag_Editor_CustomVersionNotice" xml:space="preserve">
+    <value>Editing "{0}" saves copy-on-write v{2} (v{1} stays preserved for older events).</value>
+  </data>
+  <data name="Tag_Editor_NameLabel" xml:space="preserve">
+    <value>Custom name</value>
+  </data>
+  <data name="Tag_Editor_AddButton" xml:space="preserve">
+    <value>Add button</value>
+  </data>
+  <data name="Tag_Editor_Remove" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="Tag_Editor_Save" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="Tag_Editor_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Tag_Editor_ColCode" xml:space="preserve">
+    <value>Code</value>
+  </data>
+  <data name="Tag_Editor_ColLabelTh" xml:space="preserve">
+    <value>Thai label</value>
+  </data>
+  <data name="Tag_Editor_ColLabelEn" xml:space="preserve">
+    <value>English label</value>
+  </data>
+  <data name="Tag_Editor_ColKind" xml:space="preserve">
+    <value>Kind</value>
+  </data>
+  <data name="Tag_Editor_ColLead" xml:space="preserve">
+    <value>Lead (ms)</value>
+  </data>
+  <data name="Tag_Editor_ColLag" xml:space="preserve">
+    <value>Lag (ms)</value>
+  </data>
+  <data name="Tag_Editor_ColLocation" xml:space="preserve">
+    <value>Location</value>
+  </data>
+  <data name="Tag_Editor_ColOutcomes" xml:space="preserve">
+    <value>Outcomes</value>
+  </data>
+  <data name="Tag_Editor_ErrEmpty" xml:space="preserve">
+    <value>A template needs at least one button.</value>
+  </data>
+  <data name="Tag_Editor_ErrCodeAscii" xml:space="preserve">
+    <value>Codes must be non-empty ASCII without spaces.</value>
+  </data>
+  <data name="Tag_Editor_ErrDuplicateCode" xml:space="preserve">
+    <value>Duplicate button code: {0}</value>
+  </data>
+  <data name="Tag_Editor_ErrLabels" xml:space="preserve">
+    <value>Every button needs both Thai and English labels.</value>
+  </data>
+  <data name="Tag_Editor_ErrLeadLag" xml:space="preserve">
+    <value>Lead and lag must be 0 or greater.</value>
   </data>
 </root>

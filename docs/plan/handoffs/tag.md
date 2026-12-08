@@ -1,5 +1,56 @@
 # Handoffs — lane tag (ใหม่สุดอยู่บนสุด)
 
+## Handoff — 2026-12-08 — T08 (แผงปุ่มแท็ก + registry คำสั่ง + คีย์ลัด + T08a carry-overs) — Gemini 4 Hydrogen
+
+### ทำแล้ว
+- **Migration 0003 (`src/Sptb.Storage/Schema/Migrations/0003_code_button_positions.sql`) & Copy-on-Write Template Versioning (F-14):**
+  - เพิ่มคอลัมน์ `position` (พร้อม unique index `(template_id, position)`) ให้ `code_buttons` โดยเติมค่าจากลำดับ `rowid` เดิม, และเปลี่ยน `ProjectStore.ListButtons(Guid)` ให้ `ORDER BY position`
+  - เพิ่มตาราง `code_template_versions` และ `code_button_versions` (พร้อม backfill ใน migration 0003) เพื่อเก็บ snapshot ตาม `(template_id, template_version)` แบบ copy-on-write เมื่อแก้เทมเพลต `Custom` (`SaveTemplateEdit` เพิ่ม version โดยไม่ลบรุ่นเก่า) ทำให้ Event ที่อ้าง `(TemplateId, TemplateVersion)` เก่ายัง resolve นิยามปุ่มเดิมได้ผ่าน `GetTemplate(id, version)`, `ListButtons(id, version)` และ `GetButton(id, version, code)`
+  - เพิ่ม `ProjectStore.ListMatches()` และอัปเดต `ProjectStoreTests` (`SchemaVersion == 3`) + `MigrationAndOpenTests` (TestStep 3→4 `.bak-3` + เทสต์ v2→v3 `.bak-2`)
+- **Input Key Persistence (`src/Sptb.Input/CommandRegistry.cs`, `src/Sptb.Desktop/Input/{KeyBindingsStore,WpfKeyMapper}.cs`):**
+  - เพิ่ม `ExportKeyOverrides()` / `ApplyKeyOverrides()` บน `CommandRegistry` (ปฏิเสธทั้งชุดถ้ามี conflict; รองรับคำสั่งที่ถูก `Replace` จนว่าง) และบันทึกแบบ atomic ลง `%LOCALAPPDATA%\SPTRACKBALL\keybindings.json`
+  - เพิ่ม `WpfKeyMapper` แปลง WPF `Key`/`ModifierKeys` เป็น `VirtualKey`/`KeyModifiers` (รองรับแป้นไทยเกษมณี และกัน `Key.ImeProcessed` = `VK_PROCESSKEY`)
+- **TagPage UI + ViewModel (`src/Sptb.Desktop/Pages/{TagPage.xaml*,TagPageViewModel.cs,TagDialogViewModels.cs}`, `MainWindow.xaml*`, `ShellViewModel.cs`, `App.xaml.cs`):**
+  - แสดงเทมเพลต Basic 8 / Standard 20 / Research 22 (ปุ่ม `F2` สลับหน้า 1–20 / 21–22) พร้อมปุ่มแก้เทมเพลต (`TemplateEditorViewModel`) ที่สร้าง `Custom` จาก built-in หรือออก version ใหม่แบบ copy-on-write
+  - ผูก `CommandRegistry` + `KeyDispatcher` เข้า `MainWindow` (`PreviewKeyDown`/`PreviewKeyUp`/`KeyUp`/`Deactivated`) และ `TagPageViewModel`: ป้ายคีย์ลัดดึงจาก `CommandRegistry` สดเสมอ (ไม่ใช้ `CodeButton.Hotkey`/`PadBinding` ที่เก็บไว้), แสดงป้ายตอนชี้ค้าง 0.5s และทุกปุ่มตอนกด `Ctrl` ค้าง, พร้อมหน้าต่างตั้งคีย์ 3 ทาง (`สลับ / แทนที่ / ยกเลิก`) และผังคีย์/จอย (`Ctrl+/`)
+  - ส่วนเลือกทีม/ผู้เล่นร่าง (`Q`/`W` เลือกทีม A/B, `A`/`S`/`D` เลือก/ล้างผู้เล่น, ผู้เล่นไม่บังคับตาม F-11, ทำงานได้แม้ยังไม่มี Match)
+  - บันทึก Event ด้วย `VideoSurface.PresentedFrame` (ไม่ใช้ `CurrentFrame`), `CommandId`, `TimeQuality = VideoTagged` ผ่าน `Task.Run` นอก UI thread (รองรับทั้ง `Instant` และ `Duration`)
+  - หน้าต่างเลือกผล (`Tag.OutcomePicker`, สเปก §3): วนผล (`E`/`Shift+E`/กดปุ่มเดิมซ้ำ), ปิดอัตโนมัติใน 3 วินาที, ยืนยันด้วย `Enter` หรือคลิกเมาส์, `Backspace` เว้นเป็น `Unknown(NotTagged)`, บันทึก `EditEvent` ใน `UndoGroupId` เดียวกับ `CreateEvent`
+  - ปุ่ม `✔` บันทึก `Location = Unknown(NotTagged)` (จนกว่าจะมี T12) และแสดงในรายการ `Missing / ยังขาด` (`Tag.MissingList`) พร้อมคำสั่ง Undo/Redo (`Ctrl+Z`/`Ctrl+Y`) ที่ย้อน Event + ผลในขั้นเดียว
+  - ข้อความ TH+EN ครบ (`Strings.cs`, `Strings.resx`, `Strings.th.resx`) และ `AutomationId` ครบทุก control (`AutomationIds.cs`, `AutomationIdPolicyTests.cs`)
+
+### ไฟล์ที่เปลี่ยน
+- ใหม่: `src/Sptb.Storage/Schema/Migrations/0003_code_button_positions.sql`, `src/Sptb.Desktop/Input/{KeyBindingsStore,WpfKeyMapper}.cs`, `src/Sptb.Desktop/Pages/{TagPage.xaml,TagPage.xaml.cs,TagPageViewModel.cs,TagDialogViewModels.cs}`, `tests/Sptb.Desktop.Tests/{KeyBindingsStoreTests,TagPageViewModelTests,TagLatencyTests}.cs`
+- แก้: `src/Sptb.Storage/{ProjectStore.Entities,ProjectStore.Templates}.cs`, `src/Sptb.Input/CommandRegistry.cs`, `src/Sptb.Desktop/{App.xaml.cs,MainWindow.xaml,MainWindow.xaml.cs}`, `src/Sptb.Desktop/Shell/{AutomationIds,ShellViewModel}.cs`, `src/Sptb.Desktop/Resources/{Strings.cs,Strings.resx,Strings.th.resx}`, `tests/Sptb.Storage.Tests/{BuiltInTemplateTests,MigrationAndOpenTests,PlaylistTests,ProjectStoreTests}.cs`, `tests/Sptb.Input.Tests/RebindTests.cs`, `tests/Sptb.Desktop.Tests/AutomationIdPolicyTests.cs`, `docs/plan/handoffs/tag.md`
+- ไม่ได้แตะ `ImportPage*`, `MatchSetup*`, `Sptb.Domain`, `packages.lock.json`, `docs/licenses.md`, `C:\dev\SportScout`
+
+### ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| Red-first: `Sptb.Storage.Tests`, `Sptb.Input.Tests`, `Sptb.Desktop.Tests` ก่อนแก้โค้ด | Win 11 | FAIL ตามคาด (compile errors ชนิด/เมธอดใหม่ยังไม่มี) |
+| `dotnet test tests\Sptb.Desktop.Tests -c Debug --filter TagLatencyTests` (วัดบน `MainWindow`+`TagPage` จริง) | Win 11 | PASS 1/1: `n=40`, `p50=1.074 ms`, `p95=2.141 ms`, `max=2.677 ms` (≤ 50 ms) |
+| Live UIA (`C:\SPTRACKBALL\data\reports\T08\t08-capture.ps1` บน Release `SPTRACKBALL.exe`) | Win 11 | PASS (`T08 UIA RUN PASSED`): เปิด `cfr-bframes.mp4` → เฟรม 500 → กด `Tag.Button.Slot1` (SHOT) → เลือก `goal` → ตรวจ `Tag.Missing.Row0` (`Shot [goal] @ 500`) → Undo/Redo → ปิดและเปิดใหม่ยังพบแถวเดิม + ตรวจ SQLite ได้ `["SHOT", 500, 500, "goal", "VideoTagged", "NotTagged"]`, exit code 0 (หมายเหตุ: `t08-*.png` ใน `reports\T08\` ได้พื้นที่หน้าต่างขาวจาก DWM เพราะ Windows session ถูกล็อกระหว่างรัน) |
+| `powershell -NoProfile -File scripts/verify.ps1` (หลังแก้ไฟล์ครั้งสุดท้าย) | Win 11 | PASS (`VERIFY PASSED`): locked restore, Debug+Release 0 warnings/0 errors; Foundation 3/3, Input 101/101, Desktop 220/220, CvHost 70/70 (+5 skipped opt-in), Storage 160/160, Media 101/101 (+2 skipped slow); log `C:\Users\sport\AppData\Local\Temp\sptb-verify-20261208-085549.log` |
+| pytest (CV) | - | NOT RUN (ไม่แตะ Python/CV) |
+
+### เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 `scripts/verify.ps1` ผ่าน | ทำแล้ว | `sptb-verify-20261208-085549.log` (ทุกชุดเทสต์ผ่าน, 0 warning) |
+| 2 registry ครบตามสเปก §5, ไม่ชนกันในชั้นเดียว, virtual key ไทยเกษมณี | ทำแล้ว | `RegistryTests`, `RebindTests` (101/101) + `WpfKeyMapper` ใช้ `KeyInterop.VirtualKeyFromKey` |
+| 3 UIA โปรแกรมจริง: `cfr-bframes.mp4` เฟรม 500 → SHOT → เลือกผล → เปิดใหม่ได้ Event เฟรม 500 | ทำแล้ว | `t08-capture.ps1` (`T08 UIA RUN PASSED`) + SQLite row `span_start=500, span_end=500, code='SHOT', outcome='goal'` |
+| 4 Undo/Redo: บันทึก + เลือกผลย้อนกลับในขั้นเดียว | ทำแล้ว | `TagPageViewModelTests.Event_uses_PresentedFrame_...` + UIA `Tag.Undo`/`Tag.Redo` |
+| 5 ปุ่ม ✔ ได้ `Unknown(NotTagged)` และอยู่ในรายการ "ยังขาด" | ทำแล้ว | `TagPageViewModelTests` + UIA `Tag.Missing.Row0` + SQLite `loc_unk='NotTagged'` |
+| 6 วัด p95 latency จริง ≤ 50 ms | ทำแล้ว | `TagLatencyTests`: `p95=2.141 ms` (`n=40`) |
+
+### Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี
+
+### ข้อสังเกตสำหรับ merge / งานถัดไป
+- `task/t07-match-setup` ที่ merge เข้า `main` แล้วแก้ `Strings.*`, `AutomationIds.cs`, `ProjectStore.Entities.cs`, `App.xaml.cs`, `AutomationIdPolicyTests.cs`, `handoffs/tag.md` เช่นกัน ตอน merge T08 เข้า `main` จะเป็น additive merge ตรงไปตรงมา (และใน `TagPageViewModel.OnProjectChanged` ถ้า T07 เพิ่มการตั้งแมตช์ในหน้า Import, `TagPage.ActivateAsync()` ตอนสลับมาหน้า Tag จะอ่านแมตช์/ทีม/ผู้เล่นล่าสุดอัตโนมัติ)
+- ภาพ `C:\SPTRACKBALL\data\reports\T08\t08-*.png` ควรถ่ายซ้ำตอนปลดล็อกหน้าจอ Windows หากต้องการภาพประกอบคู่กับ `uia-run.log`
+- T09 (Gamepad XInput) ต่อยอดได้จาก `CommandDefinition.Pad` + `TagPageViewModel` และ T12 (MiniPitch) ต่อยอดจาก `CommandLayer.MiniPitch` + `RequiresLocation`
+
 ## Handoff — 2026-12-03 — T11a (คำนวณช่วงคลิป + เพลย์ลิสต์ใน Storage) — Claude Sonnet 5.5
 
 ### ทำแล้ว

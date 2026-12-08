@@ -245,8 +245,122 @@ public static partial class AutomationIds
     /// <summary>Last part of a video row id: the variable-frame-rate warning.</summary>
     public static readonly string ProjectVideoPartVfr = "Vfr";
 
+    /// <summary>Import: workspace tab control.</summary>
+    public const string ImportTabs = "Import.Tabs";
+
+    /// <summary>Import: video and project tab.</summary>
+    public const string ImportTabVideo = "Import.Tab.Video";
+
+    /// <summary>Import: match setup tab.</summary>
+    public const string ImportTabMatchSetup = "Import.Tab.MatchSetup";
+
+    /// <summary>Import: match setup control.</summary>
+    public const string ImportMatchSetup = "Import.MatchSetup";
+
+    /// <summary>Match setup: scroll viewer.</summary>
+    public const string MatchScroll = "Match.Scroll";
+
+    /// <summary>Match setup: match title input.</summary>
+    public const string MatchTitle = "Match.Title";
+
+    /// <summary>Match setup: match date input.</summary>
+    public const string MatchDate = "Match.Date";
+
+    /// <summary>Match setup: competition input.</summary>
+    public const string MatchCompetition = "Match.Competition";
+
+    /// <summary>Match setup: venue input.</summary>
+    public const string MatchVenue = "Match.Venue";
+
+    /// <summary>Match setup: pitch length input.</summary>
+    public const string MatchPitchLength = "Match.PitchLength";
+
+    /// <summary>Match setup: pitch width input.</summary>
+    public const string MatchPitchWidth = "Match.PitchWidth";
+
+    /// <summary>Match setup: confirm standard 105x68 pitch button.</summary>
+    public const string MatchPitchStandard = "Match.PitchStandard";
+
+    /// <summary>Match setup: pitch assumed/confirmed status text.</summary>
+    public const string MatchPitchStatus = "Match.PitchStatus";
+
+    /// <summary>Match setup: save match setup button.</summary>
+    public const string MatchSave = "Match.Save";
+
+    /// <summary>Match setup: status text.</summary>
+    public const string MatchStatus = "Match.Status";
+
+    /// <summary>Match setup: error text.</summary>
+    public const string MatchError = "Match.Error";
+
+    /// <summary>Match setup: error detail text.</summary>
+    public const string MatchErrorDetail = "Match.ErrorDetail";
+
+    /// <summary>Match setup: saved teams library combo box.</summary>
+    public const string MatchSavedTeamsList = "Match.SavedTeams.List";
+
+    /// <summary>Match setup: load saved team into home button.</summary>
+    public const string MatchSavedTeamsLoadHome = "Match.SavedTeams.LoadHome";
+
+    /// <summary>Match setup: load saved team into away button.</summary>
+    public const string MatchSavedTeamsLoadAway = "Match.SavedTeams.LoadAway";
+
+    /// <summary>Match setup: remove saved team button.</summary>
+    public const string MatchSavedTeamsDelete = "Match.SavedTeams.Delete";
+
+    /// <summary>Match setup: home team editor control.</summary>
+    public const string MatchHomeTeam = "Match.Home";
+
+    /// <summary>Match setup: away team editor control.</summary>
+    public const string MatchAwayTeam = "Match.Away";
+
+    /// <summary>Match setup: custom colour picker control.</summary>
+    public const string MatchColorPicker = "Match.ColorPicker";
+
+    /// <summary>Match setup: close colour picker button.</summary>
+    public const string MatchColorPickerClose = "Match.ColorPicker.Close";
+
+    /// <summary>Match setup: cancel eyedropper button.</summary>
+    public const string MatchEyedropperCancel = "Match.Eyedropper.Cancel";
+
+    /// <summary>Match setup: embedded video surface for frame eyedropper and period checking.</summary>
+    public const string MatchVideoSurface = "Match.Video.Surface";
+
+    /// <summary>Match setup: periods list.</summary>
+    public const string MatchPeriodsList = "Match.Periods.List";
+
+    /// <summary>Match setup: add period button.</summary>
+    public const string MatchPeriodAdd = "Match.Period.Add";
+
+    /// <summary>Colour picker: saturation-value square image.</summary>
+    public const string ColorSvImage = "Color.SvImage";
+
+    /// <summary>Colour picker: hue bar image.</summary>
+    public const string ColorHueImage = "Color.HueImage";
+
+    /// <summary>Colour picker: hex input box.</summary>
+    public const string ColorHexInput = "Color.HexInput";
+
+    /// <summary>Colour picker: red channel input box.</summary>
+    public const string ColorRedInput = "Color.RedInput";
+
+    /// <summary>Colour picker: green channel input box.</summary>
+    public const string ColorGreenInput = "Color.GreenInput";
+
+    /// <summary>Colour picker: blue channel input box.</summary>
+    public const string ColorBlueInput = "Color.BlueInput";
+
     /// <summary>Gets the registered areas (first part of every id).</summary>
-    public static IReadOnlyList<string> Areas { get; } = ["Shell", "Nav", "Status", "Page", "Import", "Project", "Video"];
+    public static IReadOnlyList<string> Areas { get; } = ["Shell", "Nav", "Status", "Page", "Import", "Project", "Video", "Match", "Color"];
+
+    /// <summary>Id of a team editor field: <c>Match.&lt;side&gt;.&lt;part&gt;</c>.</summary>
+    public static string MatchTeam(string side, string part) => $"Match.{side}.{part}";
+
+    /// <summary>Id of a player row field: <c>Match.&lt;side&gt;.Player.Row&lt;index&gt;.&lt;part&gt;</c>.</summary>
+    public static string MatchPlayer(string side, int index, string part) => $"Match.{side}.Player.Row{index}.{part}";
+
+    /// <summary>Id of a period row field: <c>Match.Period.Row&lt;index&gt;.&lt;part&gt;</c>.</summary>
+    public static string MatchPeriod(int index, string part) => $"Match.Period.Row{index}.{part}";
 
     /// <summary>Id of a recent-project button: <c>Project.Recent.Row&lt;index&gt;</c>.</summary>
     public static string ProjectRecent(int index) => $"Project.Recent.Row{index}";

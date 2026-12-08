@@ -397,4 +397,220 @@ public static class Strings
 
     /// <summary>Key of "File found again: its ID matches the video in the project.".</summary>
     public const string ProjectRelocated = "Project_Relocated";
+
+    /// <summary>Key of "Video &amp; Project".</summary>
+    public const string ImportTabVideo = "Import_Tab_Video";
+
+    /// <summary>Key of "Match Setup".</summary>
+    public const string ImportTabMatchSetup = "Import_Tab_MatchSetup";
+
+    /// <summary>Key of "Match setup".</summary>
+    public const string MatchTitle = "Match_Title";
+
+    /// <summary>Key of match setup hint.</summary>
+    public const string MatchHint = "Match_Hint";
+
+    /// <summary>Key of "Match title".</summary>
+    public const string MatchLabelTitle = "Match_Label_Title";
+
+    /// <summary>Key of "Date (yyyy-MM-dd)".</summary>
+    public const string MatchLabelDate = "Match_Label_Date";
+
+    /// <summary>Key of "Competition".</summary>
+    public const string MatchLabelCompetition = "Match_Label_Competition";
+
+    /// <summary>Key of "Venue".</summary>
+    public const string MatchLabelVenue = "Match_Label_Venue";
+
+    /// <summary>Key of "Pitch length (m)".</summary>
+    public const string MatchLabelPitchLength = "Match_Label_PitchLength";
+
+    /// <summary>Key of "Pitch width (m)".</summary>
+    public const string MatchLabelPitchWidth = "Match_Label_PitchWidth";
+
+    /// <summary>Key of "Confirm 105 × 68 m".</summary>
+    public const string MatchPitchUseStandard = "Match_Pitch_UseStandard";
+
+    /// <summary>Key of unconfirmed assumed pitch size text.</summary>
+    public const string MatchPitchAssumed = "Match_Pitch_Assumed";
+
+    /// <summary>Key of confirmed pitch size text.</summary>
+    public const string MatchPitchConfirmed = "Match_Pitch_Confirmed";
+
+    /// <summary>Key of "Save match setup".</summary>
+    public const string MatchSave = "Match_Save";
+
+    /// <summary>Key of "Match setup saved to project.".</summary>
+    public const string MatchSaved = "Match_Saved";
+
+    /// <summary>Key of "Open or create a project first to set up a match.".</summary>
+    public const string MatchNeedsProject = "Match_NeedsProject";
+
+    /// <summary>Key of "Saved teams library".</summary>
+    public const string MatchSavedTeamsTitle = "Match_SavedTeams_Title";
+
+    /// <summary>Key of "Load → Home".</summary>
+    public const string MatchSavedTeamsLoadHome = "Match_SavedTeams_LoadHome";
+
+    /// <summary>Key of "Load → Away".</summary>
+    public const string MatchSavedTeamsLoadAway = "Match_SavedTeams_LoadAway";
+
+    /// <summary>Key of "Remove".</summary>
+    public const string MatchSavedTeamsDelete = "Match_SavedTeams_Delete";
+
+    /// <summary>Key of "Home team".</summary>
+    public const string MatchTeamHome = "Match_Team_Home";
+
+    /// <summary>Key of "Away team".</summary>
+    public const string MatchTeamAway = "Match_Team_Away";
+
+    /// <summary>Key of "Team name".</summary>
+    public const string MatchTeamName = "Match_Team_Name";
+
+    /// <summary>Key of "Short name".</summary>
+    public const string MatchTeamShortName = "Match_Team_ShortName";
+
+    /// <summary>Key of "Primary kit".</summary>
+    public const string MatchTeamKitPrimary = "Match_Team_KitPrimary";
+
+    /// <summary>Key of "Secondary kit".</summary>
+    public const string MatchTeamKitSecondary = "Match_Team_KitSecondary";
+
+    /// <summary>Key of "Goalkeeper kit".</summary>
+    public const string MatchTeamKitGoalkeeper = "Match_Team_KitGoalkeeper";
+
+    /// <summary>Key of "Pick".</summary>
+    public const string MatchTeamPickColor = "Match_Team_PickColor";
+
+    /// <summary>Key of "Eyedrop".</summary>
+    public const string MatchTeamEyedrop = "Match_Team_Eyedrop";
+
+    /// <summary>Key of "Clear".</summary>
+    public const string MatchTeamClearColor = "Match_Team_ClearColor";
+
+    /// <summary>Key of "UNKNOWN".</summary>
+    public const string MatchTeamColorUnknown = "Match_Team_ColorUnknown";
+
+    /// <summary>Key of "Save team for reuse".</summary>
+    public const string MatchTeamSaveLibrary = "Match_Team_SaveLibrary";
+
+    /// <summary>Key of "Saved team '{0}' to library.".</summary>
+    public const string MatchTeamSavedToLibrary = "Match_Team_SavedToLibrary";
+
+    /// <summary>Key of "Players".</summary>
+    public const string MatchPlayersTitle = "Match_Players_Title";
+
+    /// <summary>Key of "Add player".</summary>
+    public const string MatchPlayersAdd = "Match_Players_Add";
+
+    /// <summary>Key of "Player name".</summary>
+    public const string MatchPlayersName = "Match_Players_Name";
+
+    /// <summary>Key of "No.".</summary>
+    public const string MatchPlayersShirt = "Match_Players_Shirt";
+
+    /// <summary>Key of "Pos.".</summary>
+    public const string MatchPlayersPosition = "Match_Players_Position";
+
+    /// <summary>Key of "Remove".</summary>
+    public const string MatchPlayersRemove = "Match_Players_Remove";
+
+    /// <summary>Key of duplicate jersey warning.</summary>
+    public const string MatchPlayersDuplicateShirt = "Match_Players_DuplicateShirt";
+
+    /// <summary>Key of "Periods &amp; attacking directions".</summary>
+    public const string MatchPeriodsTitle = "Match_Periods_Title";
+
+    /// <summary>Key of "Add period".</summary>
+    public const string MatchPeriodsAdd = "Match_Periods_Add";
+
+    /// <summary>Key of "Period {0}".</summary>
+    public const string MatchPeriodLabel = "Match_Period_Label";
+
+    /// <summary>Key of "Video".</summary>
+    public const string MatchPeriodVideo = "Match_Period_Video";
+
+    /// <summary>Key of "Start frame".</summary>
+    public const string MatchPeriodStartFrame = "Match_Period_StartFrame";
+
+    /// <summary>Key of "End frame".</summary>
+    public const string MatchPeriodEndFrame = "Match_Period_EndFrame";
+
+    /// <summary>Key of "Home attacks".</summary>
+    public const string MatchPeriodHomeDir = "Match_Period_HomeDir";
+
+    /// <summary>Key of "Away attacks".</summary>
+    public const string MatchPeriodAwayDir = "Match_Period_AwayDir";
+
+    /// <summary>Key of "Valid frames: 0–{0} ({1} frames)".</summary>
+    public const string MatchPeriodRangeHint = "Match_Period_RangeHint";
+
+    /// <summary>Key of "Add a video to the project first.".</summary>
+    public const string MatchPeriodNoVideo = "Match_Period_NoVideo";
+
+    /// <summary>Key of "UNKNOWN".</summary>
+    public const string MatchDirUnknown = "Match_Dir_Unknown";
+
+    /// <summary>Key of "Toward G2".</summary>
+    public const string MatchDirTowardG2 = "Match_Dir_TowardG2";
+
+    /// <summary>Key of "Toward G1".</summary>
+    public const string MatchDirTowardG1 = "Match_Dir_TowardG1";
+
+    /// <summary>Key of "Colour picker ({0})".</summary>
+    public const string MatchColorPickerTitle = "Match_ColorPicker_Title";
+
+    /// <summary>Key of "Done".</summary>
+    public const string MatchColorPickerClose = "Match_ColorPicker_Close";
+
+    /// <summary>Key of eyedropper prompt.</summary>
+    public const string MatchEyedropperHint = "Match_Eyedropper_Hint";
+
+    /// <summary>Key of "Cancel eyedropper".</summary>
+    public const string MatchEyedropperCancel = "Match_Eyedropper_Cancel";
+
+    /// <summary>Key of video preview heading in match setup.</summary>
+    public const string MatchEyedropperVideoTitle = "Match_Eyedropper_VideoTitle";
+
+    /// <summary>Key of "Hex".</summary>
+    public const string ColorHex = "Color_Hex";
+
+    /// <summary>Key of "R".</summary>
+    public const string ColorRed = "Color_Red";
+
+    /// <summary>Key of "G".</summary>
+    public const string ColorGreen = "Color_Green";
+
+    /// <summary>Key of "B".</summary>
+    public const string ColorBlue = "Color_Blue";
+
+    /// <summary>Key of "Match title is required.".</summary>
+    public const string MatchErrorTitleRequired = "Match_Error_TitleRequired";
+
+    /// <summary>Key of date format error.</summary>
+    public const string MatchErrorDateFormat = "Match_Error_DateFormat";
+
+    /// <summary>Key of pitch dimensions error.</summary>
+    public const string MatchErrorPitchDimensions = "Match_Error_PitchDimensions";
+
+    /// <summary>Key of team name error.</summary>
+    public const string MatchErrorTeamRequired = "Match_Error_TeamRequired";
+
+    /// <summary>Key of player name error.</summary>
+    public const string MatchErrorPlayerNameRequired = "Match_Error_PlayerNameRequired";
+
+    /// <summary>Key of shirt number error.</summary>
+    public const string MatchErrorPlayerShirtInvalid = "Match_Error_PlayerShirtInvalid";
+
+    /// <summary>Key of period video error.</summary>
+    public const string MatchErrorPeriodVideoRequired = "Match_Error_PeriodVideoRequired";
+
+    /// <summary>Key of period frame range error.</summary>
+    public const string MatchErrorPeriodFrameRange = "Match_Error_PeriodFrameRange";
+
+    /// <summary>Key of "Could not save match setup.".</summary>
+    public const string MatchErrorSaveFailed = "Match_Error_SaveFailed";
+
+    /// <summary>Key of "Could not load match setup.".</summary>
+    public const string MatchErrorLoadFailed = "Match_Error_LoadFailed";
 }

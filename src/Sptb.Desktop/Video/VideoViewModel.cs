@@ -4,8 +4,10 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Sptb.Desktop.Localization;
+using Sptb.Desktop.MatchSetup;
 using Sptb.Desktop.Mvvm;
 using Sptb.Desktop.Resources;
+using Sptb.Domain;
 using Sptb.Media.Playback;
 
 namespace Sptb.Desktop.Video;
@@ -46,6 +48,7 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
     private (string Key, long Max)? _inputError;
     private string? _errorDetail;
     private SpeedOption _selectedSpeed;
+    private bool _isEyedropperActive;
     private bool _disposed;
 
     /// <summary>Creates the view model and starts listening to <paramref name="player"/>.</summary>
@@ -422,6 +425,65 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
         {
             _pendingTarget = null;
         }
+    }
+
+    /// <summary>Gets or sets a value indicating whether clicking the video frame samples a 5×5 average RGB colour.</summary>
+    public bool IsEyedropperActive
+    {
+        get => _isEyedropperActive;
+        set => SetProperty(ref _isEyedropperActive, value);
+    }
+
+    /// <summary>Raised when a click on the presented frame samples a colour while <see cref="IsEyedropperActive"/> is true.</summary>
+    public event Action<Rgb>? ColorSampled;
+
+    /// <summary>Samples the 5×5 average RGB from the currently presented frame at source pixel (<paramref name="sourceX"/>, <paramref name="sourceY"/>), or null when unavailable/outside.</summary>
+    public Rgb? TrySamplePresentedColor(double sourceX, double sourceY)
+    {
+        if (_bitmap is null || !double.IsFinite(sourceX) || !double.IsFinite(sourceY) || sourceX < 0 || sourceY < 0)
+        {
+            return null;
+        }
+
+        var cx = (int)Math.Floor(sourceX);
+        var cy = (int)Math.Floor(sourceY);
+        var width = _bitmap.PixelWidth;
+        var height = _bitmap.PixelHeight;
+        if (cx < 0 || cx >= width || cy < 0 || cy >= height)
+        {
+            return null;
+        }
+
+        const int radius = 2;
+        var minX = Math.Max(0, cx - radius);
+        var maxX = Math.Min(width - 1, cx + radius);
+        var minY = Math.Max(0, cy - radius);
+        var maxY = Math.Min(height - 1, cy + radius);
+        var rectW = maxX - minX + 1;
+        var rectH = maxY - minY + 1;
+        var stride = rectW * 4;
+        var buffer = new byte[stride * rectH];
+        _bitmap.CopyPixels(new Int32Rect(minX, minY, rectW, rectH), buffer, stride, 0);
+        return FrameEyedropper.SampleAverage5x5(buffer, rectW, rectH, stride, cx - minX, cy - minY);
+    }
+
+    /// <summary>Handles a frame click at source pixel (<paramref name="sourceX"/>, <paramref name="sourceY"/>) when the eyedropper is active.</summary>
+    public bool HandleFrameClick(double sourceX, double sourceY)
+    {
+        if (!IsEyedropperActive)
+        {
+            return false;
+        }
+
+        var sampled = TrySamplePresentedColor(sourceX, sourceY);
+        if (sampled is not { } rgb)
+        {
+            return false;
+        }
+
+        ColorSampled?.Invoke(rgb);
+        IsEyedropperActive = false;
+        return true;
     }
 
     private void Guard(Action action)

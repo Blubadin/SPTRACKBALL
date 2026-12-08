@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.Win32;
 using Sptb.Desktop.Localization;
+using Sptb.Desktop.MatchSetup;
 using Sptb.Desktop.Mvvm;
 using Sptb.Desktop.Project;
 using Sptb.Desktop.Resources;
@@ -33,7 +34,7 @@ public sealed class WpfFilePicker : IFilePicker
 /// open project (T31: the whole file is checked first) and opens the project's bound videos in the player.
 /// Every shown value comes from <see cref="VideoInfo"/> or the player itself; nothing is guessed (UNKNOWN when the player does not say).
 /// </summary>
-public sealed class ImportPageViewModel : LocalizedObject
+public sealed class ImportPageViewModel : LocalizedObject, IDisposable
 {
     private const int ShortHashLength = 16;
 
@@ -59,22 +60,27 @@ public sealed class ImportPageViewModel : LocalizedObject
     /// created, so a problem shows at once, and again before every open, so DLLs put in place later work without a restart. Null: no check.
     /// </param>
     /// <param name="project">The project the page adds videos to; null: the page only shows the file (no project section).</param>
-    public ImportPageViewModel(IVideoPlayer player, IFilePicker picker, VideoViewModel video, bool simulatedPlayer, Func<Exception?>? libraryCheck = null, ProjectViewModel? project = null)
+    public ImportPageViewModel(IVideoPlayer player, IFilePicker picker, VideoViewModel video, bool simulatedPlayer, Func<Exception?>? libraryCheck = null, ProjectViewModel? project = null, ISavedTeamsStore? savedTeams = null)
     {
         _player = player ?? throw new ArgumentNullException(nameof(player));
         _picker = picker ?? throw new ArgumentNullException(nameof(picker));
         _video = video ?? throw new ArgumentNullException(nameof(video));
         _libraryCheck = libraryCheck;
         Project = project;
-        ShowSimulatedNote = simulatedPlayer;
         ChooseFileCommand = new AsyncRelayCommand(ChooseFileAsync, ShowFailure, () => !IsBusy && Project is not { IsBusy: true });
         CancelCommand = new RelayCommand(_ => _opening?.Cancel(), _ => IsBusy);
         AddToProjectCommand = new AsyncRelayCommand(AddToProjectAsync, ShowFailure, () => CanAdd);
+        ShowSimulatedNote = simulatedPlayer;
         if (project is not null)
         {
+            MatchSetup = new MatchSetupViewModel(project, video, savedTeams);
             project.OpenVideoHandler = OpenBoundVideoAsync;
             project.VideoPageBusy = () => IsBusy;
-            project.PropertyChanged += (_, _) => RefreshAdd();
+            project.PropertyChanged += (_, _) =>
+            {
+                RefreshAdd();
+                OnPropertyChanged(nameof(CanOpenMatchSetup));
+            };
         }
 
         _ = LibraryReady();
@@ -82,6 +88,12 @@ public sealed class ImportPageViewModel : LocalizedObject
 
     /// <summary>Gets the project section of the page, or null when the page has none.</summary>
     public ProjectViewModel? Project { get; }
+
+    /// <summary>Gets the Match Setup view model when a project section exists, or null.</summary>
+    public MatchSetupViewModel? MatchSetup { get; }
+
+    /// <summary>Gets whether the Match Setup sub-tab can be opened (a project is open).</summary>
+    public bool CanOpenMatchSetup => Project is { IsOpen: true };
 
     /// <summary>Gets a value indicating whether the page has a project section.</summary>
     public bool HasProject => Project is not null;
@@ -384,4 +396,7 @@ public sealed class ImportPageViewModel : LocalizedObject
         AddToProjectCommand.RaiseCanExecuteChanged();
         Project?.NotifyVideoPageChanged();
     }
+
+    /// <inheritdoc/>
+    public void Dispose() => MatchSetup?.Dispose();
 }

@@ -7,7 +7,9 @@
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="Visible"/>
     </UserControl.Resources>
-    <ScrollViewer AutomationProperties.AutomationId="Page.Import.Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <TabControl AutomationProperties.AutomationId="Import.Tabs" SelectedIndex="0">
+        <TabItem AutomationProperties.AutomationId="Import.Tab.Video" Header="{loc:Tr Import_Tab_Video}">
+            <ScrollViewer AutomationProperties.AutomationId="Page.Import.Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="32,24" MaxWidth="980" HorizontalAlignment="Left">
             <TextBlock Text="{loc:Tr Import_Title}" Style="{StaticResource TextStyle.Title}"/>
             <TextBlock Text="{loc:Tr Import_Hint}" Style="{StaticResource TextStyle.Secondary}" Margin="0,6,0,16"/>
@@ -100,4 +102,10 @@
             </StackPanel>
         </StackPanel>
     </ScrollViewer>
+        </TabItem>
+        <TabItem AutomationProperties.AutomationId="Import.Tab.MatchSetup" Header="{loc:Tr Import_Tab_MatchSetup}"
+                 IsEnabled="{Binding CanOpenMatchSetup}" Visibility="{Binding HasProject, Converter={StaticResource Visible}}">
+            <pages:MatchSetupView AutomationProperties.AutomationId="Import.MatchSetup" DataContext="{Binding MatchSetup}"/>
+        </TabItem>
+    </TabControl>
 </UserControl>

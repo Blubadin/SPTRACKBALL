@@ -405,4 +405,220 @@
   <data name="Project_Relocated" xml:space="preserve">
     <value>File found again: its ID matches the video in the project.</value>
   </data>
+  <data name="Import_Tab_Video" xml:space="preserve">
+    <value>Video &amp; Project</value>
+  </data>
+  <data name="Import_Tab_MatchSetup" xml:space="preserve">
+    <value>Match Setup</value>
+  </data>
+  <data name="Match_Title" xml:space="preserve">
+    <value>Match setup</value>
+  </data>
+  <data name="Match_Hint" xml:space="preserve">
+    <value>Configure match details, home &amp; away teams, kit colours, player rosters, periods, and attacking directions.</value>
+  </data>
+  <data name="Match_Label_Title" xml:space="preserve">
+    <value>Match title</value>
+  </data>
+  <data name="Match_Label_Date" xml:space="preserve">
+    <value>Date (yyyy-MM-dd)</value>
+  </data>
+  <data name="Match_Label_Competition" xml:space="preserve">
+    <value>Competition</value>
+  </data>
+  <data name="Match_Label_Venue" xml:space="preserve">
+    <value>Venue</value>
+  </data>
+  <data name="Match_Label_PitchLength" xml:space="preserve">
+    <value>Pitch length (m)</value>
+  </data>
+  <data name="Match_Label_PitchWidth" xml:space="preserve">
+    <value>Pitch width (m)</value>
+  </data>
+  <data name="Match_Pitch_UseStandard" xml:space="preserve">
+    <value>Confirm 105 × 68 m</value>
+  </data>
+  <data name="Match_Pitch_Assumed" xml:space="preserve">
+    <value>Pitch size: assumed 105 × 68 m (empty = UNKNOWN)</value>
+  </data>
+  <data name="Match_Pitch_Confirmed" xml:space="preserve">
+    <value>Pitch size: confirmed {0} × {1} m</value>
+  </data>
+  <data name="Match_Save" xml:space="preserve">
+    <value>Save match setup</value>
+  </data>
+  <data name="Match_Saved" xml:space="preserve">
+    <value>Match setup saved to project.</value>
+  </data>
+  <data name="Match_NeedsProject" xml:space="preserve">
+    <value>Open or create a project first to set up a match.</value>
+  </data>
+  <data name="Match_SavedTeams_Title" xml:space="preserve">
+    <value>Saved teams library</value>
+  </data>
+  <data name="Match_SavedTeams_LoadHome" xml:space="preserve">
+    <value>Load → Home</value>
+  </data>
+  <data name="Match_SavedTeams_LoadAway" xml:space="preserve">
+    <value>Load → Away</value>
+  </data>
+  <data name="Match_SavedTeams_Delete" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="Match_Team_Home" xml:space="preserve">
+    <value>Home team</value>
+  </data>
+  <data name="Match_Team_Away" xml:space="preserve">
+    <value>Away team</value>
+  </data>
+  <data name="Match_Team_Name" xml:space="preserve">
+    <value>Team name</value>
+  </data>
+  <data name="Match_Team_ShortName" xml:space="preserve">
+    <value>Short name</value>
+  </data>
+  <data name="Match_Team_KitPrimary" xml:space="preserve">
+    <value>Primary kit</value>
+  </data>
+  <data name="Match_Team_KitSecondary" xml:space="preserve">
+    <value>Secondary kit</value>
+  </data>
+  <data name="Match_Team_KitGoalkeeper" xml:space="preserve">
+    <value>Goalkeeper kit</value>
+  </data>
+  <data name="Match_Team_PickColor" xml:space="preserve">
+    <value>Pick</value>
+  </data>
+  <data name="Match_Team_Eyedrop" xml:space="preserve">
+    <value>Eyedrop</value>
+  </data>
+  <data name="Match_Team_ClearColor" xml:space="preserve">
+    <value>Clear</value>
+  </data>
+  <data name="Match_Team_ColorUnknown" xml:space="preserve">
+    <value>UNKNOWN</value>
+  </data>
+  <data name="Match_Team_SaveLibrary" xml:space="preserve">
+    <value>Save team for reuse</value>
+  </data>
+  <data name="Match_Team_SavedToLibrary" xml:space="preserve">
+    <value>Saved team '{0}' to library.</value>
+  </data>
+  <data name="Match_Players_Title" xml:space="preserve">
+    <value>Players</value>
+  </data>
+  <data name="Match_Players_Add" xml:space="preserve">
+    <value>Add player</value>
+  </data>
+  <data name="Match_Players_Name" xml:space="preserve">
+    <value>Player name</value>
+  </data>
+  <data name="Match_Players_Shirt" xml:space="preserve">
+    <value>No.</value>
+  </data>
+  <data name="Match_Players_Position" xml:space="preserve">
+    <value>Pos.</value>
+  </data>
+  <data name="Match_Players_Remove" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="Match_Players_DuplicateShirt" xml:space="preserve">
+    <value>Warning: duplicate jersey number(s) in this team ({0}).</value>
+  </data>
+  <data name="Match_Periods_Title" xml:space="preserve">
+    <value>Periods &amp; attacking directions</value>
+  </data>
+  <data name="Match_Periods_Add" xml:space="preserve">
+    <value>Add period</value>
+  </data>
+  <data name="Match_Period_Label" xml:space="preserve">
+    <value>Period {0}</value>
+  </data>
+  <data name="Match_Period_Video" xml:space="preserve">
+    <value>Video</value>
+  </data>
+  <data name="Match_Period_StartFrame" xml:space="preserve">
+    <value>Start frame</value>
+  </data>
+  <data name="Match_Period_EndFrame" xml:space="preserve">
+    <value>End frame</value>
+  </data>
+  <data name="Match_Period_HomeDir" xml:space="preserve">
+    <value>Home attacks</value>
+  </data>
+  <data name="Match_Period_AwayDir" xml:space="preserve">
+    <value>Away attacks</value>
+  </data>
+  <data name="Match_Period_RangeHint" xml:space="preserve">
+    <value>Valid frames: 0–{0} ({1} frames)</value>
+  </data>
+  <data name="Match_Period_NoVideo" xml:space="preserve">
+    <value>Add a video to the project first.</value>
+  </data>
+  <data name="Match_Dir_Unknown" xml:space="preserve">
+    <value>UNKNOWN</value>
+  </data>
+  <data name="Match_Dir_TowardG2" xml:space="preserve">
+    <value>Toward G2</value>
+  </data>
+  <data name="Match_Dir_TowardG1" xml:space="preserve">
+    <value>Toward G1</value>
+  </data>
+  <data name="Match_ColorPicker_Title" xml:space="preserve">
+    <value>Colour picker ({0})</value>
+  </data>
+  <data name="Match_ColorPicker_Close" xml:space="preserve">
+    <value>Done</value>
+  </data>
+  <data name="Match_Eyedropper_Hint" xml:space="preserve">
+    <value>Click on the video frame below to sample a 5×5 average RGB colour.</value>
+  </data>
+  <data name="Match_Eyedropper_Cancel" xml:space="preserve">
+    <value>Cancel eyedropper</value>
+  </data>
+  <data name="Match_Eyedropper_VideoTitle" xml:space="preserve">
+    <value>Video preview (click frame when eyedropper is active)</value>
+  </data>
+  <data name="Color_Hex" xml:space="preserve">
+    <value>Hex</value>
+  </data>
+  <data name="Color_Red" xml:space="preserve">
+    <value>R</value>
+  </data>
+  <data name="Color_Green" xml:space="preserve">
+    <value>G</value>
+  </data>
+  <data name="Color_Blue" xml:space="preserve">
+    <value>B</value>
+  </data>
+  <data name="Match_Error_TitleRequired" xml:space="preserve">
+    <value>Match title is required.</value>
+  </data>
+  <data name="Match_Error_DateFormat" xml:space="preserve">
+    <value>Date must be yyyy-MM-dd (or leave empty for UNKNOWN).</value>
+  </data>
+  <data name="Match_Error_PitchDimensions" xml:space="preserve">
+    <value>Pitch length and width must both be positive numbers, or both left empty for UNKNOWN.</value>
+  </data>
+  <data name="Match_Error_TeamRequired" xml:space="preserve">
+    <value>Both home and away teams require a name and short name.</value>
+  </data>
+  <data name="Match_Error_PlayerNameRequired" xml:space="preserve">
+    <value>Every player row must have a name.</value>
+  </data>
+  <data name="Match_Error_PlayerShirtInvalid" xml:space="preserve">
+    <value>Player jersey number must be a non-negative integer (or empty).</value>
+  </data>
+  <data name="Match_Error_PeriodVideoRequired" xml:space="preserve">
+    <value>Every period must select a video bound to the project.</value>
+  </data>
+  <data name="Match_Error_PeriodFrameRange" xml:space="preserve">
+    <value>Period {0} frames must be integers within 0–{1} with end ≥ start (or empty for UNKNOWN).</value>
+  </data>
+  <data name="Match_Error_SaveFailed" xml:space="preserve">
+    <value>Could not save match setup.</value>
+  </data>
+  <data name="Match_Error_LoadFailed" xml:space="preserve">
+    <value>Could not load match setup.</value>
+  </data>
 </root>

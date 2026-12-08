@@ -1,0 +1,121 @@
+<UserControl x:Class="Sptb.Desktop.Pages.TeamEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:Sptb.Desktop.Localization">
+    <!-- Reusable team editor card for Home and Away teams (T07). DataContext: TeamEditorViewModel. -->
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="Visible"/>
+    </UserControl.Resources>
+    <Border Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
+            CornerRadius="{DynamicResource Radius.Card}" Padding="14,12">
+        <StackPanel>
+            <DockPanel Margin="0,0,0,10">
+                <TextBlock Text="{Binding HeaderText}" FontSize="{DynamicResource Font.Size.Subtitle}" FontWeight="{DynamicResource Font.Weight.SemiBold}" VerticalAlignment="Center"/>
+                <Button DockPanel.Dock="Right" AutomationProperties.AutomationId="{Binding SaveLibraryId}"
+                        Content="{loc:Tr Match_Team_SaveLibrary}" Command="{Binding SaveToLibraryCommand}" HorizontalAlignment="Right"/>
+            </DockPanel>
+
+            <Grid Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="{loc:Tr Match_Team_Name}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center"/>
+                <TextBox Grid.Row="0" Grid.Column="1" AutomationProperties.AutomationId="{Binding NameId}" AutomationProperties.Name="{loc:Tr Match_Team_Name}"
+                         Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"/>
+
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="{loc:Tr Match_Team_ShortName}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center"/>
+                <TextBox Grid.Row="1" Grid.Column="1" AutomationProperties.AutomationId="{Binding ShortNameId}" AutomationProperties.Name="{loc:Tr Match_Team_ShortName}"
+                         Text="{Binding ShortName, UpdateSourceTrigger=PropertyChanged}" MaxWidth="140" HorizontalAlignment="Left"/>
+            </Grid>
+
+            <!-- Kit colours -->
+            <Grid Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- Primary -->
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="{loc:Tr Match_Team_KitPrimary}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center"/>
+                <Border Grid.Row="0" Grid.Column="1" Width="32" MinHeight="24" Background="{Binding KitPrimaryBrush}"
+                        BorderBrush="{DynamicResource Border.Control}" BorderThickness="1" CornerRadius="{DynamicResource Radius.Control}" Margin="0,2,8,2"/>
+                <WrapPanel Grid.Row="0" Grid.Column="2" VerticalAlignment="Center" Margin="0,2">
+                    <TextBlock Text="{Binding KitPrimaryHex}" FontFamily="{DynamicResource Font.Family.Mono}" Style="{StaticResource TextStyle.Value}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <Button AutomationProperties.AutomationId="{Binding PrimaryPickId}" Content="{loc:Tr Match_Team_PickColor}" Command="{Binding PickPrimaryCommand}" Margin="0,0,4,0"/>
+                    <Button AutomationProperties.AutomationId="{Binding PrimaryEyedropId}" Content="{loc:Tr Match_Team_Eyedrop}" Command="{Binding EyedropPrimaryCommand}"/>
+                </WrapPanel>
+
+                <!-- Secondary -->
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="{loc:Tr Match_Team_KitSecondary}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center"/>
+                <Border Grid.Row="1" Grid.Column="1" Width="32" MinHeight="24" Background="{Binding KitSecondaryBrush}"
+                        BorderBrush="{DynamicResource Border.Control}" BorderThickness="1" CornerRadius="{DynamicResource Radius.Control}" Margin="0,2,8,2"/>
+                <WrapPanel Grid.Row="1" Grid.Column="2" VerticalAlignment="Center" Margin="0,2">
+                    <TextBlock Text="{Binding KitSecondaryText}" FontFamily="{DynamicResource Font.Family.Mono}" Style="{StaticResource TextStyle.Value}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <Button AutomationProperties.AutomationId="{Binding SecondaryPickId}" Content="{loc:Tr Match_Team_PickColor}" Command="{Binding PickSecondaryCommand}" Margin="0,0,4,0"/>
+                    <Button AutomationProperties.AutomationId="{Binding SecondaryEyedropId}" Content="{loc:Tr Match_Team_Eyedrop}" Command="{Binding EyedropSecondaryCommand}" Margin="0,0,4,0"/>
+                    <Button AutomationProperties.AutomationId="{Binding SecondaryClearId}" Content="{loc:Tr Match_Team_ClearColor}" Command="{Binding ClearSecondaryCommand}"
+                            Visibility="{Binding HasKitSecondary, Converter={StaticResource Visible}}"/>
+                </WrapPanel>
+
+                <!-- Goalkeeper -->
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="{loc:Tr Match_Team_KitGoalkeeper}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center"/>
+                <Border Grid.Row="2" Grid.Column="1" Width="32" MinHeight="24" Background="{Binding GoalkeeperKitBrush}"
+                        BorderBrush="{DynamicResource Border.Control}" BorderThickness="1" CornerRadius="{DynamicResource Radius.Control}" Margin="0,2,8,2"/>
+                <WrapPanel Grid.Row="2" Grid.Column="2" VerticalAlignment="Center" Margin="0,2">
+                    <TextBlock Text="{Binding GoalkeeperKitText}" FontFamily="{DynamicResource Font.Family.Mono}" Style="{StaticResource TextStyle.Value}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <Button AutomationProperties.AutomationId="{Binding GkPickId}" Content="{loc:Tr Match_Team_PickColor}" Command="{Binding PickGoalkeeperCommand}" Margin="0,0,4,0"/>
+                    <Button AutomationProperties.AutomationId="{Binding GkEyedropId}" Content="{loc:Tr Match_Team_Eyedrop}" Command="{Binding EyedropGoalkeeperCommand}" Margin="0,0,4,0"/>
+                    <Button AutomationProperties.AutomationId="{Binding GkClearId}" Content="{loc:Tr Match_Team_ClearColor}" Command="{Binding ClearGoalkeeperCommand}"
+                            Visibility="{Binding HasGoalkeeperKit, Converter={StaticResource Visible}}"/>
+                </WrapPanel>
+            </Grid>
+
+            <!-- Players roster -->
+            <DockPanel Margin="0,4,0,6">
+                <TextBlock Text="{loc:Tr Match_Players_Title}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center"/>
+                <Button DockPanel.Dock="Right" AutomationProperties.AutomationId="{Binding AddPlayerId}"
+                        Content="{loc:Tr Match_Players_Add}" Command="{Binding AddPlayerCommand}" HorizontalAlignment="Right"/>
+            </DockPanel>
+
+            <Border Background="{DynamicResource Status.Warning.Surface}" BorderBrush="{DynamicResource Status.Warning}" BorderThickness="1"
+                    CornerRadius="{DynamicResource Radius.Control}" Padding="8,6" Margin="0,0,0,6"
+                    Visibility="{Binding HasDuplicateShirtWarning, Converter={StaticResource Visible}}">
+                <TextBlock AutomationProperties.AutomationId="{Binding DuplicateWarnId}" Text="{Binding DuplicateShirtWarningText}"
+                           Foreground="{DynamicResource Status.Warning}" Style="{StaticResource TextStyle.Body}"/>
+            </Border>
+
+            <ItemsControl AutomationProperties.AutomationId="{Binding PlayersListId}" ItemsSource="{Binding Players}" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Grid Margin="0,0,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="64"/>
+                                <ColumnDefinition Width="72"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Grid.Column="0" AutomationProperties.AutomationId="{Binding NameId}" AutomationProperties.Name="{loc:Tr Match_Players_Name}"
+                                     ToolTip="{loc:Tr Match_Players_Name}" Text="{Binding DisplayName, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,4,0"/>
+                            <TextBox Grid.Column="1" AutomationProperties.AutomationId="{Binding ShirtId}" AutomationProperties.Name="{loc:Tr Match_Players_Shirt}"
+                                     ToolTip="{loc:Tr Match_Players_Shirt}" Text="{Binding ShirtNumberText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,4,0"/>
+                            <TextBox Grid.Column="2" AutomationProperties.AutomationId="{Binding PositionId}" AutomationProperties.Name="{loc:Tr Match_Players_Position}"
+                                     ToolTip="{loc:Tr Match_Players_Position}" Text="{Binding PositionText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,4,0"/>
+                            <Button Grid.Column="3" AutomationProperties.AutomationId="{Binding RemoveId}" Content="{loc:Tr Match_Players_Remove}" Command="{Binding RemoveCommand}"/>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </Border>
+</UserControl>

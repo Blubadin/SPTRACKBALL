@@ -135,8 +135,15 @@ internal sealed class Row
     public DateTimeOffset Time(string column) => DateTimeOffset.Parse(Str(column), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
 
     public TEnum Enum<TEnum>(string column)
-        where TEnum : struct, Enum =>
-        System.Enum.TryParse<TEnum>(Str(column), ignoreCase: false, out var value) && System.Enum.IsDefined(value) && !Str(column).Any(char.IsDigit) ? value : throw Corrupt(column);
+        where TEnum : struct, Enum
+    {
+        var text = Str(column);
+        return System.Enum.TryParse<TEnum>(text, ignoreCase: false, out var value)
+            && System.Enum.IsDefined(value)
+            && string.Equals(text, value.ToString(), StringComparison.Ordinal)
+            ? value
+            : throw Corrupt(column);
+    }
 
     /// <summary>Reads the pair <paramref name="column"/> / <c>column_unk</c>.</summary>
     public Known<T> Known<T>(string column, Func<string, T> read, string? unkColumn = null)

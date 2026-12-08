@@ -1,0 +1,65 @@
+<UserControl x:Class="Sptb.Desktop.Controls.ColorPickerControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:Sptb.Desktop.Localization">
+    <!-- Custom HSV/RGB/Hex colour picker (T07, no external packages). Colours via theme tokens / code-behind WriteableBitmap only. -->
+    <StackPanel Orientation="Horizontal">
+        <Border BorderBrush="{DynamicResource Border.Control}" BorderThickness="1" CornerRadius="{DynamicResource Radius.Control}" Margin="0,0,8,0">
+            <Grid Width="160" Height="160" ClipToBounds="True">
+                <Image x:Name="SvImage" AutomationProperties.AutomationId="Color.SvImage" Width="160" Height="160" Stretch="Fill"
+                       MouseLeftButtonDown="OnSvMouseDown" MouseMove="OnSvMouseMove" MouseLeftButtonUp="OnSvMouseUp"/>
+                <Canvas IsHitTestVisible="False">
+                    <Ellipse x:Name="SvIndicator" Width="10" Height="10" Stroke="{DynamicResource Text.OnVideo}" StrokeThickness="1.5"/>
+                </Canvas>
+            </Grid>
+        </Border>
+
+        <Border BorderBrush="{DynamicResource Border.Control}" BorderThickness="1" CornerRadius="{DynamicResource Radius.Control}" Margin="0,0,12,0">
+            <Grid Width="20" Height="160" ClipToBounds="True">
+                <Image x:Name="HueImage" AutomationProperties.AutomationId="Color.HueImage" Width="20" Height="160" Stretch="Fill"
+                       MouseLeftButtonDown="OnHueMouseDown" MouseMove="OnHueMouseMove" MouseLeftButtonUp="OnHueMouseUp"/>
+                <Canvas IsHitTestVisible="False">
+                    <Rectangle x:Name="HueIndicator" Width="20" Height="4" Stroke="{DynamicResource Text.OnVideo}" StrokeThickness="1.5"/>
+                </Canvas>
+            </Grid>
+        </Border>
+
+        <StackPanel MinWidth="136">
+            <Border x:Name="PreviewSwatch" Width="48" Height="48" CornerRadius="{DynamicResource Radius.Control}"
+                    BorderBrush="{DynamicResource Border.Control}" BorderThickness="1" HorizontalAlignment="Left" Margin="0,0,0,8"/>
+
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="84"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="{loc:Tr Color_Hex}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center" Margin="0,0,8,4"/>
+                <TextBox Grid.Row="0" Grid.Column="1" x:Name="HexBox" AutomationProperties.AutomationId="Color.HexInput"
+                         AutomationProperties.Name="{loc:Tr Color_Hex}" FontFamily="{DynamicResource Font.Family.Mono}"
+                         Margin="0,0,0,4" LostFocus="OnHexLostFocus" KeyDown="OnInputKeyDown"/>
+
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="{loc:Tr Color_Red}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center" Margin="0,0,8,4"/>
+                <TextBox Grid.Row="1" Grid.Column="1" x:Name="RedBox" AutomationProperties.AutomationId="Color.RedInput"
+                         AutomationProperties.Name="{loc:Tr Color_Red}" FontFamily="{DynamicResource Font.Family.Mono}"
+                         Margin="0,0,0,4" LostFocus="OnChannelLostFocus" KeyDown="OnInputKeyDown"/>
+
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="{loc:Tr Color_Green}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center" Margin="0,0,8,4"/>
+                <TextBox Grid.Row="2" Grid.Column="1" x:Name="GreenBox" AutomationProperties.AutomationId="Color.GreenInput"
+                         AutomationProperties.Name="{loc:Tr Color_Green}" FontFamily="{DynamicResource Font.Family.Mono}"
+                         Margin="0,0,0,4" LostFocus="OnChannelLostFocus" KeyDown="OnInputKeyDown"/>
+
+                <TextBlock Grid.Row="3" Grid.Column="0" Text="{loc:Tr Color_Blue}" Style="{StaticResource TextStyle.Label}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <TextBox Grid.Row="3" Grid.Column="1" x:Name="BlueBox" AutomationProperties.AutomationId="Color.BlueInput"
+                         AutomationProperties.Name="{loc:Tr Color_Blue}" FontFamily="{DynamicResource Font.Family.Mono}"
+                         LostFocus="OnChannelLostFocus" KeyDown="OnInputKeyDown"/>
+            </Grid>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

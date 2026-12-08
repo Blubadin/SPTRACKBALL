@@ -186,9 +186,6 @@ public static class Strings
     /// <summary>Key of "Task T16 fills this page: click at least 4 known points on the pitch, check the error and see the 2D mini-map.".</summary>
     public const string PageCalibrateBody = "Page_Calibrate_Body";
 
-    /// <summary>Key of "Task T18 draws boxes, IDs and the ball path over the video here and lets you merge or split IDs.".</summary>
-    public const string PageReviewBody = "Page_Review_Body";
-
     /// <summary>Key of "Tasks T20–T22 and T27 fill this page: overview, shot map, passing network, heatmaps, team shape and physical data.".</summary>
     public const string PageAnalyzeBody = "Page_Analyze_Body";
 
@@ -721,4 +718,73 @@ public static class Strings
     public const string TimelineCtxPlayer = "Timeline_Ctx_Player";
     public const string TimelineCtxOutcome = "Timeline_Ctx_Outcome";
     public const string TimelineCtxDelete = "Timeline_Ctx_Delete";
+
+    // --- T15-UI Review Tracks Page ---
+    public const string ReviewTitle = "Review_Title";
+    public const string ReviewSectionVideo = "Review_Section_Video";
+    public const string ReviewOverlayToggle = "Review_OverlayToggle";
+    public const string ReviewOverlayStatusCount = "Review_OverlayStatus_Count";
+    public const string ReviewOverlayStatusHidden = "Review_OverlayStatus_Hidden";
+    public const string ReviewOverlayStatusNoVideo = "Review_OverlayStatus_NoVideo";
+    public const string ReviewOverlayStatusNoTracks = "Review_OverlayStatus_NoTracks";
+    public const string ReviewLabelVideo = "Review_Label_Video";
+    public const string ReviewNoVideos = "Review_NoVideos";
+    public const string ReviewOpenVideo = "Review_OpenVideo";
+    public const string ReviewVfrWarning = "Review_VfrWarning";
+    public const string ReviewSectionOptions = "Review_Section_Options";
+    public const string ReviewLabelDevice = "Review_Label_Device";
+    public const string ReviewDeviceDirectMl = "Review_Device_DirectMl";
+    public const string ReviewDeviceCpu = "Review_Device_Cpu";
+    public const string ReviewLabelFrameRange = "Review_Label_FrameRange";
+    public const string ReviewRangeFull = "Review_Range_Full";
+    public const string ReviewRangeCustom = "Review_Range_Custom";
+    public const string ReviewRangeStart = "Review_Range_Start";
+    public const string ReviewRangeEnd = "Review_Range_End";
+    public const string ReviewTeamsConfigured = "Review_Teams_Configured";
+    public const string ReviewTeamsDisabled = "Review_Teams_Disabled";
+    public const string ReviewRun = "Review_Run";
+    public const string ReviewResume = "Review_Resume";
+    public const string ReviewCancel = "Review_Cancel";
+    public const string ReviewOpenLog = "Review_OpenLog";
+    public const string ReviewStageIdle = "Review_Stage_Idle";
+    public const string ReviewStageVerifying = "Review_Stage_Verifying";
+    public const string ReviewStageHash = "Review_Stage_Hash";
+    public const string ReviewStageIndex = "Review_Stage_Index";
+    public const string ReviewStageDetect = "Review_Stage_Detect";
+    public const string ReviewStageTrack = "Review_Stage_Track";
+    public const string ReviewStageTeam = "Review_Stage_Team";
+    public const string ReviewStageWrite = "Review_Stage_Write";
+    public const string ReviewStageImporting = "Review_Stage_Importing";
+    public const string ReviewStageStepsFormat = "Review_Stage_StepsFormat";
+    public const string ReviewProgressFrames = "Review_Progress_Frames";
+    public const string ReviewProgressFramesFps = "Review_Progress_FramesFps";
+    public const string ReviewProgressBytes = "Review_Progress_Bytes";
+    public const string ReviewEtaUnknown = "Review_Eta_Unknown";
+    public const string ReviewEtaValue = "Review_Eta_Value";
+    public const string ReviewStatusCompleted = "Review_Status_Completed";
+    public const string ReviewStatusCancelledImported = "Review_Status_CancelledImported";
+    public const string ReviewStatusCancelledNotImported = "Review_Status_CancelledNotImported";
+    public const string ReviewWarningProviderFallback = "Review_Warning_ProviderFallback";
+    public const string ReviewWarningProtocolErrors = "Review_Warning_ProtocolErrors";
+    public const string ReviewErrorRangeInvalid = "Review_Error_RangeInvalid";
+    public const string ReviewErrorStalled = "Review_Error_Stalled";
+    public const string ReviewErrorCancelTimeout = "Review_Error_CancelTimeout";
+    public const string ReviewErrorCrashed = "Review_Error_Crashed";
+    public const string ReviewErrorUsage = "Review_Error_Usage";
+    public const string ReviewErrorFailed = "Review_Error_Failed";
+    public const string ReviewErrorHost = "Review_Error_Host";
+    public const string ReviewErrorImportRejected = "Review_Error_ImportRejected";
+    public const string ReviewErrorVideoVerify = "Review_Error_VideoVerify";
+    public const string ReviewErrorOpenLog = "Review_Error_OpenLog";
+    public const string ReviewStCvCoverage = "Review_St_CvCoverage";
+    public const string ReviewStCvVideoMismatch = "Review_St_CvVideoMismatch";
+    public const string ReviewStCvFrameCount = "Review_St_CvFrameCount";
+    public const string ReviewStCvManifest = "Review_St_CvManifest";
+    public const string ReviewStCvContract = "Review_St_CvContract";
+    public const string ReviewStCvStatus = "Review_St_CvStatus";
+    public const string ReviewStCvPart = "Review_St_CvPart";
+    public const string ReviewStVideoNotBound = "Review_St_VideoNotBound";
+    public const string ReviewNoteT18 = "Review_Note_T18";
+    public const string ReviewCloseConfirmTitle = "Review_CloseConfirm_Title";
+    public const string ReviewCloseConfirmBody = "Review_CloseConfirm_Body";
 }

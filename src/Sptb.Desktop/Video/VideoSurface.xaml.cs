@@ -152,7 +152,12 @@ public partial class VideoSurface : UserControl
         {
             var (left, top) = map.SourceToControl(box.X, box.Y);
             var (right, bottom) = map.SourceToControl(box.X + box.Width, box.Y + box.Height);
-            var colour = box.Kind == OverlayKind.TeamA ? "Overlay.TeamA" : "Overlay.TeamB";
+            var colour = box.Kind switch
+            {
+                OverlayKind.TeamA => "Overlay.TeamA",
+                OverlayKind.TeamB => "Overlay.TeamB",
+                _ => "Overlay.Unknown",
+            };
             var rectangle = new Rectangle { Width = right - left, Height = bottom - top, SnapsToDevicePixels = true };
             rectangle.SetResourceReference(Shape.StrokeProperty, colour);
             rectangle.SetResourceReference(Shape.StrokeThicknessProperty, "Overlay.StrokeThickness");
@@ -160,13 +165,22 @@ public partial class VideoSurface : UserControl
             Canvas.SetTop(rectangle, top);
             OverlayCanvas.Children.Add(rectangle);
 
-            var label = new TextBlock { Text = Loc.Instance[box.Kind == OverlayKind.TeamA ? Strings.VideoOverlayTeamA : Strings.VideoOverlayTeamB] };
-            label.SetResourceReference(TextBlock.ForegroundProperty, colour);
-            label.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Family.Ui");
-            label.SetResourceReference(TextBlock.FontSizeProperty, "Font.Size.Caption");
-            Canvas.SetLeft(label, left);
-            Canvas.SetTop(label, Math.Max(0, top - 18));
-            OverlayCanvas.Children.Add(label);
+            var labelText = box.Label ?? box.Kind switch
+            {
+                OverlayKind.TeamA => Loc.Instance[Strings.VideoOverlayTeamA],
+                OverlayKind.TeamB => Loc.Instance[Strings.VideoOverlayTeamB],
+                _ => string.Empty,
+            };
+            if (!string.IsNullOrEmpty(labelText))
+            {
+                var label = new TextBlock { Text = labelText };
+                label.SetResourceReference(TextBlock.ForegroundProperty, colour);
+                label.SetResourceReference(TextBlock.FontFamilyProperty, "Font.Family.Ui");
+                label.SetResourceReference(TextBlock.FontSizeProperty, "Font.Size.Caption");
+                Canvas.SetLeft(label, left);
+                Canvas.SetTop(label, Math.Max(0, top - 18));
+                OverlayCanvas.Children.Add(label);
+            }
         }
     }
 }

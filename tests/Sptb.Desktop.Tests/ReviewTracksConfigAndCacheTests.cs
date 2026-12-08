@@ -1,0 +1,296 @@
+using System.Reflection;
+using System.Text.Json;
+using Sptb.CvHost;
+using Sptb.Desktop.Review;
+using Sptb.Desktop.Video;
+using Sptb.Domain;
+using Sptb.Storage;
+using Xunit;
+using DomainMatch = Sptb.Domain.Match;
+
+namespace Sptb.Desktop.Tests;
+
+public sealed class ReviewTracksConfigAndCacheTests : IDisposable
+{
+    private static readonly string VideoHex = new('a', 64);
+    private static readonly string PtsHex = new('b', 64);
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "sptb-t15ui-cfg-" + Guid.NewGuid().ToString("N"));
+
+    public ReviewTracksConfigAndCacheTests()
+    {
+        Directory.CreateDirectory(_dir);
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(_dir, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    internal static VerifiedVideo MakeVerified(string? hex = null, long frames = 1500, bool cfr = true, long? decoded = 1500, int width = 1280, int height = 720)
+    {
+        var ctor = typeof(VerifiedVideo).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single(c => c.GetParameters().Length == 12);
+        return (VerifiedVideo)ctor.Invoke(
+        [
+            VideoId.Parse(hex ?? VideoHex),
+            width,
+            height,
+            frames,
+            PtsHex,
+            1,
+            12800,
+            25,
+            1,
+            cfr,
+            TimeSpan.FromSeconds(frames / 25.0).Ticks,
+            decoded is { } d ? Known.Of(d) : Known.Unknown<long>(UnknownReason.NotObserved),
+        ]);
+    }
+
+    private sealed class FakeTrackSource : ITrackOverlaySource
+    {
+        public IReadOnlyList<Track> Tracks { get; init; } = [];
+        public IReadOnlyList<Sptb.Domain.CvRun> CvRuns { get; init; } = [];
+        public IReadOnlyList<DomainMatch> Matches { get; init; } = [];
+        public Dictionary<Guid, IReadOnlyList<TrackPoint>> PointsByTrack { get; } = [];
+
+        public IReadOnlyList<Track> ListTracks(VideoId videoId) => Tracks;
+        public IReadOnlyList<Sptb.Domain.CvRun> ListCvRuns(VideoId videoId) => CvRuns;
+        public IReadOnlyList<DomainMatch> ListMatches() => Matches;
+        public IReadOnlyList<TrackPoint> ListTrackPoints(Guid trackId) =>
+            PointsByTrack.TryGetValue(trackId, out var list) ? list : [];
+    }
+
+    [Fact]
+    public void Config_factory_maps_match_kit_colours_and_keeps_contract_defaults()
+    {
+        using var store = ProjectStore.Create(Path.Combine(_dir, "match.sptb"));
+        var homeId = Guid.NewGuid();
+        var awayId = Guid.NewGuid();
+        var home = new Team
+        {
+            Id = homeId,
+            Name = "Home FC",
+            ShortName = "HOM",
+            KitPrimary = new Rgb(220, 30, 40),
+            KitSecondary = Known.Unknown<Rgb>(UnknownReason.NotTagged),
+            GoalkeeperKit = Known.Of(new Rgb(10, 200, 30)),
+            IsSavedForReuse = false,
+        };
+        var away = new Team
+        {
+            Id = awayId,
+            Name = "Away Utd",
+            ShortName = "AWY",
+            KitPrimary = new Rgb(20, 80, 230),
+            KitSecondary = Known.Unknown<Rgb>(UnknownReason.NotTagged),
+            GoalkeeperKit = Known.Unknown<Rgb>(UnknownReason.NotTagged),
+            IsSavedForReuse = false,
+        };
+        var match = new DomainMatch
+        {
+            Id = Guid.NewGuid(),
+            Title = "League Match 1",
+            Date = Known.Unknown<DateOnly>(UnknownReason.NotTagged),
+            Competition = Known.Unknown<string>(UnknownReason.NotTagged),
+            Venue = Known.Unknown<string>(UnknownReason.NotTagged),
+            PitchLength = Known.Of(102.5),
+            PitchWidth = Known.Of(66.0),
+            HomeTeamId = homeId,
+            AwayTeamId = awayId,
+        };
+        store.SaveTeam(home, "test");
+        store.SaveTeam(away, "test");
+        store.SaveMatch(match, "test");
+
+        var ctx = ReviewTracksConfigFactory.ReadMatchContext(store);
+        var built = ReviewTracksConfigFactory.Build(MakeVerified(frames: 1500), ctx, new CvFrameRange(100, 500));
+
+        Assert.Equal(Known.Of(homeId), built.TeamMapping.TeamA);
+        Assert.Equal(Known.Of(awayId), built.TeamMapping.TeamB);
+
+        using var doc = JsonDocument.Parse(built.ConfigJson);
+        var root = doc.RootElement;
+        Assert.Equal("cv-io-v1", root.GetProperty("contract").GetString());
+        Assert.Equal("yolox-m", root.GetProperty("detector").GetProperty("model").GetString());
+        Assert.Equal("bytetrack", root.GetProperty("tracker").GetProperty("name").GetString());
+        Assert.Equal(500, root.GetProperty("checkpoint_every").GetInt32());
+        Assert.Equal(100, root.GetProperty("frames").GetProperty("start").GetInt32());
+        Assert.Equal(500, root.GetProperty("frames").GetProperty("end").GetInt32());
+
+        var team = root.GetProperty("team");
+        Assert.True(team.GetProperty("enabled").GetBoolean());
+        var refs = team.GetProperty("references");
+        Assert.Equal([220, 30, 40], refs.GetProperty("a").GetProperty("kit").EnumerateArray().Select(e => e.GetInt32()));
+        Assert.Equal([10, 200, 30], refs.GetProperty("a").GetProperty("goalkeeper").EnumerateArray().Select(e => e.GetInt32()));
+        Assert.Equal([20, 80, 230], refs.GetProperty("b").GetProperty("kit").EnumerateArray().Select(e => e.GetInt32()));
+        Assert.Equal(JsonValueKind.Null, refs.GetProperty("b").GetProperty("goalkeeper").ValueKind);
+
+        var pitch = root.GetProperty("camera").GetProperty("pitch");
+        Assert.Equal(102.5, pitch.GetProperty("length_m").GetDouble());
+        Assert.Equal(66.0, pitch.GetProperty("width_m").GetDouble());
+        Assert.Equal("confirmed", pitch.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public void Config_factory_disables_team_detection_when_only_placeholder_or_no_match_exists()
+    {
+        using var store = ProjectStore.Create(Path.Combine(_dir, "nomatch.sptb"));
+        var ctx = ReviewTracksConfigFactory.ReadMatchContext(store);
+        var built = ReviewTracksConfigFactory.Build(MakeVerified(frames: 60), ctx);
+
+        Assert.False(built.TeamMapping.TeamA.IsKnown);
+        Assert.False(built.TeamMapping.TeamB.IsKnown);
+
+        using var doc = JsonDocument.Parse(built.ConfigJson);
+        Assert.False(doc.RootElement.GetProperty("team").GetProperty("enabled").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("team").GetProperty("references").ValueKind);
+        Assert.Equal("assumed", doc.RootElement.GetProperty("camera").GetProperty("pitch").GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public void Config_factory_refuses_vfr_video_with_cv_vfr_code()
+    {
+        using var store = ProjectStore.Create(Path.Combine(_dir, "vfr.sptb"));
+        var ctx = ReviewTracksConfigFactory.ReadMatchContext(store);
+        var ex = Assert.Throws<CvHostException>(() => ReviewTracksConfigFactory.Build(MakeVerified(frames: 60, cfr: false), ctx));
+        Assert.Equal(CvHostErrorCodes.VfrNotSupported, ex.Code);
+    }
+
+    [Fact]
+    public async Task Track_overlay_cache_reads_off_calling_thread_maps_team_colours_and_evicts_lru_windows()
+    {
+        var videoId = VideoId.Parse(VideoHex);
+        var runId = Guid.NewGuid();
+        var teamAId = Guid.NewGuid();
+        var teamBId = Guid.NewGuid();
+        var trackAId = Guid.NewGuid();
+        var trackBId = Guid.NewGuid();
+        var trackUnkId = Guid.NewGuid();
+
+        var source = new FakeTrackSource
+        {
+            CvRuns =
+            [
+                new Sptb.Domain.CvRun
+                {
+                    Id = runId,
+                    VideoId = videoId,
+                    ManifestJson = "{}",
+                    ContractVersion = "cv-io-v1",
+                    ImportedAt = DateTimeOffset.UtcNow,
+                    Status = CvRunStatus.Completed,
+                    FramesDone = new FrameSpan(0, 99),
+                    TeamA = Known.Of(teamAId),
+                    TeamB = Known.Of(teamBId),
+                },
+            ],
+            Tracks =
+            [
+                new Track
+                {
+                    Id = trackAId,
+                    VideoId = videoId,
+                    CvRunId = runId,
+                    CvTrackId = 7,
+                    IsPinned = false,
+                    NeedsReview = false,
+                    Role = Known.Of(TrackRole.Player),
+                    TeamId = Known.Of(teamAId),
+                    TeamConfidence = Known.Of(0.9),
+                    KitColourLab = Known.Unknown<LabColour>(UnknownReason.NotTagged),
+                    PlayerId = Known.Unknown<Guid>(UnknownReason.NotTagged),
+                    IdentitySource = Source.Cv,
+                    Source = Source.Cv,
+                    Confidence = Known.Of(0.9),
+                },
+                new Track
+                {
+                    Id = trackBId,
+                    VideoId = videoId,
+                    CvRunId = runId,
+                    CvTrackId = 12,
+                    IsPinned = false,
+                    NeedsReview = false,
+                    Role = Known.Of(TrackRole.Player),
+                    TeamId = Known.Of(teamBId),
+                    TeamConfidence = Known.Of(0.9),
+                    KitColourLab = Known.Unknown<LabColour>(UnknownReason.NotTagged),
+                    PlayerId = Known.Unknown<Guid>(UnknownReason.NotTagged),
+                    IdentitySource = Source.Cv,
+                    Source = Source.Cv,
+                    Confidence = Known.Of(0.9),
+                },
+                new Track
+                {
+                    Id = trackUnkId,
+                    VideoId = videoId,
+                    CvRunId = runId,
+                    CvTrackId = 99,
+                    IsPinned = false,
+                    NeedsReview = false,
+                    Role = Known.Of(TrackRole.Referee),
+                    TeamId = Known.Unknown<Guid>(UnknownReason.NotApplicable),
+                    TeamConfidence = Known.Unknown<double>(UnknownReason.NotApplicable),
+                    KitColourLab = Known.Unknown<LabColour>(UnknownReason.NotTagged),
+                    PlayerId = Known.Unknown<Guid>(UnknownReason.NotTagged),
+                    IdentitySource = Source.Cv,
+                    Source = Source.Cv,
+                    Confidence = Known.Of(0.9),
+                },
+            ],
+        };
+
+        TrackPoint Pt(Guid trackId, long frame, double x1) => new()
+        {
+            TrackId = trackId,
+            Frame = frame,
+            BBox = new ImageBox(x1, 20, x1 + 40, 100),
+            Foot = new ImagePoint(x1 + 20, 100),
+            Pitch = Known.Unknown<PitchPoint>(UnknownReason.NoCalibration),
+            InPitch = Known.Unknown<bool>(UnknownReason.MissingData),
+            Source = Source.Cv,
+            Confidence = Known.Of(0.8),
+        };
+
+        source.PointsByTrack[trackAId] = [Pt(trackAId, 5, 100), Pt(trackAId, 8, 105), Pt(trackAId, 25, 200)];
+        source.PointsByTrack[trackBId] = [Pt(trackBId, 5, 300), Pt(trackBId, 15, 310)];
+        source.PointsByTrack[trackUnkId] = [Pt(trackUnkId, 5, 500)];
+
+        var cache = new TrackOverlayCache(windowSize: 10, maxCachedWindows: 2);
+        var callerThread = Environment.CurrentManagedThreadId;
+        var seenThreads = new List<int>();
+        cache.StorageCallObserver = _ => seenThreads.Add(Environment.CurrentManagedThreadId);
+
+        // Window 0 (frames 0..9): reads off calling thread
+        var f5 = await cache.GetOverlaysAsync(source, videoId, 5);
+        Assert.Equal(3, f5.Count);
+        Assert.Contains(f5, b => b.Kind == OverlayKind.TeamA && b.Label == "#7" && b.X == 100 && b.Width == 40);
+        Assert.Contains(f5, b => b.Kind == OverlayKind.TeamB && b.Label == "#12" && b.X == 300);
+        Assert.Contains(f5, b => b.Kind == OverlayKind.Unknown && b.Label == "#99" && b.X == 500);
+        Assert.Single(seenThreads);
+        Assert.NotEqual(callerThread, seenThreads[0]);
+        Assert.Equal(1, cache.StoreReadCount);
+
+        // Frame 8 is in same window 0 -> cache hit, 0 new reads
+        var f8 = await cache.GetOverlaysAsync(source, videoId, 8);
+        Assert.Single(f8);
+        Assert.Equal(1, cache.StoreReadCount);
+
+        // Window 1 (frames 10..19) & Window 2 (frames 20..29) -> evicts window 0 since maxCachedWindows=2
+        _ = await cache.GetOverlaysAsync(source, videoId, 15);
+        _ = await cache.GetOverlaysAsync(source, videoId, 25);
+        Assert.Equal(3, cache.StoreReadCount);
+        Assert.Equal(2, cache.CachedWindowCount);
+        Assert.False(cache.TryGetCached(videoId, 5, out _));
+
+        // Invalidate clears cache
+        cache.Invalidate();
+        Assert.Equal(0, cache.CachedWindowCount);
+    }
+}

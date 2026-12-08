@@ -1,0 +1,208 @@
+<UserControl x:Class="Sptb.Desktop.Pages.ReviewTracksPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:Sptb.Desktop.Localization"
+             xmlns:video="clr-namespace:Sptb.Desktop.Video">
+    <!-- Review Tracks page (T15-UI): shared video surface with team-coloured track overlays + CV runner controls. DataContext: ReviewTracksViewModel. -->
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="Visible"/>
+    </UserControl.Resources>
+    <Grid x:Name="Root">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="380"/>
+        </Grid.ColumnDefinitions>
+
+        <video:VideoSurface Grid.Column="0"
+                            AutomationProperties.AutomationId="{Binding DataContext.SurfaceAutomationId, ElementName=Root}"
+                            DataContext="{Binding Video}"/>
+
+        <Border Grid.Column="1" Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1,0,0,0">
+            <ScrollViewer AutomationProperties.AutomationId="Review.Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="16">
+                    <TextBlock Text="{loc:Tr Review_Title}" Style="{StaticResource TextStyle.Title}" Margin="0,0,0,12"/>
+
+                    <!-- Video & Overlay -->
+                    <Border Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
+                            CornerRadius="{DynamicResource Radius.Card}" Padding="12" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Tr Review_Section_Video}" FontWeight="{DynamicResource Font.Weight.SemiBold}" Margin="0,0,0,8"/>
+                            <CheckBox AutomationProperties.AutomationId="Review.OverlayToggle"
+                                      Content="{loc:Tr Review_OverlayToggle}"
+                                      IsChecked="{Binding IsOverlayVisible, Mode=TwoWay}"
+                                      Margin="0,0,0,6"/>
+                            <TextBlock AutomationProperties.AutomationId="Review.OverlayStatus"
+                                       Text="{Binding OverlayStatusText}"
+                                       Style="{StaticResource TextStyle.Secondary}"
+                                       Margin="0,0,0,10"/>
+
+                            <TextBlock Text="{loc:Tr Review_Label_Video}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,4"/>
+                            <ComboBox AutomationProperties.AutomationId="Review.VideoSelect"
+                                      ItemsSource="{Binding BoundVideos}"
+                                      SelectedItem="{Binding SelectedVideo, Mode=TwoWay}"
+                                      DisplayMemberPath="DisplayText"
+                                      AutomationProperties.Name="{loc:Tr Review_Label_Video}"
+                                      Margin="0,0,0,6"/>
+                            <TextBlock Text="{loc:Tr Review_NoVideos}"
+                                       Style="{StaticResource TextStyle.Secondary}"
+                                       Visibility="{Binding HasNoVideos, Converter={StaticResource Visible}}"
+                                       Margin="0,0,0,6"/>
+                            <Button AutomationProperties.AutomationId="Review.OpenVideo"
+                                    Content="{loc:Tr Review_OpenVideo}"
+                                    Command="{Binding OpenSelectedVideoCommand}"
+                                    HorizontalAlignment="Left"
+                                    Margin="0,0,0,6"/>
+
+                            <Border Background="{DynamicResource Status.Warning.Surface}" BorderBrush="{DynamicResource Status.Warning}" BorderThickness="1"
+                                    CornerRadius="{DynamicResource Radius.Card}" Padding="10,8" Margin="0,4,0,0"
+                                    Visibility="{Binding HasVfrWarning, Converter={StaticResource Visible}}">
+                                <TextBlock AutomationProperties.AutomationId="Review.VfrWarning"
+                                           Text="{Binding VfrWarningText}"
+                                           Style="{StaticResource TextStyle.Body}"
+                                           FontSize="{DynamicResource Font.Size.Dense}"/>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- CV Options -->
+                    <Border Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
+                            CornerRadius="{DynamicResource Radius.Card}" Padding="12" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Tr Review_Section_Options}" FontWeight="{DynamicResource Font.Weight.SemiBold}" Margin="0,0,0,8"/>
+
+                            <TextBlock Text="{loc:Tr Review_Label_Device}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,4"/>
+                            <ComboBox AutomationProperties.AutomationId="Review.DeviceSelect"
+                                      ItemsSource="{Binding Devices}"
+                                      SelectedItem="{Binding SelectedDevice, Mode=TwoWay}"
+                                      DisplayMemberPath="Label"
+                                      AutomationProperties.Name="{loc:Tr Review_Label_Device}"
+                                      Margin="0,0,0,10"/>
+
+                            <TextBlock Text="{loc:Tr Review_Label_FrameRange}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,4"/>
+                            <RadioButton AutomationProperties.AutomationId="Review.RangeFull"
+                                         GroupName="ReviewFrameRange"
+                                         Content="{loc:Tr Review_Range_Full}"
+                                         IsChecked="{Binding IsFullRange, Mode=TwoWay}"
+                                         Margin="0,0,0,4"/>
+                            <RadioButton AutomationProperties.AutomationId="Review.RangeCustom"
+                                         GroupName="ReviewFrameRange"
+                                         Content="{loc:Tr Review_Range_Custom}"
+                                         IsChecked="{Binding IsCustomRange, Mode=TwoWay}"
+                                         Margin="0,0,0,6"/>
+
+                            <Grid IsEnabled="{Binding IsCustomRange}" Margin="16,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="{loc:Tr Review_Range_Start}" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,2"/>
+                                    <TextBox AutomationProperties.AutomationId="Review.RangeStart"
+                                             AutomationProperties.Name="{loc:Tr Review_Range_Start}"
+                                             Text="{Binding RangeStartText, UpdateSourceTrigger=PropertyChanged}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="{loc:Tr Review_Range_End}" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,2"/>
+                                    <TextBox AutomationProperties.AutomationId="Review.RangeEnd"
+                                             AutomationProperties.Name="{loc:Tr Review_Range_End}"
+                                             Text="{Binding RangeEndText, UpdateSourceTrigger=PropertyChanged}"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <TextBlock AutomationProperties.AutomationId="Review.TeamMappingSummary"
+                                       Text="{Binding TeamMappingSummaryText}"
+                                       Style="{StaticResource TextStyle.Secondary}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Actions -->
+                    <WrapPanel Margin="0,0,0,12">
+                        <Button AutomationProperties.AutomationId="Review.Run"
+                                Style="{StaticResource Button.Primary}"
+                                Content="{loc:Tr Review_Run}"
+                                Command="{Binding RunCommand}"
+                                Margin="0,0,8,4"/>
+                        <Button AutomationProperties.AutomationId="Review.Resume"
+                                Content="{loc:Tr Review_Resume}"
+                                Command="{Binding ResumeCommand}"
+                                Visibility="{Binding CanResume, Converter={StaticResource Visible}}"
+                                Margin="0,0,8,4"/>
+                        <Button AutomationProperties.AutomationId="Review.Cancel"
+                                Content="{loc:Tr Review_Cancel}"
+                                Command="{Binding CancelCommand}"
+                                Visibility="{Binding CanCancel, Converter={StaticResource Visible}}"
+                                Margin="0,0,8,4"/>
+                    </WrapPanel>
+
+                    <!-- Progress -->
+                    <Border Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
+                            CornerRadius="{DynamicResource Radius.Card}" Padding="12" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock AutomationProperties.AutomationId="Review.StageText"
+                                       Text="{Binding StageText}"
+                                       FontWeight="{DynamicResource Font.Weight.SemiBold}"
+                                       Margin="0,0,0,6"/>
+                            <ProgressBar AutomationProperties.AutomationId="Review.Progress"
+                                         IsIndeterminate="{Binding IsProgressUnknown, Mode=OneWay}"
+                                         Minimum="0" Maximum="100"
+                                         Value="{Binding ProgressValue, Mode=OneWay}"
+                                         Margin="0,0,0,6"/>
+                            <TextBlock AutomationProperties.AutomationId="Review.ProgressText"
+                                       Text="{Binding ProgressText}"
+                                       Style="{StaticResource TextStyle.Secondary}"
+                                       Margin="0,0,0,4"/>
+                            <TextBlock AutomationProperties.AutomationId="Review.EtaText"
+                                       Text="{Binding EtaText}"
+                                       Style="{StaticResource TextStyle.Secondary}"
+                                       Margin="0,0,0,4"/>
+                            <TextBlock AutomationProperties.AutomationId="Review.StageSteps"
+                                       Text="{Binding StageStepsText}"
+                                       Style="{StaticResource TextStyle.Secondary}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Status, Warnings, Errors, Log -->
+                    <TextBlock AutomationProperties.AutomationId="Review.Status"
+                               Text="{Binding StatusText}"
+                               Style="{StaticResource TextStyle.Body}"
+                               Margin="0,0,0,8"/>
+
+                    <Border Background="{DynamicResource Status.Warning.Surface}" BorderBrush="{DynamicResource Status.Warning}" BorderThickness="1"
+                            CornerRadius="{DynamicResource Radius.Card}" Padding="10,8" Margin="0,0,0,8"
+                            Visibility="{Binding HasWarning, Converter={StaticResource Visible}}">
+                        <TextBlock AutomationProperties.AutomationId="Review.Warning"
+                                   Text="{Binding WarningText}"
+                                   Style="{StaticResource TextStyle.Body}"
+                                   FontSize="{DynamicResource Font.Size.Dense}"/>
+                    </Border>
+
+                    <Border Background="{DynamicResource Status.Error.Surface}" BorderBrush="{DynamicResource Status.Error}" BorderThickness="1"
+                            CornerRadius="{DynamicResource Radius.Card}" Padding="10,8" Margin="0,0,0,8"
+                            Visibility="{Binding HasError, Converter={StaticResource Visible}}">
+                        <StackPanel>
+                            <TextBlock AutomationProperties.AutomationId="Review.Error"
+                                       Text="{Binding ErrorText}"
+                                       Style="{StaticResource TextStyle.Body}"
+                                       FontSize="{DynamicResource Font.Size.Dense}"/>
+                            <TextBlock AutomationProperties.AutomationId="Review.ErrorDetail"
+                                       Text="{Binding ErrorDetail}"
+                                       Style="{StaticResource TextStyle.Secondary}"
+                                       Visibility="{Binding HasErrorDetail, Converter={StaticResource Visible}}"
+                                       Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Button AutomationProperties.AutomationId="Review.OpenLog"
+                            Content="{loc:Tr Review_OpenLog}"
+                            Command="{Binding OpenLogCommand}"
+                            Visibility="{Binding HasLogFile, Converter={StaticResource Visible}}"
+                            HorizontalAlignment="Left"
+                            Margin="0,0,0,12"/>
+
+                    <TextBlock Text="{loc:Tr Review_Note_T18}" Style="{StaticResource TextStyle.Secondary}"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</UserControl>

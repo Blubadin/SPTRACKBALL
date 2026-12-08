@@ -36,6 +36,8 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
     private readonly IPlayerDiagnostics? _diagnostics;
     private readonly IUiDispatcher _ui;
     private readonly Func<VideoInfo, IReadOnlyList<OverlayBox>>? _overlays;
+    private readonly List<OverlayBox> _baseOverlays = [];
+    private readonly List<OverlayBox> _trackOverlays = [];
     private readonly FrameMailbox _mailbox = new();
     private int _paintQueued;
     private WriteableBitmap? _bitmap;
@@ -179,6 +181,9 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
     /// <summary>Gets the boxes drawn over the video, in source pixels.</summary>
     public ObservableCollection<OverlayBox> Overlays { get; } = [];
 
+    /// <summary>Gets the UI dispatcher used to marshal background updates.</summary>
+    internal IUiDispatcher UiDispatcher => _ui;
+
     /// <summary>Gets the play/pause command (also Space).</summary>
     public RelayCommand PlayPauseCommand { get; }
 
@@ -206,11 +211,10 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
         _errorDetail = null;
         _pendingTarget = null;
         _reachedEnd = false;
-        Overlays.Clear();
-        foreach (var box in _overlays?.Invoke(info) ?? [])
-        {
-            Overlays.Add(box);
-        }
+        _baseOverlays.Clear();
+        _baseOverlays.AddRange(_overlays?.Invoke(info) ?? []);
+        _trackOverlays.Clear();
+        RebuildOverlays();
 
         OnPropertyChanged(string.Empty);
         RaiseCommands();
@@ -225,12 +229,49 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
         _bitmap = null;
         _pendingTarget = null;
         _inputError = null;
+        _baseOverlays.Clear();
+        _trackOverlays.Clear();
         Overlays.Clear();
         PresentedFrame = -1;
         IsPlaying = false;
         ReachedEnd = false;
         OnPropertyChanged(string.Empty);
         RaiseCommands();
+    }
+
+    /// <summary>Replaces the dynamic track overlays drawn over the presented frame (used by Review Tracks).</summary>
+    public void SetTrackOverlays(IReadOnlyList<OverlayBox> boxes)
+    {
+        ArgumentNullException.ThrowIfNull(boxes);
+        _trackOverlays.Clear();
+        _trackOverlays.AddRange(boxes);
+        RebuildOverlays();
+    }
+
+    /// <summary>Clears dynamic track overlays, leaving only any base overlays (e.g. simulated player markers).</summary>
+    public void ClearTrackOverlays()
+    {
+        if (_trackOverlays.Count == 0)
+        {
+            return;
+        }
+
+        _trackOverlays.Clear();
+        RebuildOverlays();
+    }
+
+    private void RebuildOverlays()
+    {
+        Overlays.Clear();
+        foreach (var box in _baseOverlays)
+        {
+            Overlays.Add(box);
+        }
+
+        foreach (var box in _trackOverlays)
+        {
+            Overlays.Add(box);
+        }
     }
 
     /// <summary>

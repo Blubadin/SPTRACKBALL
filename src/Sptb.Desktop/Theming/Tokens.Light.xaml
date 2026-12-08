@@ -42,4 +42,5 @@
     <SolidColorBrush x:Key="Team.B" Color="#0B63B0"/>
     <SolidColorBrush x:Key="Overlay.TeamA" Color="#FF9E4A"/>
     <SolidColorBrush x:Key="Overlay.TeamB" Color="#5CB8FF"/>
+    <SolidColorBrush x:Key="Overlay.Unknown" Color="#B0B0B0"/>
 </ResourceDictionary>

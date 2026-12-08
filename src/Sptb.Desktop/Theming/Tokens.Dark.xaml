@@ -44,4 +44,5 @@
     <!-- Overlay colours drawn over the video: the same in every theme because the video area is always dark. -->
     <SolidColorBrush x:Key="Overlay.TeamA" Color="#FF9E4A"/>
     <SolidColorBrush x:Key="Overlay.TeamB" Color="#5CB8FF"/>
+    <SolidColorBrush x:Key="Overlay.Unknown" Color="#B0B0B0"/>
 </ResourceDictionary>

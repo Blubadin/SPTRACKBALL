@@ -99,6 +99,46 @@ def main():
         emit({"type": "completed", "out_dir": out, "frames_done": 60, "elapsed_s": 5.5})
         return 0
 
+    if scenario == "cancel_resume":
+        if not opts["resume"]:
+            cancelled = start_cancel_listener()
+            hash_index_started(opts)
+            frame = 0
+            while True:
+                frame += 1
+                emit({"type": "progress", "stage": "detect", "frame": frame, "total": 60, "fps": 5.0, "eta_s": None if frame == 1 else 10.0})
+                if cancelled.wait(0.15):
+                    manifest = {
+                        "contract": "cv-io-v1", "status": "cancelled",
+                        "video": {"video_id": os.environ["SPTB_FAKE_VIDEO_ID"], "width": 1280, "height": 384, "index_frame_count": 60,
+                                  "decoded_frame_count": None, "pts_sha256": os.environ["SPTB_FAKE_PTS"]},
+                        "frames_done": {"start": 0, "end": 6},
+                        "parts": {"detections": [], "tracks": [], "teams": [], "ball": []},
+                    }
+                    with open(os.path.join(out, "manifest.json"), "w", encoding="utf-8") as f:
+                        json.dump(manifest, f)
+                    emit({"type": "cancelled", "frames_done": 7, "resumable": True})
+                    return 2
+        else:
+            emit({"type": "progress", "stage": "hash", "done": 1000, "total": 1000})
+            emit({"type": "progress", "stage": "index", "done": 60, "total": 60})
+            emit({"type": "started", "contract": "cv-io-v1", "video_id": os.environ["SPTB_FAKE_VIDEO_ID"], "total_frames": 60,
+                  "device": "cpu", "providers": ["CPUExecutionProvider"], "resume_from": 7})
+            emit({"type": "progress", "stage": "detect", "frame": 30, "total": 60, "fps": 12.0, "eta_s": 2.5})
+            emit({"type": "progress", "stage": "track", "frame": 60, "total": 60, "fps": 15.0, "eta_s": 0.0})
+            emit({"type": "progress", "stage": "write", "frame": 60, "total": 60, "fps": 15.0, "eta_s": 0.0})
+            manifest = {
+                "contract": "cv-io-v1", "status": "completed",
+                "video": {"video_id": os.environ["SPTB_FAKE_VIDEO_ID"], "width": 1280, "height": 384, "index_frame_count": 60,
+                          "decoded_frame_count": 60, "pts_sha256": os.environ["SPTB_FAKE_PTS"]},
+                "frames_done": {"start": 0, "end": 59},
+                "parts": {"detections": [], "tracks": [], "teams": [], "ball": []},
+            }
+            with open(os.path.join(out, "manifest.json"), "w", encoding="utf-8") as f:
+                json.dump(manifest, f)
+            emit({"type": "completed", "out_dir": out, "frames_done": 60, "elapsed_s": 1.2})
+            return 0
+
     if scenario == "ok_manifest":
         # a completed run with a valid manifest and no rows (parts empty): what the importer needs to accept a run
         hash_index_started(opts)

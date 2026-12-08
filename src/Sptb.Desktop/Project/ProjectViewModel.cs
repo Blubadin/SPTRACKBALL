@@ -151,6 +151,7 @@ public sealed class ProjectViewModel : LocalizedObject, IDisposable
     private readonly IFilePicker _videoPicker;
     private readonly ProjectFolderAdvisor _advisor;
     private readonly IVideoVerifier? _verifier;
+    private readonly Dictionary<VideoId, VerifiedVideo> _verifiedVideos = [];
     private ProjectStore? _store;
     private string? _path;
     private CancellationTokenSource? _work;
@@ -335,6 +336,39 @@ public sealed class ProjectViewModel : LocalizedObject, IDisposable
         _ => null,
     };
 
+    /// <summary>Gets a cached <see cref="VerifiedVideo"/> verified in this session, or null.</summary>
+    public VerifiedVideo? TryGetVerifiedVideo(VideoId videoId) =>
+        _verifiedVideos.TryGetValue(videoId, out var verified) ? verified : null;
+
+    /// <summary>
+    /// Verifies <paramref name="row"/> on disk via <see cref="IVideoVerifier"/> (off the UI thread) and caches the resulting <see cref="VerifiedVideo"/>.
+    /// Returns null when verification is unavailable (e.g. simulated player).
+    /// </summary>
+    public async Task<VerifiedVideo?> VerifyBoundVideoAsync(BoundVideoViewModel row, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        if (_verifiedVideos.TryGetValue(row.VideoId, out var cached))
+        {
+            return cached;
+        }
+
+        if (_verifier is not { } verifier)
+        {
+            return null;
+        }
+
+        var verified = await verifier.VerifyAsync(row.PathText, progress, cancellationToken).ConfigureAwait(true);
+        if (verified.Id != row.VideoId)
+        {
+            throw new VideoIdMismatchException(row.VideoId.Hex, verified.Id.Hex);
+        }
+
+        _verifiedVideos[verified.Id] = verified;
+        return verified;
+    }
+
+    internal void CacheVerifiedVideo(VerifiedVideo verified) => _verifiedVideos[verified.Id] = verified;
+
     /// <summary>Whether <paramref name="videoIdHex"/> is already bound to the open project.</summary>
     public bool IsVideoBound(string videoIdHex) => Videos.Any(v => string.Equals(v.VideoIdText, videoIdHex, StringComparison.Ordinal));
 
@@ -413,6 +447,7 @@ public sealed class ProjectViewModel : LocalizedObject, IDisposable
             // The view model forgets the store first, so nothing can reach a disposed store while it is being closed (or if closing fails).
             _store = null;
             _path = null;
+            _verifiedVideos.Clear();
             Videos.Clear();
             await Task.Run(() =>
             {
@@ -453,6 +488,7 @@ public sealed class ProjectViewModel : LocalizedObject, IDisposable
             }
 
             var rows = await Task.Run(() => Bind(store, verified, path), cts.Token).ConfigureAwait(true);
+            _verifiedVideos[verified.Id] = verified;
             ShowVideos(rows);
             _vfrNotice = !verified.IsConstantFrameRate;
             _status = () => Text[Strings.ProjectVideoAdded];
@@ -506,6 +542,7 @@ public sealed class ProjectViewModel : LocalizedObject, IDisposable
 
             // Same id: Storage checks the frame-index facts as well (a different index under the same id is refused), then the new place is remembered.
             var rows = await Task.Run(() => Relocate(store, verified, newPath), cts.Token).ConfigureAwait(true);
+            _verifiedVideos[verified.Id] = verified;
             ShowVideos(rows);
             _status = () => Text[Strings.ProjectRelocated];
             return true;
@@ -633,6 +670,7 @@ public sealed class ProjectViewModel : LocalizedObject, IDisposable
             var previous = _store;
             _store = store;
             _path = full;
+            _verifiedVideos.Clear();
             ShowVideos(rows);
             if (previous is not null)
             {

@@ -76,7 +76,8 @@ public sealed class ShellTests
             }
 
             Assert.Contains(typeof(ImportPageViewModel), seen);
-            Assert.Contains(typeof(VideoPageViewModel), seen);
+            Assert.Contains(typeof(TagPageViewModel), seen);
+            Assert.Contains(typeof(ReviewTracksViewModel), seen);
             Assert.Contains(typeof(PlaceholderPageViewModel), seen);
 
             // Clicking an item in the page bar (IsChecked -> IsActive) selects it too.

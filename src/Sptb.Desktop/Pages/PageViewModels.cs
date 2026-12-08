@@ -33,32 +33,3 @@ public sealed class PlaceholderPageViewModel : LocalizedObject
     /// <summary>Gets the "not built yet" badge.</summary>
     public string Pending => Text[Resources.Strings.PagePending];
 }
-
-/// <summary>A page with the shared video area (Tag, Review Tracks) and a note on which tasks complete it.</summary>
-public sealed class VideoPageViewModel : LocalizedObject
-{
-    private readonly string _noteKey;
-
-    /// <summary>Creates the page.</summary>
-    public VideoPageViewModel(WorkspaceId id, VideoViewModel video, string noteKey)
-    {
-        Id = id;
-        Video = video ?? throw new ArgumentNullException(nameof(video));
-        _noteKey = noteKey;
-    }
-
-    /// <summary>Gets the workspace.</summary>
-    public WorkspaceId Id { get; }
-
-    /// <summary>Gets the page id for UI Automation.</summary>
-    public string AutomationId => AutomationIds.Page(Id);
-
-    /// <summary>Gets the id of the page's video surface.</summary>
-    public string SurfaceAutomationId => AutomationIds.PageVideo(Id);
-
-    /// <summary>Gets the shared video area.</summary>
-    public VideoViewModel Video { get; }
-
-    /// <summary>Gets the note on which tasks complete this page.</summary>
-    public string Note => Text[_noteKey];
-}

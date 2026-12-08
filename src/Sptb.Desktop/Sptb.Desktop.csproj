@@ -18,4 +18,7 @@
     <ProjectReference Include="..\Sptb.Media\Sptb.Media.csproj" />
     <ProjectReference Include="..\Sptb.CvHost\Sptb.CvHost.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sptb.Desktop.Tests" />
+  </ItemGroup>
 </Project>

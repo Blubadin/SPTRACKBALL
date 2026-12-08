@@ -1,5 +1,65 @@
 # Handoffs — lane core (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-08 — T15-UI — dev-t15ui (gemini-4-hydrogen-high)
+
+## ทำแล้ว
+- **ตัวสร้างค่าตั้งและแมตช์ (`src/Sptb.Desktop/Review/ReviewTracksConfigFactory.cs`):**
+  - รวม `CvConfigBuilder` (T15-UIa) กับ `MatchCvMapping` (T07): ส่งสีเสื้อทีมเหย้า/เยือน + ผู้รักษาประตูจากแมตช์ที่ตั้งค่าแล้วไปที่ `team.references.a`/`b` (`team.enabled = true`) และขนาดสนาม + สถานะ `assumed`/`confirmed` ไปที่ `camera.pitch` พร้อมคืน `CvTeamMapping` (`TeamA`, `TeamB`) สำหรับการนำเข้า
+  - กรณีไม่มีแมตช์หรือมีเฉพาะ placeholder ของ TagPage (`__sptb_default_match__`) จะตั้ง `team.enabled = false` / `references = null` และค่าที่ไม่ได้ตั้งเป็นค่าเริ่มต้นตามสัญญา `cv-io-v1 §2`
+  - วิดีโอ VFR ถูกปฏิเสธด้วย `CV-VFR-NOT-SUPPORTED` ทั้งใน UI ก่อนรันและใน `CvConfigBuilder`
+- **ตัวรัน CV และหน้า Review Tracks (`src/Sptb.Desktop/Review/CvRunService.cs`, `src/Sptb.Desktop/Pages/ReviewTracksViewModel.cs`, `ReviewTracksPage.xaml*`):**
+  - เลือกวิดีโอที่ผูกกับโปรเจกต์ (`Review.VideoSelect`), อุปกรณ์ (`DirectML (GPU)` / `CPU`), ช่วงเฟรม (`ทั้งวิดีโอ` / `ช่วงที่เลือก`), ปุ่ม `รัน CV` / `ทำต่อ` / `ยกเลิก` / `เปิดในตัวเล่น` / `เปิดไฟล์ log`
+  - แสดงความคืบหน้าแยกตาม stage (`verifying` / `hash` / `index` / `detect` / `track` / `team` / `write` / `importing`), แถบสถานะ, เปอร์เซ็นต์/FPS และ ETA (แสดง `"ไม่ทราบ"` / `"Unknown"` เมื่อไม่ทราบค่า)
+  - ยกเลิกขณะรัน → ส่ง `cancel` ทาง stdin → นำเข้าผลบางส่วน (`CvRunStatus.Cancelled`) → กด `ทำต่อ` (`--resume`) ด้วย layout/config/device เดิมจนจบ `Completed`
+  - สถานะ `stalled`, `failed` (`decode_error`, `usage`, ฯลฯ), `cancel_timeout`, `crashed`, `protocol error` (`provider_fallback`, invalid stdout lines) และ `ST-*` (`ST-CV-COVERAGE`, `ST-CV-VIDEO-MISMATCH`, `ST-CV-FRAMECOUNT`, `ST-CV-MANIFEST`, `ST-CV-CONTRACT`, `ST-CV-STATUS`, `ST-CV-PART`, `ST-VIDEO-NOT-BOUND`) แสดงข้อความ TH+EN พร้อมปุ่มเปิดไฟล์ `stderr.log`
+  - รันไม่บล็อก UI (สามารถสลับไปแท็กบนหน้า Tag ระหว่างที่ CV รันได้), จำกัดสูงสุด 1 งานต่อครั้ง, และ `MainWindow.OnClosing` ถามยืนยันก่อนปิดเมื่อ CV กำลังทำงาน พร้อมยกเลิก/ปิด Job Object (`StopForShutdownAsync` + `Dispose`) จนไม่เหลือโปรเซส `python.exe`
+  - รองรับ env `SPTB_CV_PYTHONPATH` (ส่งต่อเป็น `PYTHONPATH` เฉพาะใน `CvHostRunService` สำหรับรันจาก source checkout โดยไม่แก้ `CvRun`)
+- **กรอบแทร็กทับวิดีโอ (`src/Sptb.Desktop/Review/TrackOverlayCache.cs`, `src/Sptb.Desktop/Video/{OverlayBox,VideoViewModel,VideoSurface.xaml}.cs`, `Tokens.*.xaml`):**
+  - อ่าน `Track` + `TrackPoint` + `CvRun` จาก `ProjectStore` นอก UI thread (`Task.Run`) พร้อมแคชตามช่วงเฟรมแบบ LRU (`WindowSize=250`, `MaxCachedWindows=8`) และ invalidate เมื่อนำเข้า CV ใหม่
+  - วาดกรอบ + เลขแทร็ก (`#<CvTrackId>`) เฉพาะเฟรมของ `VideoSurface.PresentedFrame` (ห้ามใช้ `CurrentFrame`) แยกสีตามทีม CV (`Overlay.TeamA`, `Overlay.TeamB`, และสีเทา `Overlay.Unknown` เมื่อไม่ทราบทีม/กรรมการ) เปิด-ปิดได้ (`Review.OverlayToggle`)
+- **ทรัพยากรและ AutomationId:**
+  - เพิ่มข้อความ TH+EN ครบใน `Strings.cs` / `Strings.resx` / `Strings.th.resx` และลงทะเบียน `AutomationIds` (Area `Review`) ทุก control
+  - ลบ `VideoPage.xaml*` และ `VideoPageViewModel` ที่หมดหน้าที่หลังแทนที่ด้วย `ReviewTracksPage` (และปิด `DataContext = null` ใน `MainWindow.Closed` เพื่อคืน command binding ทันทีหลังปิดหน้าต่าง)
+  - ไม่ได้แก้ `src/Sptb.CvHost/**`, `cv/**`, `src/Sptb.Storage/**`, `TagPage*`, `ImportPage*`, `MatchSetup*` หรือ `C:\dev\SportScout` (เพิ่มเฉพาะ scenario `cancel_resume` ใน `tests/Sptb.CvHost.Tests/FakeCv/sptb_cv/__main__.py`)
+
+## ไฟล์ที่เปลี่ยน
+- `src/Sptb.Desktop/`: `MainWindow.xaml`, `MainWindow.xaml.cs`, `Sptb.Desktop.csproj` (`InternalsVisibleTo` สำหรับ tests), `Pages/PageViewModels.cs`, `Pages/ReviewTracksPage.xaml`, `Pages/ReviewTracksPage.xaml.cs`, `Pages/ReviewTracksViewModel.cs`, ลบ `Pages/VideoPage.xaml*`, `Project/ProjectViewModel.cs`, `Resources/{Strings.cs,Strings.resx,Strings.th.resx}`, `Review/{CvRunService.cs,ReviewTracksConfigFactory.cs,TrackOverlayCache.cs}`, `Shell/{AutomationIds.cs,ShellViewModel.cs}`, `Theming/Tokens.{Dark,Light}.xaml`, `Video/{OverlayBox.cs,VideoSurface.xaml.cs,VideoViewModel.cs}`
+- `tests/Sptb.Desktop.Tests/`: `ReviewTracksConfigAndCacheTests.cs`, `ReviewTracksViewModelTests.cs`, `ShellTests.cs`, `ThemeTests.cs`
+- `tests/Sptb.CvHost.Tests/`: `FakeCv/sptb_cv/__main__.py`
+- `docs/plan/handoffs/core.md`
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| Red-first: เขียน `ReviewTracksConfigAndCacheTests` + `ReviewTracksViewModelTests` แล้ว build `Sptb.Desktop.Tests` ก่อนเขียน `ReviewTracksViewModel` | เครื่องบลู | FAIL (compile error: ไม่มี `ReviewTracksViewModel` ฯลฯ) ก่อนเขียนโค้ด |
+| `dotnet restore SPTRACKBALL.slnx --locked-mode` | เครื่องบลู | PASS (exit 0) |
+| `powershell -NoProfile -File scripts/verify.ps1` | เครื่องบลู | **VERIFY PASSED** (Debug+Release 0 warn/err; Foundation 3/3, Input 101/101, CvHost 70/70 +5 skipped, Storage 164/164, Desktop 247/247, Media 101/101 +2 skipped; log `C:\Users\sport\AppData\Local\Temp\sptb-verify-20261208-170811.log`) |
+| `SPTB_CVHOST_REAL_TESTS=1` `ConfigBuilderRealPythonTests` (Release) | เครื่องบลู | **PASS** 3/3 (ตรวจสอบกับ `sptb_cv.cvio.config.parse_config` จริง) |
+| Live UIA + Real CV CPU (`C:\SPTRACKBALL\data\reports\T15-UI\t15ui-capture.ps1` บน Release `SPTRACKBALL.exe`, `t13-crop-132877-60f.mp4` + `vfr.mp4`) | เครื่องบลู | **T15-UI UIA RUN PASSED** (รัน CPU จริงนำเข้า 28 tracks / 1015 points เฟรม 0..59 → เฟรม 30 แสดง `17 track boxes` ตรงกับ SQLite `track_points` = 17, สลับ TH/EN + toggle off, VFR ปิดปุ่ม Run + แสดง `CV-VFR-NOT-SUPPORTED`, ปิดโปรแกรมระหว่างรันและยืนยัน → `python.exe` PID 19752 หายหมดไม่ค้าง; log + PNGs ที่ `C:\SPTRACKBALL\data\reports\T15-UI\`) |
+
+## เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 | ทำแล้ว | `scripts/verify.ps1` = VERIFY PASSED (`sptb-verify-20261208-170811.log`) |
+| 2 | ทำแล้ว | `ReviewTracksConfigAndCacheTests` (MatchCvMapping + contract defaults + VFR refusal) + `ReviewTracksViewModelTests.Custom_frame_range_and_match_kits_flow_into_cv_config_and_invalid_range_is_refused` + `ConfigBuilderRealPythonTests` 3/3 PASS |
+| 3 | ทำแล้ว | `ReviewTracksViewModelTests` ผ่านครบด้วย T15 fake script (`cancel_resume`, `failed`, `stall`, `bad_lines`, `hang_child`) + `PresentedFrame` vs `CurrentFrame` + team colours A/B/grey |
+| 4 | ทำแล้ว | `C:\SPTRACKBALL\data\reports\T15-UI\uia-run.log`: `T15-UI UIA RUN PASSED` (`28 tracks / 1015 points`, frame 30 UI `17` == SQLite `17`) + screenshots ที่ `C:\SPTRACKBALL\data\reports\T15-UI\` |
+| 5 | ทำแล้ว | `ReviewTracksViewModelTests.Closing_window_while_cv_runs_prompts_confirmation_and_stops_python` + live UIA (`python.exe PID=19752` หายหลังปิดแอป) |
+| 6 | ทำแล้ว | `ReviewTracksViewModelTests.Vfr_video_disables_run_with_th_en_explanation` + live UIA (`vfr.mp4`: `Review.Run` disabled + `CV-VFR-NOT-SUPPORTED`) |
+
+## Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี
+
+## หมายเหตุถึง Claude / ผู้รีวิว
+- ตรวจพบพฤติกรรมเดิมของ `Sptb.Storage` (`ProjectStore.CvImport.cs:185`, ไม่ได้แก้ในแคปซูลนี้เพราะ Storage นอกขอบเขต): หากผู้ใช้เลือกช่วงเฟรมย่อย (`IsCustomRange = true`) แล้ว CV รันจนจบ `completed` ของช่วงนั้น Storage จะปฏิเสธการนำเข้าด้วย `ST-CV-COVERAGE` (ข้อความ TH+EN และปุ่มเปิด log ทำงานถูกต้องแล้ว)
+- หมายเหตุเรื่องภาพหน้าจอ UIA: `t15ui-*.png` ใน `C:\SPTRACKBALL\data\reports\T15-UI\` อาจแสดงเฟรม DWM ขาวหาก Windows session ถูกล็อกระหว่างจับภาพ แต่ตัวเลขและการตรวจ UIA + SQLite + `RenderTargetBitmap` ใน test (`VideoSurfaceTests`) ผ่านครบถ้วน
+
+## งานถัดไปที่ทำได้
+1. `@reviewer-core` รีวิว R1 สำหรับสาขา `task/t15ui-review-tracks`
+2. Merge เข้า `main` และเปิด T18 (แก้ไข ID/ทีมแทร็กด้วยมือ + เส้นบอล)
+
+---
+
 # Handoff — 2026-12-03 — T15-UIa (แก้ตามรีวิว) — Claude Sonnet 5.5
 
 ## แก้แล้ว (commit ใหม่ต่อจาก 2072043)

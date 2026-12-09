@@ -1365,6 +1365,12 @@
   <data name="Review_OverlayStatus_NoTracks" xml:space="preserve">
     <value>เฟรม {0}: ไม่มีกรอบแทร็ก</value>
   </data>
+  <data name="Review_OverlayStatus_Loading" xml:space="preserve">
+    <value>เฟรม {0}: กำลังโหลดกรอบแทร็ก…</value>
+  </data>
+  <data name="Review_OverlayStatus_Failed" xml:space="preserve">
+    <value>เฟรม {0}: อ่านกรอบแทร็กไม่ได้</value>
+  </data>
   <data name="Review_Label_Video" xml:space="preserve">
     <value>วิดีโอในโปรเจกต์</value>
   </data>

@@ -1054,6 +1054,8 @@ public static class Strings
     public const string ReviewOverlayStatusHidden = "Review_OverlayStatus_Hidden";
     public const string ReviewOverlayStatusNoVideo = "Review_OverlayStatus_NoVideo";
     public const string ReviewOverlayStatusNoTracks = "Review_OverlayStatus_NoTracks";
+    public const string ReviewOverlayStatusLoading = "Review_OverlayStatus_Loading";
+    public const string ReviewOverlayStatusFailed = "Review_OverlayStatus_Failed";
     public const string ReviewLabelVideo = "Review_Label_Video";
     public const string ReviewNoVideos = "Review_NoVideos";
     public const string ReviewOpenVideo = "Review_OpenVideo";

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using Sptb.Desktop.MatchSetup;
 using Sptb.Desktop.Video;
@@ -12,7 +13,8 @@ internal interface ITrackOverlaySource
     IReadOnlyList<Track> ListTracks(VideoId videoId);
     IReadOnlyList<CvRun> ListCvRuns(VideoId videoId);
     IReadOnlyList<Domain.Match> ListMatches();
-    IReadOnlyList<TrackPoint> ListTrackPoints(Guid trackId);
+    /// <summary>Points of every track of the video in the frames <paramref name="startFrame"/>..<paramref name="endFrame"/> (both included). Never a whole track (T18a, S2-3).</summary>
+    IReadOnlyList<TrackPoint> ListTrackPointsInRange(VideoId videoId, long startFrame, long endFrame);
 }
 
 internal sealed class ProjectStoreTrackOverlaySource(ProjectStore store) : ITrackOverlaySource
@@ -20,7 +22,7 @@ internal sealed class ProjectStoreTrackOverlaySource(ProjectStore store) : ITrac
     public IReadOnlyList<Track> ListTracks(VideoId videoId) => store.ListTracks(videoId);
     public IReadOnlyList<CvRun> ListCvRuns(VideoId videoId) => store.ListCvRuns(videoId);
     public IReadOnlyList<Domain.Match> ListMatches() => store.ListMatches();
-    public IReadOnlyList<TrackPoint> ListTrackPoints(Guid trackId) => store.ListTrackPoints(trackId);
+    public IReadOnlyList<TrackPoint> ListTrackPointsInRange(VideoId videoId, long startFrame, long endFrame) => store.ListTrackPointsInRange(videoId, startFrame, endFrame);
 }
 
 /// <summary>
@@ -35,13 +37,22 @@ public sealed class TrackOverlayCache
     /// <summary>Default maximum number of frame windows kept in memory.</summary>
     public const int DefaultMaxCachedWindows = 8;
 
+    /// <summary>Fraction of a window after which playback starts reading the next window ahead of time.</summary>
+    private const double PrefetchFromFraction = 0.75;
+
     private readonly object _gate = new();
+    private readonly object _looksBuildGate = new();
     private readonly Dictionary<long, Dictionary<long, IReadOnlyList<OverlayBox>>> _windows = [];
     private readonly LinkedList<long> _lru = [];
     private VideoId? _cachedVideoId;
     private long _cachedRevision = -1;
     private long _revision;
     private int _storeReadCount;
+    private int _trackListReadCount;
+    private Dictionary<Guid, TrackLook>? _looks;
+    private VideoId? _looksVideoId;
+    private long _looksRevision = -1;
+    private (VideoId VideoId, long Revision, long Window)? _prefetchInFlight;
     private long? _lastLoadedWindowIndex;
     private Action<string>? _storageObserver;
 
@@ -87,6 +98,15 @@ public sealed class TrackOverlayCache
         }
     }
 
+    /// <summary>Number of times the track list (<see cref="ITrackOverlaySource.ListTracks"/>) was read: once per revision, not once per window (for tests).</summary>
+    public int TrackListReadCount
+    {
+        get
+        {
+            lock (_gate) return _trackListReadCount;
+        }
+    }
+
     /// <summary>Most recently loaded window index (for tests).</summary>
     public long? LastLoadedWindowIndex
     {
@@ -119,6 +139,9 @@ public sealed class TrackOverlayCache
             _lru.Clear();
             _cachedVideoId = null;
             _cachedRevision = -1;
+            _looks = null;
+            _looksVideoId = null;
+            _looksRevision = -1;
         }
     }
 
@@ -166,35 +189,115 @@ public sealed class TrackOverlayCache
             return [];
         }
 
-        if (TryGetCached(videoId, frame, out var cached))
-        {
-            return cached;
-        }
-
-        long targetRevision;
-        lock (_gate)
-        {
-            targetRevision = _revision;
-        }
-
         var windowIndex = frame / WindowSize;
-        var windowMap = await Task.Run(() => ReadWindowFromSource(source, videoId, windowIndex, cancellationToken), cancellationToken).ConfigureAwait(false);
-
-        lock (_gate)
+        // When the cache is invalidated while a window is read (a CV import, a project closing), what was read belongs to the old revision and is dropped; read again at the new one.
+        // Returning "no boxes" for such a frame would be a guess, so after a few lost races the call ends as cancelled and the caller asks again.
+        for (var attempt = 0; attempt < 3; attempt++)
         {
-            if (targetRevision != _revision)
+            cancellationToken.ThrowIfCancellationRequested();
+            if (TryGetCached(videoId, frame, out var cached))
             {
-                // Cache was invalidated while reading; still return what was read if not cancelled, or empty?
-                // Returning empty prompts a clean reload at the new revision.
-                return [];
+                return cached;
             }
 
-            if (_cachedVideoId != videoId || _cachedRevision != targetRevision)
+            long targetRevision;
+            lock (_gate)
+            {
+                targetRevision = _revision;
+            }
+
+            var windowMap = await Task.Run(() => ReadWindowFromSource(source, videoId, windowIndex, targetRevision, cancellationToken), cancellationToken).ConfigureAwait(false);
+            if (TryStoreWindow(videoId, targetRevision, windowIndex, windowMap, markLoaded: true))
+            {
+                return windowMap.TryGetValue(frame, out var found) ? found : [];
+            }
+        }
+
+        throw new OperationCanceledException("The track cache was invalidated while it was being read.");
+    }
+
+    /// <summary>Whether <paramref name="frame"/> is far enough into its window that the next window should be read ahead of time.</summary>
+    internal bool IsNearWindowEnd(long frame) => frame >= 0 && (frame % WindowSize) >= (long)(WindowSize * PrefetchFromFraction);
+
+    /// <summary>
+    /// Reads the window after the one holding <paramref name="frame"/> in the background so that playback does not hit a cache miss at the window boundary. Does nothing when the frame is not
+    /// near the window end, the window is past the last frame, it is cached, or the same read is already running. Never throws: cancellation (the page was left, the program is closing) and read
+    /// errors end the returned task quietly, and the frames are then read on demand like any other miss.
+    /// </summary>
+    internal Task PrefetchNextWindowAsync(ITrackOverlaySource source, VideoId videoId, long frame, long frameCount, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (!IsNearWindowEnd(frame) || cancellationToken.IsCancellationRequested)
+        {
+            return Task.CompletedTask;
+        }
+
+        var nextWindow = (frame / WindowSize) + 1;
+        if (nextWindow * WindowSize >= frameCount)
+        {
+            return Task.CompletedTask;
+        }
+
+        long revision;
+        lock (_gate)
+        {
+            revision = _revision;
+            if ((_cachedVideoId == videoId && _cachedRevision == revision && _windows.ContainsKey(nextWindow))
+                || _prefetchInFlight == (videoId, revision, nextWindow))
+            {
+                return Task.CompletedTask;
+            }
+
+            _prefetchInFlight = (videoId, revision, nextWindow);
+        }
+
+        return Task.Run(
+            () =>
+            {
+                try
+                {
+                    var windowMap = ReadWindowFromSource(source, videoId, nextWindow, revision, cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    TryStoreWindow(videoId, revision, nextWindow, windowMap, markLoaded: false);
+                }
+                catch (OperationCanceledException)
+                {
+                    // the page was left or the program is closing
+                }
+                catch (Exception error) when (error is not OutOfMemoryException)
+                {
+                    Debug.WriteLine("TrackOverlayCache prefetch failed: " + error.Message);
+                }
+                finally
+                {
+                    lock (_gate)
+                    {
+                        if (_prefetchInFlight == (videoId, revision, nextWindow))
+                        {
+                            _prefetchInFlight = null;
+                        }
+                    }
+                }
+            },
+            CancellationToken.None);
+    }
+
+    /// <summary>Stores a window read at <paramref name="revision"/>; false (nothing stored) when the cache was invalidated since.</summary>
+    private bool TryStoreWindow(VideoId videoId, long revision, long windowIndex, Dictionary<long, IReadOnlyList<OverlayBox>> windowMap, bool markLoaded)
+    {
+        lock (_gate)
+        {
+            if (revision != _revision)
+            {
+                return false;
+            }
+
+            if (_cachedVideoId != videoId || _cachedRevision != revision)
             {
                 _windows.Clear();
                 _lru.Clear();
                 _cachedVideoId = videoId;
-                _cachedRevision = targetRevision;
+                _cachedRevision = revision;
             }
 
             if (!_windows.ContainsKey(windowIndex))
@@ -213,8 +316,12 @@ public sealed class TrackOverlayCache
                 TouchLruLocked(windowIndex);
             }
 
-            _lastLoadedWindowIndex = windowIndex;
-            return windowMap.TryGetValue(frame, out var found) ? found : [];
+            if (markLoaded)
+            {
+                _lastLoadedWindowIndex = windowIndex;
+            }
+
+            return true;
         }
     }
 
@@ -222,6 +329,7 @@ public sealed class TrackOverlayCache
         ITrackOverlaySource source,
         VideoId videoId,
         long windowIndex,
+        long revision,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -234,41 +342,33 @@ public sealed class TrackOverlayCache
         var startFrame = windowIndex * WindowSize;
         var endFrame = startFrame + WindowSize - 1;
 
-        var tracks = source.ListTracks(videoId);
-        if (tracks.Count == 0)
+        var looks = GetTrackLooks(source, videoId, revision, cancellationToken);
+        if (looks.Count == 0)
         {
             return [];
         }
 
-        var runs = source.ListCvRuns(videoId).ToDictionary(r => r.Id);
-        var activeMatch = ActiveMatchResolver.Resolve(source.ListMatches());
-        var fallbackTeamA = activeMatch?.HomeTeamId;
-        var fallbackTeamB = activeMatch?.AwayTeamId;
-
+        cancellationToken.ThrowIfCancellationRequested();
+        var points = source.ListTrackPointsInRange(videoId, startFrame, endFrame); // one read of the window, ordered by frame then track
         var perFrame = new Dictionary<long, List<OverlayBox>>();
-        foreach (var track in tracks)
+        foreach (var point in points)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var kind = ResolveTeamKind(track, runs, fallbackTeamA, fallbackTeamB);
-            var label = track.CvTrackId is { } cvId ? "#" + cvId.ToString(CultureInfo.InvariantCulture) : null;
-            var points = source.ListTrackPoints(track.Id);
-            foreach (var point in points)
+            if (point.Frame < startFrame || point.Frame > endFrame)
             {
-                if (point.Frame < startFrame || point.Frame > endFrame)
-                {
-                    continue;
-                }
-
-                if (!perFrame.TryGetValue(point.Frame, out var list))
-                {
-                    list = [];
-                    perFrame[point.Frame] = list;
-                }
-
-                var width = Math.Max(0, point.BBox.X2 - point.BBox.X1);
-                var height = Math.Max(0, point.BBox.Y2 - point.BBox.Y1);
-                list.Add(new OverlayBox(kind, point.BBox.X1, point.BBox.Y1, width, height, label));
+                continue;
             }
+
+            // A track that is not in the list of this revision (it appeared without Invalidate) is drawn as UNKNOWN, without a label.
+            var look = looks.TryGetValue(point.TrackId, out var known) ? known : new TrackLook(OverlayKind.Unknown, null);
+            if (!perFrame.TryGetValue(point.Frame, out var list))
+            {
+                list = [];
+                perFrame[point.Frame] = list;
+            }
+
+            var width = Math.Max(0, point.BBox.X2 - point.BBox.X1);
+            var height = Math.Max(0, point.BBox.Y2 - point.BBox.Y1);
+            list.Add(new OverlayBox(look.Kind, point.BBox.X1, point.BBox.Y1, width, height, look.Label));
         }
 
         var result = new Dictionary<long, IReadOnlyList<OverlayBox>>(perFrame.Count);
@@ -278,6 +378,61 @@ public sealed class TrackOverlayCache
         }
 
         return result;
+    }
+
+    /// <summary>How a track is drawn (team colour and label). Read once per revision: it does not depend on the frame window.</summary>
+    private readonly record struct TrackLook(OverlayKind Kind, string? Label);
+
+    private Dictionary<Guid, TrackLook> GetTrackLooks(ITrackOverlaySource source, VideoId videoId, long revision, CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            if (_looks is not null && _looksVideoId == videoId && _looksRevision == revision)
+            {
+                return _looks;
+            }
+        }
+
+        // Two readers (a miss and a prefetch) must not both read the list: the second waits for the first and then finds the result.
+        lock (_looksBuildGate)
+        {
+            lock (_gate)
+            {
+                if (_looks is not null && _looksVideoId == videoId && _looksRevision == revision)
+                {
+                    return _looks;
+                }
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            var tracks = source.ListTracks(videoId);
+            var built = new Dictionary<Guid, TrackLook>(tracks.Count);
+            if (tracks.Count > 0)
+            {
+                var runs = source.ListCvRuns(videoId).ToDictionary(r => r.Id);
+                var activeMatch = ActiveMatchResolver.Resolve(source.ListMatches());
+                var fallbackTeamA = activeMatch?.HomeTeamId;
+                var fallbackTeamB = activeMatch?.AwayTeamId;
+                foreach (var track in tracks)
+                {
+                    var label = track.CvTrackId is { } cvId ? "#" + cvId.ToString(CultureInfo.InvariantCulture) : null;
+                    built[track.Id] = new TrackLook(ResolveTeamKind(track, runs, fallbackTeamA, fallbackTeamB), label);
+                }
+            }
+
+            lock (_gate)
+            {
+                _trackListReadCount++;
+                if (_revision == revision)
+                {
+                    _looks = built;
+                    _looksVideoId = videoId;
+                    _looksRevision = revision;
+                }
+            }
+
+            return built;
+        }
     }
 
     private static OverlayKind ResolveTeamKind(

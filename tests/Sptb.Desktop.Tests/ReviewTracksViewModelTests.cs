@@ -8,6 +8,7 @@ using Sptb.CvHost;
 using Sptb.Desktop.Localization;
 using Sptb.Desktop.Mvvm;
 using Sptb.Desktop.Pages;
+using Sptb.Desktop.Resources;
 using Sptb.Desktop.Project;
 using Sptb.Desktop.Review;
 using Sptb.Desktop.Shell;
@@ -93,16 +94,16 @@ public sealed class ReviewTracksViewModelTests : IDisposable
         public void Apply(ThemeKind theme) => Current = theme;
     }
 
-    private async Task<(ProjectViewModel Project, VideoViewModel Video, FakeVideoPlayer Player, BoundVideoViewModel Bound, VerifiedVideo Verified)> SetupOpenProjectWithVideoAsync(bool cfr = true)
+    private async Task<(ProjectViewModel Project, VideoViewModel Video, FakeVideoPlayer Player, BoundVideoViewModel Bound, VerifiedVideo Verified)> SetupOpenProjectWithVideoAsync(bool cfr = true, long frames = 60)
     {
         var videoPath = Path.Combine(_dir, "clip.mp4");
         await File.WriteAllBytesAsync(videoPath, [1, 2, 3, 4, 5, 6, 7, 8]);
 
-        var player = new FakeVideoPlayer(1280, 384, 60, 25, 1);
+        var player = new FakeVideoPlayer(1280, 384, frames, 25, 1);
         _disposables.Add(player);
         var video = new VideoViewModel(player, new DispatcherUiDispatcher(Sta.Dispatcher));
         _disposables.Add(video);
-        var verifier = new StubVerifier(cfr, 60);
+        var verifier = new StubVerifier(cfr, frames);
         var project = new ProjectViewModel(
             new ProjectStoreOpener(),
             new RecentProjectsStore(Path.Combine(_dir, "recent.json")),
@@ -650,6 +651,193 @@ public sealed class ReviewTracksViewModelTests : IDisposable
         Assert.Equal([10, 10, 220], refs.GetProperty("b").GetProperty("kit").EnumerateArray().Select(e => e.GetInt32()));
     });
 
+    private static async Task WaitUntilAsync(Func<bool> condition, string what, int timeoutMs = 10_000)
+    {
+        var timer = Stopwatch.StartNew();
+        while (!condition())
+        {
+            Assert.True(timer.ElapsedMilliseconds < timeoutMs, "Timed out waiting for: " + what);
+            await Task.Delay(10);
+        }
+    }
+
+    // ---------------------------------------------------------------- T18a (S2-2): the boxes on screen always belong to the presented frame
+
+    [Fact]
+    public Task A_cache_miss_clears_the_boxes_of_the_previous_frame_at_once_and_a_read_that_finishes_after_the_user_moved_on_never_draws() => Sta.RunAsync(async () =>
+    {
+        var (project, video, player, bound, _) = await SetupOpenProjectWithVideoAsync();
+        var info = await player.OpenAsync(bound.PathText, null, CancellationToken.None);
+        await video.OnOpenedAsync(info);
+        await Sta.DrainAsync();
+        Assert.Equal(0, video.PresentedFrame);
+
+        using var vm = new ReviewTracksViewModel(video, project);
+        var runId = Guid.NewGuid();
+        var trackId = Guid.NewGuid();
+        var source = new GatedOverlaySource
+        {
+            Tracks = [MakeTrack(trackId, bound.VideoId, runId, 1, Known.Unknown<Guid>(UnknownReason.NotApplicable))],
+        };
+        source.PointsByTrack[trackId] = [MakePoint(trackId, 0, 100), MakePoint(trackId, 30, 200), MakePoint(trackId, 55, 300)];
+        vm.OverlaySourceOverride = source;
+
+        // Frame A (0): the read is open, its box is drawn.
+        vm.SetActive(false); // the page starts active; leaving and entering it again is what starts the first read
+        vm.SetActive(true);
+        await WaitUntilAsync(() => video.Overlays.Count == 1 && video.Overlays[0].X == 100, "the box of frame A");
+
+        // Frame B (30): a cache miss whose read is held back. While it waits, the box of frame A must not stay on the screen.
+        var everDrawn = new List<double>();
+        video.Overlays.CollectionChanged += (_, _) => everDrawn.AddRange(video.Overlays.Select(o => o.X));
+        source.Hold();
+        vm.OverlayCache.Invalidate();
+        await player.SeekAsync(30, CancellationToken.None);
+        await Sta.DrainAsync();
+        Assert.Equal(30, video.PresentedFrame);
+        await WaitUntilAsync(() => source.HeldReads >= 1, "the read of frame B to start");
+        Assert.Empty(video.Overlays);
+        Assert.Equal(Loc.Instance.Format(Strings.ReviewOverlayStatusLoading, "30"), vm.OverlayStatusText);
+
+        // Frame C (55): the user moved on before B's read finished. B's read finishes after C's request started: B must not be drawn.
+        await player.SeekAsync(55, CancellationToken.None);
+        await Sta.DrainAsync();
+        Assert.Equal(55, video.PresentedFrame);
+        await WaitUntilAsync(() => source.HeldReads >= 2, "the read of frame C to start");
+        Assert.Empty(video.Overlays);
+        source.Release();
+
+        await WaitUntilAsync(() => video.Overlays.Count == 1, "the box of frame C");
+        await Sta.DrainAsync();
+        Assert.Equal(300, Assert.Single(video.Overlays).X);
+        Assert.DoesNotContain(200.0, everDrawn); // the box of B was never drawn
+        Assert.DoesNotContain(100.0, everDrawn); // nor was the box of A drawn again
+    });
+
+    // ---------------------------------------------------------------- T18a: read-ahead while playing
+
+    private static GatedOverlaySource TwoWindowSource(Guid trackId, VideoId videoId)
+    {
+        var source = new GatedOverlaySource
+        {
+            Tracks = [MakeTrack(trackId, videoId, Guid.NewGuid(), 1, Known.Unknown<Guid>(UnknownReason.NotApplicable))],
+        };
+        source.PointsByTrack[trackId] = [.. Enumerable.Range(0, 520).Select(f => MakePoint(trackId, f, 100 + f))];
+        return source;
+    }
+
+    [Fact]
+    public Task Playing_near_the_end_of_a_window_reads_the_next_window_in_the_background_and_pausing_does_not() => Sta.RunAsync(async () =>
+    {
+        var (project, video, player, bound, _) = await SetupOpenProjectWithVideoAsync(frames: 600);
+        var info = await player.OpenAsync(bound.PathText, null, CancellationToken.None);
+        await video.OnOpenedAsync(info);
+        await Sta.DrainAsync();
+
+        using var vm = new ReviewTracksViewModel(video, project);
+        var source = TwoWindowSource(Guid.NewGuid(), bound.VideoId);
+        vm.OverlaySourceOverride = source;
+        vm.SetActive(false);
+        vm.SetActive(true);
+        await WaitUntilAsync(() => vm.OverlayCache.StoreReadCount == 1, "window 0");
+
+        // Paused near the end of window 0 (frame 200 of 0..249): no read-ahead.
+        await player.SeekAsync(200, CancellationToken.None);
+        await Sta.DrainAsync();
+        await WaitUntilAsync(() => video.PresentedFrame == 200 && video.Overlays.Count == 1, "the box of frame 200");
+        await Task.Delay(300);
+        Assert.Equal(1, vm.OverlayCache.StoreReadCount);
+        Assert.False(vm.OverlayCache.TryGetCached(bound.VideoId, 300, out _));
+
+        // Playing from there: window 1 (250..499) is read ahead of the user reaching it.
+        player.Play();
+        try
+        {
+            await WaitUntilAsync(() => vm.OverlayCache.TryGetCached(bound.VideoId, 300, out _), "window 1 read ahead");
+        }
+        finally
+        {
+            player.Pause();
+        }
+
+        Assert.Equal(2, vm.OverlayCache.StoreReadCount);
+        Assert.True(video.PresentedFrame < 250, "the read-ahead must have happened before the playhead reached window 1");
+    });
+
+    [Fact]
+    public Task Leaving_the_page_or_closing_while_the_read_ahead_is_running_ends_it_quietly_and_stores_and_draws_nothing() => Sta.RunAsync(async () =>
+    {
+        var (project, video, player, bound, _) = await SetupOpenProjectWithVideoAsync(frames: 600);
+        var info = await player.OpenAsync(bound.PathText, null, CancellationToken.None);
+        await video.OnOpenedAsync(info);
+        await Sta.DrainAsync();
+
+        var vm = new ReviewTracksViewModel(video, project);
+        var source = TwoWindowSource(Guid.NewGuid(), bound.VideoId);
+        vm.OverlaySourceOverride = source;
+        vm.SetActive(false);
+        vm.SetActive(true);
+        await WaitUntilAsync(() => vm.OverlayCache.StoreReadCount == 1, "window 0");
+        await player.SeekAsync(200, CancellationToken.None);
+        await Sta.DrainAsync();
+        await WaitUntilAsync(() => video.PresentedFrame == 200 && video.Overlays.Count == 1, "the box of frame 200");
+
+        source.Hold(); // the read-ahead of window 1 starts and waits inside Storage
+        player.Play();
+        try
+        {
+            await WaitUntilAsync(() => source.HeldReads >= 1, "the read-ahead to start");
+        }
+        finally
+        {
+            player.Pause();
+        }
+
+        vm.SetActive(false); // the page is left while the read is still running
+        source.Release();
+        await Task.Delay(300);
+        Assert.False(vm.OverlayCache.TryGetCached(bound.VideoId, 300, out _)); // the read was cancelled: its window is not stored
+        Assert.Empty(video.Overlays);
+
+        // Closing the program: stops cleanly, does not throw, and does not wait for anything that cannot finish.
+        var shutdown = vm.StopForShutdownAsync();
+        Assert.True(await Task.WhenAny(shutdown, Task.Delay(5000)) == shutdown, "StopForShutdownAsync must finish");
+        await shutdown;
+        vm.Dispose();
+        vm.Dispose(); // twice is fine
+    });
+
+    private sealed class GatedOverlaySource : ITrackOverlaySource
+    {
+        private TaskCompletionSource? _gate;
+        private int _held;
+
+        public IReadOnlyList<Track> Tracks { get; init; } = [];
+        public Dictionary<Guid, IReadOnlyList<TrackPoint>> PointsByTrack { get; } = [];
+
+        /// <summary>Number of reads that arrived while the gate was closed.</summary>
+        public int HeldReads => Volatile.Read(ref _held);
+
+        public void Hold() => Volatile.Write(ref _gate, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+
+        public void Release() => Interlocked.Exchange(ref _gate, null)?.SetResult();
+
+        public IReadOnlyList<Track> ListTracks(VideoId videoId) => Tracks;
+        public IReadOnlyList<Sptb.Domain.CvRun> ListCvRuns(VideoId videoId) => [];
+        public IReadOnlyList<Domain.Match> ListMatches() => [];
+
+        public IReadOnlyList<TrackPoint> ListTrackPointsInRange(VideoId videoId, long startFrame, long endFrame)
+        {
+            if (Volatile.Read(ref _gate) is { } gate)
+            {
+                Interlocked.Increment(ref _held);
+                gate.Task.Wait(TimeSpan.FromSeconds(20));
+            }
+
+            return [.. PointsByTrack.Values.SelectMany(p => p).Where(p => p.Frame >= startFrame && p.Frame <= endFrame).OrderBy(p => p.Frame).ThenBy(p => p.TrackId)];
+        }
+    }
+
     private sealed class FakeOverlaySource : ITrackOverlaySource
     {
         public IReadOnlyList<Track> Tracks { get; init; } = [];
@@ -660,7 +848,8 @@ public sealed class ReviewTracksViewModelTests : IDisposable
         public IReadOnlyList<Track> ListTracks(VideoId videoId) => Tracks;
         public IReadOnlyList<Sptb.Domain.CvRun> ListCvRuns(VideoId videoId) => CvRuns;
         public IReadOnlyList<Domain.Match> ListMatches() => Matches;
-        public IReadOnlyList<TrackPoint> ListTrackPoints(Guid trackId) => PointsByTrack.TryGetValue(trackId, out var list) ? list : [];
+        public IReadOnlyList<TrackPoint> ListTrackPointsInRange(VideoId videoId, long startFrame, long endFrame) =>
+            [.. PointsByTrack.Values.SelectMany(p => p).Where(p => p.Frame >= startFrame && p.Frame <= endFrame).OrderBy(p => p.Frame).ThenBy(p => p.TrackId)];
     }
 
     private static Track MakeTrack(Guid id, VideoId videoId, Guid runId, long cvTrackId, Known<Guid> teamId) => new()

@@ -1,5 +1,72 @@
 # Handoffs — lane cv (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-10 — T16 (คาลิเบรตด้วยการคลิก: หน้า Calibrate + คณิต homography + กฎ IsValid) — Claude Sonnet 5.5 sub-agent
+
+**พร้อมให้ Claude ตรวจ T16: ข้อ 1–7 ทำแล้ว (ข้อ 1 ดูผล verify ในตาราง); ข้อ 8 NOT RUN (ต้องให้บลูคลิกจุดบนคลิปจริงเอง, ขั้นตอนอยู่ด้านล่าง)** · ไม่ได้ประกาศว่างานผ่านแทนบลู
+
+## ทำแล้ว
+- **คณิต (`src/Sptb.Analytics/Calibration/`, .NET ล้วน ไม่มี dependency ใหม่):**
+  - `Homography`: DLT แบบ normalize (Hartley), least squares เมื่อเกิน 4 คู่ (ใช้ eigenvector ที่เล็กที่สุดของ AᵀA ด้วย Jacobi แบบวนรอบเอง), เครื่องหมายบังคับให้ w > 0, `Inverse`, `Apply` (คืน null เมื่อ w ≈ 0) · กรณีเสื่อมคืนรหัสข้อผิดพลาด `HomographyErrorCode` ไม่โยน exception: คู่น้อยกว่า 4, ค่าไม่ใช่ตัวเลข, 4 จุดที่ไม่ร่วมเส้นไม่มี (collinear), เกือบ singular, จุดอยู่หลังกล้อง
+  - `PitchModel`: แบบสนามตามขนาด (27 จุดสำเร็จรูป: มุม 4, ปลายเส้นแบ่งครึ่ง 2, จุดกลางสนาม, จุดโทษ 2, เขตโทษ 8, เขตประตู 8, วงกลางสนามบนเส้นแบ่งครึ่ง 2) และเส้นสำหรับวาด · ขนาดที่ใช้ได้: ยาว 40–200 ม. กว้าง 41–200 ม.
+  - `PitchDiagramMapper`: วาดแบบสนามตามด้านของ G1 (G1 ซ้าย = T1 อยู่บน, G1 ขวา = หมุน 180°) **พิกัดสนามไม่เปลี่ยนตาม G1 เปลี่ยนแค่การวาด**
+  - `CalibrationEvaluator`: กฎ `IsValid` ทุกข้อ + `Overlaps` (ช่วงเฟรมซ้อน) · `CalibrationOverlay`: เส้นสนามที่แปลงกลับเป็นภาพ (ตัดเมื่ออยู่หลังกล้อง)
+- **Domain/Storage:** `CalibrationPair` เพิ่ม `IsCheck` · `pairs_json` เก็บค่าที่ 5 (1 = จุดตรวจ; แถวเก่า 4 ค่าอ่านได้) · `ProjectStore.DeleteCalibration` (มี audit `DeleteCalibration`) · **ออกนอกรายการไฟล์ที่แคปซูลอนุญาต (Domain) เพราะไม่มีที่อื่นเก็บจุดตรวจ — ดูคำถามข้อ 1**
+- **หน้า Calibrate (`src/Sptb.Desktop/Pages/Calibrate*`)** แทน placeholder: ภาพเฟรมเต็มความละเอียดพร้อมซูม (ล้อเมาส์/ปุ่ม) และเลื่อน (คลิกขวา/กลางลาก) · คลิกจุดบนภาพ → คลิกจุดบนผังสนามหรือเลือกจากรายการ · ลากจุดย้าย, ลบ, ติ๊ก "จุดตรวจ", undo/redo · คำนวณทุกครั้งที่เปลี่ยน วาดเส้นสนามทับภาพ แสดงค่าคลาด px / เมตร / ใช้ได้-ไม่ได้ + เหตุผลทุกข้อ · ขนาดสนามเสนอ 105 × 68 แต่ **เป็น UNKNOWN จนกด "ยืนยันขนาด"** (บันทึกลงแมตช์ผ่าน `ActiveMatchResolver.EnsureActiveMatch`) · เลือกด้าน G1 · ช่วงเฟรมเริ่มต้นทั้งวิดีโอ ตั้งได้ ใช้เฟรมปัจจุบันได้ · ช่วงซ้อนกับคาลิเบรตอื่นของวิดีโอเดียวกันถูกปฏิเสธพร้อมข้อความ (ตรวจกับข้อมูลในไฟล์ตอนบันทึก) · บันทึก/เปิดแก้/ลบ · ปิดโปรแกรมระหว่างบันทึก: หน้าต่างรอให้บันทึกจบ (`PrepareCalibrateForShutdownAsync`, รอไม่เกิน 10 วินาที ไม่โยน exception) ตามขั้นตอนปิดเดิมของ MainWindow (ไม่เรียก `Close()` ใน `OnClosing`)
+- ข้อความ TH+EN ครบ 90 คีย์ (ลบ `Page_Calibrate_Body` ที่ไม่ใช้แล้ว) · AutomationId ทุก control ลงทะเบียนใน `AutomationIds` (+ area `Calibrate`, builder `CalibratePair`)
+- `docs/contracts/domain-v1.md`: กฎ `IsValid` ใหม่ใต้ `Calibration` + `IsCheck` + changelog v1.5
+
+## ไฟล์ที่เปลี่ยน
+- ใหม่: `src/Sptb.Analytics/Calibration/{Homography,LinearAlgebra,PitchModel,PitchDiagramMapper,CalibrationEvaluator,CalibrationOverlay}.cs`, `tests/Sptb.Analytics.Tests/*` (โปรเจกต์ใหม่ ผูกใน `SPTRACKBALL.slnx`; `scripts/verify.ps1` รันทั้ง solution จึงไม่ต้องแก้), `tests/Sptb.Storage.Tests/CalibrationStorageTests.cs`, `src/Sptb.Desktop/Pages/{CalibratePage.xaml,CalibratePage.xaml.cs,CalibratePageViewModel.cs,CalibrateImageView.cs,PitchDiagramView.cs,CalibrateViewMapper.cs}`, `tests/Sptb.Desktop.Tests/{CalibratePageViewModelTests,CalibrateViewMapperTests}.cs`
+- แก้: `src/Sptb.Domain/Entities.cs` (`IsCheck`), `src/Sptb.Storage/ProjectStore.Entities.cs`, `src/Sptb.Desktop/{Shell/ShellViewModel.cs,Shell/AutomationIds.cs,MainWindow.xaml,MainWindow.xaml.cs,Resources/Strings.cs,Resources/Strings.resx,Resources/Strings.th.resx}`, `tests/Sptb.Desktop.Tests/AutomationIdPolicyTests.cs` (เพิ่ม 3 binding ที่ตรวจแล้ว), `docs/contracts/domain-v1.md`, `SPTRACKBALL.slnx`
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| `powershell -NoProfile -File scripts/verify.ps1` รอบ 1 (log `C:\Users\sport\AppData\Local\Temp\sptb-verify-20261210-020909.log`) | เครื่องบลู (ใช้ร่วมกับงานอื่น) | build Debug+Release 0 Warning 0 Error · test Release: Foundation 3, Analytics 76, Input 354, CvHost 70 (ข้าม 5), Storage 173, Media 101 (ข้าม 2) ผ่านหมด · Desktop 447/448 **FAIL 1 ข้อ: `TagLatencyTests.Key_press_to_button_highlight_p95_is_within_50_ms`** (เทสต์วัดเวลาที่ไวต่อโหลดเครื่อง) |
+| verify.ps1 รอบ 2 (log `C:\Users\sport\AppData\Local\Temp\sptb-verify-20261210-021402.log`) | เครื่องบลู | build 0 Warning 0 Error · ทุกโปรเจกต์ผ่านเหมือนรอบ 1 · Desktop 447/448 **FAIL 1 ข้อ: `TimelineRenderPerfTests.Scrolling_timeline_with_2000_events_has_p95_frame_render_within_16_ms`** (คนละข้อกับรอบ 1) |
+| รันเทสต์วัดเวลาสองข้อนี้เดี่ยว ๆ (Release, `--no-build`) | เครื่องบลู | `TagLatencyTests` PASS 2 ครั้งติด · `TimelineRenderPerfTests`+`TagLatencyTests` รวมกัน 5 รอบ: PASS 4, FAIL 1 (ข้อใดข้อหนึ่งล้ม 1 รอบ) → **เป็นเทสต์ไวต่อโหลด (CPU ~55% จากงานอื่นในเครื่อง) ไม่ใช่ผลของ T16 แต่ verify.ps1 ยังไม่เคยเขียวทั้งหมดในรอบเดียว** |
+| `dotnet test tests/Sptb.Analytics.Tests` | เครื่องบลู | PASS 76 (red-first: 74 ข้อล้มเพราะ stub ก่อนเขียนโค้ด) |
+| `dotnet test tests/Sptb.Storage.Tests --filter Calibration` | เครื่องบลู | PASS 3 (red-first: ล้มก่อนเพิ่ม `DeleteCalibration`) |
+| `dotnet test tests/Sptb.Desktop.Tests --filter Calibrate` และ `AutomationIdPolicy`, `TextResource` | เครื่องบลู | PASS (ข้อ 6, 7; เทสต์ Calibrate 28 ข้อรวมเทสต์ mapper) |
+| UIA บนแอปสด / คลิกคลิปจริง | — | NOT RUN (ไม่ได้เปิดแอปจริงใน session นี้ ต้องมีคนคลิก; ดูขั้นตอน) |
+
+## เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 verify.ps1 ผ่านไม่มี warning | **ยังไม่เขียวในรอบเดียว** (โค้ดทั้งหมดผ่าน; ล้มเฉพาะเทสต์เวลาไวต่อโหลด 1 ข้อต่อรอบ คนละข้อ ผ่านเมื่อรันเดี่ยว) | ดูตารางทดสอบ |
+| 2 คณิต red-first | ทำแล้ว | คู่ตรง 4/6/10 จุด: ระยะสนามคลาดมากสุด 1.3–1.9e-13 ม. (เกณฑ์ < 1e-6) · **noise σ = 1 px ที่ 3840×2160, จุดคาลิเบรต 10 จุด, จุดตรวจกลางสนาม 6 จุด (คลิกจุดตรวจมี noise ด้วย), 200 seeds:** เสา 22 ม. สูง/ถอย 40 ม. → `CheckErrorM` mean 0.194, median 0.188, p95 0.292, **worst run 0.363 ม. (≤ 0.5 ผ่านทุกรัน)**, worst จุดเดี่ยว 0.998 ม. · เสาต่ำ 16 ม./ถอย 50 ม. → mean 0.312, median 0.303, p95 0.481, **worst run 0.602 ม. (เกิน 0.5 ในบางรัน; เกณฑ์ที่ตั้งในเทสต์ = worst ≤ 1.0 ตาม MASTER §7 และ mean ≤ 0.5)** · เทสต์: `HomographyTests` (Theory 2 กล้อง) |
+| 3 กรณีเสื่อมไม่ล่ม | ทำแล้ว | `HomographyTests` ทุกรหัสข้อผิดพลาด + fuzz 2000 อินพุตสุ่มไม่โยน exception (ล็อก fit ได้ 50, ปฏิเสธ >100 พร้อมรหัส) |
+| 4 เทสต์กฎ IsValid ทุกข้อ | ทำแล้ว | `CalibrationEvaluatorTests`: ขาด G1, ขนาดสนาม UNKNOWN, px เกิน, check เกิน, 4 คู่พอดี → px `NotApplicable` แต่ valid ถ้าข้ออื่นผ่าน, ไม่มีจุดตรวจ → `NotObserved`, คู่ไม่ตรงจุดแบบสนาม |
+| 5 ทิศทาง G1 ซ้าย/ขวา | ทำแล้ว | `PitchDiagramMapperTests` (จุดเดียวกันวาดตำแหน่งถูกทั้งสองด้าน) + `CalibratePageViewModelTests.The_same_landmark_has_the_same_pitch_coordinates_whichever_side_G1_is_on` (พิกัดสนามเท่ากัน ค่าที่บันทึกเท่ากัน) |
+| 6 เทสต์ Desktop | ทำแล้ว | `CalibratePageViewModelTests`: เพิ่ม 4–6 คู่ → ค่าคลาด/เส้นทับภาพอัปเดต · บันทึก → ปิด/เปิดโปรเจกต์ → คู่ จุดตรวจ ช่วงเฟรม G1 ค่า กลับครบ · ช่วงซ้อน/นอกวิดีโอ/กลับด้านถูกปฏิเสธ · ลบได้ (มี audit) · ปิดโปรแกรมระหว่างบันทึก |
+| 7 ข้อความ TH+EN และ AutomationId, ไม่มี dependency ใหม่ | ทำแล้ว | `TextResourceTests`, `AutomationIdPolicyTests` ผ่าน · ไม่แตะ `docs/licenses.md` เพราะไม่มี package ใหม่ |
+| 8 คลิปจริง / UIA บนแอปสด | **NOT RUN** | ไม่ได้คลิกจุดบนคลิปจริง (ต้องใช้คนคลิก) และไม่ได้ทำ UIA บนแอปที่เปิดอยู่ เพราะ session นี้ไม่มีจอ/ไม่ได้เปิดแอปจริง · มีเทสต์ XAML policy + view model แทนเท่านั้น ขั้นตอนให้บลูอยู่ด้านล่าง |
+
+## ขั้นตอนให้บลูลองบนคลิปจริง (วัดจุดตรวจ 6 จุด)
+1. เปิดโปรแกรม → หน้า **นำเข้า** → เปิดโปรเจกต์และวิดีโอกล้องตั้งนิ่ง
+2. ไปหน้า **คาลิเบรต** (Ctrl+2) เลื่อนไปเฟรมที่เห็นเส้นสนามชัด (กล้องไม่ขยับ)
+3. ใส่ขนาดสนามจริง (ถ้ารู้) แล้วกด **ยืนยันขนาด** · เลือก **G1 อยู่ซ้าย/ขวา** ของภาพ
+4. คลิกจุดบนภาพ (เช่น มุมสนาม) แล้วคลิกจุดเดียวกันบนผังสนามด้านขวา ทำให้ครบ **อย่างน้อย 6 จุดที่กระจายทั้งสนาม** (มุม 4 มุม, จุดกลางสนาม, มุมเขตโทษ)
+5. ซูมภาพช่วยให้คลิกแม่นขึ้น · ดูเส้นสนามสีส้มที่ทับภาพ ถ้าเส้นไม่ตรงกับเส้นจริง ให้ลากจุดแก้
+6. เพิ่มอีก **6 จุดกลางสนามที่ไม่ได้ใช้คำนวณ** (เช่น จุดกลาง วงกลางกลางสนาม ปลายเส้นแบ่งครึ่ง) แล้วติ๊ก **จุดตรวจ** ที่ทั้ง 6 จุด → จดค่า **ค่าคลาดจุดตรวจ (ม.)** และ **ค่าคลาดการฉายกลับ (px)** (เกณฑ์เสนอ: ≤ 1.0 ม. และ ≤ 0.5% ของเส้นทแยงภาพ)
+7. กด **บันทึกคาลิเบรต** → ปิดโปรแกรม เปิดใหม่ → หน้าคาลิเบรต → เลือกรายการที่บันทึก → **แก้อันที่เลือก** ต้องได้ทุกจุดกลับมา
+8. ส่งตัวเลขข้อ 6 กลับมาให้ Claude เพื่อปรับเกณฑ์ PROPOSED (0.5% / 1.0 ม.)
+
+## Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี (คณิตเขียนเองใน .NET)
+
+## คำถามถึง Claude/บลู
+1. **ขอบเขต:** เพิ่ม `IsCheck` ใน `src/Sptb.Domain/Entities.cs` และแก้รูปแบบ `pairs_json` ใน `src/Sptb.Storage/ProjectStore.Entities.cs` (นอกจาก `DeleteCalibration` ที่แคปซูลอนุญาต) เพราะไม่มีที่อื่นเก็บจุดตรวจให้กลับมาครบตามเกณฑ์ข้อ 6 · ถ้าไม่ยอมรับ ต้องเลือกว่าจะเก็บจุดตรวจอีกแบบ (เช่นตารางแยก = migration)
+2. **เกณฑ์ PROPOSED:** 0.5% ของเส้นทแยง, check ≤ 1.0 ม., ความเรียงเป็นเส้นตรง (อัตราส่วน 2e-3) ยังเป็นค่าเสนอ รอให้บลูวัดบนคลิปจริง
+3. **กล้องเสาต่ำ (16 ม./ถอย 50 ม.)** worst run 0.602 ม. เกิน 0.5 ในบางรัน (mean 0.312) ต้องการให้เกณฑ์ข้อ 2 เข้มแค่กล้องเสาสูงหรือไม่
+4. **ไม่ได้ทำ:** ตรวจว่าด้าน G1 ที่เลือกขัดกับรูปที่คลิกหรือไม่ (เช่น คลิกมุม G1 ไปฝั่งขวาแต่เลือก G1 ซ้าย) — ตอนนี้ผู้ใช้รับผิดชอบเอง
+5. ค่าที่บันทึกเมื่อ invalid: เมทริกซ์เป็นศูนย์ 9 ตัว (เก็บคู่จุดไว้แก้ต่อ) · คู่ที่โหลดจากไฟล์ซึ่งไม่ตรงจุดสำเร็จรูปของขนาดสนามปัจจุบัน (เช่นขนาดเปลี่ยน) จะไม่โหลด และแสดงข้อความนับจำนวน ไม่ซ่อน
+6. Desktop: เทสต์ของหน้า Calibrate เขียน**หลัง**ตัว view model (ไม่ใช่ red-first) จึงตรวจด้วยการแกล้งทำให้โค้ดผิด 2 จุด (ปิดการตรวจช่วงซ้อน, ไม่เก็บ `IsCheck`) แล้วเทสต์ 2 ข้อล้มจริง · red-first จริง: เทสต์ Analytics (74 ข้อล้มเพราะ stub NotImplemented ก่อนเขียนโค้ด) และเทสต์ Storage `DeleteCalibration` 3 ข้อ
+
+## งานถัดไปที่ทำได้
+1. T16m: ใช้ homography ที่ valid แปลงแทร็กเป็นพิกัดสนาม (ต้องเช็ก `IsValid` และ `ValidSpan` ก่อนใช้)
+2. วัดบนคลิปจริงแล้วปรับเกณฑ์ PROPOSED
+
 # Handoff — 2026-12-03 — T30 (กล้องแพน/ซูม → พิกัดสนามทุกเฟรม → heatmap; จัดแนวสนามอัตโนมัติ) — Claude Sonnet 5.5 sub-agent
 
 **พร้อมให้ Claude ตรวจ T30 (รอบแก้ตามรีวิวอิสระ): ข้อ 1 ทำแล้ว ยกเว้นเป้า auto-init ≥95% ของเฟรมสังเคราะห์ (ได้ 70-83%); ข้อ 2 = PARTIAL (ดูตาราง); ข้อ 3 NOT RUN; ข้อ 4 มีไฟล์; ข้อ 5 รายงานแล้ว; การวัดแบบแบ่งช่อง vs ไม่แบ่งช่อง = NOT RUN**

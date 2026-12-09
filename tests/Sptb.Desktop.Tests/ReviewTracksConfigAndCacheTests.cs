@@ -62,8 +62,8 @@ public sealed class ReviewTracksConfigAndCacheTests : IDisposable
         public IReadOnlyList<Track> ListTracks(VideoId videoId) => Tracks;
         public IReadOnlyList<Sptb.Domain.CvRun> ListCvRuns(VideoId videoId) => CvRuns;
         public IReadOnlyList<DomainMatch> ListMatches() => Matches;
-        public IReadOnlyList<TrackPoint> ListTrackPoints(Guid trackId) =>
-            PointsByTrack.TryGetValue(trackId, out var list) ? list : [];
+        public IReadOnlyList<TrackPoint> ListTrackPointsInRange(VideoId videoId, long startFrame, long endFrame) =>
+            [.. PointsByTrack.Values.SelectMany(p => p).Where(p => p.Frame >= startFrame && p.Frame <= endFrame).OrderBy(p => p.Frame).ThenBy(p => p.TrackId)];
     }
 
     [Fact]
@@ -393,5 +393,175 @@ public sealed class ReviewTracksConfigAndCacheTests : IDisposable
         // Invalidate clears cache
         cache.Invalidate();
         Assert.Equal(0, cache.CachedWindowCount);
+    }
+
+    // ---------------------------------------------------------------- T18a: read-ahead of the next window
+
+    private static (FakeTrackSource Source, VideoId VideoId) OneTrackSource()
+    {
+        var videoId = VideoId.Parse(VideoHex);
+        var trackId = Guid.NewGuid();
+        var source = new FakeTrackSource
+        {
+            Tracks =
+            [
+                new Track
+                {
+                    Id = trackId,
+                    VideoId = videoId,
+                    CvRunId = null,
+                    CvTrackId = null,
+                    IsPinned = false,
+                    NeedsReview = false,
+                    Role = Known.Of(TrackRole.Player),
+                    TeamId = Known.Unknown<Guid>(UnknownReason.NotApplicable),
+                    TeamConfidence = Known.Unknown<double>(UnknownReason.NotApplicable),
+                    KitColourLab = Known.Unknown<LabColour>(UnknownReason.NotTagged),
+                    PlayerId = Known.Unknown<Guid>(UnknownReason.NotTagged),
+                    IdentitySource = Source.Human,
+                    Source = Source.Human,
+                    Confidence = Known.Unknown<double>(UnknownReason.NotApplicable),
+                },
+            ],
+        };
+        source.PointsByTrack[trackId] =
+        [
+            .. Enumerable.Range(0, 100).Select(f => new TrackPoint
+            {
+                TrackId = trackId,
+                Frame = f,
+                BBox = new ImageBox(f, 0, f + 10, 10),
+                Foot = new ImagePoint(f + 5, 10),
+                Pitch = Known.Unknown<PitchPoint>(UnknownReason.NoCalibration),
+                InPitch = Known.Unknown<bool>(UnknownReason.NotApplicable),
+                Source = Source.Human,
+                Confidence = Known.Unknown<double>(UnknownReason.NotApplicable),
+            }),
+        ];
+        return (source, videoId);
+    }
+
+    [Fact]
+    public async Task Read_ahead_loads_the_next_window_only_near_the_window_end_once_and_never_past_the_last_frame()
+    {
+        var (source, videoId) = OneTrackSource();
+        var cache = new TrackOverlayCache(windowSize: 20, maxCachedWindows: 4);
+        Assert.False(cache.IsNearWindowEnd(5));
+        Assert.True(cache.IsNearWindowEnd(15)); // 15 of 0..19 is past 75 %
+        Assert.False(cache.IsNearWindowEnd(-1));
+
+        await cache.PrefetchNextWindowAsync(source, videoId, 5, 100, CancellationToken.None); // early in the window: nothing
+        Assert.Equal(0, cache.StoreReadCount);
+
+        await cache.PrefetchNextWindowAsync(source, videoId, 17, 100, CancellationToken.None); // window 1 is read
+        Assert.Equal(1, cache.StoreReadCount);
+        Assert.True(cache.TryGetCached(videoId, 25, out var boxes));
+        Assert.Single(boxes);
+
+        await cache.PrefetchNextWindowAsync(source, videoId, 18, 100, CancellationToken.None); // cached: no second read
+        Assert.Equal(1, cache.StoreReadCount);
+
+        await cache.PrefetchNextWindowAsync(source, videoId, 97, 100, CancellationToken.None); // window 5 would start at frame 100 = past the last frame
+        Assert.Equal(1, cache.StoreReadCount);
+        Assert.Equal(1, cache.TrackListReadCount); // and the track list was read once for all of it
+    }
+
+    [Fact]
+    public async Task Read_ahead_never_throws_on_cancel_or_on_a_failing_read_and_a_cancelled_one_stores_nothing()
+    {
+        var (source, videoId) = OneTrackSource();
+        var cache = new TrackOverlayCache(windowSize: 20, maxCachedWindows: 4);
+
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+        await cache.PrefetchNextWindowAsync(source, videoId, 17, 100, cancelled.Token);
+        Assert.Equal(0, cache.StoreReadCount);
+
+        // cancelled while the read is running: the read finishes, but its window is not stored
+        using var late = new CancellationTokenSource();
+        cache.StorageCallObserver = _ => late.Cancel();
+        await cache.PrefetchNextWindowAsync(source, videoId, 17, 100, late.Token);
+        Assert.False(cache.TryGetCached(videoId, 25, out _));
+
+        cache.StorageCallObserver = _ => throw new InvalidOperationException("storage is gone");
+        await cache.PrefetchNextWindowAsync(source, videoId, 17, 100, CancellationToken.None); // must not throw
+        Assert.False(cache.TryGetCached(videoId, 25, out _));
+
+        // the same window can be read again afterwards: a failed or cancelled read-ahead does not block it
+        cache.StorageCallObserver = null;
+        await cache.PrefetchNextWindowAsync(source, videoId, 17, 100, CancellationToken.None);
+        Assert.True(cache.TryGetCached(videoId, 25, out _));
+    }
+
+    [Fact]
+    public async Task A_window_read_that_loses_a_race_with_Invalidate_is_read_again_and_never_answers_with_a_guess()
+    {
+        var (source, videoId) = OneTrackSource();
+        var cache = new TrackOverlayCache(windowSize: 20, maxCachedWindows: 4);
+        var invalidations = 0;
+        cache.StorageCallObserver = _ =>
+        {
+            if (invalidations++ == 0)
+            {
+                cache.Invalidate(); // a CV import finishes while the first read is running
+            }
+        };
+
+        var boxes = await cache.GetOverlaysAsync(source, videoId, 25);
+
+        Assert.Single(boxes); // the frame HAS a box; "no boxes" would have been a wrong answer
+        Assert.Equal(2, cache.StoreReadCount);
+
+        cache.StorageCallObserver = _ => cache.Invalidate(); // invalidated on every attempt: the call gives up instead of guessing
+        cache.Invalidate();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cache.GetOverlaysAsync(source, videoId, 45));
+    }
+
+    [Fact]
+    public async Task Callers_that_need_the_same_cold_window_share_one_read_and_a_second_read_ahead_call_returns_the_read_that_is_running()
+    {
+        var (source, videoId) = OneTrackSource();
+        var cache = new TrackOverlayCache(windowSize: 20, maxCachedWindows: 4);
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        cache.StorageCallObserver = _ =>
+        {
+            entered.Set();
+            release.Wait(TimeSpan.FromSeconds(10));
+        };
+
+        var first = cache.PrefetchNextWindowAsync(source, videoId, 17, 100, CancellationToken.None); // window 1 starts
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
+        var second = cache.PrefetchNextWindowAsync(source, videoId, 18, 100, CancellationToken.None);
+        var readers = Enumerable.Range(0, 3).Select(i => cache.GetOverlaysAsync(source, videoId, 21 + i)).ToList(); // the user arrives at window 1 before it is ready
+        await Task.Delay(200);
+        Assert.False(first.IsCompleted);
+        Assert.False(second.IsCompleted, "the second call must be the read that is running, not an already finished task");
+        Assert.All(readers, r => Assert.False(r.IsCompleted));
+
+        release.Set();
+        await Task.WhenAll([first, second, .. readers]);
+        Assert.Equal(1, cache.StoreReadCount); // one read for the window, however many asked
+        Assert.All(readers, r => Assert.Single(r.Result));
+    }
+
+    [Fact]
+    public async Task A_read_ahead_that_finishes_for_another_video_does_not_throw_away_the_windows_on_screen()
+    {
+        var (source, videoId) = OneTrackSource();
+        var otherVideo = VideoId.Parse(new string('e', 64));
+        var cache = new TrackOverlayCache(windowSize: 20, maxCachedWindows: 4);
+
+        _ = await cache.GetOverlaysAsync(source, videoId, 5);
+        Assert.True(cache.TryGetCached(videoId, 5, out _));
+
+        await cache.PrefetchNextWindowAsync(source, otherVideo, 17, 100, CancellationToken.None);
+
+        Assert.True(cache.TryGetCached(videoId, 5, out _)); // the video on screen keeps its window
+        Assert.False(cache.TryGetCached(otherVideo, 25, out _));
+
+        _ = await cache.GetOverlaysAsync(source, otherVideo, 25); // asking for the other video on purpose does replace them
+        Assert.True(cache.TryGetCached(otherVideo, 25, out _));
+        Assert.False(cache.TryGetCached(videoId, 5, out _));
     }
 }

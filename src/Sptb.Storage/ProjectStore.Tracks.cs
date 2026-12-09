@@ -26,6 +26,90 @@ public sealed partial class ProjectStore
     public IReadOnlyList<TrackPoint> ListTrackPoints(Guid trackId) => _db.Read((c, t) =>
         Sql.Query(c, t, "select * from track_points where track_id = $p0 order by frame", Sql.Id(trackId)).Select(ToTrackPoint).ToList());
 
+    /// <summary>
+    /// The SQL of <see cref="ListTrackPointsInRange"/>: the tracks of the video (index <c>tracks_by_video</c>), then each track's points in the frame range through the primary key
+    /// <c>(track_id, frame)</c>. No table scan; a test checks the plan with EXPLAIN QUERY PLAN (T18a, S2-3).
+    /// </summary>
+    internal const string TrackPointsInRangeSql =
+        "select p.* from tracks k join track_points p on p.track_id = k.id where k.video_id = $p0 and p.frame between $p1 and $p2 order by p.frame, p.track_id";
+
+    /// <summary>
+    /// Points of every track of a video in the frames <paramref name="startFrame"/>..<paramref name="endFrame"/> (both included), ordered by frame and then by track id.
+    /// Only that window is read (never a whole track). A reversed range, or a range without points, is empty; a frame without a point is simply not in the list (UNKNOWN, not guessed).
+    /// </summary>
+    public IReadOnlyList<TrackPoint> ListTrackPointsInRange(VideoId videoId, long startFrame, long endFrame) =>
+        endFrame < startFrame
+            ? []
+            : _db.Read((c, t) => ReadTrackPointsInRange(c, t, videoId, startFrame, endFrame));
+
+    /// <summary>
+    /// Reads the rows of <see cref="TrackPointsInRangeSql"/> straight from the reader. A window is thousands of rows (22 tracks x 250 frames) and the Review Tracks page reads one on every cache
+    /// miss, so this path avoids what <see cref="ToTrackPoint"/> costs per row (a boxed value per column, a name lookup per column, a Guid and an enum parsed from text every time): the
+    /// ordinals are looked up once and the few distinct track ids / source names / reasons are parsed once each. The result is the same as <see cref="ToTrackPoint"/> (a test compares them),
+    /// including the refusal of a row that breaks the schema rules (<see cref="StorageErrorCodes.Corrupt"/>).
+    /// </summary>
+    private static List<TrackPoint> ReadTrackPointsInRange(SqliteConnection c, SqliteTransaction t, VideoId videoId, long startFrame, long endFrame)
+    {
+        using var command = Sql.Command(c, t, TrackPointsInRangeSql, videoId.Hex, startFrame, endFrame);
+        using var reader = command.ExecuteReader();
+        int Ordinal(string name) => reader.GetOrdinal(name);
+        int trackCol = Ordinal("track_id"), frameCol = Ordinal("frame");
+        int x1 = Ordinal("x1"), y1 = Ordinal("y1"), x2 = Ordinal("x2"), y2 = Ordinal("y2"), footX = Ordinal("foot_x"), footY = Ordinal("foot_y");
+        int pitchX = Ordinal("pitch_x"), pitchY = Ordinal("pitch_y"), pitchUnk = Ordinal("pitch_unk"), inPitch = Ordinal("in_pitch"), inPitchUnk = Ordinal("in_pitch_unk");
+        int sourceCol = Ordinal("source"), confidence = Ordinal("confidence"), confidenceUnk = Ordinal("confidence_unk");
+
+        var tracks = new Dictionary<string, Guid>(StringComparer.Ordinal);
+        var sources = new Dictionary<string, Source>(StringComparer.Ordinal);
+        var reasons = new Dictionary<string, UnknownReason>(StringComparer.Ordinal);
+        var points = new List<TrackPoint>();
+
+        StorageException Corrupt(string column) =>
+            new(StorageErrorCodes.Corrupt, $"Column {column} holds no valid value (missing, or not a known name); the project data breaks the schema rules.");
+
+        double Number(int ordinal, string column) => reader.IsDBNull(ordinal) ? throw Corrupt(column) : reader.GetDouble(ordinal);
+
+        UnknownReason Reason(int ordinal, string column)
+        {
+            if (reader.IsDBNull(ordinal)) throw Corrupt(column);
+            var text = reader.GetString(ordinal);
+            if (reasons.TryGetValue(text, out var cached)) return cached;
+            if (!System.Enum.TryParse<UnknownReason>(text, ignoreCase: false, out var reason) || !System.Enum.IsDefined(reason) || text.Any(char.IsDigit)) throw Corrupt(column);
+            reasons[text] = reason;
+            return reason;
+        }
+
+        while (reader.Read())
+        {
+            var trackText = reader.IsDBNull(trackCol) ? throw Corrupt("track_id") : reader.GetString(trackCol);
+            if (!tracks.TryGetValue(trackText, out var trackId))
+            {
+                trackId = Guid.Parse(trackText);
+                tracks[trackText] = trackId;
+            }
+
+            var sourceText = reader.IsDBNull(sourceCol) ? throw Corrupt("source") : reader.GetString(sourceCol);
+            if (!sources.TryGetValue(sourceText, out var source))
+            {
+                if (!System.Enum.TryParse<Source>(sourceText, ignoreCase: false, out source) || !System.Enum.IsDefined(source) || !string.Equals(sourceText, source.ToString(), StringComparison.Ordinal)) throw Corrupt("source");
+                sources[sourceText] = source;
+            }
+
+            points.Add(new TrackPoint
+            {
+                TrackId = trackId,
+                Frame = reader.IsDBNull(frameCol) ? throw Corrupt("frame") : reader.GetInt64(frameCol),
+                BBox = new ImageBox(Number(x1, "x1"), Number(y1, "y1"), Number(x2, "x2"), Number(y2, "y2")),
+                Foot = new ImagePoint(Number(footX, "foot_x"), Number(footY, "foot_y")),
+                Pitch = reader.IsDBNull(pitchX) ? Known.Unknown<PitchPoint>(Reason(pitchUnk, "pitch_unk")) : Known.Of(new PitchPoint(Number(pitchX, "pitch_x"), Number(pitchY, "pitch_y"))),
+                InPitch = reader.IsDBNull(inPitch) ? Known.Unknown<bool>(Reason(inPitchUnk, "in_pitch_unk")) : Known.Of(reader.GetInt64(inPitch) != 0),
+                Source = source,
+                Confidence = reader.IsDBNull(confidence) ? Known.Unknown<double>(Reason(confidenceUnk, "confidence_unk")) : Known.Of(reader.GetDouble(confidence)),
+            });
+        }
+
+        return points;
+    }
+
     /// <summary>Ball points of a video in frame order. A frame without a row is UNKNOWN.</summary>
     public IReadOnlyList<BallPoint> ListBallPoints(VideoId videoId) => _db.Read((c, t) =>
         Sql.Query(c, t, "select * from ball_points where video_id = $p0 order by frame", videoId.Hex).Select(ToBallPoint).ToList());

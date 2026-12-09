@@ -130,6 +130,11 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
     private string? _matchTeamSummary;
     private int _currentOverlayCount;
     private long _overlayRequestSerial;
+    private bool _isLoadingOverlays;
+    private bool _overlayReadFailed;
+    private CancellationTokenSource? _overlayReadCts;
+    private CancellationTokenSource? _prefetchCts;
+    private Task _prefetchTask = Task.CompletedTask;
 
     /// <summary>Creates the Review Tracks view model.</summary>
     public ReviewTracksViewModel(
@@ -305,6 +310,11 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
             {
                 if (!value)
                 {
+                    // Hidden: the reads that are still running are not needed, and nothing they bring back is drawn.
+                    Interlocked.Increment(ref _overlayRequestSerial);
+                    CancelOverlayReads();
+                    _isLoadingOverlays = false;
+                    _overlayReadFailed = false;
                     _video.ClearTrackOverlays();
                     _currentOverlayCount = 0;
                     OnPropertyChanged(nameof(OverlayStatusText));
@@ -333,6 +343,16 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
             }
 
             var frameText = _video.PresentedFrame.ToString(CultureInfo.InvariantCulture);
+            if (_isLoadingOverlays)
+            {
+                return Text.Format(Strings.ReviewOverlayStatusLoading, frameText);
+            }
+
+            if (_overlayReadFailed)
+            {
+                return Text.Format(Strings.ReviewOverlayStatusFailed, frameText);
+            }
+
             return _currentOverlayCount > 0
                 ? Text.Format(Strings.ReviewOverlayStatusCount, frameText, _currentOverlayCount.ToString(CultureInfo.InvariantCulture))
                 : Text.Format(Strings.ReviewOverlayStatusNoTracks, frameText);
@@ -464,6 +484,9 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
     /// <summary>Exposes the track overlay cache for tests.</summary>
     internal TrackOverlayCache OverlayCache => _overlayCache;
 
+    /// <summary>Tests only: reads overlays from this source instead of the project store.</summary>
+    internal ITrackOverlaySource? OverlaySourceOverride { get; set; }
+
     /// <summary>Called by the shell when entering or leaving the Review Tracks workspace.</summary>
     public void SetActive(bool active)
     {
@@ -483,6 +506,10 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
         }
         else
         {
+            // Leaving the page: the reads still running (a miss, the read-ahead) stop, and nothing they read is drawn afterwards.
+            Interlocked.Increment(ref _overlayRequestSerial);
+            CancelOverlayReads();
+            _isLoadingOverlays = false;
             _video.ClearTrackOverlays();
         }
     }
@@ -491,6 +518,8 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
     public async Task StopForShutdownAsync()
     {
         _shuttingDown = true;
+        CancelOverlayReads();
+        await WaitForPrefetchAsync().ConfigureAwait(true);
         _verifyCts?.Cancel();
 
         var run = _activeRun;
@@ -522,6 +551,16 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
         }
 
         _video.PropertyChanged -= OnVideoPropertyChanged;
+
+        CancelOverlayReads();
+        try
+        {
+            _prefetchTask.Wait(TimeSpan.FromSeconds(2)); // the read-ahead never touches the UI thread, so this cannot deadlock; it only lets a read that already started finish before the project closes
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            Debug.WriteLine("ReviewTracksViewModel prefetch wait error: " + error.Message);
+        }
 
         _verifyCts?.Cancel();
         _verifyCts?.Dispose();
@@ -1015,35 +1054,61 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
     private async Task RefreshOverlaysForPresentedFrameAsync()
     {
         var serial = Interlocked.Increment(ref _overlayRequestSerial);
+        CancelForegroundRead(); // a read that is still waiting for a frame the user has left is not needed any more
+        _overlayReadFailed = false;
         if (!_isActive || !_isOverlayVisible || _project?.Store is not { } store || _video.Info is not { } info || _video.PresentedFrame < 0)
         {
-            _video.ClearTrackOverlays();
-            _currentOverlayCount = 0;
-            OnPropertyChanged(nameof(OverlayStatusText));
+            ClearOverlaysNow();
             return;
         }
 
         if (!VideoId.TryParse(info.VideoId, out var videoId))
         {
-            _video.ClearTrackOverlays();
-            _currentOverlayCount = 0;
-            OnPropertyChanged(nameof(OverlayStatusText));
+            ClearOverlaysNow();
             return;
         }
 
         var frame = _video.PresentedFrame;
+        var source = OverlaySourceOverride ?? new ProjectStoreTrackOverlaySource(store);
+
+        if (_overlayCache.TryGetCached(videoId, frame, out var cachedBoxes))
+        {
+            ApplyOverlays(cachedBoxes);
+            StartPrefetchWhilePlaying(source, videoId, frame, info.FrameCount);
+            return;
+        }
+
+        // S2-2: a miss. The boxes of the frame before must not stay on the screen while this frame's boxes are read: clear them at once and say they are loading.
+        _video.ClearTrackOverlays();
+        _currentOverlayCount = 0;
+        _isLoadingOverlays = true;
+        OnPropertyChanged(nameof(OverlayStatusText));
+
+        var readCts = new CancellationTokenSource();
+        Interlocked.Exchange(ref _overlayReadCts, readCts);
         IReadOnlyList<OverlayBox> boxes;
         try
         {
-            boxes = await _overlayCache.GetOverlaysAsync(store, videoId, frame).ConfigureAwait(true);
+            boxes = await _overlayCache.GetOverlaysAsync(source, videoId, frame, readCts.Token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) when (readCts.IsCancellationRequested || serial != Interlocked.Read(ref _overlayRequestSerial))
+        {
+            return; // superseded, or the page was left or the boxes were hidden: whoever did that owns the state now
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             Debug.WriteLine("TrackOverlayCache read failed: " + error.Message);
+            if (!_disposed && serial == Interlocked.Read(ref _overlayRequestSerial))
+            {
+                _isLoadingOverlays = false;
+                _overlayReadFailed = true; // UNKNOWN: the frame's boxes could not be read, which is not the same as "no boxes"
+                OnPropertyChanged(nameof(OverlayStatusText));
+            }
+
             return;
         }
 
-        // Only apply if this response still matches the latest request AND VideoSurface.PresentedFrame has not moved.
+        // Only draw if this response still belongs to the latest request AND the presented frame has not moved (the user may have scrubbed on while it was read).
         if (_disposed
             || serial != Interlocked.Read(ref _overlayRequestSerial)
             || !_isActive
@@ -1054,9 +1119,72 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
             return;
         }
 
+        _isLoadingOverlays = false;
+        ApplyOverlays(boxes);
+        StartPrefetchWhilePlaying(source, videoId, frame, info.FrameCount);
+    }
+
+    private void ApplyOverlays(IReadOnlyList<OverlayBox> boxes)
+    {
+        _isLoadingOverlays = false;
         _video.SetTrackOverlays(boxes);
         _currentOverlayCount = boxes.Count;
         OnPropertyChanged(nameof(OverlayStatusText));
+    }
+
+    private void ClearOverlaysNow()
+    {
+        _isLoadingOverlays = false;
+        _video.ClearTrackOverlays();
+        _currentOverlayCount = 0;
+        OnPropertyChanged(nameof(OverlayStatusText));
+    }
+
+    private void CancelForegroundRead() => Interlocked.Exchange(ref _overlayReadCts, null)?.Cancel();
+
+    /// <summary>Stops the read of the current miss and the read-ahead (page left, program closing). Never throws.</summary>
+    private void CancelOverlayReads()
+    {
+        CancelForegroundRead();
+        Interlocked.Exchange(ref _prefetchCts, null)?.Cancel();
+    }
+
+    private async Task WaitForPrefetchAsync()
+    {
+        try
+        {
+            await Task.WhenAny(_prefetchTask, Task.Delay(TimeSpan.FromSeconds(2))).ConfigureAwait(true);
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            Debug.WriteLine("ReviewTracksViewModel prefetch wait error: " + error.Message);
+        }
+    }
+
+    /// <summary>During playback, once the frame is near the end of its window, the next window is read in the background (never on the UI thread).</summary>
+    private void StartPrefetchWhilePlaying(ITrackOverlaySource source, VideoId videoId, long frame, long frameCount)
+    {
+        if (!_video.IsPlaying || _disposed || _shuttingDown || !_isActive || !_overlayCache.IsNearWindowEnd(frame))
+        {
+            return;
+        }
+
+        var cts = _prefetchCts;
+        if (cts is null)
+        {
+            cts = new CancellationTokenSource();
+            if (Interlocked.CompareExchange(ref _prefetchCts, cts, null) is { } existing)
+            {
+                cts = existing;
+            }
+        }
+
+        // Keep the handle of a read that is still running: a call that starts nothing returns an already finished task, which must not hide the running one from the shutdown wait.
+        var next = _overlayCache.PrefetchNextWindowAsync(source, videoId, frame, frameCount, cts.Token);
+        if (!next.IsCompleted || _prefetchTask.IsCompleted)
+        {
+            _prefetchTask = next;
+        }
     }
 
     private async Task RefreshMatchContextSummaryAsync()

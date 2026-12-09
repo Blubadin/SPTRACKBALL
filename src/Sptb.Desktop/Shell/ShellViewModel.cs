@@ -4,6 +4,7 @@ using Sptb.Desktop.Input;
 using Sptb.Desktop.Localization;
 using Sptb.Desktop.Mvvm;
 using Sptb.Desktop.Pages;
+using Sptb.Desktop.Present;
 using Sptb.Desktop.Project;
 using Sptb.Desktop.Resources;
 using Sptb.Desktop.Review;
@@ -73,6 +74,7 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
     private readonly ProjectViewModel? _project;
     private readonly TagPageViewModel _tagPage;
     private readonly ReviewTracksViewModel _reviewPage;
+    private readonly PresentPageViewModel _presentPage;
     private readonly Dictionary<WorkspaceId, object> _pages;
     private WorkspaceId _current = WorkspaceId.Import;
 
@@ -94,6 +96,7 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
         _tagPage = new TagPageViewModel(video, _project, keyBindings: keyBindings);
         _reviewPage = new ReviewTracksViewModel(video, _project, cvService, cvRunsRoot);
         _reviewPage.SetActive(false);
+        _presentPage = new PresentPageViewModel(video, _project, import.Player);
         Workspaces =
         [
             new(this, WorkspaceId.Import, Strings.NavPageImport, ""),
@@ -110,7 +113,7 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
             [WorkspaceId.Tag] = _tagPage,
             [WorkspaceId.Review] = _reviewPage,
             [WorkspaceId.Analyze] = new PlaceholderPageViewModel(WorkspaceId.Analyze, Strings.NavPageAnalyze, Strings.PageAnalyzeBody),
-            [WorkspaceId.Present] = new PlaceholderPageViewModel(WorkspaceId.Present, Strings.NavPagePresent, Strings.PagePresentBody),
+            [WorkspaceId.Present] = _presentPage,
         };
         SelectWorkspaceCommand = new RelayCommand(p => Select(p is WorkspaceId id ? id : WorkspaceId.Import));
         ToggleThemeCommand = new RelayCommand(_ =>
@@ -138,6 +141,14 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
 
     /// <summary>Saves what Tag still holds (T32, S2-6); returns an error message, or null when everything was saved. Never throws.</summary>
     public Task<string?> PrepareTagForShutdownAsync() => _tagPage.PrepareForShutdownAsync();
+
+    /// <summary>Gets a value indicating whether the Present page is writing MP4 clips (the window waits for the running clip to be cleaned up before it closes).</summary>
+    public bool IsExportRunning => _presentPage.IsExportRunning;
+
+    /// <summary>Cancels a running clip export on application shutdown and waits (at most <paramref name="timeout"/>) until the unfinished file is removed. Never throws.</summary>
+    /// <param name="timeout">The longest wait.</param>
+    /// <returns>A task that ends when the export has stopped or the wait ran out.</returns>
+    public Task StopExportForShutdownAsync(TimeSpan timeout) => _presentPage.StopForShutdownAsync(timeout);
 
     /// <summary>Cancels and disposes any active CV run cleanly on application shutdown.</summary>
     public Task StopCvForShutdownAsync() => _reviewPage.StopForShutdownAsync();
@@ -221,6 +232,11 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
             _tagPage.ReleaseAllHeldKeys();
         }
 
+        if (_current == WorkspaceId.Present)
+        {
+            _presentPage.Deactivate();
+        }
+
         _current = id;
         OnPropertyChanged(nameof(Current));
         OnPropertyChanged(nameof(CurrentPage));
@@ -233,6 +249,11 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
         if (id == WorkspaceId.Tag)
         {
             _ = _tagPage.ActivateAsync();
+        }
+
+        if (id == WorkspaceId.Present)
+        {
+            _ = _presentPage.ActivateAsync();
         }
 
         if (id == WorkspaceId.Import && _pages[WorkspaceId.Import] is ImportPageViewModel { MatchSetup: { } matchSetup })
@@ -275,6 +296,7 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
     public void Dispose()
     {
         _reviewPage.Dispose();
+        _presentPage.Dispose();
         _tagPage.Dispose();
     }
 }

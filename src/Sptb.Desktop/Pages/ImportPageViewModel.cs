@@ -86,6 +86,9 @@ public sealed class ImportPageViewModel : LocalizedObject, IDisposable
         _ = LibraryReady();
     }
 
+    /// <summary>Gets the player that reads the files (the Present page cuts clips with it).</summary>
+    internal IVideoPlayer Player => _player;
+
     /// <summary>Gets the project section of the page, or null when the page has none.</summary>
     public ProjectViewModel? Project { get; }
 

@@ -165,9 +165,6 @@
   <data name="Page_Analyze_Body" xml:space="preserve">
     <value>งาน T20–T22 และ T27 จะเติมหน้านี้: ภาพรวม แผนที่ยิง เครือข่ายการส่ง ฮีตแมป รูปทรงทีม และค่ากายภาพ</value>
   </data>
-  <data name="Page_Present_Body" xml:space="preserve">
-    <value>งาน T11 และ T23 จะเติมหน้านี้: เพลย์ลิสต์คลิป ส่งออก MP4 และส่งออกข้อมูล</value>
-  </data>
   <data name="Page_Pending" xml:space="preserve">
     <value>ยังไม่ได้สร้าง</value>
   </data>
@@ -1133,5 +1130,185 @@
   </data>
   <data name="Tag_Shutdown_Timeout" xml:space="preserve">
     <value>การบันทึกใช้เวลานานเกินไป</value>
+  </data>
+  <data name="Present_Clips_Header" xml:space="preserve">
+    <value>เหตุการณ์</value>
+  </data>
+  <data name="Present_Playlist_Header" xml:space="preserve">
+    <value>เพลย์ลิสต์</value>
+  </data>
+  <data name="Present_Export_Header" xml:space="preserve">
+    <value>ส่งออก MP4</value>
+  </data>
+  <data name="Present_NoProject" xml:space="preserve">
+    <value>เปิดโปรเจกต์เพื่อดูคลิป</value>
+  </data>
+  <data name="Present_NoClips" xml:space="preserve">
+    <value>ไม่มีเหตุการณ์ที่ตรงกับตัวกรอง</value>
+  </data>
+  <data name="Present_ClipCount" xml:space="preserve">
+    <value>{0} จาก {1} เหตุการณ์</value>
+  </data>
+  <data name="Present_CheckAll" xml:space="preserve">
+    <value>เลือกทั้งหมด</value>
+  </data>
+  <data name="Present_UncheckAll" xml:space="preserve">
+    <value>ยกเลิกทั้งหมด</value>
+  </data>
+  <data name="Present_AddChecked" xml:space="preserve">
+    <value>เพิ่มที่เลือกลงเพลย์ลิสต์</value>
+  </data>
+  <data name="Present_Clip_Range" xml:space="preserve">
+    <value>คลิป: เฟรม {0} ถึง {1}</value>
+  </data>
+  <data name="Present_Clip_RangeUnknown" xml:space="preserve">
+    <value>คลิป: UNKNOWN</value>
+  </data>
+  <data name="Present_Clip_DefaultLeadLag" xml:space="preserve">
+    <value>(ใช้ lead/lag ค่าเริ่มต้น: ไม่พบปุ่ม)</value>
+  </data>
+  <data name="Present_Clip_Play" xml:space="preserve">
+    <value>เล่นคลิป</value>
+  </data>
+  <data name="Present_Playlist_NameLabel" xml:space="preserve">
+    <value>ชื่อ</value>
+  </data>
+  <data name="Present_Playlist_New" xml:space="preserve">
+    <value>สร้างใหม่</value>
+  </data>
+  <data name="Present_Playlist_Rename" xml:space="preserve">
+    <value>เปลี่ยนชื่อ</value>
+  </data>
+  <data name="Present_Playlist_Delete" xml:space="preserve">
+    <value>ลบ</value>
+  </data>
+  <data name="Present_DefaultName" xml:space="preserve">
+    <value>เพลย์ลิสต์ {0}</value>
+  </data>
+  <data name="Present_NoPlaylists" xml:space="preserve">
+    <value>ยังไม่มีเพลย์ลิสต์ พิมพ์ชื่อแล้วกดสร้างใหม่</value>
+  </data>
+  <data name="Present_ItemsEmpty" xml:space="preserve">
+    <value>เพลย์ลิสต์ว่าง เลือกคลิปแล้วเพิ่มเข้ามา</value>
+  </data>
+  <data name="Present_EventDeleted" xml:space="preserve">
+    <value>Event ถูกลบ</value>
+  </data>
+  <data name="Present_MoveUp" xml:space="preserve">
+    <value>ขึ้น</value>
+  </data>
+  <data name="Present_MoveDown" xml:space="preserve">
+    <value>ลง</value>
+  </data>
+  <data name="Present_RemoveItem" xml:space="preserve">
+    <value>นำออก</value>
+  </data>
+  <data name="Present_Play" xml:space="preserve">
+    <value>เล่นเพลย์ลิสต์</value>
+  </data>
+  <data name="Present_Stop" xml:space="preserve">
+    <value>หยุด</value>
+  </data>
+  <data name="Present_Playing" xml:space="preserve">
+    <value>กำลังเล่นคลิป {0} จาก {1}: {2}</value>
+  </data>
+  <data name="Present_PlayFinished" xml:space="preserve">
+    <value>เล่นเพลย์ลิสต์จบแล้ว</value>
+  </data>
+  <data name="Present_PlayStopped" xml:space="preserve">
+    <value>หยุดเล่นแล้ว</value>
+  </data>
+  <data name="Present_PlayNothing" xml:space="preserve">
+    <value>ไม่มีคลิปที่เล่นได้</value>
+  </data>
+  <data name="Present_VideoUnavailable" xml:space="preserve">
+    <value>ไม่พบวิดีโอของคลิปนี้ เปิดหรือระบุไฟล์ที่หน้านำเข้า</value>
+  </data>
+  <data name="Present_PlaylistError" xml:space="preserve">
+    <value>แก้เพลย์ลิสต์ไม่สำเร็จ: {0}</value>
+  </data>
+  <data name="Present_Skip_Missing" xml:space="preserve">
+    <value>ไม่พบ event</value>
+  </data>
+  <data name="Present_Skip_NoVideo" xml:space="preserve">
+    <value>วิดีโอไม่อยู่ในโปรเจกต์</value>
+  </data>
+  <data name="Present_Skip_Outside" xml:space="preserve">
+    <value>อยู่นอกวิดีโอ</value>
+  </data>
+  <data name="Present_Encoder_Label" xml:space="preserve">
+    <value>ตัวเข้ารหัส</value>
+  </data>
+  <data name="Present_Encoder_Mf" xml:space="preserve">
+    <value>MF (ในตัว Windows)</value>
+  </data>
+  <data name="Present_Encoder_Nvenc" xml:space="preserve">
+    <value>NVENC (การ์ด NVIDIA)</value>
+  </data>
+  <data name="Present_Encoder_Amf" xml:space="preserve">
+    <value>AMF (การ์ด AMD)</value>
+  </data>
+  <data name="Present_Encoder_Qsv" xml:space="preserve">
+    <value>QSV (ชิป Intel)</value>
+  </data>
+  <data name="Present_Folder_Label" xml:space="preserve">
+    <value>โฟลเดอร์</value>
+  </data>
+  <data name="Present_Browse" xml:space="preserve">
+    <value>เลือก...</value>
+  </data>
+  <data name="Present_Folder_DialogTitle" xml:space="preserve">
+    <value>เลือกโฟลเดอร์สำหรับคลิป</value>
+  </data>
+  <data name="Present_Export" xml:space="preserve">
+    <value>ส่งออก</value>
+  </data>
+  <data name="Present_Export_Cancel" xml:space="preserve">
+    <value>ยกเลิกการส่งออก</value>
+  </data>
+  <data name="Present_Export_Progress" xml:space="preserve">
+    <value>คลิป {0} จาก {1}: {2}%</value>
+  </data>
+  <data name="Present_Export_Done" xml:space="preserve">
+    <value>ส่งออก {0} จาก {1} คลิปไปที่ {2}</value>
+  </data>
+  <data name="Present_Export_Failed" xml:space="preserve">
+    <value>หยุดแล้ว: ส่งออกได้ {0} จาก {1} คลิป</value>
+  </data>
+  <data name="Present_Export_Cancelled" xml:space="preserve">
+    <value>ยกเลิกหลังส่งออก {0} จาก {1} คลิป ไม่เหลือไฟล์ที่เขียนค้าง</value>
+  </data>
+  <data name="Present_Export_Nothing" xml:space="preserve">
+    <value>ไม่มีคลิปที่ส่งออกได้ในเพลย์ลิสต์นี้</value>
+  </data>
+  <data name="Present_Export_AllFailed" xml:space="preserve">
+    <value>ไม่มีตัวเข้ารหัสใดเขียน {0} ได้:</value>
+  </data>
+  <data name="Present_Export_ClipFailed" xml:space="preserve">
+    <value>{0} ล้มเหลว: {1}</value>
+  </data>
+  <data name="Present_Export_FolderInvalid" xml:space="preserve">
+    <value>พิมพ์ path โฟลเดอร์แบบเต็ม เช่น C:\Clips</value>
+  </data>
+  <data name="Present_Export_NeedsRealPlayer" xml:space="preserve">
+    <value>การส่งออกต้องใช้ตัวเล่นวิดีโอจริง ไม่ใช่ตัวจำลอง</value>
+  </data>
+  <data name="Present_Export_Line_Done" xml:space="preserve">
+    <value>{0}: เขียนด้วย {1}</value>
+  </data>
+  <data name="Present_Export_Line_Failed" xml:space="preserve">
+    <value>{0}: ล้มเหลว</value>
+  </data>
+  <data name="Present_Export_Line_Cancelled" xml:space="preserve">
+    <value>{0}: ยกเลิก ไม่เหลือไฟล์</value>
+  </data>
+  <data name="Present_Export_Line_NotStarted" xml:space="preserve">
+    <value>{0}: ยังไม่เริ่ม</value>
+  </data>
+  <data name="Present_Export_Line_Skipped" xml:space="preserve">
+    <value>{0}: ข้ามไป ({1})</value>
+  </data>
+  <data name="Present_Playlist_Label" xml:space="preserve">
+    <value>เพลย์ลิสต์</value>
   </data>
 </root>

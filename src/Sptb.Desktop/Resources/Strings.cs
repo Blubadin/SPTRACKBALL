@@ -189,9 +189,6 @@ public static class Strings
     /// <summary>Key of "Tasks T20–T22 and T27 fill this page: overview, shot map, passing network, heatmaps, team shape and physical data.".</summary>
     public const string PageAnalyzeBody = "Page_Analyze_Body";
 
-    /// <summary>Key of "Tasks T11 and T23 fill this page: clip playlists, MP4 export and data export.".</summary>
-    public const string PagePresentBody = "Page_Present_Body";
-
     /// <summary>Key of "Not built yet".</summary>
     public const string PagePending = "Page_Pending";
 
@@ -788,4 +785,184 @@ public static class Strings
     public const string TagShutdownSaveFailedTitle = "Tag_Shutdown_SaveFailed_Title";
     public const string TagShutdownSaveFailedBody = "Tag_Shutdown_SaveFailed_Body";
     public const string TagShutdownTimeout = "Tag_Shutdown_Timeout";
+
+    /// <summary>Key of "Events".</summary>
+    public const string PresentClipsHeader = "Present_Clips_Header";
+
+    /// <summary>Key of "Playlist".</summary>
+    public const string PresentPlaylistHeader = "Present_Playlist_Header";
+
+    /// <summary>Key of "Export MP4".</summary>
+    public const string PresentExportHeader = "Present_Export_Header";
+
+    /// <summary>Key of "Open a project to see its clips.".</summary>
+    public const string PresentNoProject = "Present_NoProject";
+
+    /// <summary>Key of "No event matches the filters.".</summary>
+    public const string PresentNoClips = "Present_NoClips";
+
+    /// <summary>Key of "{0} of {1} events".</summary>
+    public const string PresentClipCount = "Present_ClipCount";
+
+    /// <summary>Key of "Check all".</summary>
+    public const string PresentCheckAll = "Present_CheckAll";
+
+    /// <summary>Key of "Uncheck all".</summary>
+    public const string PresentUncheckAll = "Present_UncheckAll";
+
+    /// <summary>Key of "Add checked to playlist".</summary>
+    public const string PresentAddChecked = "Present_AddChecked";
+
+    /// <summary>Key of "Clip: frames {0} to {1}".</summary>
+    public const string PresentClipRange = "Present_Clip_Range";
+
+    /// <summary>Key of "Clip: UNKNOWN".</summary>
+    public const string PresentClipRangeUnknown = "Present_Clip_RangeUnknown";
+
+    /// <summary>Key of "(default lead/lag: button not found)".</summary>
+    public const string PresentClipDefaultLeadLag = "Present_Clip_DefaultLeadLag";
+
+    /// <summary>Key of "Play clip".</summary>
+    public const string PresentClipPlay = "Present_Clip_Play";
+
+    /// <summary>Key of "Name".</summary>
+    public const string PresentPlaylistNameLabel = "Present_Playlist_NameLabel";
+
+    /// <summary>Key of "New".</summary>
+    public const string PresentPlaylistNew = "Present_Playlist_New";
+
+    /// <summary>Key of "Rename".</summary>
+    public const string PresentPlaylistRename = "Present_Playlist_Rename";
+
+    /// <summary>Key of "Delete".</summary>
+    public const string PresentPlaylistDelete = "Present_Playlist_Delete";
+
+    /// <summary>Key of "Playlist {0}".</summary>
+    public const string PresentDefaultName = "Present_DefaultName";
+
+    /// <summary>Key of "No playlist yet. Type a name and press New.".</summary>
+    public const string PresentNoPlaylists = "Present_NoPlaylists";
+
+    /// <summary>Key of "The playlist is empty. Check clips and add them.".</summary>
+    public const string PresentItemsEmpty = "Present_ItemsEmpty";
+
+    /// <summary>Key of "Event deleted".</summary>
+    public const string PresentEventDeleted = "Present_EventDeleted";
+
+    /// <summary>Key of "Up".</summary>
+    public const string PresentMoveUp = "Present_MoveUp";
+
+    /// <summary>Key of "Down".</summary>
+    public const string PresentMoveDown = "Present_MoveDown";
+
+    /// <summary>Key of "Remove".</summary>
+    public const string PresentRemoveItem = "Present_RemoveItem";
+
+    /// <summary>Key of "Play playlist".</summary>
+    public const string PresentPlay = "Present_Play";
+
+    /// <summary>Key of "Stop".</summary>
+    public const string PresentStop = "Present_Stop";
+
+    /// <summary>Key of "Playing clip {0} of {1}: {2}".</summary>
+    public const string PresentPlaying = "Present_Playing";
+
+    /// <summary>Key of "Playlist finished.".</summary>
+    public const string PresentPlayFinished = "Present_PlayFinished";
+
+    /// <summary>Key of "Stopped.".</summary>
+    public const string PresentPlayStopped = "Present_PlayStopped";
+
+    /// <summary>Key of "No clip in the list can be played.".</summary>
+    public const string PresentPlayNothing = "Present_PlayNothing";
+
+    /// <summary>Key of "The video of this clip is not available. Open or locate it on the Import page.".</summary>
+    public const string PresentVideoUnavailable = "Present_VideoUnavailable";
+
+    /// <summary>Key of "Playlist change failed: {0}".</summary>
+    public const string PresentPlaylistError = "Present_PlaylistError";
+
+    /// <summary>Key of "event not found".</summary>
+    public const string PresentSkipMissing = "Present_Skip_Missing";
+
+    /// <summary>Key of "video is not in the project".</summary>
+    public const string PresentSkipNoVideo = "Present_Skip_NoVideo";
+
+    /// <summary>Key of "outside the video".</summary>
+    public const string PresentSkipOutside = "Present_Skip_Outside";
+
+    /// <summary>Key of "Encoder".</summary>
+    public const string PresentEncoderLabel = "Present_Encoder_Label";
+
+    /// <summary>Key of "MF (Windows built-in)".</summary>
+    public const string PresentEncoderMf = "Present_Encoder_Mf";
+
+    /// <summary>Key of "NVENC (NVIDIA)".</summary>
+    public const string PresentEncoderNvenc = "Present_Encoder_Nvenc";
+
+    /// <summary>Key of "AMF (AMD)".</summary>
+    public const string PresentEncoderAmf = "Present_Encoder_Amf";
+
+    /// <summary>Key of "QSV (Intel)".</summary>
+    public const string PresentEncoderQsv = "Present_Encoder_Qsv";
+
+    /// <summary>Key of "Folder".</summary>
+    public const string PresentFolderLabel = "Present_Folder_Label";
+
+    /// <summary>Key of "Browse...".</summary>
+    public const string PresentBrowse = "Present_Browse";
+
+    /// <summary>Key of "Choose the folder for the clips".</summary>
+    public const string PresentFolderDialogTitle = "Present_Folder_DialogTitle";
+
+    /// <summary>Key of "Export".</summary>
+    public const string PresentExport = "Present_Export";
+
+    /// <summary>Key of "Cancel export".</summary>
+    public const string PresentExportCancel = "Present_Export_Cancel";
+
+    /// <summary>Key of "Clip {0} of {1}: {2}%".</summary>
+    public const string PresentExportProgress = "Present_Export_Progress";
+
+    /// <summary>Key of "Exported {0} of {1} clips to {2}".</summary>
+    public const string PresentExportDone = "Present_Export_Done";
+
+    /// <summary>Key of "Stopped: {0} of {1} clips exported".</summary>
+    public const string PresentExportFailed = "Present_Export_Failed";
+
+    /// <summary>Key of "Cancelled after {0} of {1} clips. Nothing half-written is kept.".</summary>
+    public const string PresentExportCancelled = "Present_Export_Cancelled";
+
+    /// <summary>Key of "No clip can be exported from this playlist.".</summary>
+    public const string PresentExportNothing = "Present_Export_Nothing";
+
+    /// <summary>Key of "No encoder could write {0}:".</summary>
+    public const string PresentExportAllFailed = "Present_Export_AllFailed";
+
+    /// <summary>Key of "{0} failed: {1}".</summary>
+    public const string PresentExportClipFailed = "Present_Export_ClipFailed";
+
+    /// <summary>Key of "Type a full folder path, for example C:\Clips".</summary>
+    public const string PresentExportFolderInvalid = "Present_Export_FolderInvalid";
+
+    /// <summary>Key of "Export needs the real video player, not the simulated one.".</summary>
+    public const string PresentExportNeedsRealPlayer = "Present_Export_NeedsRealPlayer";
+
+    /// <summary>Key of "{0}: written with {1}".</summary>
+    public const string PresentExportLineDone = "Present_Export_Line_Done";
+
+    /// <summary>Key of "{0}: failed".</summary>
+    public const string PresentExportLineFailed = "Present_Export_Line_Failed";
+
+    /// <summary>Key of "{0}: cancelled, nothing kept".</summary>
+    public const string PresentExportLineCancelled = "Present_Export_Line_Cancelled";
+
+    /// <summary>Key of "{0}: not started".</summary>
+    public const string PresentExportLineNotStarted = "Present_Export_Line_NotStarted";
+
+    /// <summary>Key of "{0}: left out ({1})".</summary>
+    public const string PresentExportLineSkipped = "Present_Export_Line_Skipped";
+
+    /// <summary>Key of "Playlist".</summary>
+    public const string PresentPlaylistLabel = "Present_Playlist_Label";
 }

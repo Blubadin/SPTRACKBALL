@@ -9,6 +9,7 @@
     <Project Path="src/Sptb.Storage/Sptb.Storage.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Sptb.Analytics.Tests/Sptb.Analytics.Tests.csproj" />
     <Project Path="tests/Sptb.CvHost.Tests/HostHelper/Sptb.CvHost.HostHelper.csproj" />
     <Project Path="tests/Sptb.CvHost.Tests/Sptb.CvHost.Tests.csproj" />
     <Project Path="tests/Sptb.Desktop.Tests/Sptb.Desktop.Tests.csproj" />

@@ -549,7 +549,8 @@ public enum ImageSide
 /// <summary>One image ↔ pitch correspondence.</summary>
 /// <param name="Image">Image point.</param>
 /// <param name="Pitch">Pitch point.</param>
-public readonly record struct CalibrationPair(ImagePoint Image, PitchPoint Pitch);
+/// <param name="IsCheck">True for a check point: it is not used to compute the homography; it only measures how good the homography is (domain-v1 §4, v1.5).</param>
+public readonly record struct CalibrationPair(ImagePoint Image, PitchPoint Pitch, bool IsCheck = false);
 
 /// <summary>A calibration (domain-v1 §4). Validity rules are T16's; Storage keeps what it is given.</summary>
 public sealed record Calibration

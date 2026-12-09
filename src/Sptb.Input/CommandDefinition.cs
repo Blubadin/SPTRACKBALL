@@ -38,6 +38,7 @@ public enum RepeatMode
 /// <param name="EventSlot">1 to 20 for the event buttons of the current page; null otherwise.</param>
 /// <param name="DefaultKeys">Keyboard keys at the start, in slot order.</param>
 /// <param name="Pad">Pad binding from the spec table (T09 reads the pad; the data lives here).</param>
+/// <param name="PadPressure">True when the pad control is read as pressure (how far it is pushed), not only as pressed: scrub speed and slow motion (spec section 5).</param>
 public sealed record CommandDefinition(
     string Id,
     string NameTh,
@@ -46,4 +47,5 @@ public sealed record CommandDefinition(
     RepeatMode Repeat,
     int? EventSlot,
     IReadOnlyList<KeyChord> DefaultKeys,
-    PadChord? Pad);
+    PadChord? Pad,
+    bool PadPressure = false);

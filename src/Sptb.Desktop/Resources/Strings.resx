@@ -708,6 +708,27 @@
   <data name="Tag_KeyMap_Close" xml:space="preserve">
     <value>Close</value>
   </data>
+  <data name="Tag_PadMap_Title" xml:space="preserve">
+    <value>Gamepad map</value>
+  </data>
+  <data name="Tag_PadMap_Group_None" xml:space="preserve">
+    <value>Face buttons</value>
+  </data>
+  <data name="Tag_PadMap_Group_LB" xml:space="preserve">
+    <value>Hold LB</value>
+  </data>
+  <data name="Tag_PadMap_Group_View" xml:space="preserve">
+    <value>Hold View</value>
+  </data>
+  <data name="Tag_PadMap_Group_Menu" xml:space="preserve">
+    <value>Hold Menu</value>
+  </data>
+  <data name="Tag_Pad_Disconnected" xml:space="preserve">
+    <value>Gamepad disconnected. The video is paused and your team and player choice is kept. Plug the gamepad back in to continue.</value>
+  </data>
+  <data name="Tag_Pad_Reconnected" xml:space="preserve">
+    <value>Gamepad connected again. Let go of all buttons, then press again.</value>
+  </data>
   <data name="Tag_Rebind_Title" xml:space="preserve">
     <value>Keyboard Shortcuts</value>
   </data>

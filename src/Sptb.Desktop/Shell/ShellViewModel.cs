@@ -136,6 +136,9 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
     /// <summary>Gets whether a CV analysis job is currently running.</summary>
     public bool IsCvRunActive => _reviewPage.IsCvRunActive;
 
+    /// <summary>Gets the Tag page view model (the gamepad service of T09 drives it).</summary>
+    public TagPageViewModel TagPage => _tagPage;
+
     /// <summary>Gets whether the Tag page still has something to save before the window may close (an open picker or a write in progress).</summary>
     public bool HasPendingTagWork => _tagPage.HasPendingWork;
 

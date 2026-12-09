@@ -1,5 +1,81 @@
 # Handoffs — lane tag (ใหม่สุดอยู่บนสุด)
 
+## Handoff — 2026-12-09 — T09 (แท็กด้วยจอย Xbox/XInput) — Sonnet 5.5
+
+- **Worktree / Branch:** `C:\SPTRACKBALL_WT\t09` / `task/t09-xinput` (แตกจาก `main` @ `cdced8a`)
+
+### ทำแล้ว
+- **แกนจอย (`src/Sptb.Input`, ไม่ขึ้นกับ WPF):** `GamepadState`/`IGamepadSource`/`GamepadSnapshot`, `XInputGamepadSource` (P/Invoke `xinput1_4.dll` ตรง ๆ ไม่มี package ใหม่; ถ้าไม่มี DLL ถือว่าไม่มีจอย; สแกนช่อง 0..3 วินาทีละครั้งเมื่อไม่มีจอย), `GamepadPoller` (เธรดแยก ~120 Hz ด้วย `timeBeginPeriod(1)`, คิวแล้วปลุก UI thread, grace หลุด 100 ms), `PadDispatcher` (edge, ค้างปุ่ม LB/View/Menu เลือกกลุ่มด้วย mask ตรง ๆ, View+Menu, hysteresis ของสติ๊ก 0.35/0.27 และทริกเกอร์ 0.50/0.30, deadzone 0.18, repeat 350/70 ms, **ปุ่มที่กดค้างตอนเสียบ/ตอนถูกบล็อกจะถูก latch ไม่ยิง**, ส่ง Ended เมื่อปล่อย/หลุด/ถูกบล็อก/เปลี่ยน layer), `PadAnalog` (สติ๊กซ้าย scrub 0.25x–4x ตามแรงดัน, LT slow เป็นขั้นความเร็ว), `PadSettings`
+- **ทะเบียนคำสั่ง:** เพิ่ม `CommandDefinition.PadPressure` (scrub.back/forward, speed.slow) ผังปุ่มจอยยังเป็นข้อมูลคงที่ในทะเบียน (ไม่แก้ได้ตามสเปก; คีย์บอร์ดยังแก้ได้)
+- **Desktop:** `GamepadInputService` (สร้าง `PadContext` ต่อการอ่านแต่ละครั้ง: ไม่สั่งงานเมื่อหน้าต่างไม่ active / กำลังพิมพ์ / ไม่ใช่หน้า Tag; layer Dialog ทำงานได้แม้กำลังพิมพ์; `Drain` บน UI thread ที่ priority Normal ก่อน Render), `PadSettingsStore` (`%LOCALAPPDATA%\SPTRACKBALL\pad.json`, เขียนแบบ atomic, ไฟล์เสีย/ค่าผิด = ค่าเริ่มต้น), `TagPageViewModel.Pad.cs` (Fired/Repeated → `ExecuteCommand` เดิม จึงใช้ `ActiveMatchResolver`/คิวเขียน T32 ชุดเดียวกับคีย์บอร์ด; Analog; Ended; หลุด = หยุดวิดีโอ + แถบเตือน, draft/ทีม/ผู้เล่น/มินิสนามคงอยู่; ต่อใหม่ = ปุ่มที่กดค้างไม่ยิง), ผังปุ่มจอยบนจอ (`PadMapCells` สร้างจากทะเบียน + ชื่อปุ่มของหน้าปัจจุบัน TH/EN, ช่องว่าง "—", ไฮไลต์กลุ่มที่ LB/View/Menu เลือกทันที, เปิดด้วย Ctrl+/ หรือ Menu+DPadUp ในแผงเดิม), แถบเตือนจอยหลุด, `dialog.move.*` → ย้ายโฟกัสในไดอะล็อก, ขณะรอจับคีย์ในไดอะล็อกคีย์ลัด จอยใช้ได้แค่ Cancel
+- **App:** `App.xaml.cs` สร้างบริการหลังเปิดหน้าต่าง (อ่าน `pad.json`), dispose ก่อน shell ตอน Exit; `ShellViewModel.TagPage` accessor
+- ข้อความ UI ใหม่ TH+EN ครบ (`Tag_Pad_*`, `Tag_PadMap_*`), AutomationId ใหม่ `Tag.PadBanner`, `Tag.PadMapList`
+
+### ไฟล์ที่เปลี่ยน
+- ใหม่ `src/Sptb.Input/`: `GamepadState.cs`, `GamepadPoller.cs`, `XInputGamepadSource.cs`, `PadDispatcher.cs`, `PadAnalog.cs`, `PadSettings.cs`; แก้ `CommandDefinition.cs`, `CommandRegistry.Defaults.cs`
+- ใหม่ `src/Sptb.Desktop/`: `Input/GamepadInputService.cs`, `Input/PadSettingsStore.cs`, `Pages/TagPageViewModel.Pad.cs`; แก้ `App.xaml.cs`, `Pages/{TagPage.xaml,TagPage.xaml.cs,TagPageViewModel.cs}`, `Shell/{ShellViewModel.cs,AutomationIds.cs}`, `Resources/{Strings.cs,Strings.resx,Strings.th.resx}`
+- ใหม่ `tests/Sptb.Input.Tests/`: `PadHarness.cs`, `PadDispatcherTests.cs`, `PadAnalogTests.cs`, `GamepadPollerTests.cs`, `XInputTests.cs`; ใหม่ `tests/Sptb.Desktop.Tests/`: `GamepadTaggingTests.cs`, `GamepadLatencyTests.cs`
+- ไม่ได้แตะ `docs/plan/MASTER.md`, `docs/decisions.md`, เกณฑ์แคปซูล, `src/Sptb.Storage/**`, `C:\dev\SportScout`
+
+### ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| Red-first: เทสต์ Input และ Desktop เขียนก่อนบนโครงที่โยน NotImplemented | Win 11 | FAIL ก่อนทำ (Desktop 15/15 ล้มบน stub) แล้ว PASS หลังทำ |
+| `dotnet test tests/Sptb.Input.Tests` | Win 11 | PASS 282/282 (รวมสเปกทุกแถว ผ่าน `RegistryTests.SpecRows`); poller วัดได้ ~119.6 Hz |
+| `dotnet test tests/Sptb.Desktop.Tests --filter GamepadTaggingTests` | Win 11 | PASS 15/15 |
+| `dotnet test tests/Sptb.Desktop.Tests --filter GamepadLatencyTests` | Win 11 | PASS 2/2; **latency (จอยปลอม → เธรด poll จริง → UI จริง → ไฮไลต์วาดแล้ว บน MainWindow จริง) n=40: p50 6.09 ms, p95 7.42 ms, max 8.57 ms** (ส่วนจากการอ่านค่าถึงวาด: p50 1.10, p95 1.85 ms) |
+| `powershell -NoProfile -File scripts/verify.ps1` | Win 11 | PASS (`VERIFY PASSED`): build Debug+Release 0 warnings/0 errors; Input 282/282, Foundation 3/3, CvHost 70/70 (+5 skipped), Storage 166/166, Desktop 309/309, Media 101/101 (+2 skipped); log `C:\Users\sport\AppData\Local\Temp\sptb-verify-20261209-174331.log` |
+| ทดสอบกับจอยจริง | - | NOT RUN: ไม่มีจอยจริงต่อกับเครื่องที่ทำงาน (ดู checklist ด้านล่าง) |
+| Live UIA บนโปรแกรมจริง | - | NOT RUN: ไม่มี session หน้าจอที่ยืนยันได้ว่าไม่ล็อก จึงไม่อ้างผ่านจากภาพ; ตรวจแถบเตือน/ผังปุ่มด้วย `MainWindow` จริงนอกจอ (`The_lost_pad_bar_and_the_pad_map_are_on_the_rendered_page`) |
+
+### เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 verify.ps1 ผ่าน | ทำแล้ว | ดูตารางทดสอบ |
+| 2 ทะเบียน: ทุกแถว §5 มีคีย์บอร์ดและจอย ไม่ชนกันใน layer เดียว | ทำแล้ว | `RegistryTests` (SpecRows, ไม่ชน) + `PadDispatcherTests` theory ต่อทุกแถวสเปก |
+| 3 สคริปต์ 50 เหตุการณ์ จอยล้วน = คีย์บอร์ดล้วน | ทำแล้ว | `Fifty_events_tagged_with_the_pad_only_equal_the_same_script_on_the_keyboard_only` (56 เหตุการณ์ เทียบ code, เฟรม, ทีม, ผู้เล่น, ผล, ตำแหน่ง; เทมเพลต Standard 20 ปุ่ม; ครอบคลุมปุ่มช่วงเวลา, picker, มินิสนาม, timer) |
+| 4 ค้าง/ปล่อยโดยไม่มีปุ่มอื่น/ถอดสายกลางกดแล้วเสียบ | ทำแล้ว | `A_hold_button_alone_makes_no_event_and_a_held_event_button_makes_exactly_one` (ค้าง LB/View/Menu 1 วินาที = 0 เหตุการณ์; ค้าง LB+A 2 วินาที = 1), `Unplugging_pauses_the_video_keeps_the_draft_and_replugging_with_a_button_held_makes_no_extra_event`, `Unplugging_with_the_mini_pitch_open_...` |
+| 5 latency p95 ≤ 50 ms (จอยปลอม) | ทำแล้ว | p95 = 7.42 ms (p50 6.09, max 8.57; n=40) จากจอยปลอม; ของจริงยังไม่ได้วัด |
+| 6 ทดสอบจอยจริงโดยบลู | NOT RUN | รอบลูตาม checklist |
+| แถบเตือนหลุด TH+EN, วิดีโอหยุด, draft คงอยู่, ผังปุ่ม, ไม่ทำงานเมื่อหน้าต่างไม่ active/ไดอะล็อก/พิมพ์ | ทำแล้ว | `The_warning_bar_text_is_in_thai_and_english...`, `Nothing_is_tagged_when_the_window_is_not_active_...`, `In_a_dialog_the_pad_confirms_cancels_and_moves_but_never_tags`, `The_pad_map_names_the_events_...` |
+
+### Checklist ทดสอบจอยจริง (บลู)
+1. เสียบจอย Xbox/XInput แล้วเปิดโปรแกรม เปิดหน้า Tag + วิดีโอ; ไม่มีแถบเตือน
+2. กด Menu+DPadUp (หรือ Ctrl+/) ดูผังปุ่ม; กด LB ค้าง ผังต้องไฮไลต์กลุ่ม LB ทันที ปล่อยแล้วกลับ
+3. กด A (ยิง) → ขึ้นมินิสนาม; **เคอร์เซอร์ขยับด้วยสติ๊กซ้าย** (ไม่ใช่กากบาท), A = ยืนยันตำแหน่ง, B = ข้าม; จากนั้นเลือกผลด้วยกากบาทขึ้น/ลง (วนผล) แล้วกากบาทขวา = ยืนยันผล; เหตุการณ์เข้า Timeline
+4. ค้าง LB อย่างเดียว 2 วินาที ปล่อย: ต้องไม่มีเหตุการณ์ใหม่
+5. สติ๊กซ้ายดัน/เบา ๆ: วิดีโอเลื่อนช้า/เร็วตามแรง, ปล่อยแล้วหยุด; ทริกเกอร์ซ้ายกดแล้วช้าลง ปล่อยแล้วกลับความเร็วเดิม
+6. เลือกทีม/ผู้เล่น แล้ว**ถอดสาย/ปิดจอย**: ต้องมีแถบเตือน (ไทย/อังกฤษตามภาษา) วิดีโอหยุด ทีม/ผู้เล่นที่เลือกไว้ยังอยู่ แล้วเสียบ/เปิดใหม่ (ขณะกดปุ่มค้างอยู่ก็ได้): ต้องไม่ยิงเหตุการณ์เอง
+7. คลิกไปหน้าต่างอื่น กดปุ่มจอย: โปรแกรมต้องไม่ตอบสนอง; เปิดไดอะล็อกคีย์ลัด: A=ตกลง B=ยกเลิก กากบาท=ย้ายโฟกัส ไม่มีการแท็ก
+8. ความรู้สึกหน่วง: กดแล้วปุ่มไฮไลต์ต้องทันที (ไม่ควรรู้สึกช้ากว่าคีย์บอร์ด)
+(ปรับ deadzone/ทริกเกอร์ได้ที่ `%LOCALAPPDATA%\SPTRACKBALL\pad.json` ถ้าสติ๊กลอยหรือทริกเกอร์ไวเกิน)
+
+### แก้ตามรีวิว R1
+- **S1-1 จอยแท็กระหว่างปิดโปรแกรม:** (1) `GamepadInputService.WindowAllowsInput(window)` = `IsActive && IsEnabled` (App ใช้ตัวนี้; ปิดหน้าต่าง T32 ตั้ง `IsEnabled=false`) (2) `TagPageViewModel.PrepareForShutdownAsync` ตั้ง `IsShutdownStarted` ก่อนเริ่ม commit; หลังจากนั้นบริการจอยส่ง layer = null (ถูกบล็อก) และ `HandlePadResult` ทิ้งทุกอย่างยกเว้น Ended จึงไม่เปิด picker/มินิสนาม/Event ใหม่ เทสต์: `S1_1_the_pad_tags_nothing_once_the_shutdown_flush_has_started`, `S1_1_a_disabled_or_inactive_window_does_not_allow_pad_input` (แดงก่อนแก้: Event ที่ 2 ถูกสร้าง / ฟังก์ชันคืน true)
+- **S2-1 สติ๊กกระตุกบนเส้นทแยง:** `PadDispatcher.Stick` เปลี่ยนทิศเมื่อแกนใหม่แรงกว่าทิศปัจจุบันอย่างน้อย 0.15 (`DirectionMargin`) เทสต์: `A_stick_jittering_across_the_diagonal_keeps_its_direction_and_fires_once`, `A_scrub_stick_jittering_...`, `A_clear_change_of_direction_still_switches` (สองตัวแรกแดงก่อนแก้)
+- **S2-2 อ่านจอยล้มครั้งเดียว = หูหนวก 1 วินาที:** `XInputGamepadSource` อ่านช่องเดิมซ้ำทุกการอ่านเป็นเวลา `RetryWindow` = 250 ms (ยาวกว่า grace 100 ms ของ poller) ก่อนสแกนทุกช่อง (ยังจำกัดวินาทีละครั้ง) เพิ่ม constructor สาธารณะรับฟังก์ชันอ่านช่อง + นาฬิกาเพื่อทดสอบ เทสต์: `One_failed_read_of_the_known_pad_...`, `A_pad_that_stays_away_...` (แดงเพราะ constructor ยังไม่มี; ผมเขียนโค้ดแก้ก่อนรันเทสต์ชุดนี้ จึงไม่ได้เห็นแดงจากการรัน)
+- **Checklist ข้อ 3** แก้แล้ว: เคอร์เซอร์มินิสนามคือสติ๊กซ้าย
+- **LT slow:** แรงดันของทริกเกอร์ถูก rescale จากจุดกด (`TriggerPress`) ถึงสุดเป็น 0..1 ใน `PadDispatcher` จึงไล่ความเร็วจาก 1x ลงถึง 0.25x ได้เต็มช่วง (เดิมต่ำสุดที่ถึงคือ ~0.6x) เทสต์: `The_slow_motion_trigger_reports_its_pressure_...` (ปรับ), `The_left_trigger_slows_the_video_...` (0.55 → 1x, 0.75 → 0.5x, 1.0 → 0.25x)
+- **Ended ระหว่างจับคีย์:** `HandlePadResult` ยอมให้ผล Ended ผ่านแม้ไดอะล็อกกำลังรอจับคีย์ (slow/scrub ไม่ค้าง) เทสต์ `Ending_a_slow_motion_or_scrub_still_gets_through_while_a_key_is_being_captured` (แดงก่อนแก้)
+- **Poller เทียบค่าหลังกรองสัญญาณรบกวน:** `GamepadPoller.Settle` ตัด PacketNumber, ปัดสติ๊ก <0.10 และทริกเกอร์ <0.05 เป็น 0 และปัดที่ 0.02 ก่อนเทียบ (ส่งค่าจริงเข้าคิว) เทสต์ `Noise_at_rest_with_a_changing_packet_number_queues_nothing_...` (แดงก่อนแก้)
+- **Drain:** `try/finally` re-arm สัญญาณแม้ consume โยน exception เทสต์ `A_consumer_that_throws_does_not_leave_the_signal_stuck` (แดงก่อนแก้)
+- **หยุดวิดีโอตอนจอยหลุดเฉพาะเมื่อหน้า Tag แสดงอยู่:** `OnGamepadConnectionChanged(false, tagPageShown)`; หน้าอื่นไม่หยุดวิดีโอ แต่แถบเตือนยังตั้งไว้รอตอนกลับมาหน้า Tag เทสต์ `The_pad_losing_the_tag_page_does_not_pause_the_video_when_another_page_is_shown` (แดงก่อนแก้)
+- **ผล verify หลังแก้ R1:** `scripts/verify.ps1` VERIFY PASSED, 0 warnings; Input 289/289, Foundation 3/3, CvHost 70/70 (+5 skipped), Storage 166/166, Desktop 313/313, Media 101/101 (+2 skipped); log `C:\Users\sport\AppData\Local\Temp\sptb-verify-20261209-180630.log`. รอบก่อนหน้า (log `sptb-verify-20261209-175953.log`) ล้ม 2 ข้อใน Release: `GamepadPollerTests.A_change_is_queued_...` (เทสต์ของผมเองมี race: สัญญาณ keepalive ที่ค้างอยู่ทำให้รอสัญญาณใหม่ไม่เจอ → แก้เทสต์ให้ drain วนจนเห็นการปล่อยปุ่ม รันซ้ำ 3 รอบผ่าน) และ `TimelineRenderPerfTests` p95 (เทสต์จับเวลาที่แกว่งเดิม รันเดี่ยวผ่าน)
+
+### Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี (ใช้ `xinput1_4.dll` และ `winmm.dll` ของ Windows ผ่าน P/Invoke; ไม่มี package, ไม่แก้ `docs/licenses.md`)
+
+### คำถามถึง Claude/บลู
+- จอยอีกตัว (ช่อง 2+) หรือจอยหลายตัวพร้อมกัน: ตอนนี้ใช้ตัวแรกที่พบเท่านั้น จะรองรับหลายตัวไหม?
+- ผังปุ่มจอยแก้ไม่ได้ (คงที่ตามสเปก §5) ถ้าบลูอยากเปลี่ยนปุ่มได้ต้องเพิ่มหน้าตั้งค่า (ตอนนี้ปรับได้แค่ค่าความไวใน `pad.json`)
+- ปุ่มวิดีโอบนจอยทำงานเฉพาะหน้า Tag; หน้าอื่นไม่รับจอย
+
+### งานถัดไปที่ทำได้
+1. บลูทดสอบจอยจริงตาม checklist แล้วแจ้งผล; วัด latency ของจริงถ้ารู้สึกหน่วง
+2. หน้าตั้งค่าจอย (ความไว, ผังปุ่ม)
+
+---
+
 ## Handoff — 2026-12-09 — T11 (รายการคลิป เพลย์ลิสต์ และส่งออก MP4 บนหน้า Present) — Sonnet 5.5
 
 - **Worktree / Branch:** `C:\SPTRACKBALL_WT\t11` / `task/t11-clips-export` (แตกจาก `main` @ `cdced8a`)

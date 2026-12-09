@@ -229,6 +229,167 @@ public sealed class CalibratePageViewModelTests : IDisposable
     });
 
     [Fact]
+    public Task Swapping_T1_and_T2_labels_gives_an_exact_fit_but_is_refused_as_mirrored_with_a_reason_in_both_languages() => Sta.RunAsync(async () =>
+    {
+        var rig = await SetupAsync();
+        using var vm = await ActiveAsync(rig);
+        vm.SetG1(ImageSide.Left);
+        await ConfirmSizeAsync(vm);
+        foreach (var id in UsedIds.Concat(["penalty.spot.g1"]))
+        {
+            // the picture point is where the landmark really is, but the person names the touchline-mirrored landmark
+            var truth = _model.Find(id)!.Point;
+            var mirrored = _model.FindByPoint(new PitchPoint(truth.X, 68 - truth.Y), 1e-6)!;
+            Assert.True(vm.BeginPoint(Camera(truth)));
+            Assert.True(vm.AssignLandmark(mirrored.Id));
+        }
+
+        Assert.False(vm.IsValid);
+        Assert.Contains(CalibrationIssue.MirroredPairs, vm.Evaluation!.Issues);
+        Assert.True(vm.Evaluation.ReprojectionErrorPx.Value < 1e-6, "the mirrored fit is exact");
+        var old = Loc.Instance.Language;
+        try
+        {
+            Loc.Instance.Language = AppLanguage.English;
+            Assert.Contains("mirror", string.Join(' ', vm.IssueLines), StringComparison.OrdinalIgnoreCase);
+            Loc.Instance.Language = AppLanguage.Thai;
+            Assert.Matches("[\\u0E00-\\u0E7F]", string.Join(' ', vm.IssueLines));
+            Assert.DoesNotContain("[Calibrate", string.Join(' ', vm.IssueLines), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Loc.Instance.Language = old;
+        }
+
+        // The right labelling of the same clicks is valid.
+        vm.StartNew();
+        foreach (var id in UsedIds.Concat(["penalty.spot.g1"]))
+        {
+            Add(vm, id);
+        }
+
+        Assert.True(vm.IsValid);
+    });
+
+    [Fact]
+    public Task Landmark_names_say_which_touchline_is_T1_as_seen_standing_at_G1_facing_G2() => Sta.RunAsync(async () =>
+    {
+        await Task.CompletedTask;
+        var old = Loc.Instance.Language;
+        try
+        {
+            Loc.Instance.Language = AppLanguage.English;
+            var t1 = CalibratePageViewModel.LabelFor(_model.Find("corner.g1.t1")!);
+            var t2 = CalibratePageViewModel.LabelFor(_model.Find("corner.g1.t2")!);
+            Assert.Contains("T1", t1, StringComparison.Ordinal);
+            Assert.Contains("left of G1, facing G2", t1, StringComparison.Ordinal);
+            Assert.Contains("T2", t2, StringComparison.Ordinal);
+            Assert.Contains("right of G1, facing G2", t2, StringComparison.Ordinal);
+            Loc.Instance.Language = AppLanguage.Thai;
+            Assert.Contains("ซ้ายเมื่อยืนที่ G1 หันหน้าไป G2", CalibratePageViewModel.LabelFor(_model.Find("halfway.t1")!), StringComparison.Ordinal);
+            Assert.Contains("ขวาเมื่อยืนที่ G1 หันหน้าไป G2", CalibratePageViewModel.LabelFor(_model.Find("halfway.t2")!), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Loc.Instance.Language = old;
+        }
+    });
+
+    [Fact]
+    public Task Without_check_points_a_valid_calibration_shows_a_visible_accuracy_warning_that_goes_away_with_a_check_point() => Sta.RunAsync(async () =>
+    {
+        var rig = await SetupAsync();
+        using var vm = await ActiveAsync(rig);
+        Assert.Equal(string.Empty, vm.AccuracyWarningText); // nothing computed yet
+        vm.SetG1(ImageSide.Left);
+        await ConfirmSizeAsync(vm);
+        foreach (var id in UsedIds)
+        {
+            Add(vm, id);
+        }
+
+        Assert.True(vm.IsValid);
+        Assert.True(vm.HasAccuracyWarning);
+        Assert.Contains("check points", vm.AccuracyWarningText, StringComparison.OrdinalIgnoreCase);
+        Add(vm, "penalty.spot.g1"); // five used pairs, still no check point
+        Assert.True(vm.IsValid);
+        Assert.True(vm.HasAccuracyWarning);
+        Add(vm, "centre.spot");
+        vm.SetCheck(vm.Pairs.Count - 1, true);
+        Assert.True(vm.IsValid);
+        Assert.False(vm.HasAccuracyWarning);
+        Assert.Equal(string.Empty, vm.AccuracyWarningText);
+    });
+
+    [Fact]
+    public Task Changing_the_confirmed_pitch_size_turns_saved_valid_calibrations_into_not_valid_with_a_visible_reason() => Sta.RunAsync(async () =>
+    {
+        var rig = await SetupAsync();
+        using var vm = await ActiveAsync(rig);
+        vm.SetG1(ImageSide.Left);
+        await ConfirmSizeAsync(vm);
+        foreach (var id in UsedIds)
+        {
+            Add(vm, id);
+        }
+
+        await vm.SaveCommand.ExecuteAsync();
+        await vm.FlushAsync();
+        var videoId = VideoId.Parse(rig.Video.Info!.VideoId);
+        Assert.True(rig.Project.Store!.ListCalibrations(videoId).Single().IsValid);
+
+        // Confirming the same size again changes nothing.
+        await ConfirmSizeAsync(vm);
+        Assert.True(rig.Project.Store.ListCalibrations(videoId).Single().IsValid);
+
+        // A different confirmed size: the saved calibration was made for 105 x 68 and is no longer valid for the match.
+        vm.PitchLengthText = "100";
+        vm.PitchWidthText = "64";
+        await ConfirmSizeAsync(vm);
+        var stored = rig.Project.Store.ListCalibrations(videoId).Single();
+        Assert.False(stored.IsValid);
+        Assert.All(stored.Homography, v => Assert.Equal(0, v));
+        Assert.False(stored.ConfirmedBy.IsKnown); // the confirmation was withdrawn with the old size
+        Assert.Equal(4, stored.Pairs.Count); // the pairs are kept
+        Assert.Contains(rig.Project.Store.ListAudit(), a => a.Command == "SaveCalibration" && a.Actor == ProjectViewModel.Actor);
+
+        var row = Assert.Single(vm.Saved);
+        Assert.Contains("pitch size changed", row.DisplayText, StringComparison.Ordinal);
+        Assert.Contains("pitch size changed", vm.StatusText, StringComparison.OrdinalIgnoreCase);
+
+        var old = Loc.Instance.Language;
+        try
+        {
+            Loc.Instance.Language = AppLanguage.Thai;
+            Assert.Contains("ขนาดสนามเปลี่ยน", row.DisplayText, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Loc.Instance.Language = old;
+        }
+
+        // Opening it says the same, and saving it again with the new size makes a new confirmation.
+        vm.SelectedSaved = row;
+        vm.OpenSavedCommand.Execute(null);
+        Assert.Contains("pitch size changed", vm.StatusText, StringComparison.OrdinalIgnoreCase);
+        await vm.SaveCommand.ExecuteAsync();
+        await vm.FlushAsync();
+        Assert.True(rig.Project.Store.ListCalibrations(videoId).Single().ConfirmedBy.IsKnown);
+    });
+
+    [Fact]
+    public Task A_failing_activation_is_shown_on_the_page_and_does_not_throw() => Sta.RunAsync(async () =>
+    {
+        var rig = await SetupAsync();
+        using var vm = new CalibratePageViewModel(rig.Video, rig.Project);
+        rig.Project.Store!.Dispose();
+        await vm.ActivateAsync();
+        await Sta.DrainAsync();
+        Assert.NotEqual(string.Empty, vm.StatusText);
+        Assert.Contains("Could not read", vm.StatusText, StringComparison.Ordinal);
+    });
+
+    [Fact]
     public Task Save_close_reopen_the_project_and_the_calibration_comes_back_complete() => Sta.RunAsync(async () =>
     {
         var rig = await SetupAsync();

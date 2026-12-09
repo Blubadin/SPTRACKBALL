@@ -134,7 +134,15 @@ public sealed class SavedCalibrationRowViewModel : LocalizedObject
         Calibration.ValidSpan.Start.ToString(CultureInfo.InvariantCulture),
         Calibration.ValidSpan.End.ToString(CultureInfo.InvariantCulture),
         Calibration.Pairs.Count.ToString(CultureInfo.InvariantCulture),
-        Text[Calibration.IsValid ? Strings.CalibrateRowValid : Strings.CalibrateRowInvalid]);
+        Text[Calibration.IsValid ? Strings.CalibrateRowValid : IsStale ? Strings.CalibrateRowStale : Strings.CalibrateRowInvalid]);
+
+    /// <summary>Gets whether the calibration was turned not valid because the confirmed pitch size changed (its confirmation was withdrawn: not valid and nobody is recorded as confirming it).</summary>
+    public bool IsStale => IsStaleCalibration(Calibration);
+
+    /// <summary>True for a calibration that is not valid and has no confirming person: made so by a change of the confirmed pitch size.</summary>
+    /// <param name="calibration">The stored calibration.</param>
+    /// <returns>True when its confirmation was withdrawn.</returns>
+    internal static bool IsStaleCalibration(Calibration calibration) => !calibration.IsValid && !calibration.ConfirmedBy.IsKnown;
 }
 
 /// <summary>
@@ -432,15 +440,44 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
             return;
         }
 
+        var invalidated = 0;
+        IReadOnlyList<Calibration> after = [];
+        var videoHex = _video.Info?.VideoId;
         await RunQueuedAsync(store =>
         {
             var match = ActiveMatchResolver.EnsureActiveMatch(store, Actor);
+            var changed = match.PitchLength.TryGetValue(out var oldLength) && match.PitchWidth.TryGetValue(out var oldWidth)
+                          && (Math.Abs(oldLength - size.Length) > 1e-9 || Math.Abs(oldWidth - size.Width) > 1e-9);
             store.SaveMatch(match with { PitchLength = Known.Of(size.Length), PitchWidth = Known.Of(size.Width) }, Actor);
+            if (changed)
+            {
+                // A calibration is only valid for the size it was confirmed with: withdraw the confirmation of every valid one of the project's videos (pairs stay, the matrix goes).
+                foreach (var video in store.ListVideos())
+                {
+                    foreach (var calibration in store.ListCalibrations(video.Id).Where(c => c.IsValid))
+                    {
+                        store.SaveCalibration(calibration with { IsValid = false, Homography = new double[9], ConfirmedBy = Known.Unknown<string>(UnknownReason.NotObserved) }, Actor);
+                        invalidated++;
+                    }
+                }
+            }
+
+            after = VideoId.TryParse(videoHex, out var current) ? store.ListCalibrations(current) : [];
         }).ConfigureAwait(true);
         _confirmedLength = size.Length;
         _confirmedWidth = size.Width;
         _sizeError = null;
-        _status = () => Text[Strings.CalibrateSizeSaved];
+        if (invalidated > 0)
+        {
+            var count = invalidated;
+            _status = () => Text.Format(Strings.CalibrateStaleStatus, count.ToString(CultureInfo.InvariantCulture));
+            ShowSaved(after, _editingId);
+        }
+        else
+        {
+            _status = () => Text[Strings.CalibrateSizeSaved];
+        }
+
         Recompute();
         RaiseSizeState();
         OnPropertyChanged(nameof(StatusText));
@@ -812,6 +849,12 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
     /// <summary>Gets one line of text for every reason the calibration is not valid (empty when valid).</summary>
     public IReadOnlyList<string> IssueLines => _evaluation is { } e ? [.. e.Issues.Select(IssueText)] : [];
 
+    /// <summary>Gets whether a matrix exists but nothing measures its accuracy (no check point; exactly 4 pairs have no pixel error either), so the person must see that the result is untested.</summary>
+    public bool HasAccuracyWarning => _evaluation is { Homography: not null, CheckPairCount: 0 };
+
+    /// <summary>Gets the warning that the accuracy was not measured, or empty.</summary>
+    public string AccuracyWarningText => HasAccuracyWarning ? Text[Strings.CalibrateAccuracyWarning] : string.Empty;
+
     /// <summary>Gets the note about saved pairs that did not fit the pitch size, or empty.</summary>
     public string DroppedNote => _droppedNote?.Invoke() ?? string.Empty;
 
@@ -827,6 +870,7 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
         CalibrationIssue.PitchSizeUnknown => Strings.CalibrateIssuePitchSize,
         CalibrationIssue.PairsNotOnPitchModel => Strings.CalibrateIssueNotOnModel,
         CalibrationIssue.ReprojectionTooLarge => Strings.CalibrateIssueReproj,
+        CalibrationIssue.MirroredPairs => Strings.CalibrateIssueMirrored,
         _ => Strings.CalibrateIssueCheck,
     }];
 
@@ -869,6 +913,8 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
         OnPropertyChanged(nameof(CheckErrorText));
         OnPropertyChanged(nameof(ResultStatusText));
         OnPropertyChanged(nameof(IssueLines));
+        OnPropertyChanged(nameof(HasAccuracyWarning));
+        OnPropertyChanged(nameof(AccuracyWarningText));
         RaiseCanSave();
     }
 
@@ -1070,6 +1116,7 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
         _redo.Clear();
         _g1Side = calibration.G1Side.TryGetValue(out var side) ? side : null;
         _droppedNote = dropped > 0 ? () => Text.Format(Strings.CalibrateDroppedPairs, dropped.ToString(CultureInfo.InvariantCulture)) : null;
+        _status = SavedCalibrationRowViewModel.IsStaleCalibration(calibration) ? () => Text[Strings.CalibrateRowStale] : null;
         SpanStartText = calibration.ValidSpan.Start.ToString(CultureInfo.InvariantCulture);
         SpanEndText = calibration.ValidSpan.End.ToString(CultureInfo.InvariantCulture);
         _spanError = null;
@@ -1081,6 +1128,7 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
         OnPropertyChanged(nameof(ModeText));
         OnPropertyChanged(nameof(DroppedNote));
         OnPropertyChanged(nameof(SpanErrorText));
+        OnPropertyChanged(nameof(StatusText));
     }
 
     private async Task SaveAsync()
@@ -1242,7 +1290,21 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
 
     /// <summary>Reads the active match's pitch size and the saved calibrations of the open video again.</summary>
     /// <returns>A task that ends when they are shown.</returns>
-    public Task RefreshAsync()
+    public async Task RefreshAsync()
+    {
+        try
+        {
+            await RefreshCoreAsync().ConfigureAwait(true);
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            // Callers start this without awaiting (page shown, project or video changed): a failure goes to the status line, never to the void.
+            _status = () => Text.Format(Strings.CalibrateLoadFailed, error.Message);
+            OnPropertyChanged(nameof(StatusText));
+        }
+    }
+
+    private Task RefreshCoreAsync()
     {
         var videoHex = _video.Info?.VideoId;
         double? length = null;

@@ -447,11 +447,26 @@ public static class Strings
     /// <summary>Key of "goal {0}".</summary>
     public const string CalibrateGoalName = "Calibrate_GoalName";
 
-    /// <summary>Key of "T1 side".</summary>
+    /// <summary>Key of "T1 = left of G1, facing G2".</summary>
     public const string CalibrateSideT1 = "Calibrate_Side_T1";
 
-    /// <summary>Key of "T2 side".</summary>
+    /// <summary>Key of "T2 = right of G1, facing G2".</summary>
     public const string CalibrateSideT2 = "Calibrate_Side_T2";
+
+    /// <summary>Key of "The pairs are a mirror image: T1 and T2 (or G1 and G2) are swapped. Check which touchline is T1.".</summary>
+    public const string CalibrateIssueMirrored = "Calibrate_Issue_Mirrored";
+
+    /// <summary>Key of "Accuracy not measured: add check points.".</summary>
+    public const string CalibrateAccuracyWarning = "Calibrate_AccuracyWarning";
+
+    /// <summary>Key of "pitch size changed: reopen and confirm".</summary>
+    public const string CalibrateRowStale = "Calibrate_RowStale";
+
+    /// <summary>Key of "Pitch size changed: {0} saved calibration(s) are no longer valid. Reopen and confirm.".</summary>
+    public const string CalibrateStaleStatus = "Calibrate_StaleStatus";
+
+    /// <summary>Key of "Could not read the calibrations: {0}".</summary>
+    public const string CalibrateLoadFailed = "Calibrate_LoadFailed";
 
     /// <summary>Key of "Tasks T20–T22 and T27 fill this page: overview, shot map, passing network, heatmaps, team shape and physical data.".</summary>
     public const string PageAnalyzeBody = "Page_Analyze_Body";

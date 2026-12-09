@@ -700,6 +700,9 @@ public static partial class AutomationIds
     /// <summary>Calibrate: check error text.</summary>
     public const string CalibrateCheckError = "Calibrate.Result.CheckError";
 
+    /// <summary>Calibrate: warning that the accuracy was not measured.</summary>
+    public const string CalibrateAccuracyWarning = "Calibrate.Result.AccuracyWarning";
+
     /// <summary>Calibrate: list of reasons the calibration is not valid.</summary>
     public const string CalibrateIssues = "Calibrate.Result.Issues";
 

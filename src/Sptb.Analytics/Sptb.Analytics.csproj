@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <InternalsVisibleTo Include="Sptb.Analytics.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Sptb.Domain\Sptb.Domain.csproj" />
   </ItemGroup>
 </Project>

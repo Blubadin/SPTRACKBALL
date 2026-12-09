@@ -157,6 +157,8 @@
                                            TextWrapping="Wrap" Margin="0,6,0,2"/>
                                 <TextBlock AutomationProperties.AutomationId="Calibrate.Result.CheckError" Text="{Binding CheckErrorText}" Style="{StaticResource TextStyle.Value}"
                                            TextWrapping="Wrap"/>
+                                <TextBlock AutomationProperties.AutomationId="Calibrate.Result.AccuracyWarning" Text="{Binding AccuracyWarningText}" Style="{StaticResource TextStyle.Value}"
+                                           Foreground="{DynamicResource Status.Warning}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                                 <TextBlock AutomationProperties.AutomationId="Calibrate.Dropped" Text="{Binding DroppedNote}" Style="{StaticResource TextStyle.Value}"
                                            Foreground="{DynamicResource Status.Warning}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                             </StackPanel>

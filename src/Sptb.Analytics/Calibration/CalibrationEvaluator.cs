@@ -37,6 +37,9 @@ public enum CalibrationIssue
 
     /// <summary>The check points are off by more than 1.0 m on average.</summary>
     CheckErrorTooLarge,
+
+    /// <summary>The pairs make a mirror image: the map from picture to pitch reverses orientation, so T1 and T2 (or G1 and G2) are swapped on exactly one axis.</summary>
+    MirroredPairs,
 }
 
 /// <summary>What <see cref="CalibrationEvaluator"/> works from.</summary>
@@ -114,6 +117,16 @@ public static class CalibrationEvaluator
         }
 
         var inverse = h?.Inverse();
+        if (h is not null && inverse is null)
+        {
+            issues.Add(CalibrationIssue.NearSingular); // a matrix that cannot be inverted can neither measure the error nor convert back
+        }
+
+        if (h is not null && IsMirrored(h, used))
+        {
+            issues.Add(CalibrationIssue.MirroredPairs);
+        }
+
         var imageOk = input.ImageWidthPx > 0 && input.ImageHeightPx > 0 && double.IsFinite(input.ImageWidthPx) && double.IsFinite(input.ImageHeightPx);
         if (!imageOk)
         {
@@ -189,6 +202,31 @@ public static class CalibrationEvaluator
 
     /// <summary>True when two frame spans of one video share a frame (spans are inclusive). Calibrations of one video may not overlap.</summary>
     public static bool Overlaps(FrameSpan a, FrameSpan b) => a.Start <= b.End && b.Start <= a.End;
+
+    /// <summary>
+    /// True when the map picture -> pitch turns the clicked points the wrong way round. A real camera over a pitch labelled as domain-v1 section 3 says (G1 left: T1 at the top; G1 right: the half turn) keeps the orientation:
+    /// the Jacobian determinant of x -> H x at a point is det(H) / w^3, so with w > 0 (the fit guarantees it) a positive det(H) is needed. A negative one means T1/T2 (or G1/G2) were swapped on one axis, which
+    /// fits just as exactly and would silently flip every Y (or X) that comes out.
+    /// </summary>
+    private static bool IsMirrored(Homography imageToPitch, List<CalibrationPair> used)
+    {
+        var det = imageToPitch.Determinant;
+        if (!double.IsFinite(det))
+        {
+            return true;
+        }
+
+        foreach (var pair in used)
+        {
+            var w = imageToPitch.W(pair.Image.X, pair.Image.Y);
+            if (!double.IsFinite(w) || !(det * Math.Sign(w) > 0))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static double? ReprojectionRms(Homography pitchToImage, List<CalibrationPair> used)
     {

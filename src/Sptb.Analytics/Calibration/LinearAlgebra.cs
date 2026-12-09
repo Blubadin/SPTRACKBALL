@@ -3,11 +3,13 @@ namespace Sptb.Analytics.Calibration;
 /// <summary>The few matrix routines the homography needs, in plain .NET (no library): a cyclic Jacobi eigen solver for symmetric matrices and 3×3 helpers.</summary>
 internal static class LinearAlgebra
 {
+    private const int MaxSweeps = 100;
+
     /// <summary>
     /// Eigenvalues and eigenvectors of the symmetric <paramref name="n"/> × <paramref name="n"/> matrix <paramref name="matrix"/> (cyclic Jacobi). The result is sorted by eigenvalue,
-    /// smallest first; <c>Vectors[k]</c> is the unit eigenvector of <c>Values[k]</c>.
+    /// smallest first; <c>Vectors[k]</c> is the unit eigenvector of <c>Values[k]</c>. <c>Converged</c> is false when the sweep cap was hit first (or the input holds NaN): the answer must not be trusted then.
     /// </summary>
-    public static (double[] Values, double[][] Vectors) SymmetricEigen(double[,] matrix, int n)
+    public static (double[] Values, double[][] Vectors, bool Converged) SymmetricEigen(double[,] matrix, int n)
     {
         var a = (double[,])matrix.Clone();
         var v = new double[n, n];
@@ -16,7 +18,8 @@ internal static class LinearAlgebra
             v[i, i] = 1;
         }
 
-        for (var sweep = 0; sweep < 100; sweep++)
+        var converged = false;
+        for (var sweep = 0; sweep <= MaxSweeps; sweep++)
         {
             double off = 0;
             double diagonal = 0;
@@ -31,7 +34,13 @@ internal static class LinearAlgebra
 
             if (off <= 1e-30 * (diagonal + off) || off == 0)
             {
+                converged = true;
                 break;
+            }
+
+            if (sweep == MaxSweeps)
+            {
+                break; // the last sweep was checked above and has not settled
             }
 
             for (var p = 0; p < n - 1; p++)
@@ -76,7 +85,7 @@ internal static class LinearAlgebra
         var order = Enumerable.Range(0, n).OrderBy(i => a[i, i]).ToArray();
         var values = order.Select(i => a[i, i]).ToArray();
         var vectors = order.Select(i => Enumerable.Range(0, n).Select(r => v[r, i]).ToArray()).ToArray();
-        return (values, vectors);
+        return (values, vectors, converged);
     }
 
     /// <summary>Row-major 3×3 product <paramref name="a"/> · <paramref name="b"/>.</summary>
@@ -149,7 +158,7 @@ internal static class LinearAlgebra
             }
         }
 
-        var (values, _) = SymmetricEigen(gram, 3);
+        var (values, _, _) = SymmetricEigen(gram, 3);
         var smallest = values[0];
         var largest = values[2];
         if (!(smallest > 0) || !double.IsFinite(largest) || largest <= 0)

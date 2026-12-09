@@ -4,6 +4,28 @@
 
 **พร้อมให้ Claude ตรวจ T16: ข้อ 1–7 ทำแล้ว (ข้อ 1 ดูผล verify ในตาราง); ข้อ 8 NOT RUN (ต้องให้บลูคลิกจุดบนคลิปจริงเอง, ขั้นตอนอยู่ด้านล่าง)** · ไม่ได้ประกาศว่างานผ่านแทนบลู
 
+## แก้ตามรีวิว R1 (commit ใหม่บน task/t16-calibrate)
+
+1. **ภาพกลับด้านต้องไม่ valid:** เพิ่ม `CalibrationIssue.MirroredPairs` (คำอธิบาย TH+EN) ตรวจจาก det ของ H (`Homography.Determinant`) คูณเครื่องหมาย w ที่จุดที่คลิก ต้อง > 0 · ป้ายจุดสนามบอกแล้วว่า T1 อยู่ด้านไหน ("T1 = ซ้ายเมื่อยืนที่ G1 หันหน้าไป G2" / "T1 = left of G1, facing G2")
+2. **`SyntheticCamera` แก้ให้ตรง domain-v1 §3:** รับ `ImageSide` (G1 ซ้าย = T1 อยู่บน, G1 ขวา = หมุน 180°) เทสต์ใหม่: ป้าย G1 ซ้าย valid, G1 ขวา valid, สลับ T1/T2 (และสลับ G1/G2) ถูกปฏิเสธด้วย `MirroredPairs` ทั้งที่ fit ตรงเป๊ะ (CheckErrorM ~ 0 ตามที่รีวิวเจอ)
+3. **เปลี่ยนขนาดสนามที่ยืนยัน (`ConfirmPitchSizeAsync`):** คาลิเบรตที่ valid ของทุกวิดีโอในโปรเจกต์ถูกบันทึกใหม่เป็น `IsValid=false`, เมทริกซ์ศูนย์, `ConfirmedBy=UNKNOWN(NotObserved)` (คู่จุดยังอยู่) หน้าแสดงเหตุผล "ขนาดสนามเปลี่ยน ต้องเปิดคาลิเบรตแล้วยืนยันใหม่ / pitch size changed: reopen and confirm" ทั้งในรายการ สถานะ และตอนเปิดคาลิเบรตนั้น · ยืนยันขนาดเดิมซ้ำไม่แตะอะไร · domain-v1 §4 (แถว Calibration, v1.5) เติมแล้ว: ผู้ใช้แปลงพิกัดได้เมื่อ `IsValid=true` ผ่าน `Homography.FromValues` เท่านั้น ต้องประเมินซ้ำกับขนาดที่ยืนยันอยู่ และเมทริกซ์ศูนย์ 9 ตัว = ไม่มีเมทริกซ์
+4. **เกณฑ์ noise (ข้อ 2 ฉบับแก้):** ต่อกล้องอ้างอิง 200 seeds ตรวจ mean <= 0.5 ม. **และ** p95 <= 0.5 ม. ส่วน worst run พิมพ์รายงานเฉย ๆ ไม่มีเพดาน (ค่าด้านล่าง วัดกับกล้องที่แก้ handedness แล้ว)
+5. **ไม่มีจุดตรวจ (รวมมี 4 คู่พอดี):** ยัง valid แต่แสดงคำเตือนเห็นชัด "ยังไม่ได้วัดความแม่น: เพิ่มจุดตรวจ / Accuracy not measured: add check points" (AutomationId `Calibrate.Result.AccuracyWarning`)
+6. **ข้อเล็ก:** `LinearAlgebra.SymmetricEigen` คืน `Converged` และ `Homography.Fit` ให้ NearSingular ถ้าไม่ลู่เข้า · evaluator: มี H แต่ผกผันไม่ได้ → `NearSingular` · `ActivateAsync`/`RefreshAsync` จับ exception แล้วแสดงในสถานะหน้า ("อ่านคาลิเบรตไม่ได้: ...") ไม่โยนทิ้งเข้า `_ =`
+7. **ยังไม่ทำ (ตามสั่ง) v1.6:** เก็บ landmark id ต่อคู่ เพื่อให้คู่จุดอยู่รอดเมื่อเปลี่ยนขนาดสนาม (ตอนนี้เก็บแค่เมตร คู่ที่ไม่ตรงแบบสนามใหม่จะโหลดไม่ได้) บันทึกไว้ท้าย domain-v1 v1.5 แล้ว
+8. **ขอบเขตที่ยอมรับแล้ว (scope deviation):** เพิ่ม `IsCheck` ใน `src/Sptb.Domain/Entities.cs` และ `pairs_json` ใน `src/Sptb.Storage/ProjectStore.Entities.cs` นอกรายการไฟล์แคปซูล (คำถามข้อ 1 ด้านล่างถูกตอบแล้วว่ารับได้)
+
+**Red-first ใน R1 (ล้มก่อนแก้ ผ่านหลังแก้):** Analytics: `G1_on_the_left…`, `G1_on_the_right…`, `Swapping_T1_and_T2…` (ทั้ง Left/Right), `Swapping_G1_and_G2…`, `A_mirrored_labelling_with_check_points…`, `A_fit_of_a_correct_labelling…` (2), `A_matrix_the_sweeps_cannot_settle…` · Desktop: `Swapping_T1_and_T2_labels…`, `Without_check_points_a_valid_calibration_shows…`, `Changing_the_confirmed_pitch_size…`, `A_failing_activation_is_shown…` (4 ข้อนี้ล้มก่อนเพราะใช้ stub) · ที่ไม่ใช่ red-first จริง: เทสต์ป้าย "T1 left of G1" (เปลี่ยนข้อความ resx ก่อนเขียนเทสต์), การแก้ SyntheticCamera เองผ่านเทสต์เดิมทั้งหมดทันที
+
+**ตัวเลข noise (200 seeds, sigma 1 px, 3840x2160, 10 จุดคาลิเบรต + 6 จุดตรวจกลางสนาม, กล้อง handedness ถูกต้อง):**
+
+| กล้อง | mean | median | p95 | worst run | worst จุดเดียว |
+|---|---|---|---|---|---|
+| เสา 22 ม. สูง / ถอย 40 ม. | 0.193 | 0.186 | 0.294 | 0.365 | 1.042 |
+| เสาต่ำ 16 ม. / ถอย 50 ม. | 0.311 | 0.302 | 0.483 | 0.601 | 1.687 |
+
+**ผลทดสอบ R1 (รันจริง ไม่ใช่ verify.ps1 เต็ม):** Sptb.Analytics.Tests 86/86 ผ่าน · Sptb.Storage.Tests 173/173 ผ่าน · Sptb.Desktop.Tests 453/453 ผ่าน · verify.ps1 เต็ม: NOT RUN ใน R1 (สั่งให้รันเฉพาะสามโปรเจกต์นี้)
+
 ## ทำแล้ว
 - **คณิต (`src/Sptb.Analytics/Calibration/`, .NET ล้วน ไม่มี dependency ใหม่):**
   - `Homography`: DLT แบบ normalize (Hartley), least squares เมื่อเกิน 4 คู่ (ใช้ eigenvector ที่เล็กที่สุดของ AᵀA ด้วย Jacobi แบบวนรอบเอง), เครื่องหมายบังคับให้ w > 0, `Inverse`, `Apply` (คืน null เมื่อ w ≈ 0) · กรณีเสื่อมคืนรหัสข้อผิดพลาด `HomographyErrorCode` ไม่โยน exception: คู่น้อยกว่า 4, ค่าไม่ใช่ตัวเลข, 4 จุดที่ไม่ร่วมเส้นไม่มี (collinear), เกือบ singular, จุดอยู่หลังกล้อง
@@ -58,7 +80,7 @@
 ## คำถามถึง Claude/บลู
 1. **ขอบเขต:** เพิ่ม `IsCheck` ใน `src/Sptb.Domain/Entities.cs` และแก้รูปแบบ `pairs_json` ใน `src/Sptb.Storage/ProjectStore.Entities.cs` (นอกจาก `DeleteCalibration` ที่แคปซูลอนุญาต) เพราะไม่มีที่อื่นเก็บจุดตรวจให้กลับมาครบตามเกณฑ์ข้อ 6 · ถ้าไม่ยอมรับ ต้องเลือกว่าจะเก็บจุดตรวจอีกแบบ (เช่นตารางแยก = migration)
 2. **เกณฑ์ PROPOSED:** 0.5% ของเส้นทแยง, check ≤ 1.0 ม., ความเรียงเป็นเส้นตรง (อัตราส่วน 2e-3) ยังเป็นค่าเสนอ รอให้บลูวัดบนคลิปจริง
-3. **กล้องเสาต่ำ (16 ม./ถอย 50 ม.)** worst run 0.602 ม. เกิน 0.5 ในบางรัน (mean 0.312) ต้องการให้เกณฑ์ข้อ 2 เข้มแค่กล้องเสาสูงหรือไม่
+3. (ตอบแล้วใน R1) เกณฑ์ข้อ 2 เป็น mean และ p95 ต่อกล้อง ไม่มีเพดาน worst run
 4. **ไม่ได้ทำ:** ตรวจว่าด้าน G1 ที่เลือกขัดกับรูปที่คลิกหรือไม่ (เช่น คลิกมุม G1 ไปฝั่งขวาแต่เลือก G1 ซ้าย) — ตอนนี้ผู้ใช้รับผิดชอบเอง
 5. ค่าที่บันทึกเมื่อ invalid: เมทริกซ์เป็นศูนย์ 9 ตัว (เก็บคู่จุดไว้แก้ต่อ) · คู่ที่โหลดจากไฟล์ซึ่งไม่ตรงจุดสำเร็จรูปของขนาดสนามปัจจุบัน (เช่นขนาดเปลี่ยน) จะไม่โหลด และแสดงข้อความนับจำนวน ไม่ซ่อน
 6. Desktop: เทสต์ของหน้า Calibrate เขียน**หลัง**ตัว view model (ไม่ใช่ red-first) จึงตรวจด้วยการแกล้งทำให้โค้ดผิด 2 จุด (ปิดการตรวจช่วงซ้อน, ไม่เก็บ `IsCheck`) แล้วเทสต์ 2 ข้อล้มจริง · red-first จริง: เทสต์ Analytics (74 ข้อล้มเพราะ stub NotImplemented ก่อนเขียนโค้ด) และเทสต์ Storage `DeleteCalibration` 3 ข้อ

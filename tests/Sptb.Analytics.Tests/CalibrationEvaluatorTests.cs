@@ -40,6 +40,84 @@ public sealed class CalibrationEvaluatorTests
         Assert.NotNull(result.Homography);
     }
 
+    private static CalibrationInput LabelledInput(SyntheticCamera camera, ImageSide g1, Func<PitchPoint, PitchPoint> label, IEnumerable<string>? ids = null)
+    {
+        var pairs = (ids ?? EightIds).Select(id =>
+        {
+            var truth = Model.Find(id)!.Point;
+            var image = camera.ToImage(truth);
+            return new CalibrationPair(image, label(truth));
+        });
+        return new CalibrationInput([.. pairs], Known.Of(g1), Known.Of(105.0), Known.Of(68.0), SyntheticCamera.ImageWidth, SyntheticCamera.ImageHeight);
+    }
+
+    [Fact]
+    public void G1_on_the_left_with_T1_at_the_top_is_valid_and_keeps_the_orientation()
+    {
+        var result = CalibrationEvaluator.Evaluate(LabelledInput(SyntheticCamera.Typical(ImageSide.Left), ImageSide.Left, p => p));
+        Assert.True(result.IsValid, string.Join(", ", result.Issues));
+        Assert.True(result.Homography!.Determinant > 0);
+        var corner = Camera.ToImage(new PitchPoint(0, 0));
+        var far = Camera.ToImage(new PitchPoint(0, 68));
+        Assert.True(corner.Y < far.Y, "T1 is the far (top) side");
+        Assert.True(corner.X < Camera.ToImage(new PitchPoint(105, 0)).X, "G1 is on the left");
+    }
+
+    [Fact]
+    public void G1_on_the_right_the_half_turn_is_valid_too_and_gives_the_same_pitch_coordinates()
+    {
+        var right = SyntheticCamera.Typical(ImageSide.Right);
+        var result = CalibrationEvaluator.Evaluate(LabelledInput(right, ImageSide.Right, p => p));
+        Assert.True(result.IsValid, string.Join(", ", result.Issues));
+        Assert.True(result.Homography!.Determinant > 0);
+        Assert.True(right.ToImage(new PitchPoint(0, 0)).X > right.ToImage(new PitchPoint(105, 0)).X, "G1 is on the right");
+        Assert.True(right.ToImage(new PitchPoint(0, 0)).Y > right.ToImage(new PitchPoint(0, 68)).Y, "T1 is the near (bottom) side");
+        foreach (var p in new[] { new PitchPoint(10, 10), new PitchPoint(52.5, 34), new PitchPoint(99, 60) })
+        {
+            var image = right.ToImage(p);
+            var back = result.Homography.Apply(image.X, image.Y)!.Value;
+            Assert.Equal(p.X, back.X, 6);
+            Assert.Equal(p.Y, back.Y, 6);
+        }
+    }
+
+    [Theory]
+    [InlineData(ImageSide.Left)]
+    [InlineData(ImageSide.Right)]
+    public void Swapping_T1_and_T2_is_a_perfect_fit_but_a_mirror_image_and_is_refused(ImageSide side)
+    {
+        var camera = SyntheticCamera.Typical(side);
+        var result = CalibrationEvaluator.Evaluate(LabelledInput(camera, side, p => new PitchPoint(p.X, 68 - p.Y)));
+        Assert.False(result.IsValid);
+        Assert.Contains(CalibrationIssue.MirroredPairs, result.Issues);
+        Assert.True(result.Homography!.Determinant < 0);
+        Assert.DoesNotContain(CalibrationIssue.PairsNotOnPitchModel, result.Issues);
+        Assert.True(result.ReprojectionErrorPx.Value < 1e-6, "the mirrored labelling still fits exactly: that is why it needs its own rule");
+    }
+
+    [Fact]
+    public void Swapping_G1_and_G2_labels_alone_is_also_a_mirror_image()
+    {
+        var result = CalibrationEvaluator.Evaluate(LabelledInput(Camera, ImageSide.Left, p => new PitchPoint(105 - p.X, p.Y)));
+        Assert.False(result.IsValid);
+        Assert.Contains(CalibrationIssue.MirroredPairs, result.Issues);
+    }
+
+    [Fact]
+    public void A_mirrored_labelling_with_check_points_has_no_check_error_either_way_but_is_still_refused()
+    {
+        var input = LabelledInput(Camera, ImageSide.Left, p => new PitchPoint(p.X, 68 - p.Y));
+        var checks = new[] { "centre.spot", "centre_circle.t1" }.Select(id =>
+        {
+            var truth = Model.Find(id)!.Point;
+            return new CalibrationPair(Camera.ToImage(truth), new PitchPoint(truth.X, 68 - truth.Y), true);
+        });
+        var result = CalibrationEvaluator.Evaluate(input with { Pairs = [.. input.Pairs, .. checks] });
+        Assert.True(result.CheckErrorM.Value < 1e-6, "CheckErrorM about 0, as the reviewer found");
+        Assert.False(result.IsValid);
+        Assert.Contains(CalibrationIssue.MirroredPairs, result.Issues);
+    }
+
     [Fact]
     public void Exactly_four_pairs_is_valid_with_the_pixel_error_not_applicable_and_no_check_error_observed()
     {

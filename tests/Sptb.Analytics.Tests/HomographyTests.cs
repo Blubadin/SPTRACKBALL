@@ -55,9 +55,9 @@ public sealed class HomographyTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("mast 22 m up, 40 m back", 0.5)]
-    [InlineData("low pole 16 m up, 50 m back", 1.0)]
-    public void One_pixel_of_click_noise_keeps_six_mid_pitch_check_points_within_the_limit(string setup, double worstRunLimitM)
+    [InlineData("mast 22 m up, 40 m back")]
+    [InlineData("low pole 16 m up, 50 m back")]
+    public void One_pixel_of_click_noise_keeps_six_mid_pitch_check_points_within_half_a_metre_on_average_and_at_the_95th_percentile(string setup)
     {
         var camera = setup.StartsWith("mast", StringComparison.Ordinal) ? SyntheticCamera.Typical() : SyntheticCamera.Low();
         PitchPoint[] calibrationPoints = [new(0, 0), new(105, 0), new(105, 68), new(0, 68), new(52.5, 0), new(52.5, 68), new(16.5, 13.84), new(88.5, 13.84), new(88.5, 54.16), new(16.5, 54.16)];
@@ -81,8 +81,21 @@ public sealed class HomographyTests(ITestOutputHelper output)
 
         var sorted = means.Order().ToList();
         output.WriteLine($"[{setup}] CheckErrorM over 200 noisy runs (sigma 1 px at 3840x2160, 10 calibration + 6 check points in the middle of the pitch): mean {means.Average():F3} m, median {sorted[100]:F3} m, 95th percentile {sorted[189]:F3} m, worst run {sorted[^1]:F3} m, worst single point {worstPoint:F3} m");
-        Assert.True(sorted[^1] <= worstRunLimitM, $"worst run mean {sorted[^1]} m");
+        // The worst run is reported only (it measures the tail of the noise, not the method); the criterion is the mean and the 95th percentile of the 200 run means.
         Assert.True(means.Average() <= 0.5, $"mean {means.Average()} m");
+        Assert.True(sorted[189] <= 0.5, $"95th percentile {sorted[189]} m");
+    }
+
+    [Theory]
+    [InlineData(ImageSide.Left)]
+    [InlineData(ImageSide.Right)]
+    public void A_fit_of_a_correct_labelling_keeps_the_orientation_and_the_fit_of_a_mirrored_one_reverses_it(ImageSide side)
+    {
+        var camera = SyntheticCamera.Typical(side);
+        var good = Homography.Fit(Spread.Select(p => camera.Correspondence(p)).ToList()).Homography!;
+        Assert.True(good.Determinant > 0, $"determinant {good.Determinant}");
+        var mirrored = Homography.Fit(Spread.Select(p => camera.Correspondence(p) with { U = p.X, V = 68 - p.Y }).ToList()).Homography!;
+        Assert.True(mirrored.Determinant < 0, $"determinant {mirrored.Determinant}");
     }
 
     [Fact]

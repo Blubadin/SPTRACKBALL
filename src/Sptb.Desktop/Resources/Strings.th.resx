@@ -424,10 +424,25 @@
     <value>ประตู {0}</value>
   </data>
   <data name="Calibrate_Side_T1" xml:space="preserve">
-    <value>ฝั่ง T1</value>
+    <value>T1 = ซ้ายเมื่อยืนที่ G1 หันหน้าไป G2</value>
   </data>
   <data name="Calibrate_Side_T2" xml:space="preserve">
-    <value>ฝั่ง T2</value>
+    <value>T2 = ขวาเมื่อยืนที่ G1 หันหน้าไป G2</value>
+  </data>
+  <data name="Calibrate_Issue_Mirrored" xml:space="preserve">
+    <value>คู่จุดเป็นภาพกลับด้าน: สลับ T1 กับ T2 (หรือ G1 กับ G2) อยู่ ตรวจว่าเส้นข้างไหนคือ T1</value>
+  </data>
+  <data name="Calibrate_AccuracyWarning" xml:space="preserve">
+    <value>ยังไม่ได้วัดความแม่น: เพิ่มจุดตรวจ</value>
+  </data>
+  <data name="Calibrate_RowStale" xml:space="preserve">
+    <value>ขนาดสนามเปลี่ยน ต้องเปิดคาลิเบรตแล้วยืนยันใหม่</value>
+  </data>
+  <data name="Calibrate_StaleStatus" xml:space="preserve">
+    <value>ขนาดสนามเปลี่ยน: คาลิเบรตที่บันทึกไว้ {0} อันใช้ไม่ได้แล้ว ต้องเปิดแล้วยืนยันใหม่</value>
+  </data>
+  <data name="Calibrate_LoadFailed" xml:space="preserve">
+    <value>อ่านคาลิเบรตไม่ได้: {0}</value>
   </data>
   <data name="Page_Analyze_Body" xml:space="preserve">
     <value>งาน T20–T22 และ T27 จะเติมหน้านี้: ภาพรวม แผนที่ยิง เครือข่ายการส่ง ฮีตแมป รูปทรงทีม และค่ากายภาพ</value>

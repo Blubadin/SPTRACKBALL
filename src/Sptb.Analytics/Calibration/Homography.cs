@@ -120,8 +120,8 @@ public sealed class Homography
             }
         }
 
-        var (values, vectors) = LinearAlgebra.SymmetricEigen(gram, 9);
-        if (!(values[1] > 1e-12 * values[8]))
+        var (values, vectors, converged) = LinearAlgebra.SymmetricEigen(gram, 9);
+        if (!converged || !(values[1] > 1e-12 * values[8]))
         {
             return Failure(HomographyErrorCode.NearSingular); // the solution is not unique: the points do not fix a homography
         }
@@ -185,6 +185,9 @@ public sealed class Homography
         var result = FromValues(h);
         return result is null ? Failure(HomographyErrorCode.NearSingular) : new HomographyFit(result, null);
     }
+
+    /// <summary>The determinant of the matrix. With w &gt; 0 at a point, its sign is the orientation the map gives there (positive keeps it).</summary>
+    public double Determinant => LinearAlgebra.Determinant3(_h);
 
     /// <summary>The homogeneous scale w the point (x, y) gets; positive for points in front of the camera in a fitted homography.</summary>
     public double W(double x, double y) => (_h[6] * x) + (_h[7] * y) + _h[8];

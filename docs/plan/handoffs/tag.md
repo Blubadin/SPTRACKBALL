@@ -1,5 +1,74 @@
 # Handoffs — lane tag (ใหม่สุดอยู่บนสุด)
 
+## Handoff — 2026-12-10 — T18a (หน้าตรวจแทร็กเร็วและไม่ค้างกับแมตช์เต็ม: S2-2, S2-3) — Sonnet 5.5
+
+- **Worktree / Branch:** `C:\SPTRACKBALL_WT\t18a` / `task/t18a-review-perf` (แตกจาก `main` @ `4b0ea0d`) · ไม่มี dependency ใหม่ ไม่แก้ `docs/licenses.md` · **ไม่มี migration ใหม่** (ดูข้อ 1 ด้านล่าง)
+
+### ทำแล้ว
+- **Storage (S2-3):** `ProjectStore.ListTrackPointsInRange(VideoId, startFrame, endFrame)` (รวมปลาย เรียงตาม frame แล้ว track id; ช่วงกลับด้านหรือไม่มีจุด = ว่าง) · SQL ค่าคงที่ `TrackPointsInRangeSql` ใช้ index `tracks_by_video` แล้วเข้า primary key `(track_id, frame)` ของ `track_points` ทีละแทร็ก · **EXPLAIN QUERY PLAN** (ผลจริงจากเทสต์): `SEARCH k USING INDEX tracks_by_video (video_id=?)` | `SEARCH p USING PRIMARY KEY (track_id=? AND frame>? AND frame<?)` | `USE TEMP B-TREE FOR ORDER BY` ไม่มี `SCAN` เลย จึง**ไม่ต้องเพิ่ม index/migration** (ถ้าเพิ่ม 0005 จะชนกับเทสต์ migration เดิมที่ใช้ step ทดสอบเป็นรุ่น 5 ด้วย)
+  - ตัวอ่านของ API นี้อ่านจาก reader ตรง ๆ (ไม่ผ่าน `Row`/`ToTrackPoint`) เพราะหน้าต่างหนึ่งคือ ~5,500 แถว: ค้นลำดับคอลัมน์ครั้งเดียว และ parse track id/ชื่อ source/เหตุผล UNKNOWN แค่ครั้งเดียวต่อค่า ผลต้องเท่ากับ `ListTrackPoints` (มีเทสต์เทียบ รวมจุดที่คนวาด `Source=Human` ที่ไม่มี confidence/in_pitch) และแถวที่ผิดกฎ schema ยังถูกปฏิเสธเป็น `Corrupt` เหมือนเดิม วัดแล้วลดเวลาอ่านจาก ~76 ms เหลือ ~50 ms ต่อหน้าต่าง
+- **แคช (`TrackOverlayCache`):** `ITrackOverlaySource` ไม่มี `ListTrackPoints(trackId)` แล้ว (เหลือ `ListTrackPointsInRange`) จึงเรียกอ่านทั้งแทร็กไม่ได้ในเชิงโครงสร้าง · อ่าน 1 ครั้งต่อหน้าต่าง · รายชื่อแทร็ก/รัน/แมตช์ (`ListTracks`, `ListCvRuns`, `ListMatches`) อ่านครั้งเดียวต่อ revision แล้วเก็บเป็นสี+ป้ายต่อแทร็ก (`TrackListReadCount`) · `Invalidate()` เดิมล้างทั้งหมดรวมรายชื่อ · ถ้าถูก `Invalidate` ระหว่างอ่าน จะอ่านใหม่ที่ revision ใหม่ (สูงสุด 3 รอบ ถ้ายังแพ้ให้ยกเลิก `OperationCanceledException` แทนที่จะตอบ "ไม่มีกรอบ" ซึ่งเป็นการเดา) · แทร็กที่ไม่อยู่ในรายชื่อของ revision นั้นวาดเป็น UNKNOWN ไม่มีป้าย
+- **ไม่ค้างกรอบเก่า (S2-2):** `RefreshOverlaysForPresentedFrameAsync` แคชโดน → วาดทันที · แคชพลาด → **ล้างกรอบทันที** ตั้งสถานะ "เฟรม N: กำลังโหลดกรอบแทร็ก…" แล้ววาดเมื่ออ่านเสร็จ**เฉพาะถ้า** serial ยังเป็นของคำขอนี้ เฟรมที่แสดงยังเป็นเฟรมเดิม หน้ายัง active และกรอบยังเปิดอยู่ · คำขอใหม่ยกเลิกการอ่านของคำขอเก่าที่ยังไม่เริ่ม (token) · อ่านพลาดจริง (exception) → ขึ้น "เฟรม N: อ่านกรอบแทร็กไม่ได้" (UNKNOWN ไม่ใช่ "ไม่มีกรอบ") · ออกจากหน้า (`SetActive(false)`) → เพิ่ม serial + ยกเลิกการอ่านทุกตัว + ล้างกรอบ
+- **อ่านล่วงหน้า:** ระหว่างเล่น (`VideoViewModel.IsPlaying`) เมื่อเฟรมผ่าน 75% ของหน้าต่าง (≈ เฟรม 187 จาก 250) เริ่มโหลดหน้าต่างถัดไปเบื้องหลัง (`PrefetchNextWindowAsync`): ไม่ทำถ้าอยู่ต้นหน้าต่าง/เกินเฟรมสุดท้าย/มีในแคชแล้ว/กำลังอ่านหน้าต่างเดียวกันอยู่ · **ไม่โยน exception** (ยกเลิกและ error จบเงียบ ๆ) · ถ้ายกเลิกระหว่างอ่าน หน้าต่างนั้นไม่ถูกเก็บ · `SetActive(false)` ยกเลิก; `StopForShutdownAsync` ยกเลิกแล้วรอไม่เกิน 2 วินาที; `Dispose()` ยกเลิกแล้วรอไม่เกิน 2 วินาที (งานนี้ไม่แตะ UI thread จึงไม่ deadlock) และเรียกซ้ำได้ · ไม่ได้แตะ `MainWindow` (flow ปิดโปรแกรมเดิม: `Closed` → `shell.Dispose()` → `ReviewTracksViewModel.Dispose()` ครอบแล้ว)
+- ข้อความ TH+EN ใหม่ 2 คีย์: `Review_OverlayStatus_Loading`, `Review_OverlayStatus_Failed` (ใช้ใน `OverlayStatusText` ที่ผูกกับ control เดิม จึงไม่มี control ใหม่ ไม่มี AutomationId ใหม่)
+- ตัวช่วยทดสอบ (ใน `tests/` เท่านั้น ไม่ commit ข้อมูล): `SyntheticMatchProject` สร้างโปรเจกต์สังเคราะห์ **22 แทร็ก × 81,000 เฟรม = 1,782,000 จุด** ใน temp ด้วย `Microsoft.Data.Sqlite` ตรง ๆ (โค้ดเทสต์เท่านั้น; production เขียนผ่าน `ProjectStore` เท่านั้น) ใช้เวลาสร้าง ~31–33 วินาทีต่อชุดเทสต์ (ครั้งเดียวต่อ class ผ่าน `IClassFixture`) ลบทิ้งตอนจบ · จึงใช้ขนาดเต็มได้ในเทสต์ปกติ ไม่ต้องแยก category `Perf` หรือลดขนาด
+- ช่องทดสอบ: `ReviewTracksViewModel.OverlaySourceOverride` (`internal` ใช้ในเทสต์เท่านั้น) · `SetupOpenProjectWithVideoAsync` ในเทสต์เพิ่มพารามิเตอร์ `frames`
+
+### แดงก่อน (red-first)
+- **S2-3 (acceptance 2):** `A_cache_miss_on_a_full_match_reads_at_most_window_size_times_tracks_rows_and_never_a_whole_track` รันบนโค้ดเดิม (ผ่าน `ListTrackPoints` ของ Storage จริง) **ล้ม**: `frame 45849: 1782000 rows read for one miss (limit 5500)` · หลังแก้: 20 การพลาด × 5,500 แถวพอดี (≤ 250 × 22) และเรียก range 20 ครั้ง
+- **S2-2 (acceptance 4):** `A_cache_miss_clears_the_boxes_of_the_previous_frame_at_once_and_a_read_that_finishes_after_the_user_moved_on_never_draws` รันบนโค้ดเดิม **ล้ม**: `Assert.Empty() Failure ... [OverlayBox { Kind = Unknown, X = 100, ... Label = #1 }]` (กรอบเฟรม A ยังค้างระหว่างรอเฟรม B) · หลังแก้ผ่าน: ระหว่างรอไม่มีกรอบ, อ่านเสร็จหลังเลื่อนไปเฟรม C แล้ว B ไม่ถูกวาด (บันทึกทุกครั้งที่ `Overlays` เปลี่ยน ไม่มี X ของ B/A ปรากฏ)
+- Storage `TrackRangeTests` ล้มแบบ compile (ยังไม่มี API) แล้วผ่าน · **ไม่ได้แดงก่อน:** เทสต์อ่านล่วงหน้า (cache 2 ข้อ + VM 2 ข้อ), เทสต์ Invalidate แข่งกับการอ่าน, เทสต์ "รายชื่อแทร็กอ่านครั้งเดียวต่อ revision", เทสต์เวลา p95 (เขียนหลังโค้ดหรือพร้อมโค้ด; ตอนล้ม ๆ ผ่าน ๆ ของ p95 ดูตารางเวลา) · ไม่ได้ทำ mutation test กับเทสต์เหล่านี้ — รีวิวควรลองถอด guard `_video.PresentedFrame != frame`/serial ออกดู
+
+### ไฟล์ที่เปลี่ยน
+- `src/Sptb.Storage/ProjectStore.Tracks.cs`
+- `src/Sptb.Desktop/Review/TrackOverlayCache.cs`, `src/Sptb.Desktop/Pages/ReviewTracksViewModel.cs`
+- `src/Sptb.Desktop/Resources/{Strings.cs,Strings.resx,Strings.th.resx}`
+- เทสต์: ใหม่ `tests/Sptb.Storage.Tests/TrackRangeTests.cs`, `tests/Sptb.Desktop.Tests/{ReviewTracksFullMatchTests,SyntheticMatchProject}.cs`; แก้ `ReviewTracksConfigAndCacheTests.cs`, `ReviewTracksViewModelTests.cs` (fake source ใช้ API ใหม่ + เทสต์ใหม่)
+- ไม่ได้แตะ: หน้า Calibrate, `cv/**`, `src/Sptb.CvHost/**`, `docs/contracts/**`, `MainWindow`, migrations, `docs/plan/MASTER.md`, `docs/decisions.md`, เกณฑ์ในแคปซูล, `C:\dev\SportScout`
+
+### ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| `powershell -NoProfile -File scripts/verify.ps1` | Win 11, 16 โปรเซสเซอร์, CPU ~40% จากงานอื่นตอนเริ่ม | PASS (VERIFY PASSED, 0 Warning(s) ทั้ง Debug และ Release) log `C:\Users\sport\AppData\Local\Temp\sptb-verify-20261210-031832.log` · Foundation 3, Analytics 86, Input 354, CvHost 70 (skip 5), Storage 177, Desktop 462, Media 101 (skip 2) |
+| `Sptb.Desktop.Tests` ชุด `ReviewTracksFullMatchTests` (Release) | เครื่องเดียวกัน CPU 30–38% | PASS 3/3 |
+| Live UIA / เปิดโปรแกรมจริง / แมตช์เต็มจริง | - | NOT RUN: ไม่ได้เปิดโปรแกรมจริงใน session นี้ และไม่มีวิดีโอแมตช์เต็ม ใช้ข้อมูลสังเคราะห์กับ `FakeVideoPlayer` ผ่าน `VideoViewModel` จริง |
+
+**เวลาการพลาดแคชหนึ่งครั้ง (acceptance 3)** ข้อมูล 22 แทร็ก × 81,000 เฟรม, 60 ตัวอย่างในหน้าต่างที่ไม่ซ้ำกัน หลังอุ่นเครื่อง 6 ครั้ง:
+
+| รอบ | CPU เครื่องตอนวัด | min | median | **p95** | max | เวลาอ่าน Storage เฉลี่ย |
+|---|---|---|---|---|---|---|
+| Debug ก่อนปรับตัวอ่าน (ผ่าน `Row`/`ToTrackPoint`) | ~25–52% | 51.2 | 74.2 | **115.7** | 146.8 | - |
+| Debug ก่อนปรับตัวอ่าน อีกรอบ | ~56% | 58.8 | 72.8 | **135.4** | 144.7 | 76.0 |
+| Debug หลังปรับตัวอ่าน | ~56% | 31.5 | 51.7 | **74.3** | 88.4 | 50.7 |
+| Release หลังปรับตัวอ่าน | 38% ก่อน / 30% หลัง | 27.6 | 45.8 | **73.5** | 156.4 | 49.2 |
+
+(หน่วย ms) เกณฑ์ p95 ≤ 150 ms ผ่านทุกรอบหลังปรับ แต่ **max ของรอบ Release หลุด 150 ms หนึ่งตัวอย่าง** (outlier เดียวจาก 60) ค่าเหล่านี้ขึ้นกับภาระเครื่อง (เครื่องใช้ร่วมกับงานอื่น) · เทสต์ไม่ผ่อนเกณฑ์ ใช้อุ่นเครื่อง + 60 ตัวอย่างแทน
+
+### เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 verify.ps1 ผ่าน ไม่มีคำเตือน | ทำแล้ว | VERIFY PASSED, 0 Warning(s) x2 (log ด้านบน) |
+| 2 S2-3 แถวต่อการพลาด ≤ หน้าต่าง × แทร็ก และไม่เรียกทั้งแทร็ก | ทำแล้ว (red-first) | แดง 1,782,000 แถว → เขียว 5,500 แถวต่อการพลาด × 20 จุดสุ่ม; `ITrackOverlaySource` ไม่มีการอ่านทั้งแทร็ก; `RangeCalls == 20` |
+| 3 เวลาพลาดแคช p95 ≤ 150 ms | ทำแล้ว | p95 73.5–74.3 ms (ตารางด้านบน) |
+| 4 S2-2 ไม่มีกรอบเก่า / ไม่วาด B หลังไป C | ทำแล้ว (red-first) | เทสต์ใน `ReviewTracksViewModelTests` ดูหัวข้อ "แดงก่อน" |
+| 5 เทสต์ migration | ไม่เกี่ยว | ไม่เพิ่ม index/migration: EXPLAIN ยืนยันว่าใช้ PK `(track_id, frame)` อยู่แล้ว (`TrackRangeTests.The_range_query_searches_track_points_by_its_primary_key_and_never_scans_the_table`) |
+| 6 ข้อความ TH+EN ครบ ไม่มี dependency ใหม่ | ทำแล้ว | resx ทั้งสองไฟล์ 2 คีย์ใหม่, `TextResourceTests` ผ่าน; ไม่มีแพ็กเกจใหม่ (Desktop.Tests ใช้ `Microsoft.Data.Sqlite` ที่มีอยู่แล้วแบบ transitive) |
+| 7 UIA บนโปรแกรมจริง | NOT RUN | ไม่ได้เปิดโปรแกรมจริง (ดูตารางทดสอบ) |
+
+## Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี
+
+### คำถามถึง Claude/บลู
+1. เวลาสร้างข้อมูลสังเคราะห์ ~31–33 วินาทีต่อการรัน `Sptb.Desktop.Tests` (ครั้งเดียวต่อรอบ verify ตอน Debug) ยอมรับได้ไหม ถ้าไม่ จะลดเป็น 22 × 20,000 เฟรม (วัดเวลาต่อการพลาดได้เท่าเดิมเพราะอ่านแค่ 250 เฟรม) หรือแยกเป็น category `Perf`
+2. เกณฑ์ p95 ผ่านด้วยระยะห่างราว 2 เท่า (~74 vs 150 ms) แต่เวลาเกือบทั้งหมดอยู่ที่การอ่าน SQLite ~50 ms ต่อหน้าต่าง (≈ 9 µs/แถว) ถ้าต้องการเร็วกว่านี้ทางเลือกคือเล็กหน้าต่างลง (ค่าเริ่มต้น 250 เฟรม) หรือเก็บเฉพาะคอลัมน์กรอบ (ต้องมี API ที่คืนไม่ใช่ `TrackPoint` เต็ม) ยังไม่ทำเพราะนอกขอบเขตแคปซูล
+3. กรอบที่หน้าต่างตกขอบ (เล่นเร็วกว่าอ่านล่วงหน้า) จะถูกล้างแล้วขึ้น "กำลังโหลด" สั้น ๆ ตอนข้ามหน้าต่าง ตั้งใจให้เป็นแบบนี้ (ไม่แสดงกรอบผิดเฟรม) ถ้าเล่นที่ 2× บนเครื่องช้ามากอาจเห็นกระพริบ ยังไม่ได้วัดกับวิดีโอจริง: NOT RUN
+
+## งานถัดไปที่ทำได้
+1. รีวิวโดย Sonnet ตัวใหม่ ตามแคปซูล แล้วให้ Claude รัน verify ซ้ำ
+2. T16m (ใช้คาลิเบรตกับแทร็ก + มินิแมป) ใช้ `ListTrackPointsInRange` ได้โดยตรง
+
+---
+
 ## Handoff — 2026-12-10 — T34 (จอย 2 ตัว + ตั้งค่าผังปุ่มจอย + ชั้นจอยของหน้านำเสนอ) — Sonnet 5.5
 
 - **Worktree / Branch:** `C:\SPTRACKBALL_WT\t34` / `task/t34-pads-plus` (แตกจาก `main` @ `8f3d1c7`) · ไม่มี dependency ใหม่ ไม่แก้ `docs/licenses.md`

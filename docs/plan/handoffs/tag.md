@@ -22,7 +22,8 @@
   - เทสต์ red-first: `Closing_while_a_template_save_is_still_running_does_not_hang_the_ui_thread` — กับโค้ดเดิมค้างทั้ง test host (ต้องใช้ `--blame-hang-timeout` ฆ่า: "The specified inactivity time of 60 seconds has elapsed"), หลังแก้ PASS
 - **Nit:** `PrepareForShutdownAsync` ล้าง `_unreportedWriteError` ก่อนเริ่ม เพราะ error ก่อนคำสั่งปิดถูกแสดงในแถบสถานะไปแล้ว กล่องข้อความตอนปิดจึงรายงานเฉพาะงานเขียนที่ล้มระหว่างการปิดเท่านั้น (ไม่ได้เขียนเทสต์: ต้องทำให้ Storage ล้มแบบกำหนดได้ ซึ่งยังไม่มีทางทำในเทสต์ Desktop)
 - ทดสอบ: `Wave3FixTests` 15/15 PASS; `scripts/verify.ps1` ดูผลด้านล่าง
-VERIFY_R1_PLACEHOLDER
+- ผล verify หลังแก้: `scripts/verify.ps1` VERIFY PASSED, 0 warnings, Desktop 292/292 (log `C:\Users\sport\AppData\Local\Temp\sptb-verify-20261209-131025.log`)
+- **ข้อควรรู้ (เทสต์แกว่ง):** ก่อนรอบที่ผ่าน verify ล้ม 4 รอบ ด้วยเทสต์คนละตัวในแต่ละรอบ (`Presented_frame_changes_only_after_the_ui_thread_paints`, `Video_overlay_uses_presented_frame...`, `Scrolling_timeline_with_2000_events...p95` และ `Rendered_MiniPitchControl...` ที่ขาด theme เมื่อรันเป็นตัวแรก) ทุกตัวเป็นเทสต์เรื่องจังหวะ/ลำดับที่มีอยู่เดิม ไม่ได้เกี่ยวกับโค้ดที่แก้; รันชุด Desktop โดยไม่มีเทสต์ใหม่ 2 ตัวผ่าน 3/3 แต่เมื่อมีเทสต์ใหม่แกว่งบ่อยขึ้น (ยังไม่รู้สาเหตุแน่ชัด) จึงแก้ `Rendered_MiniPitchControl` ให้โหลด theme เองแล้ว ส่วนอีกสามตัวยังเป็นความเสี่ยงแกว่ง ควรให้ R1 ตรวจซ้ำ
 
 ### ไฟล์ที่เปลี่ยน
 - ใหม่: `src/Sptb.Desktop/Match/ActiveMatchResolver.cs`, `tests/Sptb.Desktop.Tests/Wave3FixTests.cs` (13 เทสต์)

@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:loc="clr-namespace:Sptb.Desktop.Localization"
         xmlns:pages="clr-namespace:Sptb.Desktop.Pages"
+        xmlns:present="clr-namespace:Sptb.Desktop.Present"
         Title="{loc:Tr App_Title}"
         AutomationProperties.AutomationId="Shell.Window"
         Width="1440"
@@ -25,6 +26,9 @@
         </DataTemplate>
         <DataTemplate DataType="{x:Type pages:ReviewTracksViewModel}">
             <pages:ReviewTracksPage AutomationProperties.AutomationId="{Binding AutomationId}"/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type present:PresentPageViewModel}">
+            <present:PresentPage AutomationProperties.AutomationId="{Binding AutomationId}"/>
         </DataTemplate>
         <DataTemplate DataType="{x:Type pages:TagPageViewModel}">
             <pages:TagPage AutomationProperties.AutomationId="{Binding AutomationId}"/>

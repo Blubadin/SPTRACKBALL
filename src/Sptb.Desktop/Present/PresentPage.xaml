@@ -1,0 +1,221 @@
+<UserControl x:Class="Sptb.Desktop.Present.PresentPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:Sptb.Desktop.Localization"
+             xmlns:video="clr-namespace:Sptb.Desktop.Video">
+    <!-- Present page (T11): events of the active match as clips, playlists, play one after another, export MP4 clips. DataContext: PresentPageViewModel. -->
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="Visible"/>
+    </UserControl.Resources>
+    <Grid x:Name="Root">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="340"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="380"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Left: events (clips) with the timeline's filters -->
+        <Border Grid.Column="0" Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,1,0">
+            <Grid Margin="12">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <TextBlock Grid.Row="0" Text="{loc:Tr Present_Clips_Header}" Style="{StaticResource TextStyle.Title}" Margin="0,0,0,8"/>
+                <TextBlock Grid.Row="1" AutomationProperties.AutomationId="Present.NoProject" Text="{loc:Tr Present_NoProject}"
+                           Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,8"
+                           Visibility="{Binding NeedsProject, Converter={StaticResource Visible}}"/>
+                <StackPanel Grid.Row="2" Margin="0,0,0,8">
+                    <ComboBox AutomationProperties.AutomationId="Present.Filter.Code" AutomationProperties.Name="{loc:Tr Timeline_Filter_Code}"
+                              ItemsSource="{Binding FilterCodeOptions}" SelectedItem="{Binding SelectedFilterCode, Mode=TwoWay}"
+                              DisplayMemberPath="DisplayName" Margin="0,0,0,4"/>
+                    <ComboBox AutomationProperties.AutomationId="Present.Filter.Team" AutomationProperties.Name="{loc:Tr Timeline_Filter_Team}"
+                              ItemsSource="{Binding FilterTeamOptions}" SelectedItem="{Binding SelectedFilterTeam, Mode=TwoWay}"
+                              DisplayMemberPath="DisplayName" Margin="0,0,0,4"/>
+                    <ComboBox AutomationProperties.AutomationId="Present.Filter.Player" AutomationProperties.Name="{loc:Tr Timeline_Filter_Player}"
+                              ItemsSource="{Binding FilterPlayerOptions}" SelectedItem="{Binding SelectedFilterPlayer, Mode=TwoWay}"
+                              DisplayMemberPath="DisplayName" Margin="0,0,0,4"/>
+                    <ComboBox AutomationProperties.AutomationId="Present.Filter.Outcome" AutomationProperties.Name="{loc:Tr Timeline_Filter_Outcome}"
+                              ItemsSource="{Binding FilterOutcomeOptions}" SelectedItem="{Binding SelectedFilterOutcome, Mode=TwoWay}"
+                              DisplayMemberPath="DisplayName" Margin="0,0,0,4"/>
+                    <ComboBox AutomationProperties.AutomationId="Present.Filter.Period" AutomationProperties.Name="{loc:Tr Timeline_Filter_Period}"
+                              ItemsSource="{Binding FilterPeriodOptions}" SelectedItem="{Binding SelectedFilterPeriod, Mode=TwoWay}"
+                              DisplayMemberPath="DisplayName" Margin="0,0,0,4"/>
+                    <DockPanel LastChildFill="False">
+                        <CheckBox DockPanel.Dock="Left" AutomationProperties.AutomationId="Present.Filter.Missing"
+                                  Content="{loc:Tr Timeline_Filter_MissingOnly}" IsChecked="{Binding FilterMissingOnly, Mode=TwoWay}" VerticalAlignment="Center"/>
+                        <Button DockPanel.Dock="Right" AutomationProperties.AutomationId="Present.Filter.Clear"
+                                Content="{loc:Tr Timeline_Filter_Clear}" Command="{Binding ClearFiltersCommand}"/>
+                    </DockPanel>
+                </StackPanel>
+                <Grid Grid.Row="3">
+                    <ListBox AutomationProperties.AutomationId="Present.ClipList" AutomationProperties.Name="{loc:Tr Present_Clips_Header}"
+                             ItemsSource="{Binding Clips}" HorizontalContentAlignment="Stretch"
+                             Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Border.Subtle}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="2,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <CheckBox Grid.Column="0" AutomationProperties.AutomationId="{Binding ClipCheckId}"
+                                              AutomationProperties.Name="{Binding Label}"
+                                              IsChecked="{Binding IsChecked, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock AutomationProperties.AutomationId="{Binding ClipLabelId}" TextTrimming="CharacterEllipsis"
+                                                   Foreground="{DynamicResource Text.Primary}">
+                                            <Run Text="{Binding TimeText, Mode=OneWay}" FontFamily="{DynamicResource Font.Family.Mono}"/>
+                                            <Run Text="{Binding Label, Mode=OneWay}"/>
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding DetailText}" TextTrimming="CharacterEllipsis"
+                                                   Foreground="{DynamicResource Text.Secondary}" FontSize="{DynamicResource Font.Size.Caption}"/>
+                                        <TextBlock Text="{Binding RangeText}" TextTrimming="CharacterEllipsis"
+                                                   Foreground="{DynamicResource Text.Secondary}" FontSize="{DynamicResource Font.Size.Caption}"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="2" AutomationProperties.AutomationId="{Binding ClipPlayId}"
+                                            AutomationProperties.Name="{loc:Tr Present_Clip_Play}"
+                                            Content="&#x25B6;" Command="{Binding PreviewCommand}" VerticalAlignment="Center" Margin="8,0,0,0" MinWidth="32"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock AutomationProperties.AutomationId="Present.NoClips" Text="{loc:Tr Present_NoClips}"
+                               Style="{StaticResource TextStyle.Secondary}" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"
+                               Visibility="{Binding HasNoClips, Converter={StaticResource Visible}}"/>
+                </Grid>
+                <StackPanel Grid.Row="4" Margin="0,8,0,0">
+                    <TextBlock AutomationProperties.AutomationId="Present.ClipCount" Text="{Binding ClipCountText}"
+                               Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,6"/>
+                    <WrapPanel>
+                        <Button AutomationProperties.AutomationId="Present.CheckAll" Content="{loc:Tr Present_CheckAll}"
+                                Command="{Binding CheckAllCommand}" Margin="0,0,6,4"/>
+                        <Button AutomationProperties.AutomationId="Present.UncheckAll" Content="{loc:Tr Present_UncheckAll}"
+                                Command="{Binding UncheckAllCommand}" Margin="0,0,6,4"/>
+                        <Button AutomationProperties.AutomationId="Present.AddChecked" Style="{StaticResource Button.Primary}"
+                                Content="{loc:Tr Present_AddChecked}" Command="{Binding AddCheckedCommand}" Margin="0,0,0,4"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Centre: the shared video area, where clips play -->
+        <video:VideoSurface Grid.Column="1"
+                            AutomationProperties.AutomationId="{Binding DataContext.SurfaceAutomationId, ElementName=Root}"
+                            DataContext="{Binding Video}"/>
+
+        <!-- Right: playlist and export -->
+        <Border Grid.Column="2" Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1,0,0,0">
+            <ScrollViewer AutomationProperties.AutomationId="Present.Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="12">
+                    <TextBlock Text="{loc:Tr Present_Playlist_Header}" Style="{StaticResource TextStyle.Title}" Margin="0,0,0,8"/>
+                    <ComboBox AutomationProperties.AutomationId="Present.Playlist.Select" AutomationProperties.Name="{loc:Tr Present_Playlist_Label}"
+                              ItemsSource="{Binding Playlists}" SelectedItem="{Binding SelectedPlaylist, Mode=TwoWay}"
+                              DisplayMemberPath="Name" Margin="0,0,0,6"/>
+                    <TextBlock AutomationProperties.AutomationId="Present.Playlist.None" Text="{loc:Tr Present_NoPlaylists}"
+                               Style="{StaticResource TextStyle.Secondary}" TextWrapping="Wrap" Margin="0,0,0,6"
+                               Visibility="{Binding HasNoPlaylists, Converter={StaticResource Visible}}"/>
+                    <TextBlock Text="{loc:Tr Present_Playlist_NameLabel}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,4"/>
+                    <TextBox AutomationProperties.AutomationId="Present.Playlist.Name" AutomationProperties.Name="{loc:Tr Present_Playlist_NameLabel}"
+                             Text="{Binding PlaylistNameInput, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"/>
+                    <WrapPanel Margin="0,0,0,6">
+                        <Button AutomationProperties.AutomationId="Present.Playlist.New" Style="{StaticResource Button.Primary}"
+                                Content="{loc:Tr Present_Playlist_New}" Command="{Binding NewPlaylistCommand}" Margin="0,0,6,4"/>
+                        <Button AutomationProperties.AutomationId="Present.Playlist.Rename" Content="{loc:Tr Present_Playlist_Rename}"
+                                Command="{Binding RenamePlaylistCommand}" Margin="0,0,6,4"/>
+                        <Button AutomationProperties.AutomationId="Present.Playlist.Delete" Content="{loc:Tr Present_Playlist_Delete}"
+                                Command="{Binding DeletePlaylistCommand}" Margin="0,0,0,4"/>
+                    </WrapPanel>
+                    <TextBlock AutomationProperties.AutomationId="Present.Playlist.Error" Text="{Binding PlaylistErrorText}"
+                               Foreground="{DynamicResource Status.Error}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+
+                    <ListBox x:Name="ItemList" AutomationProperties.AutomationId="Present.ItemList" AutomationProperties.Name="{loc:Tr Present_Playlist_Header}"
+                             ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem, Mode=TwoWay}" HorizontalContentAlignment="Stretch"
+                             MinHeight="120" MaxHeight="260" AllowDrop="True"
+                             Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Border.Subtle}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             PreviewMouseLeftButtonDown="OnItemMouseDown" PreviewMouseMove="OnItemMouseMove" Drop="OnItemDrop" DragOver="OnItemDragOver">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="2,2">
+                                    <TextBlock AutomationProperties.AutomationId="{Binding ItemLabelId}" TextTrimming="CharacterEllipsis">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource Text.Primary}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsEventDeleted}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource Text.Secondary}"/>
+                                                        <Setter Property="FontStyle" Value="Italic"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                        <Run Text="{Binding NumberText, Mode=OneWay}" FontFamily="{DynamicResource Font.Family.Mono}"/>
+                                        <Run Text="{Binding Label, Mode=OneWay}"/>
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding DetailText}" TextTrimming="CharacterEllipsis"
+                                               Foreground="{DynamicResource Text.Secondary}" FontSize="{DynamicResource Font.Size.Caption}"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock AutomationProperties.AutomationId="Present.ItemsEmpty" Text="{loc:Tr Present_ItemsEmpty}"
+                               Style="{StaticResource TextStyle.Secondary}" TextWrapping="Wrap" Margin="0,4,0,0"
+                               Visibility="{Binding HasNoItems, Converter={StaticResource Visible}}"/>
+                    <WrapPanel Margin="0,6,0,6">
+                        <Button AutomationProperties.AutomationId="Present.MoveUp" Content="{loc:Tr Present_MoveUp}"
+                                Command="{Binding MoveUpCommand}" Margin="0,0,6,4"/>
+                        <Button AutomationProperties.AutomationId="Present.MoveDown" Content="{loc:Tr Present_MoveDown}"
+                                Command="{Binding MoveDownCommand}" Margin="0,0,6,4"/>
+                        <Button AutomationProperties.AutomationId="Present.RemoveItem" Content="{loc:Tr Present_RemoveItem}"
+                                Command="{Binding RemoveItemCommand}" Margin="0,0,0,4"/>
+                    </WrapPanel>
+                    <WrapPanel Margin="0,0,0,4">
+                        <Button AutomationProperties.AutomationId="Present.Play" Style="{StaticResource Button.Primary}"
+                                Content="{loc:Tr Present_Play}" Command="{Binding PlayPlaylistCommand}" Margin="0,0,6,4"/>
+                        <Button AutomationProperties.AutomationId="Present.Stop" Content="{loc:Tr Present_Stop}"
+                                Command="{Binding StopPlaybackCommand}" Margin="0,0,0,4"/>
+                    </WrapPanel>
+                    <TextBlock AutomationProperties.AutomationId="Present.PlaybackText" Text="{Binding PlaybackText}"
+                               Style="{StaticResource TextStyle.Secondary}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+
+                    <TextBlock Text="{loc:Tr Present_Export_Header}" Style="{StaticResource TextStyle.Title}" Margin="0,0,0,8"/>
+                    <TextBlock Text="{loc:Tr Present_Encoder_Label}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,4"/>
+                    <ComboBox AutomationProperties.AutomationId="Present.Export.Encoder" AutomationProperties.Name="{loc:Tr Present_Encoder_Label}"
+                              ItemsSource="{Binding Encoders}" SelectedItem="{Binding SelectedEncoder, Mode=TwoWay}"
+                              DisplayMemberPath="DisplayName" Margin="0,0,0,6"/>
+                    <TextBlock Text="{loc:Tr Present_Folder_Label}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,4"/>
+                    <DockPanel Margin="0,0,0,6">
+                        <Button DockPanel.Dock="Right" AutomationProperties.AutomationId="Present.Export.Browse" Content="{loc:Tr Present_Browse}"
+                                Command="{Binding BrowseCommand}" Margin="6,0,0,0"/>
+                        <TextBox AutomationProperties.AutomationId="Present.Export.Folder" AutomationProperties.Name="{loc:Tr Present_Folder_Label}"
+                                 Text="{Binding ExportFolder, UpdateSourceTrigger=PropertyChanged}"/>
+                    </DockPanel>
+                    <WrapPanel Margin="0,0,0,6">
+                        <Button AutomationProperties.AutomationId="Present.Export.Start" Style="{StaticResource Button.Primary}"
+                                Content="{loc:Tr Present_Export}" Command="{Binding ExportCommand}" Margin="0,0,6,4"/>
+                        <Button AutomationProperties.AutomationId="Present.Export.Cancel" Content="{loc:Tr Present_Export_Cancel}"
+                                Command="{Binding CancelExportCommand}" Margin="0,0,0,4"/>
+                    </WrapPanel>
+                    <ProgressBar AutomationProperties.AutomationId="Present.Export.Progress" Minimum="0" Maximum="100"
+                                 Value="{Binding ExportProgressValue, Mode=OneWay}" Margin="0,0,0,4"/>
+                    <TextBlock AutomationProperties.AutomationId="Present.Export.ProgressText" Text="{Binding ExportProgressText}"
+                               Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,4"/>
+                    <TextBlock AutomationProperties.AutomationId="Present.Export.Status" Text="{Binding ExportStatusText}"
+                               Style="{StaticResource TextStyle.Body}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                    <TextBlock AutomationProperties.AutomationId="Present.Export.Error" Text="{Binding ExportErrorText}"
+                               Foreground="{DynamicResource Status.Error}" TextWrapping="Wrap" Margin="0,0,0,4"
+                               Visibility="{Binding HasExportError, Converter={StaticResource Visible}}"/>
+                    <TextBlock AutomationProperties.AutomationId="Present.Export.Result" Text="{Binding ExportResultText}"
+                               Style="{StaticResource TextStyle.Secondary}" TextWrapping="Wrap" Margin="0,0,0,4"
+                               Visibility="{Binding HasExportResult, Converter={StaticResource Visible}}"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</UserControl>

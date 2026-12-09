@@ -1,5 +1,75 @@
 # Handoffs — lane tag (ใหม่สุดอยู่บนสุด)
 
+## Handoff — 2026-12-09 — T11 (รายการคลิป เพลย์ลิสต์ และส่งออก MP4 บนหน้า Present) — Sonnet 5.5
+
+- **Worktree / Branch:** `C:\SPTRACKBALL_WT\t11` / `task/t11-clips-export` (แตกจาก `main` @ `cdced8a`)
+
+### ทำแล้ว
+- **หน้า Present จริง** (แทน placeholder): `src/Sptb.Desktop/Present/PresentPage.xaml(.cs)` + `PresentPageViewModel.cs` ซ้าย = รายการเหตุการณ์ของแมตช์ที่ใช้งานเป็นคลิป (ตัวกรองเหมือนไทม์ไลน์ T10: โค้ด/ทีม/ผู้เล่น/ผล/ช่วง/ขาดข้อมูล ใช้ `ProjectStore.ListEvents(matchId, EventQueryFilter)` และคลาสตัวเลือกของ Timeline ร่วมกัน; แมตช์มาจาก `ActiveMatchResolver` ไม่ใช้ `matches[0]`), กลาง = วิดีโอร่วม, ขวา = เพลย์ลิสต์ + ส่งออก
+- **คลิป:** `ClipPlan.cs` (`ClipPlanBuilder.Plan`) ใช้ `ClipPlanner` ของ T11a กับ lead/lag ของปุ่ม (`GetButton(templateId, version, code)`; ไม่พบปุ่ม → ค่าเริ่มต้น 5000/3000 ms และบอกในแถว); ช่วงที่คลิปคือ Span ที่เก็บ ± lead/lag **ไม่แก้ Span ที่เก็บ**; เวลา/ช่วงที่คำนวณไม่ได้ (วิดีโอไม่อยู่ในโปรเจกต์ ฯลฯ) = UNKNOWN
+- **เพลย์ลิสต์** (เก็บในโปรเจกต์ผ่าน API ของ T11a): สร้าง/เปลี่ยนชื่อ/ลบ, เพิ่มคลิปที่ติ๊ก, นำออก, เลื่อนขึ้น/ลง และ **ลากวางเรียงใหม่** (code-behind แปลงเป็น `MoveItemAsync`) event ที่ถูกลบหลังเพิ่มยังอยู่ในรายการและขึ้น "Event ถูกลบ" (ข้ามตอนส่งออก/เล่น)
+- **แพตเทิร์น T32:** ทุกการเรียก store ผ่านคิวเดียว (`SemaphoreSlim` + `Task.Run`); การย้ายลำดับอ่าน `GetPlaylist` **ล่าสุดในคิวเขียน** แล้วค่อยส่ง `ReorderPlaylistCommand` (ไม่ส่ง snapshot บนจอ); ส่งออกอ่าน Event/ปุ่ม/วิดีโอใหม่ทุกคลิปก่อนตัด (`ClipExportPlan.Build`) หน้า Present ไม่แก้ Event
+- **เล่นเพลย์ลิสต์:** เล่นคลิปต่อกันในพื้นที่วิดีโอ (เปิดวิดีโอที่ถูกตัวผ่าน `project.OpenVideoAsync` ถ้าเพลย์ลิสต์ข้ามวิดีโอ; เริ่มเล่นเมื่อเฟรมที่แสดง == เฟรมแรกของคลิป; ไปคลิปต่อเมื่อถึงเฟรมท้าย) + ปุ่มหยุด; ปุ่ม ▶ ต่อแถวของรายการเหตุการณ์
+- **ส่งออก MP4:** `ClipExport.cs` (`ClipExportBatch` เรียงทีละคลิป ไม่ขนาน) เรียก `IVideoPlayer.ExportClipAsync` นอก UI thread, มี progress รวม + ต่อคลิป, ปุ่มยกเลิก, เลือกตัวเข้ารหัส (MF เริ่มต้น/NVENC/AMF/QSV) แสดง **ตัวเข้ารหัสที่ใช้จริง** ต่อคลิป; ล้มทุกตัว (`ClipExportException`) แสดงผลลัพธ์ของแต่ละตัวพร้อมข้อความดิบแล้วหยุดคิว; ล้มด้วยเหตุผลอื่น (เช่นไม่พบวิดีโอ) ข้ามคลิปนั้นและทำต่อ; ยกเลิก → ไม่เหลือ `.mp4`/`.partial` ของคลิปที่ค้าง คลิปที่เสร็จแล้วเก็บไว้ ที่เหลือ "ยังไม่เริ่ม"; ชื่อไฟล์ `001_SHOT_00-04.mp4` (เลขเรียงต่อเนื่องเฉพาะคลิปที่ส่งออกจริง); โฟลเดอร์เริ่มต้น `%SPTB_DATA_DIR%\exports\<ชื่อเพลย์ลิสต์ที่ทำให้ปลอดภัย>` แก้เองหรือกด "เลือก..." ได้ (`IFolderPicker`, `OpenFolderDialog`); ห้ามใช้ ffmpeg.exe — ไม่ได้ใช้
+- **ปิดหน้าต่างระหว่างส่งออก:** `MainWindow.OnClosing` ยกเลิกการปิด → ยกเลิกส่งออกและรอ (≤10 วินาที) ให้ไฟล์ที่ค้างถูกลบ → ปิด (ไม่ถามยืนยัน)
+- **Wiring:** `ShellViewModel` สร้าง `PresentPageViewModel` แทน placeholder (Calibrate/Analyze ยังเป็น placeholder), `ImportPageViewModel.Player` (internal) ส่งตัวเล่นให้หน้านี้, `MainWindow.xaml` มี DataTemplate; ลบคีย์ `Page_Present_Body` (ไม่ใช้แล้ว)
+- ไม่แตะ `src/Sptb.Storage/**` (API ของ T11a พอ), ไม่มี dependency ใหม่, ไม่แตะ `C:\dev\SportScout`
+
+### ข้อตัดสินใจ/ข้อควรรู้
+- ไม่มี undo/redo บนหน้า Present: Undo ของ store เป็นแบบรวมทั้งโปรเจกต์ (Event + เพลย์ลิสต์) จึงไม่ใส่ปุ่มบนหน้านี้เพื่อไม่ให้ย้อนงานแท็กโดยไม่ตั้งใจ (ปุ่ม Undo ยังอยู่ในหน้า Tag)
+- ไฟล์ที่มีอยู่แล้วในโฟลเดอร์ปลายทางจะถูกเขียนทับ (ไม่ถาม)
+- `ClipExportBatch` (ไม่ใช้ชื่อ …Queue เพราะกฎ CA1711)
+- ตัวเล่นจำลอง (`FakeVideoPlayer`) ส่งออกไม่ได้ → ขึ้น "ต้องใช้ตัวเล่นวิดีโอจริง"
+- ต้องเปิดหน้า Present หนึ่งครั้งเพื่อให้โหลดข้อมูล (เรียก `ActivateAsync` ทุกครั้งที่เลือกหน้า)
+
+### แก้ตามรีวิว (commit `7284c32`)
+- **S2-2:** `PresentPageViewModel.StopForShutdownAsync` ไม่โยน exception อีก (จับทุกอย่างยกเว้น OutOfMemory รวมถึง export task ที่ fault และ cts ที่ถูก dispose แล้ว; ข้อผิดพลาดที่ไม่ใช่ timeout/ยกเลิกถูกจดไว้ใน `ExportErrorText`) ทำให้ `MainWindow.PrepareAndCloseAsync` เดินต่อไป flush หน้า Tag เสมอ; เทสต์ `Stopping_for_shutdown_never_throws_even_when_the_export_task_faulted` (ตั้ง `_exportTask` ที่ fault ด้วย reflection) ส่วนเทสต์หน้าต่างจริงที่ flush Tag หลัง export fault **ไม่ได้เขียน** (เส้นทางนั้นใช้ `StopExportForShutdownAsync` ที่ไม่โยนแล้ว จึงไม่มีทางข้าม flush)
+- **S2-3:** `ExportOneAsync` ตรวจว่า `player.Info.VideoId` เท่ากับวิดีโอของคลิปทันทีก่อนตัด ไม่ตรง → คลิปนั้นล้มด้วย `ClipSourceUnavailableException` (ข้อความ `Present_VideoUnavailable` TH+EN) ไม่ตัดจากไฟล์ผิด; เทสต์ `A_clip_is_not_cut_when_the_player_has_another_video_open_than_the_clip_needs` (ตัวเล่นที่รายงานวิดีโอคนละตัว: ไม่มีการเรียกตัด, ไม่มีไฟล์)
+- **S2-1 (ไม่ทำลายไฟล์เดิม):** `ClipExportPlan.FreeName` ถ้าชื่อไฟล์ (หรือ `.partial` หรือโฟลเดอร์) มีอยู่แล้วจะใช้ `<ชื่อ> (2).mp4`, `(3)` ... จนกว่าจะว่าง ไม่เขียนทับเด็ดขาด; ชื่อสุดท้ายแสดงในแถวผลลัพธ์; เทสต์ `An_existing_file_is_never_overwritten...` (ไฟล์เดิมเนื้อหาเท่าเดิม, คลิปใหม่ได้ `(2)`/`(3)`)
+- **S2-5:** ทุกแถวที่ล้มแสดงเหตุผลของตัวเอง (`Present_Export_Line_Failed` เป็น `{0}: failed ({1})` / `{0}: ล้มเหลว ({1})`) และกล่องข้อผิดพลาดรวมทุกเหตุผลที่ต่างกัน (ไม่ใช่แค่คลิปแรก); `ClipExportBatch` หยุดคิวเมื่อล้มด้วยข้อผิดพลาดเดียวกัน 3 คลิปติดกัน (เทียบชนิด exception + ข้อความโดยตัดชื่อไฟล์ของคลิปออก; คลิปที่สำเร็จหรือข้อผิดพลาดต่างกันรีเซ็ตตัวนับ) คลิปที่เหลือเป็น "ยังไม่เริ่ม" และสถานะแจ้งด้วยข้อความใหม่ `Present_Export_RepeatedFailure` TH+EN; เทสต์ `Three_clips_in_a_row_that_fail_with_the_same_error_stop_the_queue`, `Failures_that_differ_or_are_not_in_a_row_do_not_stop_the_queue`, `Every_failed_clip_shows_its_own_reason_in_the_result`, `The_export_stops_after_three_clips_in_a_row_fail_with_the_same_error_and_says_so_in_both_languages`
+- **Nit:** `SafeFolderName` ใส่ `_` นำหน้าชื่ออุปกรณ์ของ Windows (CON, PRN, AUX, NUL, COM1-9, LPT1-9 แม้มีนามสกุล เช่น `aux.txt`; `CONSOLE`/`COM10` ไม่ถูกแตะ) และตัดความยาวชื่อโฟลเดอร์ไม่เกิน 80 ตัวอักษร; เทสต์ Theory `Playlist_names_that_are_windows_device_names_get_a_prefix...` (9 กรณี) และ `A_very_long_playlist_name_is_cut...`
+- **S2-4 บางส่วน:** เทสต์เส้นทางยกเลิกตอนปิดหน้าต่าง `Stopping_for_shutdown_cancels_a_running_export_leaves_no_partial_file_and_returns_within_the_timeout` (`IsExportRunning` เป็น true ขณะส่งออก → `StopForShutdownAsync` → ไม่มี `.partial`/`.mp4`, คืนก่อนหมด timeout, `IsExportRunning` เป็น false) เทสต์นี้ผ่านตั้งแต่เขียนครั้งแรก (โค้ดเดิมถูกอยู่แล้ว) เพิ่มเป็นตัวกันถอยหลัง
+- **Red-first:** เขียนเทสต์ก่อนแก้ → คอมไพล์ไม่ผ่าน (ไม่มี `StoppedAfterRepeatedFailure`, `Strings.PresentExportRepeatedFailure`) จากนั้นเติมเฉพาะ stub (คุณสมบัติค่าเริ่มต้น false + คีย์ข้อความ) แล้วรันเห็นแดง 13 ข้อ (สามคลิปล้มซ้ำ, Theory ชื่ออุปกรณ์ 6 กรณี, ชื่อยาว, export task fault, สถานะหยุดซ้ำ, ไม่เขียนทับ, เหตุผลต่อแถว, วิดีโอไม่ตรง) ก่อนเขียนโค้ดจริง หลังแก้ PASS ทั้งหมด (111/111 ในชุด Present/Batch/Plan/TextResource/AutomationId/Shell)
+- **verify หลังแก้:** VERIFY PASSED, 0 warnings/0 errors: Foundation 3/3, Input 102/102, CvHost 70/70 (+5 skipped), Storage 166/166, Desktop 348/348, Media 101/101 (+2 skipped) รันครั้งเดียวผ่าน; log `C:\Users\sport\AppData\Local\Temp\sptb-verify-20261209-170124.log`
+
+### ไฟล์ที่เปลี่ยน
+- ใหม่ `src/Sptb.Desktop/Present/`: `ClipPlan.cs`, `ClipExport.cs`, `FolderPicker.cs`, `PresentRows.cs`, `PresentPageViewModel.cs`, `PresentPage.xaml`, `PresentPage.xaml.cs`
+- แก้ `src/Sptb.Desktop/`: `MainWindow.xaml(.cs)`, `Pages/ImportPageViewModel.cs`, `Shell/{ShellViewModel.cs,AutomationIds.cs}`, `Resources/{Strings.cs,Strings.resx,Strings.th.resx}` (+60 คีย์ `Present_*` TH+EN, ลบ `Page_Present_Body`)
+- ใหม่ `tests/Sptb.Desktop.Tests/`: `ClipExportBatchTests.cs`, `ClipPlanBuilderTests.cs`, `PresentPageViewModelTests.cs` (22), `ClipExportRealPlayerTests.cs` (2, ใช้ไฟล์จริง), `PresentRig.cs`, `PresentTestKit.cs`; แก้ `AutomationIdPolicyTests.cs` (เพิ่ม 4 binding ที่รีวิวแล้ว)
+
+### ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| Red-first: เขียนเทสต์ก่อนโค้ด (`ClipExportBatchTests`, `ClipPlanBuilderTests`, `PresentPageViewModelTests`) | Win 11 | แดงเพราะคอมไพล์ไม่ผ่าน (ไม่มีชนิด `ClipExportBatch`/`PresentPageViewModel` ฯลฯ) ก่อนเขียนโค้ดจริง; หลังเขียน PASS ทั้งหมด |
+| `ClipExportBatchTests` + `ClipPlanBuilderTests` | Win 11 | PASS 14/14 |
+| `PresentPageViewModelTests` | Win 11 | PASS 22/22 |
+| `ClipExportRealPlayerTests` (ไฟล์จริง `cfr-bframes.mp4`) | Win 11 | PASS 2/2 (ไม่ถูกข้าม) |
+| `TextResourceTests`, `AutomationIdPolicyTests`, `ShellTests` | Win 11 | PASS (หลังเปลี่ยนส่วนประกอบ `PresentPart*` เป็น `static readonly` ตามกฎของนโยบาย) |
+| `powershell -NoProfile -File scripts/verify.ps1` | Win 11 | PASS (`VERIFY PASSED`, 0 warnings/0 errors): Foundation 3/3, Input 102/102, CvHost 70/70 (+5 skipped), Storage 166/166, Desktop 330/330, Media 101/101 (+2 skipped); log `C:\Users\sport\AppData\Local\Temp\sptb-verify-20261209-164441.log` (รันครั้งเดียวผ่าน ไม่มีเทสต์จับเวลาแกว่ง; หลังจากนั้นแก้เฉพาะบรรทัด assertion ชื่อไฟล์ในเทสต์ไฟล์จริง แล้ว build + รันเทสต์นั้นซ้ำ PASS 2/2) |
+| Live UIA บนโปรแกรมจริง | - | NOT RUN: ไม่ได้ลองรัน: ไม่มี session หน้าจอที่ยืนยันได้ว่าไม่ล็อก (ภาพ UIA ของ wave 3 ก่อนหน้าเป็นจอขาว) จึงไม่อ้างผ่านจากภาพ และไม่ได้เขียนสคริปต์ UIA ของหน้านี้ |
+| pytest (CV) | - | NOT RUN (ไม่แตะ Python/CV) |
+
+### เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 `verify.ps1` ผ่าน ไม่มีคำเตือน | ทำแล้ว | ดูตารางทดสอบ |
+| 2 เทสต์ช่วงคลิป fps 25 / 29.97 / 50 / 60 + กรณีขอบ | ทำแล้ว | `ClipPlanBuilderTests` (Theory 4 อัตราเฟรม 1000/1000 ms → 25/30/50/60 เฟรม; ตัดที่ต้น/ท้ายวิดีโอ; Span ยาว; ไม่พบปุ่ม; วิดีโอไม่อยู่) + เทสต์ของ T11a ใน Domain |
+| 3 ส่งออกจาก `cfr-bframes.mp4`: event เฟรม 500, lead/lag 1000 ms → เฟรมแรก/ท้ายตรงบาร์โค้ด | ทำแล้ว | `ClipExportRealPlayerTests.Exporting_an_event_at_frame_500...` PASS: จำนวนเฟรม = 2×เฟรม+1, บาร์โค้ดเฟรมแรก = 500−N, เฟรมท้าย = 500+N, เฟรมกลาง = 500 |
+| 4 ยกเลิกกลางคิว ไม่เหลือ .mp4 เสีย | ทำแล้ว | `ClipExportRealPlayerTests.Cancelling_a_running_export...` PASS (ไม่มี `.mp4`/`.partial`, โฟลเดอร์ว่าง) + `ClipExportBatchTests` (คลิปที่เสร็จเก็บไว้, ที่เหลือ NotStarted) + `PresentPageViewModelTests` (ข้อความ "ยกเลิกหลัง 1 จาก 3") |
+| 5 UIA บนโปรแกรมจริง: เพลย์ลิสต์ 3 คลิป ปิด-เปิดแล้วลำดับเดิม ส่งออกได้ 3 ไฟล์ ภาพใน `%SPTB_DATA_DIR%\reports\T11\` | NOT RUN | ไม่ได้ลองรัน: ไม่มี session หน้าจอที่ยืนยันได้ว่าไม่ล็อก (ภาพ UIA ของ wave 3 ก่อนหน้าเป็นจอขาว) จึงไม่อ้างผ่านจากภาพ และไม่ได้เขียนสคริปต์ UIA ของหน้านี้; ส่วนที่ทดสอบแทนด้วย VM จริงบน store จริง: `PresentPageViewModelTests` (ปิด-เปิดโปรเจกต์แล้วเพลย์ลิสต์/ลำดับเดิม, ส่งออก 3 ไฟล์) |
+| 6 ข้อความ TH+EN, AutomationId ครบ, ไม่มี dependency ใหม่ | ทำแล้ว | `TextResourceTests`, `AutomationIdPolicyTests` PASS |
+
+### Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี
+
+### คำถามถึง Claude/บลู
+- ต้องการให้ปิดหน้าต่างระหว่างส่งออกถามยืนยันก่อนไหม (ตอนนี้ยกเลิกแล้วปิดเลย)
+- ต้องการปุ่ม Undo/Redo บนหน้า Present ไหม (ตอนนี้ไม่มีเพราะ Undo เป็นของทั้งโปรเจกต์)
+
+### งานถัดไปที่ทำได้
+1. ทดสอบ UIA บนโปรแกรมจริงเมื่อมี session หน้าจอที่ไม่ล็อก (เกณฑ์ข้อ 5)
+2. ส่งออกข้อมูลดิบ/รายงาน (T23)
+
 ## Handoff — 2026-12-09 — T32 (แก้ตามรีวิว R1 ย้อนหลังของ wave 3: S1-1, S1-2, S2-1, S2-5, S2-6 + nit) — Sonnet 5.5
 
 - **Worktree / Branch:** `C:\SPTRACKBALL_WT\t32` / `task/t32-wave3-fixes` (แตกจาก `main` @ `7ad209c`)

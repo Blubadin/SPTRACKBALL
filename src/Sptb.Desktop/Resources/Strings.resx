@@ -165,9 +165,6 @@
   <data name="Page_Analyze_Body" xml:space="preserve">
     <value>Tasks T20–T22 and T27 fill this page: overview, shot map, passing network, heatmaps, team shape and physical data.</value>
   </data>
-  <data name="Page_Present_Body" xml:space="preserve">
-    <value>Tasks T11 and T23 fill this page: clip playlists, MP4 export and data export.</value>
-  </data>
   <data name="Page_Pending" xml:space="preserve">
     <value>Not built yet</value>
   </data>
@@ -1133,5 +1130,188 @@
   </data>
   <data name="Tag_Shutdown_Timeout" xml:space="preserve">
     <value>Saving took too long.</value>
+  </data>
+  <data name="Present_Clips_Header" xml:space="preserve">
+    <value>Events</value>
+  </data>
+  <data name="Present_Playlist_Header" xml:space="preserve">
+    <value>Playlist</value>
+  </data>
+  <data name="Present_Export_Header" xml:space="preserve">
+    <value>Export MP4</value>
+  </data>
+  <data name="Present_NoProject" xml:space="preserve">
+    <value>Open a project to see its clips.</value>
+  </data>
+  <data name="Present_NoClips" xml:space="preserve">
+    <value>No event matches the filters.</value>
+  </data>
+  <data name="Present_ClipCount" xml:space="preserve">
+    <value>{0} of {1} events</value>
+  </data>
+  <data name="Present_CheckAll" xml:space="preserve">
+    <value>Check all</value>
+  </data>
+  <data name="Present_UncheckAll" xml:space="preserve">
+    <value>Uncheck all</value>
+  </data>
+  <data name="Present_AddChecked" xml:space="preserve">
+    <value>Add checked to playlist</value>
+  </data>
+  <data name="Present_Clip_Range" xml:space="preserve">
+    <value>Clip: frames {0} to {1}</value>
+  </data>
+  <data name="Present_Clip_RangeUnknown" xml:space="preserve">
+    <value>Clip: UNKNOWN</value>
+  </data>
+  <data name="Present_Clip_DefaultLeadLag" xml:space="preserve">
+    <value>(default lead/lag: button not found)</value>
+  </data>
+  <data name="Present_Clip_Play" xml:space="preserve">
+    <value>Play clip</value>
+  </data>
+  <data name="Present_Playlist_NameLabel" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="Present_Playlist_New" xml:space="preserve">
+    <value>New</value>
+  </data>
+  <data name="Present_Playlist_Rename" xml:space="preserve">
+    <value>Rename</value>
+  </data>
+  <data name="Present_Playlist_Delete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="Present_DefaultName" xml:space="preserve">
+    <value>Playlist {0}</value>
+  </data>
+  <data name="Present_NoPlaylists" xml:space="preserve">
+    <value>No playlist yet. Type a name and press New.</value>
+  </data>
+  <data name="Present_ItemsEmpty" xml:space="preserve">
+    <value>The playlist is empty. Check clips and add them.</value>
+  </data>
+  <data name="Present_EventDeleted" xml:space="preserve">
+    <value>Event deleted</value>
+  </data>
+  <data name="Present_MoveUp" xml:space="preserve">
+    <value>Up</value>
+  </data>
+  <data name="Present_MoveDown" xml:space="preserve">
+    <value>Down</value>
+  </data>
+  <data name="Present_RemoveItem" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="Present_Play" xml:space="preserve">
+    <value>Play playlist</value>
+  </data>
+  <data name="Present_Stop" xml:space="preserve">
+    <value>Stop</value>
+  </data>
+  <data name="Present_Playing" xml:space="preserve">
+    <value>Playing clip {0} of {1}: {2}</value>
+  </data>
+  <data name="Present_PlayFinished" xml:space="preserve">
+    <value>Playlist finished.</value>
+  </data>
+  <data name="Present_PlayStopped" xml:space="preserve">
+    <value>Stopped.</value>
+  </data>
+  <data name="Present_PlayNothing" xml:space="preserve">
+    <value>No clip in the list can be played.</value>
+  </data>
+  <data name="Present_VideoUnavailable" xml:space="preserve">
+    <value>The video of this clip is not available. Open or locate it on the Import page.</value>
+  </data>
+  <data name="Present_PlaylistError" xml:space="preserve">
+    <value>Playlist change failed: {0}</value>
+  </data>
+  <data name="Present_Skip_Missing" xml:space="preserve">
+    <value>event not found</value>
+  </data>
+  <data name="Present_Skip_NoVideo" xml:space="preserve">
+    <value>video is not in the project</value>
+  </data>
+  <data name="Present_Skip_Outside" xml:space="preserve">
+    <value>outside the video</value>
+  </data>
+  <data name="Present_Encoder_Label" xml:space="preserve">
+    <value>Encoder</value>
+  </data>
+  <data name="Present_Encoder_Mf" xml:space="preserve">
+    <value>MF (Windows built-in)</value>
+  </data>
+  <data name="Present_Encoder_Nvenc" xml:space="preserve">
+    <value>NVENC (NVIDIA)</value>
+  </data>
+  <data name="Present_Encoder_Amf" xml:space="preserve">
+    <value>AMF (AMD)</value>
+  </data>
+  <data name="Present_Encoder_Qsv" xml:space="preserve">
+    <value>QSV (Intel)</value>
+  </data>
+  <data name="Present_Folder_Label" xml:space="preserve">
+    <value>Folder</value>
+  </data>
+  <data name="Present_Browse" xml:space="preserve">
+    <value>Browse...</value>
+  </data>
+  <data name="Present_Folder_DialogTitle" xml:space="preserve">
+    <value>Choose the folder for the clips</value>
+  </data>
+  <data name="Present_Export" xml:space="preserve">
+    <value>Export</value>
+  </data>
+  <data name="Present_Export_Cancel" xml:space="preserve">
+    <value>Cancel export</value>
+  </data>
+  <data name="Present_Export_Progress" xml:space="preserve">
+    <value>Clip {0} of {1}: {2}%</value>
+  </data>
+  <data name="Present_Export_Done" xml:space="preserve">
+    <value>Exported {0} of {1} clips to {2}</value>
+  </data>
+  <data name="Present_Export_Failed" xml:space="preserve">
+    <value>Stopped: {0} of {1} clips exported</value>
+  </data>
+  <data name="Present_Export_Cancelled" xml:space="preserve">
+    <value>Cancelled after {0} of {1} clips. Nothing half-written is kept.</value>
+  </data>
+  <data name="Present_Export_Nothing" xml:space="preserve">
+    <value>No clip can be exported from this playlist.</value>
+  </data>
+  <data name="Present_Export_AllFailed" xml:space="preserve">
+    <value>No encoder could write {0}:</value>
+  </data>
+  <data name="Present_Export_ClipFailed" xml:space="preserve">
+    <value>{0} failed: {1}</value>
+  </data>
+  <data name="Present_Export_FolderInvalid" xml:space="preserve">
+    <value>Type a full folder path, for example C:\Clips</value>
+  </data>
+  <data name="Present_Export_NeedsRealPlayer" xml:space="preserve">
+    <value>Export needs the real video player, not the simulated one.</value>
+  </data>
+  <data name="Present_Export_Line_Done" xml:space="preserve">
+    <value>{0}: written with {1}</value>
+  </data>
+  <data name="Present_Export_Line_Failed" xml:space="preserve">
+    <value>{0}: failed ({1})</value>
+  </data>
+  <data name="Present_Export_Line_Cancelled" xml:space="preserve">
+    <value>{0}: cancelled, nothing kept</value>
+  </data>
+  <data name="Present_Export_Line_NotStarted" xml:space="preserve">
+    <value>{0}: not started</value>
+  </data>
+  <data name="Present_Export_Line_Skipped" xml:space="preserve">
+    <value>{0}: left out ({1})</value>
+  </data>
+  <data name="Present_Playlist_Label" xml:space="preserve">
+    <value>Playlist</value>
+  </data>
+  <data name="Present_Export_RepeatedFailure" xml:space="preserve">
+    <value>Stopped: 3 clips in a row failed with the same error. {0} of {1} clips exported</value>
   </data>
 </root>

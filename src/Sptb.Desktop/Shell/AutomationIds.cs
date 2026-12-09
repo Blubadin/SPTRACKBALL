@@ -583,8 +583,137 @@ public static partial class AutomationIds
     /// <summary>Review: open log file button.</summary>
     public const string ReviewOpenLog = "Review.OpenLog";
 
+    /// <summary>Present: scroll area of the right-hand column.</summary>
+    public const string PresentScroll = "Present.Scroll";
+
+    /// <summary>Present: text shown when no project is open.</summary>
+    public const string PresentNoProject = "Present.NoProject";
+
+    /// <summary>Present: count of listed events.</summary>
+    public const string PresentClipCount = "Present.ClipCount";
+
+    /// <summary>Present: code filter combo.</summary>
+    public const string PresentFilterCode = "Present.Filter.Code";
+
+    /// <summary>Present: team filter combo.</summary>
+    public const string PresentFilterTeam = "Present.Filter.Team";
+
+    /// <summary>Present: player filter combo.</summary>
+    public const string PresentFilterPlayer = "Present.Filter.Player";
+
+    /// <summary>Present: outcome filter combo.</summary>
+    public const string PresentFilterOutcome = "Present.Filter.Outcome";
+
+    /// <summary>Present: period filter combo.</summary>
+    public const string PresentFilterPeriod = "Present.Filter.Period";
+
+    /// <summary>Present: missing-only check box.</summary>
+    public const string PresentFilterMissing = "Present.Filter.Missing";
+
+    /// <summary>Present: clear filters button.</summary>
+    public const string PresentFilterClear = "Present.Filter.Clear";
+
+    /// <summary>Present: clip list.</summary>
+    public const string PresentClipList = "Present.ClipList";
+
+    /// <summary>Present: text shown when no event passes the filters.</summary>
+    public const string PresentNoClips = "Present.NoClips";
+
+    /// <summary>Present: check all button.</summary>
+    public const string PresentCheckAll = "Present.CheckAll";
+
+    /// <summary>Present: uncheck all button.</summary>
+    public const string PresentUncheckAll = "Present.UncheckAll";
+
+    /// <summary>Present: add checked clips to the playlist button.</summary>
+    public const string PresentAddChecked = "Present.AddChecked";
+
+    /// <summary>Present: playlist combo.</summary>
+    public const string PresentPlaylistSelect = "Present.Playlist.Select";
+
+    /// <summary>Present: playlist name text box.</summary>
+    public const string PresentPlaylistName = "Present.Playlist.Name";
+
+    /// <summary>Present: new playlist button.</summary>
+    public const string PresentPlaylistNew = "Present.Playlist.New";
+
+    /// <summary>Present: rename playlist button.</summary>
+    public const string PresentPlaylistRename = "Present.Playlist.Rename";
+
+    /// <summary>Present: delete playlist button.</summary>
+    public const string PresentPlaylistDelete = "Present.Playlist.Delete";
+
+    /// <summary>Present: playlist error text.</summary>
+    public const string PresentPlaylistError = "Present.Playlist.Error";
+
+    /// <summary>Present: text shown when the project has no playlist.</summary>
+    public const string PresentNoPlaylists = "Present.Playlist.None";
+
+    /// <summary>Present: playlist items list.</summary>
+    public const string PresentItemList = "Present.ItemList";
+
+    /// <summary>Present: text shown when the playlist has no item.</summary>
+    public const string PresentItemsEmpty = "Present.ItemsEmpty";
+
+    /// <summary>Present: move item up button.</summary>
+    public const string PresentMoveUp = "Present.MoveUp";
+
+    /// <summary>Present: move item down button.</summary>
+    public const string PresentMoveDown = "Present.MoveDown";
+
+    /// <summary>Present: remove item button.</summary>
+    public const string PresentRemoveItem = "Present.RemoveItem";
+
+    /// <summary>Present: play playlist button.</summary>
+    public const string PresentPlay = "Present.Play";
+
+    /// <summary>Present: stop playing button.</summary>
+    public const string PresentStop = "Present.Stop";
+
+    /// <summary>Present: what the player is doing.</summary>
+    public const string PresentPlaybackText = "Present.PlaybackText";
+
+    /// <summary>Present: encoder combo.</summary>
+    public const string PresentEncoderSelect = "Present.Export.Encoder";
+
+    /// <summary>Present: export folder text box.</summary>
+    public const string PresentFolder = "Present.Export.Folder";
+
+    /// <summary>Present: browse folder button.</summary>
+    public const string PresentBrowse = "Present.Export.Browse";
+
+    /// <summary>Present: export button.</summary>
+    public const string PresentExport = "Present.Export.Start";
+
+    /// <summary>Present: cancel export button.</summary>
+    public const string PresentExportCancel = "Present.Export.Cancel";
+
+    /// <summary>Present: export progress bar.</summary>
+    public const string PresentExportProgress = "Present.Export.Progress";
+
+    /// <summary>Present: export progress text.</summary>
+    public const string PresentExportProgressText = "Present.Export.ProgressText";
+
+    /// <summary>Present: export status text.</summary>
+    public const string PresentExportStatus = "Present.Export.Status";
+
+    /// <summary>Present: export error text.</summary>
+    public const string PresentExportError = "Present.Export.Error";
+
+    /// <summary>Present: one line per exported clip.</summary>
+    public const string PresentExportResult = "Present.Export.Result";
+
+    /// <summary>Present: clip row part: the check box.</summary>
+    public static readonly string PresentPartCheck = "Check";
+
+    /// <summary>Present: clip row part: the label.</summary>
+    public static readonly string PresentPartLabel = "Label";
+
+    /// <summary>Present: clip row part: the play button.</summary>
+    public static readonly string PresentPartPlay = "Play";
+
     /// <summary>Gets the registered areas (first part of every id).</summary>
-    public static IReadOnlyList<string> Areas { get; } = ["Shell", "Nav", "Status", "Page", "Import", "Project", "Video", "Match", "Color", "Tag", "Review"];
+    public static IReadOnlyList<string> Areas { get; } = ["Shell", "Nav", "Status", "Page", "Import", "Project", "Video", "Match", "Color", "Tag", "Review", "Present"];
 
     /// <summary>Id of a team editor field: <c>Match.&lt;side&gt;.&lt;part&gt;</c>.</summary>
     public static string MatchTeam(string side, string part) => $"Match.{side}.{part}";
@@ -624,6 +753,12 @@ public static partial class AutomationIds
 
     /// <summary>Id of a part of a bound-video row: <c>Project.Video.Row&lt;index&gt;.&lt;part&gt;</c> (the parts are the <c>ProjectVideoPart…</c> values).</summary>
     public static string ProjectVideo(int index, string part) => $"Project.Video.Row{index}.{part}";
+
+    /// <summary>Id of a part of a clip row: <c>Present.Clip.Row&lt;index&gt;.&lt;part&gt;</c> (the parts are the <c>PresentPart...</c> values).</summary>
+    public static string PresentClip(int index, string part) => $"Present.Clip.Row{index}.{part}";
+
+    /// <summary>Id of a part of a playlist item row: <c>Present.Item.Row&lt;index&gt;.&lt;part&gt;</c>.</summary>
+    public static string PresentItem(int index, string part) => $"Present.Item.Row{index}.{part}";
 
     /// <summary>Id of a page-bar item: <c>Nav.Page.&lt;WorkspaceId&gt;</c>.</summary>
     public static string NavPage(WorkspaceId id) => $"Nav.Page.{id}";

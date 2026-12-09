@@ -79,16 +79,17 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (!stopCv && !shell.HasPendingTagWork)
+        var stopExport = shell.IsExportRunning;
+        if (!stopCv && !stopExport && !shell.HasPendingTagWork)
         {
             return;
         }
 
-        // T32 (S2-6): the window stays until the CV run has stopped and Tag has committed its open picker and finished its queued writes; only then it closes (and the shell,
+        // T32 (S2-6): the window stays until the CV run and a running clip export (T11: the unfinished clip is removed) have stopped and Tag has committed its open picker and finished its queued writes; only then it closes (and the shell,
         // then the project, are disposed by Closed / Exit).
         e.Cancel = true;
         IsEnabled = false;
-        _ = PrepareAndCloseAsync(shell, stopCv);
+        _ = PrepareAndCloseAsync(shell, stopCv, stopExport);
     }
 
     private bool PromptCloseWhileCvRunning()
@@ -103,7 +104,7 @@ public partial class MainWindow : Window
         return result == MessageBoxResult.Yes;
     }
 
-    private async Task PrepareAndCloseAsync(ShellViewModel shell, bool stopCv)
+    private async Task PrepareAndCloseAsync(ShellViewModel shell, bool stopCv, bool stopExport)
     {
         // Let OnClosing return first: when there is nothing to wait for, everything below would otherwise run (and call Close) inside the closing event, which WPF refuses.
         await Task.Yield();
@@ -113,6 +114,11 @@ public partial class MainWindow : Window
             if (stopCv)
             {
                 await shell.StopCvForShutdownAsync().ConfigureAwait(true);
+            }
+
+            if (stopExport)
+            {
+                await shell.StopExportForShutdownAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
             }
 
             saveFailure = await shell.PrepareTagForShutdownAsync().ConfigureAwait(true);

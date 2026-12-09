@@ -103,10 +103,14 @@ public sealed class GamepadPollerTests(ITestOutputHelper output)
         var pressed = snapshots.First(s => s.State.Buttons == GamepadButtons.A);
         Assert.InRange(pressed.TimestampTicks, before, after);
 
-        var signalsAfterDrain = rig.Signals;
+        // The UI thread drains again whenever it is told; a held button keeps telling it, so keep draining until the release shows up (a stale signal may be pending).
         rig.Source.State = GamepadState.Neutral;
-        Assert.True(WaitUntil(() => rig.Signals > signalsAfterDrain));
-        Assert.Contains(rig.Drain(), s => s.State.Buttons == GamepadButtons.None);
+        var seenRelease = false;
+        Assert.True(WaitUntil(() =>
+        {
+            seenRelease |= rig.Drain().Any(s => s.State.Buttons == GamepadButtons.None);
+            return seenRelease;
+        }));
     }
 
     [Fact]

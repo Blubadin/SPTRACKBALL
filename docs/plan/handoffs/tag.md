@@ -42,13 +42,26 @@
 ### Checklist ทดสอบจอยจริง (บลู)
 1. เสียบจอย Xbox/XInput แล้วเปิดโปรแกรม เปิดหน้า Tag + วิดีโอ; ไม่มีแถบเตือน
 2. กด Menu+DPadUp (หรือ Ctrl+/) ดูผังปุ่ม; กด LB ค้าง ผังต้องไฮไลต์กลุ่ม LB ทันที ปล่อยแล้วกลับ
-3. กด A (ยิง) → ขึ้นมินิสนาม; ขยับด้วยกากบาท ยืนยันด้วยปุ่มที่ผังบอก; เลือกผลแล้วเหตุการณ์เข้า Timeline
+3. กด A (ยิง) → ขึ้นมินิสนาม; **เคอร์เซอร์ขยับด้วยสติ๊กซ้าย** (ไม่ใช่กากบาท), A = ยืนยันตำแหน่ง, B = ข้าม; จากนั้นเลือกผลด้วยกากบาทขึ้น/ลง (วนผล) แล้วกากบาทขวา = ยืนยันผล; เหตุการณ์เข้า Timeline
 4. ค้าง LB อย่างเดียว 2 วินาที ปล่อย: ต้องไม่มีเหตุการณ์ใหม่
 5. สติ๊กซ้ายดัน/เบา ๆ: วิดีโอเลื่อนช้า/เร็วตามแรง, ปล่อยแล้วหยุด; ทริกเกอร์ซ้ายกดแล้วช้าลง ปล่อยแล้วกลับความเร็วเดิม
 6. เลือกทีม/ผู้เล่น แล้ว**ถอดสาย/ปิดจอย**: ต้องมีแถบเตือน (ไทย/อังกฤษตามภาษา) วิดีโอหยุด ทีม/ผู้เล่นที่เลือกไว้ยังอยู่ แล้วเสียบ/เปิดใหม่ (ขณะกดปุ่มค้างอยู่ก็ได้): ต้องไม่ยิงเหตุการณ์เอง
 7. คลิกไปหน้าต่างอื่น กดปุ่มจอย: โปรแกรมต้องไม่ตอบสนอง; เปิดไดอะล็อกคีย์ลัด: A=ตกลง B=ยกเลิก กากบาท=ย้ายโฟกัส ไม่มีการแท็ก
 8. ความรู้สึกหน่วง: กดแล้วปุ่มไฮไลต์ต้องทันที (ไม่ควรรู้สึกช้ากว่าคีย์บอร์ด)
 (ปรับ deadzone/ทริกเกอร์ได้ที่ `%LOCALAPPDATA%\SPTRACKBALL\pad.json` ถ้าสติ๊กลอยหรือทริกเกอร์ไวเกิน)
+
+### แก้ตามรีวิว R1
+- **S1-1 จอยแท็กระหว่างปิดโปรแกรม:** (1) `GamepadInputService.WindowAllowsInput(window)` = `IsActive && IsEnabled` (App ใช้ตัวนี้; ปิดหน้าต่าง T32 ตั้ง `IsEnabled=false`) (2) `TagPageViewModel.PrepareForShutdownAsync` ตั้ง `IsShutdownStarted` ก่อนเริ่ม commit; หลังจากนั้นบริการจอยส่ง layer = null (ถูกบล็อก) และ `HandlePadResult` ทิ้งทุกอย่างยกเว้น Ended จึงไม่เปิด picker/มินิสนาม/Event ใหม่ เทสต์: `S1_1_the_pad_tags_nothing_once_the_shutdown_flush_has_started`, `S1_1_a_disabled_or_inactive_window_does_not_allow_pad_input` (แดงก่อนแก้: Event ที่ 2 ถูกสร้าง / ฟังก์ชันคืน true)
+- **S2-1 สติ๊กกระตุกบนเส้นทแยง:** `PadDispatcher.Stick` เปลี่ยนทิศเมื่อแกนใหม่แรงกว่าทิศปัจจุบันอย่างน้อย 0.15 (`DirectionMargin`) เทสต์: `A_stick_jittering_across_the_diagonal_keeps_its_direction_and_fires_once`, `A_scrub_stick_jittering_...`, `A_clear_change_of_direction_still_switches` (สองตัวแรกแดงก่อนแก้)
+- **S2-2 อ่านจอยล้มครั้งเดียว = หูหนวก 1 วินาที:** `XInputGamepadSource` อ่านช่องเดิมซ้ำทุกการอ่านเป็นเวลา `RetryWindow` = 250 ms (ยาวกว่า grace 100 ms ของ poller) ก่อนสแกนทุกช่อง (ยังจำกัดวินาทีละครั้ง) เพิ่ม constructor สาธารณะรับฟังก์ชันอ่านช่อง + นาฬิกาเพื่อทดสอบ เทสต์: `One_failed_read_of_the_known_pad_...`, `A_pad_that_stays_away_...` (แดงเพราะ constructor ยังไม่มี; ผมเขียนโค้ดแก้ก่อนรันเทสต์ชุดนี้ จึงไม่ได้เห็นแดงจากการรัน)
+- **Checklist ข้อ 3** แก้แล้ว: เคอร์เซอร์มินิสนามคือสติ๊กซ้าย
+- **LT slow:** แรงดันของทริกเกอร์ถูก rescale จากจุดกด (`TriggerPress`) ถึงสุดเป็น 0..1 ใน `PadDispatcher` จึงไล่ความเร็วจาก 1x ลงถึง 0.25x ได้เต็มช่วง (เดิมต่ำสุดที่ถึงคือ ~0.6x) เทสต์: `The_slow_motion_trigger_reports_its_pressure_...` (ปรับ), `The_left_trigger_slows_the_video_...` (0.55 → 1x, 0.75 → 0.5x, 1.0 → 0.25x)
+- **Ended ระหว่างจับคีย์:** `HandlePadResult` ยอมให้ผล Ended ผ่านแม้ไดอะล็อกกำลังรอจับคีย์ (slow/scrub ไม่ค้าง) เทสต์ `Ending_a_slow_motion_or_scrub_still_gets_through_while_a_key_is_being_captured` (แดงก่อนแก้)
+- **Poller เทียบค่าหลังกรองสัญญาณรบกวน:** `GamepadPoller.Settle` ตัด PacketNumber, ปัดสติ๊ก <0.10 และทริกเกอร์ <0.05 เป็น 0 และปัดที่ 0.02 ก่อนเทียบ (ส่งค่าจริงเข้าคิว) เทสต์ `Noise_at_rest_with_a_changing_packet_number_queues_nothing_...` (แดงก่อนแก้)
+- **Drain:** `try/finally` re-arm สัญญาณแม้ consume โยน exception เทสต์ `A_consumer_that_throws_does_not_leave_the_signal_stuck` (แดงก่อนแก้)
+- **หยุดวิดีโอตอนจอยหลุดเฉพาะเมื่อหน้า Tag แสดงอยู่:** `OnGamepadConnectionChanged(false, tagPageShown)`; หน้าอื่นไม่หยุดวิดีโอ แต่แถบเตือนยังตั้งไว้รอตอนกลับมาหน้า Tag เทสต์ `The_pad_losing_the_tag_page_does_not_pause_the_video_when_another_page_is_shown` (แดงก่อนแก้)
+- เทสต์: Input 289/289, Desktop Gamepad* 21/21; ผล verify หลังแก้ ดูตารางด้านล่าง
+R1_VERIFY_LINE
 
 ### Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
 - ไม่มี (ใช้ `xinput1_4.dll` และ `winmm.dll` ของ Windows ผ่าน P/Invoke; ไม่มี package, ไม่แก้ `docs/licenses.md`)

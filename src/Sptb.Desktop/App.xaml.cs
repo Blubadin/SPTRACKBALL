@@ -66,7 +66,7 @@ public partial class App : Application
         gamepad = new GamepadInputService(
             shell.TagPage,
             () => ReferenceEquals(shell.CurrentPage, shell.TagPage),
-            () => window.IsActive,
+            () => GamepadInputService.WindowAllowsInput(window),
             () => WpfKeyMapper.IsTextEntryElement(System.Windows.Input.Keyboard.FocusedElement),
             new PadSettingsStore(PadSettingsStore.DefaultPath).Load());
         gamepad.StartPolling(new Sptb.Input.XInputGamepadSource(), Dispatcher);

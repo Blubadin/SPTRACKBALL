@@ -201,4 +201,45 @@ public sealed class GamepadPollerTests(ITestOutputHelper output)
         Thread.Sleep(500);
         Assert.InRange(rig.Source.Reads - start, 20, 100);
     }
+
+    // ---------- R1: stick noise at rest, a throwing consumer ----------
+
+    [Fact]
+    public async Task Noise_at_rest_with_a_changing_packet_number_queues_nothing_after_the_first_reading()
+    {
+        using var rig = new Rig();
+        rig.Poller.Start();
+        await Task.Delay(100);
+        _ = rig.Drain();
+        var packet = 0u;
+        var sw = Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds < 400)
+        {
+            packet++;
+            var wobble = (packet % 2 == 0 ? 0.02 : -0.02);
+            rig.Source.State = GamepadState.Neutral with { PacketNumber = packet, LeftX = wobble, LeftY = -wobble, RightX = wobble / 2, LeftTrigger = 0.01 };
+            await Task.Delay(2);
+        }
+
+        var queued = rig.Drain();
+        output.WriteLine($"queued while resting with noise: {queued.Count}");
+        Assert.True(queued.Count <= 1, $"{queued.Count} snapshots for pure noise");
+
+        rig.Source.State = GamepadState.Neutral with { LeftX = 0.6 };
+        await Task.Delay(100);
+        Assert.NotEmpty(rig.Drain()); // a real push is still reported
+    }
+
+    [Fact]
+    public async Task A_consumer_that_throws_does_not_leave_the_signal_stuck()
+    {
+        using var rig = new Rig();
+        rig.Poller.Start();
+        await Task.Delay(100);
+        Assert.Throws<InvalidOperationException>(() => rig.Poller.Drain(_ => throw new InvalidOperationException("boom")));
+        var before = rig.Signals;
+        rig.Source.State = GamepadState.Neutral with { Buttons = GamepadButtons.A };
+        await Task.Delay(100);
+        Assert.True(rig.Signals > before, "no new signal after a consumer threw");
+    }
 }

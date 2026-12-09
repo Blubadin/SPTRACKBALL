@@ -255,7 +255,7 @@ public sealed class PadDispatcherTests
         var analog = Assert.Single(down);
         Assert.Equal("speed.slow", analog.Command.Id);
         Assert.Equal(PadDispatchKind.Analog, analog.Kind);
-        Assert.Equal(0.7, analog.Pressure, 3);
+        Assert.Equal((0.7 - 0.5) / 0.5, analog.Pressure, 3); // rescaled: 0 at the press threshold, 1 at the full stroke (R1 nit)
         Assert.Equal(1.0, Assert.Single(h.Step(PadHarness.Triggers(left: 1.0))).Pressure, 3);
         Assert.Equal(PadDispatchKind.Ended, Assert.Single(h.Step(PadHarness.Triggers(left: 0.1))).Kind);
     }
@@ -389,5 +389,47 @@ public sealed class PadDispatcherTests
     {
         var pressure = CommandRegistry.CreateDefault().Commands.Where(c => c.PadPressure).Select(c => c.Id).Order(StringComparer.Ordinal).ToArray();
         Assert.Equal(["scrub.back", "scrub.forward", "speed.slow"], pressure);
+    }
+
+    // ---------- R1 S2-1: no direction flapping near a diagonal ----------
+
+    [Fact]
+    public void A_stick_jittering_across_the_diagonal_keeps_its_direction_and_fires_once()
+    {
+        var h = new PadHarness();
+        var results = new List<PadDispatchResult>();
+        for (var i = 0; i < 60; i++)
+        {
+            results.AddRange(h.Step(i % 2 == 0 ? PadHarness.Stick(rightX: 0.70, rightY: 0.72) : PadHarness.Stick(rightX: 0.72, rightY: 0.70)));
+        }
+
+        Assert.Single(results, r => r.Kind == PadDispatchKind.Fired);
+        Assert.DoesNotContain(results, r => r.Kind == PadDispatchKind.Ended);
+    }
+
+    [Fact]
+    public void A_scrub_stick_jittering_across_the_diagonal_keeps_scrubbing_without_restarting()
+    {
+        var h = new PadHarness();
+        var results = new List<PadDispatchResult>();
+        for (var i = 0; i < 60; i++)
+        {
+            results.AddRange(h.Step(i % 2 == 0 ? PadHarness.Stick(leftX: 0.80, leftY: 0.82) : PadHarness.Stick(leftX: 0.82, leftY: 0.80)));
+        }
+
+        // Left stick up has no command in the Normal layer, right has scrub.forward: whichever it settled on, it never ended and never changed.
+        Assert.DoesNotContain(results, r => r.Kind == PadDispatchKind.Ended);
+        Assert.True(results.Select(r => r.Command.Id).Distinct().Count() <= 1);
+    }
+
+    [Fact]
+    public void A_clear_change_of_direction_still_switches()
+    {
+        var h = new PadHarness();
+        h.Step(PadHarness.Stick(rightX: 0.7, rightY: 0.5));
+        var switched = h.Step(PadHarness.Stick(rightX: 0.5, rightY: 0.7)); // up is 0.20 stronger than right: a real change
+        Assert.Contains(switched, r => r.Kind == PadDispatchKind.Fired);
+        var right = h.Step(PadHarness.Stick(rightX: 0.9, rightY: 0.1));
+        Assert.Contains(right, r => r.Kind == PadDispatchKind.Fired);
     }
 }

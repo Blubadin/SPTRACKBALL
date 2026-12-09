@@ -279,8 +279,11 @@ public sealed class PadDispatcher
         var down = wasDown ? value >= _settings.TriggerRelease : value >= _settings.TriggerPress;
         if (!down) return;
         _raw[(int)control] = true;
-        _pressure[(int)control] = Math.Clamp(value, 0.0, 1.0);
+        _pressure[(int)control] = Math.Clamp((value - _settings.TriggerPress) / (1.0 - _settings.TriggerPress), 0.0, 1.0); // 0 at the press point, 1 at the full stroke
     }
+
+    /// <summary>Near a diagonal a stick keeps its direction until the other axis is this much stronger (otherwise jitter flips it at every reading).</summary>
+    private const double DirectionMargin = 0.15;
 
     private StickDirection Stick(StickDirection current, double x, double y, PadControl left, PadControl right, PadControl up, PadControl down)
     {
@@ -298,7 +301,7 @@ public sealed class PadDispatcher
 
         StickDirection next;
         double value;
-        if (current != StickDirection.None && currentValue >= _settings.StickRelease && (candidate == current || candidateValue < _settings.Activation))
+        if (current != StickDirection.None && currentValue >= _settings.StickRelease && (candidate == current || candidateValue < _settings.Activation || candidateValue - currentValue < DirectionMargin))
         {
             (next, value) = (current, currentValue);
         }

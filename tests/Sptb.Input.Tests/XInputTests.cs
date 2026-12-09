@@ -78,4 +78,69 @@ public sealed class XInputTests
         Assert.NotNull(new PadSettings(Deadzone: 0.30, Activation: 0.35, StickHysteresis: 0.2).Validate());
         Assert.Equal(0.27, PadSettings.Default.StickRelease, 6);
     }
+
+    // ---------- R1 S2-2: one failed read must not cost a second of deafness ----------
+
+    private sealed class FakeSlots
+    {
+        public Dictionary<int, GamepadState?> Slots { get; } = new() { [0] = null, [1] = GamepadState.Neutral, [2] = null, [3] = null };
+        public long Ticks { get; set; }
+        public List<int> Asked { get; } = [];
+
+        public GamepadState? Read(int slot)
+        {
+            Asked.Add(slot);
+            return Slots[slot];
+        }
+
+        public XInputGamepadSource Source() => new(Read, () => Ticks);
+    }
+
+    [Fact]
+    public void One_failed_read_of_the_known_pad_is_retried_at_once_and_the_pad_comes_back_without_a_scan_delay()
+    {
+        var fake = new FakeSlots();
+        var source = fake.Source();
+        Assert.True(source.Read().IsConnected);
+        fake.Slots[1] = null;
+        fake.Ticks += System.Diagnostics.Stopwatch.Frequency / 125; // 8 ms
+        Assert.False(source.Read().IsConnected);
+        fake.Slots[1] = GamepadState.Neutral;
+        fake.Ticks += System.Diagnostics.Stopwatch.Frequency / 125;
+        Assert.True(source.Read().IsConnected);
+        fake.Asked.Clear();
+        Assert.True(source.Read().IsConnected);
+        Assert.Equal([1], fake.Asked); // still reading only its own slot
+    }
+
+    [Fact]
+    public void A_pad_that_stays_away_is_retried_every_read_for_the_retry_window_and_then_scanned_at_most_once_a_second()
+    {
+        var fake = new FakeSlots();
+        var source = fake.Source();
+        _ = source.Read();
+        fake.Slots[1] = null;
+        var ms = System.Diagnostics.Stopwatch.Frequency / 1000;
+        fake.Asked.Clear();
+        for (var t = 8; t <= 200; t += 8)
+        {
+            fake.Ticks += 8 * ms;
+            Assert.False(source.Read().IsConnected);
+        }
+
+        Assert.All(fake.Asked, slot => Assert.Equal(1, slot)); // only the lost slot for the first 200 ms
+        Assert.True(fake.Asked.Count >= 20);
+
+        fake.Ticks += 300 * ms; // past the retry window
+        fake.Asked.Clear();
+        _ = source.Read();
+        Assert.Equal([0, 1, 2, 3], fake.Asked); // one scan of all slots
+        fake.Asked.Clear();
+        fake.Ticks += 100 * ms;
+        _ = source.Read();
+        Assert.Empty(fake.Asked); // throttled
+        fake.Slots[3] = GamepadState.Neutral;
+        fake.Ticks += 1000 * ms;
+        Assert.True(source.Read().IsConnected);
+    }
 }

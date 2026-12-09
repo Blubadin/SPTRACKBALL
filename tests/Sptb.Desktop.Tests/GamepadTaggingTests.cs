@@ -500,7 +500,9 @@ public sealed class GamepadTaggingTests(ITestOutputHelper output)
         var video = pad.Rig.Video;
         Assert.Equal(1.0, video.SelectedSpeed.Value);
 
-        pad.Send(GamepadState.Neutral with { LeftTrigger = 0.6 });
+        pad.Send(GamepadState.Neutral with { LeftTrigger = 0.55 });
+        Assert.Equal(1.0, video.SelectedSpeed.Value); // just past the press point: nearly normal speed (R1 nit: the whole range is reachable)
+        pad.Send(GamepadState.Neutral with { LeftTrigger = 0.75 });
         Assert.Equal(0.5, video.SelectedSpeed.Value);
         pad.Send(GamepadState.Neutral with { LeftTrigger = 1.0 });
         Assert.Equal(0.25, video.SelectedSpeed.Value);
@@ -623,6 +625,80 @@ public sealed class GamepadTaggingTests(ITestOutputHelper output)
         {
             Loc.Instance.Language = original;
         }
+    });
+
+    // ---------- R1 ----------
+
+    [Fact]
+    public Task S1_1_the_pad_tags_nothing_once_the_shutdown_flush_has_started() => Sta.RunAsync(async () =>
+    {
+        using var pad = await PadRig.CreateAsync();
+        pad.Rig.OverridePresentedFrame = 80;
+        pad.TapCommand("event.06");
+        await pad.Vm.FlushPendingWritesAsync();
+        Assert.Single(pad.Events());
+
+        var failure = await pad.Vm.PrepareForShutdownAsync();
+        Assert.Null(failure);
+        pad.Rig.OverridePresentedFrame = 120;
+        pad.TapCommand("event.06");
+        pad.TapCommand("event.01"); // SHOT would open the mini pitch and the picker
+        Assert.False(pad.Vm.IsMiniPitchOpen);
+        Assert.False(pad.Vm.IsOutcomePickerOpen);
+        Assert.False(pad.Vm.HasPendingWork);
+        await pad.Vm.FlushPendingWritesAsync();
+        Assert.Single(pad.Events());
+    });
+
+    [Fact]
+    public Task S1_1_a_disabled_or_inactive_window_does_not_allow_pad_input() => Sta.RunAsync(async () =>
+    {
+        var window = new System.Windows.Window { IsEnabled = false, ShowActivated = false, ShowInTaskbar = false, Left = -20000, Top = -20000, Width = 100, Height = 100 };
+        try
+        {
+            window.Show();
+            await Sta.DrainAsync();
+            Assert.False(GamepadInputService.WindowAllowsInput(window)); // disabled, whether or not it is active
+            window.IsEnabled = true;
+            if (!window.IsActive) Assert.False(GamepadInputService.WindowAllowsInput(window)); // not active
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public Task The_pad_losing_the_tag_page_does_not_pause_the_video_when_another_page_is_shown() => Sta.RunAsync(async () =>
+    {
+        using var pad = await PadRig.CreateAsync();
+        pad.Rig.Video.TogglePlay();
+        await Sta.DrainAsync();
+        Assert.True(pad.Rig.Player.IsPlaying);
+        pad.TagPageCurrent = false;
+        pad.Send(GamepadState.Disconnected);
+        await Sta.DrainAsync();
+        Assert.True(pad.Rig.Player.IsPlaying); // the video of another page is not ours to pause
+        Assert.True(pad.Vm.IsGamepadDisconnected); // but the bar waits for the person on the Tag page
+    });
+
+    [Fact]
+    public Task Ending_a_slow_motion_or_scrub_still_gets_through_while_a_key_is_being_captured() => Sta.RunAsync(async () =>
+    {
+        using var pad = await PadRig.CreateAsync();
+        var video = pad.Rig.Video;
+        pad.Send(GamepadState.Neutral with { LeftTrigger = 1.0 });
+        Assert.Equal(0.25, video.SelectedSpeed.Value);
+
+        pad.Vm.OpenKeyBindingsCommand.Execute(null);
+        var dialog = pad.Vm.KeyRebindDialog!;
+        dialog.SelectedCommand = dialog.Commands[0];
+        dialog.BeginCapture();
+        Assert.True(dialog.IsCapturingKey);
+
+        pad.Send(GamepadState.Neutral);
+        Assert.Equal(1.0, video.SelectedSpeed.Value); // the trigger was let go: speed back, not stuck at 0.25
+        await Task.CompletedTask;
     });
 
     // ---------- settings ----------

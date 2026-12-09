@@ -752,6 +752,7 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
         {
             // An error from before the close request was already shown in the status line; only failures from the writes made now are reported by the close dialog.
             _unreportedWriteError = null;
+            MarkShutdownStarted(); // from here the pad tags and opens nothing more
             if (IsOutcomePickerOpen) CommitOutcomePicker();
             if (IsMiniPitchOpen) CancelMiniPitchSilent();
 

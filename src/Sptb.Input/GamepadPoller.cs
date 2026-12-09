@@ -58,9 +58,16 @@ public sealed class GamepadPoller : IDisposable
     public void Drain(Action<GamepadSnapshot> consume)
     {
         ArgumentNullException.ThrowIfNull(consume);
-        while (_queue.TryDequeue(out var snapshot)) consume(snapshot);
-        Volatile.Write(ref _signalled, 0);
-        if (!_queue.IsEmpty) Notify(); // something arrived between the last dequeue and the re-arm
+        try
+        {
+            while (_queue.TryDequeue(out var snapshot)) consume(snapshot);
+        }
+        finally
+        {
+            // Re-arm even when consume threw, or no later reading would ever tell the UI thread again.
+            Volatile.Write(ref _signalled, 0);
+            if (!_queue.IsEmpty) Notify(); // something arrived between the last dequeue and the re-arm
+        }
     }
 
     /// <summary>Stops the polling thread.</summary>
@@ -103,11 +110,30 @@ public sealed class GamepadPoller : IDisposable
         }
     }
 
+    /// <summary>The state without what only noise changes: no packet number, sticks and triggers near rest read as 0, the rest rounded to 0.02 steps.</summary>
+    internal static GamepadState Settle(GamepadState state)
+    {
+        if (!state.IsConnected) return state;
+        return state with
+        {
+            PacketNumber = 0,
+            LeftTrigger = SettleAxis(state.LeftTrigger, 0.05),
+            RightTrigger = SettleAxis(state.RightTrigger, 0.05),
+            LeftX = SettleAxis(state.LeftX, 0.10),
+            LeftY = SettleAxis(state.LeftY, 0.10),
+            RightX = SettleAxis(state.RightX, 0.10),
+            RightY = SettleAxis(state.RightY, 0.10),
+        };
+    }
+
+    private static double SettleAxis(double value, double rest) => Math.Abs(value) < rest ? 0.0 : Math.Round(value / 0.02) * 0.02;
+
     private void Loop()
     {
         var token = _stop.Token;
         var graceTicks = Stopwatch.Frequency * DisconnectGraceMs / 1000;
         GamepadState? last = null;
+        GamepadState lastSettled = default;
         long lastQueuedTicks = 0;
         long missingSinceTicks = 0;
         var missing = false;
@@ -134,7 +160,9 @@ public sealed class GamepadPoller : IDisposable
                 missing = false;
             }
 
-            var changed = last is null || state != last.Value;
+            // "Changed" compares what matters: noise at rest (packet number, a stick wobbling inside the dead area) must not wake the UI thread 120 times a second.
+            var settled = Settle(state);
+            var changed = last is null || settled != lastSettled;
             var keepAlive = state.IsActive && (now - lastQueuedTicks) * 1000 / Stopwatch.Frequency >= KeepAliveMs && _queue.IsEmpty;
             if (changed || keepAlive)
             {
@@ -144,6 +172,7 @@ public sealed class GamepadPoller : IDisposable
             }
 
             last = state;
+            lastSettled = settled;
             next += _intervalTicks;
             if (next < now - (_intervalTicks * 4)) next = now; // fell far behind (sleep, debugger): do not rush to catch up
             while (Stopwatch.GetTimestamp() < next && !token.IsCancellationRequested) Thread.Sleep(1);

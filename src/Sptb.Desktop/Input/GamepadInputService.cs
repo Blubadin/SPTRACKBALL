@@ -36,6 +36,13 @@ public sealed class GamepadInputService : IDisposable
         _dispatcher = new PadDispatcher(tag.Registry, settings);
     }
 
+    /// <summary>Whether the window may receive pad input: it is the active window and not disabled (the window is disabled while it closes and saves, T32).</summary>
+    public static bool WindowAllowsInput(System.Windows.Window window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        return window.IsActive && window.IsEnabled;
+    }
+
     /// <summary>True while a controller is connected.</summary>
     public bool IsConnected => _dispatcher.IsConnected;
 
@@ -66,14 +73,15 @@ public sealed class GamepadInputService : IDisposable
     internal void Process(GamepadSnapshot snapshot)
     {
         if (_disposed) return;
-        var context = new PadContext(_isTagPageCurrent() ? _tag.PadLayer : null, _isWindowActive(), _isTextEntryActive(), IsImeComposing: false);
+        var tagShown = _isTagPageCurrent();
+        var context = new PadContext(tagShown && !_tag.IsShutdownStarted ? _tag.PadLayer : null, _isWindowActive(), _isTextEntryActive(), IsImeComposing: false);
         var results = _dispatcher.Update(snapshot.State, snapshot.TimestampMs, snapshot.TimestampTicks, context);
         var connected = _dispatcher.IsConnected;
         if (connected && !_wasConnected) _tag.OnGamepadConnectionChanged(true);
         foreach (var result in results) _tag.HandlePadResult(result);
 
         // A lost pad is reported after its running commands were ended, so the video is paused for good.
-        if (!connected && _wasConnected) _tag.OnGamepadConnectionChanged(false);
+        if (!connected && _wasConnected) _tag.OnGamepadConnectionChanged(false, tagShown);
         _wasConnected = connected;
 
         if (_dispatcher.CurrentHold != _lastHold)

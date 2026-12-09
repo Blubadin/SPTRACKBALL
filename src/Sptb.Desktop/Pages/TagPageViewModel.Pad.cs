@@ -77,6 +77,11 @@ public sealed partial class TagPageViewModel
 
     internal CommandLayer PadLayer => CurrentLayer;
 
+    /// <summary>Gets whether the window started closing (the shutdown flush began): the pad then tags and opens nothing more.</summary>
+    internal bool IsShutdownStarted { get; private set; }
+
+    internal void MarkShutdownStarted() => IsShutdownStarted = true;
+
     /// <summary>Raised when the pad asks to move the focus inside a dialog (the view moves it).</summary>
     internal event Action<FocusNavigationDirection>? DialogMoveRequested;
 
@@ -85,8 +90,12 @@ public sealed partial class TagPageViewModel
     {
         var id = result.Command.Id;
 
-        // A key is being captured in the key dialog: only the pad's Cancel may close it, and the pad is never captured as a key.
-        if (KeyRebindDialog is { IsCapturingKey: true } && id != "dialog.cancel") return;
+        // The window is closing and saving: the pad must not tag or open anything now (only let go of what it was doing).
+        if (IsShutdownStarted && result.Kind != PadDispatchKind.Ended) return;
+
+        // A key is being captured in the key dialog: only the pad's Cancel may close it, and the pad is never captured as a key. Letting go still gets through, so a slow motion
+        // or scrub that was running does not stay stuck.
+        if (KeyRebindDialog is { IsCapturingKey: true } && id != "dialog.cancel" && result.Kind != PadDispatchKind.Ended) return;
 
         switch (result.Kind)
         {
@@ -111,7 +120,7 @@ public sealed partial class TagPageViewModel
     }
 
     /// <summary>The pad appeared or went away. A pad that was lost pauses the video and shows the bar; the draft (team, player) and the open picker are left alone.</summary>
-    internal void OnGamepadConnectionChanged(bool connected)
+    internal void OnGamepadConnectionChanged(bool connected, bool tagPageShown = true)
     {
         if (connected)
         {
@@ -127,7 +136,7 @@ public sealed partial class TagPageViewModel
 
         if (!_padEverConnected) return;
         EndPadAnalog(null);
-        _video.Pause();
+        if (tagPageShown) _video.Pause(); // the video of another page is not ours to stop
         IsGamepadDisconnected = true;
     }
 

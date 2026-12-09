@@ -13,10 +13,32 @@ public sealed class XInputGamepadSource : IGamepadSource
     private const int SlotCount = 4;
     private static readonly long ScanIntervalTicks = Stopwatch.Frequency;
 
+    /// <summary>After a read of the known pad fails, that slot is asked again at every read for this long before the slots are scanned (a one-off failure must not cost a scan interval).</summary>
+    public static readonly TimeSpan RetryWindow = TimeSpan.FromMilliseconds(250);
+
+    private readonly Func<int, GamepadState?> _readSlot;
+    private readonly Func<long> _clock;
     private int _slot = -1;
+    private int _lostSlot = -1;
+    private long _lostSinceTicks;
     private long _lastScanTicks;
     private bool _scannedOnce;
     private bool _unavailable;
+
+    /// <summary>Reads the Windows XInput library.</summary>
+    public XInputGamepadSource()
+        : this(ReadNative, Stopwatch.GetTimestamp)
+    {
+    }
+
+    /// <summary>Reads through <paramref name="readSlot"/> (null when the slot has no pad) with <paramref name="clock"/> in <see cref="Stopwatch"/> ticks; used by tests.</summary>
+    public XInputGamepadSource(Func<int, GamepadState?> readSlot, Func<long> clock)
+    {
+        ArgumentNullException.ThrowIfNull(readSlot);
+        ArgumentNullException.ThrowIfNull(clock);
+        _readSlot = readSlot;
+        _clock = clock;
+    }
 
     /// <inheritdoc/>
     public GamepadState Read()
@@ -24,25 +46,43 @@ public sealed class XInputGamepadSource : IGamepadSource
         if (_unavailable) return GamepadState.Disconnected;
         try
         {
+            var now = _clock();
             if (_slot >= 0)
             {
-                if (NativeMethods.XInputGetState((uint)_slot, out var raw) == ErrorSuccess) return Convert(raw);
+                if (_readSlot(_slot) is { } state) return state;
+                _lostSlot = _slot;
+                _lostSinceTicks = now;
                 _slot = -1;
-                _lastScanTicks = Stopwatch.GetTimestamp();
-                _scannedOnce = true;
                 return GamepadState.Disconnected;
             }
 
-            var now = Stopwatch.GetTimestamp();
+            if (_lostSlot >= 0)
+            {
+                if ((now - _lostSinceTicks) * 1000 < RetryWindow.TotalMilliseconds * Stopwatch.Frequency)
+                {
+                    if (_readSlot(_lostSlot) is { } back)
+                    {
+                        _slot = _lostSlot;
+                        _lostSlot = -1;
+                        return back;
+                    }
+
+                    return GamepadState.Disconnected;
+                }
+
+                _lostSlot = -1; // gone for good as far as retrying goes: look at every slot now
+                _scannedOnce = false;
+            }
+
             if (_scannedOnce && now - _lastScanTicks < ScanIntervalTicks) return GamepadState.Disconnected;
             _scannedOnce = true;
             _lastScanTicks = now;
             for (var slot = 0; slot < SlotCount; slot++)
             {
-                if (NativeMethods.XInputGetState((uint)slot, out var raw) == ErrorSuccess)
+                if (_readSlot(slot) is { } found)
                 {
                     _slot = slot;
-                    return Convert(raw);
+                    return found;
                 }
             }
         }
@@ -57,6 +97,9 @@ public sealed class XInputGamepadSource : IGamepadSource
 
         return GamepadState.Disconnected;
     }
+
+    private static GamepadState? ReadNative(int slot) =>
+        NativeMethods.XInputGetState((uint)slot, out var raw) == ErrorSuccess ? Convert(raw) : null;
 
     private static GamepadState Convert(in NativeMethods.XInputState raw) =>
         GamepadState.FromXInput(

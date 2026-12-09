@@ -350,7 +350,7 @@ public sealed class KeyMapRowViewModel(string keyText, string padText, string la
 /// Tag workspace ViewModel (T08): code panel templates, CommandRegistry + KeyDispatcher wiring, draft team/player (F-11),
 /// frame-exact event recording (PresentedFrame, VideoTagged), 3s Outcome Picker (spec §3), Missing list, Undo/Redo, and 3-way key rebinding.
 /// </summary>
-public sealed class TagPageViewModel : LocalizedObject, IDisposable
+public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
 {
     private static readonly TimeSpan DefaultOutcomeTimeout = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan HighlightDuration = TimeSpan.FromMilliseconds(180);
@@ -1681,6 +1681,7 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
         OnPropertyChanged(nameof(HasMultiplePages));
         OnPropertyChanged(nameof(PageIndicatorText));
         NextPageCommand.RaiseCanExecuteChanged();
+        if (IsKeyMapOverlayOpen) RebuildKeyMapRows(); // the pad map names the buttons of this page
     }
 
     private void RebuildTeamOptions(Match? match, Team? home, Team? away)
@@ -1774,6 +1775,8 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
             var label = Loc.Instance.Language == AppLanguage.Thai ? def.NameTh : def.NameEn;
             KeyMapRows.Add(new KeyMapRowViewModel(keys, def.Pad?.Label ?? "-", label));
         }
+
+        RebuildPadMap();
     }
 
     private void ClearPendingDurationVisual()

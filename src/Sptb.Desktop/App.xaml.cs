@@ -46,8 +46,10 @@ public partial class App : Application
         var project = CreateProject(videoPicker, player is FfmpegVideoPlayer);
         var import = new ImportPageViewModel(player, videoPicker, video, simulated, player is FfmpegVideoPlayer ? ProbeMediaLibrary : null, project);
         var shell = new ShellViewModel(video, import, theme, simulated, new KeyBindingsStore(KeyBindingsStore.DefaultPath));
+        GamepadInputService? gamepad = null;
         Exit += (_, _) =>
         {
+            gamepad?.Dispose(); // the polling thread stops before the pages it feeds go away
             // T32 (S2-6): the pages (shell, Import) are closed first, then the project (its lock is released), then the video and the player (they stop playback and free the
             // decoder and its frame cache). The window has already saved what Tag still held (MainWindow.OnClosing) before it let the app get here.
             shell.Dispose();
@@ -56,8 +58,18 @@ public partial class App : Application
             video.Dispose();
             player.Dispose();
         };
-        MainWindow = new MainWindow { DataContext = shell };
-        MainWindow.Show();
+        var window = new MainWindow { DataContext = shell };
+        MainWindow = window;
+        window.Show();
+
+        // T09: the Xbox / XInput pad. Thresholds come from pad.json (defaults when it is missing or wrong). A machine without a pad or without XInput just has no pad.
+        gamepad = new GamepadInputService(
+            shell.TagPage,
+            () => ReferenceEquals(shell.CurrentPage, shell.TagPage),
+            () => window.IsActive,
+            () => WpfKeyMapper.IsTextEntryElement(System.Windows.Input.Keyboard.FocusedElement),
+            new PadSettingsStore(PadSettingsStore.DefaultPath).Load());
+        gamepad.StartPolling(new Sptb.Input.XInputGamepadSource(), Dispatcher);
     }
 
     /// <summary>

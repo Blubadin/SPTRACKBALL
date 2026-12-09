@@ -711,6 +711,27 @@
   <data name="Tag_KeyMap_Close" xml:space="preserve">
     <value>ปิด</value>
   </data>
+  <data name="Tag_PadMap_Title" xml:space="preserve">
+    <value>ผังปุ่มจอย</value>
+  </data>
+  <data name="Tag_PadMap_Group_None" xml:space="preserve">
+    <value>ปุ่มหน้า</value>
+  </data>
+  <data name="Tag_PadMap_Group_LB" xml:space="preserve">
+    <value>กด LB ค้าง</value>
+  </data>
+  <data name="Tag_PadMap_Group_View" xml:space="preserve">
+    <value>กด View ค้าง</value>
+  </data>
+  <data name="Tag_PadMap_Group_Menu" xml:space="preserve">
+    <value>กด Menu ค้าง</value>
+  </data>
+  <data name="Tag_Pad_Disconnected" xml:space="preserve">
+    <value>จอยหลุด วิดีโอถูกหยุดไว้ และทีมกับผู้เล่นที่เลือกไว้ยังอยู่ ให้เสียบจอยใหม่เพื่อทำต่อ</value>
+  </data>
+  <data name="Tag_Pad_Reconnected" xml:space="preserve">
+    <value>จอยเชื่อมต่อแล้ว ให้ปล่อยปุ่มทั้งหมดก่อน แล้วค่อยกดใหม่</value>
+  </data>
   <data name="Tag_Rebind_Title" xml:space="preserve">
     <value>ตั้งค่าคีย์ลัด</value>
   </data>

@@ -27,6 +27,8 @@ public partial class TagPage : UserControl
             if (DataContext is TagPageViewModel vm)
             {
                 vm.AttachFrameSource(() => VideoSurfaceControl.PresentedFrame);
+                vm.DialogMoveRequested -= OnDialogMoveRequested;
+                vm.DialogMoveRequested += OnDialogMoveRequested;
                 _ = vm.ActivateAsync();
             }
         };
@@ -35,6 +37,7 @@ public partial class TagPage : UserControl
             if (DataContext is TagPageViewModel vm)
             {
                 vm.AttachFrameSource(null);
+                vm.DialogMoveRequested -= OnDialogMoveRequested;
             }
 
             _hoverTimer.Stop();
@@ -44,6 +47,13 @@ public partial class TagPage : UserControl
 
     /// <summary>Gets the frame index currently painted on <see cref="VideoSurfaceControl"/>.</summary>
     public long PresentedFrame => VideoSurfaceControl.PresentedFrame;
+
+    /// <summary>The gamepad (T09) asked to move inside an open dialog: the keyboard focus moves one control that way.</summary>
+    private void OnDialogMoveRequested(FocusNavigationDirection direction)
+    {
+        var from = Keyboard.FocusedElement as UIElement ?? this;
+        from.MoveFocus(new TraversalRequest(direction));
+    }
 
     private void OnCodeButtonMouseEnter(object sender, MouseEventArgs e)
     {

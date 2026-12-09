@@ -391,6 +391,10 @@ public static partial class AutomationIds
     public const string TagKeyMapClose = "Tag.KeyMapClose";
     /// <summary>Tag: key map list.</summary>
     public const string TagKeyMapList = "Tag.KeyMapList";
+    /// <summary>Tag: warning bar shown when the gamepad is lost.</summary>
+    public const string TagPadBanner = "Tag.PadBanner";
+    /// <summary>Tag: on-screen gamepad map (group headings and face buttons).</summary>
+    public const string TagPadMapList = "Tag.PadMapList";
     /// <summary>Tag: key rebind dialog command list.</summary>
     public const string TagRebindList = "Tag.RebindList";
     /// <summary>Tag: key rebind dialog change key button.</summary>

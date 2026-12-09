@@ -641,6 +641,13 @@ public static class Strings
     public const string TagRecentHeader = "Tag_Recent_Header";
     public const string TagKeyMapTitle = "Tag_KeyMap_Title";
     public const string TagKeyMapClose = "Tag_KeyMap_Close";
+    public const string TagPadMapTitle = "Tag_PadMap_Title";
+    public const string TagPadGroupNone = "Tag_PadMap_Group_None";
+    public const string TagPadGroupLeftBumper = "Tag_PadMap_Group_LB";
+    public const string TagPadGroupView = "Tag_PadMap_Group_View";
+    public const string TagPadGroupMenu = "Tag_PadMap_Group_Menu";
+    public const string TagPadDisconnected = "Tag_Pad_Disconnected";
+    public const string TagPadReconnected = "Tag_Pad_Reconnected";
     public const string TagRebindTitle = "Tag_Rebind_Title";
     public const string TagRebindChange = "Tag_Rebind_Change";
     public const string TagRebindReset = "Tag_Rebind_Reset";

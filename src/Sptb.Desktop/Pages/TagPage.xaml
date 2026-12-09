@@ -95,13 +95,21 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Row 2: Status / Warning banner -->
-                <Border Grid.Row="2" Background="{DynamicResource Status.Info.Surface}" BorderBrush="{DynamicResource Status.Info}" BorderThickness="1"
-                        CornerRadius="{DynamicResource Radius.Control}" Padding="8,6" Margin="0,0,0,8"
-                        Visibility="{Binding HasStatusText, Converter={StaticResource TagBoolToVis}}">
-                    <TextBlock AutomationProperties.AutomationId="Tag.Status" Text="{Binding StatusText}" Style="{StaticResource TextStyle.Body}"
-                               FontSize="{DynamicResource Font.Size.Dense}"/>
-                </Border>
+                <!-- Row 2: Status / Warning banner, and the lost-gamepad bar (T09) -->
+                <StackPanel Grid.Row="2">
+                    <Border Background="{DynamicResource Status.Info.Surface}" BorderBrush="{DynamicResource Status.Info}" BorderThickness="1"
+                            CornerRadius="{DynamicResource Radius.Control}" Padding="8,6" Margin="0,0,0,8"
+                            Visibility="{Binding HasStatusText, Converter={StaticResource TagBoolToVis}}">
+                        <TextBlock AutomationProperties.AutomationId="Tag.Status" Text="{Binding StatusText}" Style="{StaticResource TextStyle.Body}"
+                                   FontSize="{DynamicResource Font.Size.Dense}"/>
+                    </Border>
+                    <Border Background="{DynamicResource Status.Warning.Surface}" BorderBrush="{DynamicResource Status.Warning}" BorderThickness="1"
+                            CornerRadius="{DynamicResource Radius.Control}" Padding="8,6" Margin="0,0,0,8"
+                            Visibility="{Binding IsGamepadDisconnected, Converter={StaticResource TagBoolToVis}}">
+                        <TextBlock AutomationProperties.AutomationId="Tag.PadBanner" Text="{Binding GamepadBannerText}" Style="{StaticResource TextStyle.Body}"
+                                   FontSize="{DynamicResource Font.Size.Dense}" TextWrapping="Wrap"/>
+                    </Border>
+                </StackPanel>
 
                 <!-- Row 3: Code panel buttons (up to 20 per page) -->
                 <ItemsControl Grid.Row="3" AutomationProperties.AutomationId="Tag.ButtonGrid" ItemsSource="{Binding VisibleButtons}"
@@ -285,6 +293,7 @@
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
                 <DockPanel Grid.Row="0" Margin="0,0,0,10">
@@ -292,7 +301,49 @@
                     <Button AutomationProperties.AutomationId="Tag.KeyMapClose" Content="{loc:Tr Tag_KeyMap_Close}"
                             Command="{Binding ToggleKeyMapOverlayCommand}" DockPanel.Dock="Right" HorizontalAlignment="Right"/>
                 </DockPanel>
-                <ItemsControl Grid.Row="1" AutomationProperties.AutomationId="Tag.KeyMapList" ItemsSource="{Binding KeyMapRows}" Focusable="False">
+                <!-- T09 gamepad map: the five face buttons in each hold group; the group the held LB / View / Menu selects is highlighted at once. -->
+                <StackPanel Grid.Row="1" Margin="0,0,0,10">
+                    <TextBlock Text="{loc:Tr Tag_PadMap_Title}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,4"/>
+                    <ItemsControl AutomationProperties.AutomationId="Tag.PadMapList" ItemsSource="{Binding PadMapCells}" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="4"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Margin="2" Padding="6,3" BorderThickness="1" BorderBrush="{DynamicResource Border.Subtle}" CornerRadius="{DynamicResource Radius.Control}">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource Accent.Subtle}"/>
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource Accent.Default}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding ControlText}" FontFamily="{DynamicResource Font.Family.Mono}" FontSize="{DynamicResource Font.Size.Caption}"
+                                                   Foreground="{DynamicResource Text.Secondary}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding EventText}" FontSize="{DynamicResource Font.Size.Dense}" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsHeader}" Value="True">
+                                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+                <ItemsControl Grid.Row="2" AutomationProperties.AutomationId="Tag.KeyMapList" ItemsSource="{Binding KeyMapRows}" Focusable="False">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <UniformGrid Columns="2"/>

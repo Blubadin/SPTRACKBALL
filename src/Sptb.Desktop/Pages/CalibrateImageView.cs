@@ -1,0 +1,282 @@
+using System.ComponentModel;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
+using Sptb.Domain;
+
+namespace Sptb.Desktop.Pages;
+
+/// <summary>
+/// The picture area of the Calibrate page (DataContext: <see cref="CalibratePageViewModel"/>): the presented frame at the zoom and pan of the page, the pitch lines reprojected over it, and a numbered marker for every pair.
+/// Left click = take a picture point (or grab a marker and drag it); wheel = zoom about the pointer; right or middle button drag = pan; Escape = forget the waiting point.
+/// Picture pixels and control units are converted only by <see cref="CalibrateViewMapper"/>.
+/// </summary>
+public sealed class CalibrateImageView : FrameworkElement
+{
+    private const double HitRadius = 11;
+    private const double MarkerRadius = 7;
+    private CalibratePageViewModel? _vm;
+    private int _dragPair = -1;
+    private bool _panning;
+    private Point _panFrom;
+
+    /// <summary>Creates the view.</summary>
+    public CalibrateImageView()
+    {
+        Focusable = true;
+        ClipToBounds = true;
+        DataContextChanged += (_, e) => Attach(e.NewValue as CalibratePageViewModel);
+        Unloaded += (_, _) => Attach(null);
+        Loaded += (_, _) => Attach(DataContext as CalibratePageViewModel);
+        SizeChanged += (_, _) => InvalidateVisual();
+    }
+
+    /// <summary>Gets the mapper for the current size of the control.</summary>
+    public CalibrateViewMapper Mapper => _vm?.MapperFor(ActualWidth, ActualHeight) ?? new CalibrateViewMapper(0, 0, ActualWidth, ActualHeight);
+
+    private void Attach(CalibratePageViewModel? vm)
+    {
+        if (ReferenceEquals(vm, _vm))
+        {
+            return;
+        }
+
+        if (_vm is not null)
+        {
+            _vm.PropertyChanged -= OnChanged;
+            _vm.Video.PropertyChanged -= OnChanged;
+            _vm.ZoomRequested -= OnZoomRequested;
+        }
+
+        _vm = vm;
+        if (_vm is not null)
+        {
+            _vm.PropertyChanged += OnChanged;
+            _vm.Video.PropertyChanged += OnChanged;
+            _vm.ZoomRequested += OnZoomRequested;
+        }
+
+        InvalidateVisual();
+    }
+
+    private void OnChanged(object? sender, PropertyChangedEventArgs e) => InvalidateVisual();
+
+    private void OnZoomRequested(object? sender, double factor)
+    {
+        if (_vm is null)
+        {
+            return;
+        }
+
+        _vm.SetView(Mapper.ZoomedAt(ActualWidth / 2, ActualHeight / 2, factor));
+        InvalidateVisual();
+    }
+
+    private Brush Res(string key, Brush fallback) => TryFindResource(key) as Brush ?? fallback;
+
+    /// <inheritdoc/>
+    protected override void OnRender(DrawingContext drawingContext)
+    {
+        ArgumentNullException.ThrowIfNull(drawingContext);
+        var bounds = new Rect(0, 0, ActualWidth, ActualHeight);
+        drawingContext.DrawRectangle(Res("Surface.Video", Brushes.Black), null, bounds);
+        if (_vm is null || _vm.SourceSize.Width <= 0)
+        {
+            return;
+        }
+
+        var mapper = Mapper;
+        if (mapper.Scale <= 0)
+        {
+            return;
+        }
+
+        var (w, h) = _vm.SourceSize;
+        var (x0, y0) = mapper.SourceToControl(0, 0);
+        if (_vm.Video.Frame is { } frame)
+        {
+            drawingContext.DrawImage(frame, new Rect(x0, y0, w * mapper.Scale, h * mapper.Scale));
+        }
+
+        var lineBrush = Res("Overlay.TeamA", Brushes.Orange);
+        var linePen = new Pen(lineBrush, 2);
+        linePen.Freeze();
+        foreach (var polyline in _vm.OverlayPolylines)
+        {
+            if (polyline.Count < 2)
+            {
+                continue;
+            }
+
+            var figure = new StreamGeometry();
+            using (var ctx = figure.Open())
+            {
+                var first = mapper.SourceToControl(polyline[0].X, polyline[0].Y);
+                ctx.BeginFigure(new Point(first.X, first.Y), false, false);
+                for (var i = 1; i < polyline.Count; i++)
+                {
+                    var p = mapper.SourceToControl(polyline[i].X, polyline[i].Y);
+                    ctx.LineTo(new Point(p.X, p.Y), true, false);
+                }
+            }
+
+            figure.Freeze();
+            drawingContext.DrawGeometry(null, linePen, figure);
+        }
+
+        var usedBrush = Res("Overlay.TeamB", Brushes.DeepSkyBlue);
+        var checkBrush = Res("Overlay.Unknown", Brushes.LightGray);
+        var textBrush = Res("Text.OnVideo", Brushes.White);
+        var typeface = new Typeface("Segoe UI");
+        var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        var states = _vm.PairStates;
+        for (var i = 0; i < states.Count; i++)
+        {
+            var c = mapper.SourceToControl(states[i].Image.X, states[i].Image.Y);
+            var centre = new Point(c.X, c.Y);
+            var fill = states[i].IsCheck ? checkBrush : usedBrush;
+            drawingContext.DrawEllipse(null, new Pen(Brushes.Black, 3), centre, MarkerRadius, MarkerRadius);
+            drawingContext.DrawEllipse(null, new Pen(fill, 1.8), centre, MarkerRadius, MarkerRadius);
+            var label = new FormattedText((i + 1).ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, 13, textBrush, dpi);
+            drawingContext.DrawText(label, new Point(centre.X + MarkerRadius + 2, centre.Y - (label.Height / 2)));
+        }
+
+        if (_vm.PendingPoint is { } pending)
+        {
+            var c = mapper.SourceToControl(pending.X, pending.Y);
+            var pen = new Pen(textBrush, 2);
+            drawingContext.DrawLine(pen, new Point(c.X - 10, c.Y), new Point(c.X + 10, c.Y));
+            drawingContext.DrawLine(pen, new Point(c.X, c.Y - 10), new Point(c.X, c.Y + 10));
+        }
+    }
+
+    private int HitPair(Point at)
+    {
+        if (_vm is null)
+        {
+            return -1;
+        }
+
+        var mapper = Mapper;
+        var best = -1;
+        var bestDistance = HitRadius;
+        for (var i = 0; i < _vm.PairStates.Count; i++)
+        {
+            var c = mapper.SourceToControl(_vm.PairStates[i].Image.X, _vm.PairStates[i].Image.Y);
+            var d = double.Hypot(c.X - at.X, c.Y - at.Y);
+            if (d <= bestDistance)
+            {
+                best = i;
+                bestDistance = d;
+            }
+        }
+
+        return best;
+    }
+
+    private ImagePoint? ToSource(Point at) => Mapper.ControlToSource(at.X, at.Y) is { } s ? new ImagePoint(s.X, s.Y) : null;
+
+    /// <inheritdoc/>
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        base.OnMouseLeftButtonDown(e);
+        Focus();
+        var at = e.GetPosition(this);
+        var hit = HitPair(at);
+        if (hit >= 0 && _vm is not null)
+        {
+            _dragPair = hit;
+            _vm.BeginDrag(hit);
+            CaptureMouse();
+        }
+        else if (ToSource(at) is { } point)
+        {
+            _vm?.BeginPoint(point);
+        }
+
+        e.Handled = true;
+    }
+
+    /// <inheritdoc/>
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        base.OnMouseMove(e);
+        var at = e.GetPosition(this);
+        if (_dragPair >= 0 && _vm is not null && ToSource(at) is { } point)
+        {
+            var (w, h) = _vm.SourceSize;
+            _vm.MovePair(_dragPair, new ImagePoint(Math.Clamp(point.X, 0, w), Math.Clamp(point.Y, 0, h)), remember: false);
+        }
+        else if (_panning && _vm is not null)
+        {
+            _vm.SetView(Mapper.PannedBy(at.X - _panFrom.X, at.Y - _panFrom.Y));
+            _panFrom = at;
+            InvalidateVisual();
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonUp(e);
+        _dragPair = -1;
+        ReleaseMouseCapture();
+    }
+
+    /// <inheritdoc/>
+    protected override void OnMouseDown(MouseButtonEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        base.OnMouseDown(e);
+        if (e.ChangedButton is MouseButton.Right or MouseButton.Middle)
+        {
+            _panning = true;
+            _panFrom = e.GetPosition(this);
+            CaptureMouse();
+            e.Handled = true;
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnMouseUp(MouseButtonEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        base.OnMouseUp(e);
+        if (e.ChangedButton is MouseButton.Right or MouseButton.Middle)
+        {
+            _panning = false;
+            ReleaseMouseCapture();
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnMouseWheel(MouseWheelEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        base.OnMouseWheel(e);
+        if (_vm is null)
+        {
+            return;
+        }
+
+        var at = e.GetPosition(this);
+        _vm.SetView(Mapper.ZoomedAt(at.X, at.Y, e.Delta > 0 ? 1.25 : 0.8));
+        InvalidateVisual();
+        e.Handled = true;
+    }
+
+    /// <inheritdoc/>
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        base.OnKeyDown(e);
+        if (e.Key == Key.Escape && _vm is not null)
+        {
+            _vm.CancelPending();
+            e.Handled = true;
+        }
+    }
+}

@@ -556,7 +556,7 @@ public sealed partial class ProjectStore
             ["valid_end"] = calibration.ValidSpan.End,
             ["g1_side"] = Sql.Value(calibration.G1Side),
             ["g1_side_unk"] = Sql.Unk(calibration.G1Side),
-            ["pairs_json"] = Json(calibration.Pairs.Select(p => new[] { p.Image.X, p.Image.Y, p.Pitch.X, p.Pitch.Y }).ToArray()),
+            ["pairs_json"] = Json(calibration.Pairs.Select(p => p.IsCheck ? new[] { p.Image.X, p.Image.Y, p.Pitch.X, p.Pitch.Y, 1.0 } : new[] { p.Image.X, p.Image.Y, p.Pitch.X, p.Pitch.Y }).ToArray()),
             ["homography_json"] = Json(calibration.Homography),
             ["reproj_px"] = Sql.Value(calibration.ReprojectionErrorPx),
             ["reproj_px_unk"] = Sql.Unk(calibration.ReprojectionErrorPx),
@@ -565,6 +565,21 @@ public sealed partial class ProjectStore
             ["is_valid"] = calibration.IsValid ? 1L : 0L,
             ["confirmed_by"] = Sql.Value(calibration.ConfirmedBy),
             ["confirmed_by_unk"] = Sql.Unk(calibration.ConfirmedBy),
+        });
+    }
+
+    /// <summary>Deletes a calibration. Throws <see cref="StorageErrorCodes.NotFound"/> if absent.</summary>
+    public void DeleteCalibration(Guid calibrationId, string actor)
+    {
+        RequireActor(actor);
+        _db.Write((c, t) =>
+        {
+            var id = Sql.Id(calibrationId);
+            var before = Snapshot(c, t, "calibrations", "id", id);
+            if (before is null) throw new StorageException(StorageErrorCodes.NotFound, "No calibration with that id.");
+            Sql.Exec(c, t, "delete from calibrations where id = $p0", id);
+            Audit(c, t, actor, "DeleteCalibration", Guid.NewGuid(), null, id, before, null);
+            return 0;
         });
     }
 
@@ -577,7 +592,7 @@ public sealed partial class ProjectStore
             ValidSpan = new FrameSpan(r.Long("valid_start"), r.Long("valid_end")),
             G1Side = r.Known("g1_side", r.Enum<ImageSide>),
             Pairs = (JsonSerializer.Deserialize<double[][]>(r.Str("pairs_json")) ?? [])
-                .Select(p => new CalibrationPair(new ImagePoint(p[0], p[1]), new PitchPoint(p[2], p[3]))).ToList(),
+                .Select(p => new CalibrationPair(new ImagePoint(p[0], p[1]), new PitchPoint(p[2], p[3]), p.Length > 4 && p[4] != 0)).ToList(),
             Homography = JsonSerializer.Deserialize<double[]>(r.Str("homography_json")) ?? [],
             ReprojectionErrorPx = r.Known("reproj_px", r.Dbl),
             CheckErrorM = r.Known("check_m", r.Dbl),

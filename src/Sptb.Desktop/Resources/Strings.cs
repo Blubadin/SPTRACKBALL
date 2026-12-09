@@ -183,8 +183,290 @@ public static class Strings
     /// <summary>Key of "Variable (VFR): times show as UNKNOWN".</summary>
     public const string ImportValueVfr = "Import_Value_Vfr";
 
-    /// <summary>Key of "Task T16 fills this page: click at least 4 known points on the pitch, check the error and see the 2D mini-map.".</summary>
-    public const string PageCalibrateBody = "Page_Calibrate_Body";
+    /// <summary>Key of "Calibrate".</summary>
+    public const string CalibrateTitle = "Calibrate_Title";
+
+    /// <summary>Key of "Open or create a project first (Import page).".</summary>
+    public const string CalibrateNoProject = "Calibrate_NoProject";
+
+    /// <summary>Key of "Open a video first (Import page).".</summary>
+    public const string CalibrateNoVideo = "Calibrate_NoVideo";
+
+    /// <summary>Key of "1) Click a pitch-line point in the picture. 2) Click the same point on the diagram or pick it in the list. Use at least 4 points; mark extra ones as check points to measure the error.".</summary>
+    public const string CalibrateHint = "Calibrate_Hint";
+
+    /// <summary>Key of "Pitch size".</summary>
+    public const string CalibrateSectionSize = "Calibrate_Section_Size";
+
+    /// <summary>Key of "Length (m)".</summary>
+    public const string CalibrateLabelLength = "Calibrate_Label_Length";
+
+    /// <summary>Key of "Width (m)".</summary>
+    public const string CalibrateLabelWidth = "Calibrate_Label_Width";
+
+    /// <summary>Key of "Confirm size".</summary>
+    public const string CalibrateConfirmSize = "Calibrate_ConfirmSize";
+
+    /// <summary>Key of "{0} × {1} m is only a proposal (UNKNOWN until you confirm it).".</summary>
+    public const string CalibrateSizeProposed = "Calibrate_SizeProposed";
+
+    /// <summary>Key of "Confirmed: {0} × {1} m.".</summary>
+    public const string CalibrateSizeConfirmed = "Calibrate_SizeConfirmed";
+
+    /// <summary>Key of "{0} × {1} m is not confirmed yet (the match keeps its old size).".</summary>
+    public const string CalibrateSizeEdited = "Calibrate_SizeEdited";
+
+    /// <summary>Key of "The pitch size cannot be used (length 40 to 200 m, width 41 to 200 m).".</summary>
+    public const string CalibrateSizeBad = "Calibrate_SizeBad";
+
+    /// <summary>Key of "Pitch size saved to the match.".</summary>
+    public const string CalibrateSizeSaved = "Calibrate_SizeSaved";
+
+    /// <summary>Key of "Where is goal G1 in the picture?".</summary>
+    public const string CalibrateSectionG1 = "Calibrate_Section_G1";
+
+    /// <summary>Key of "G1 on the left".</summary>
+    public const string CalibrateG1Left = "Calibrate_G1Left";
+
+    /// <summary>Key of "G1 on the right".</summary>
+    public const string CalibrateG1Right = "Calibrate_G1Right";
+
+    /// <summary>Key of "Diagram: G1 on the left, T1 at the top.".</summary>
+    public const string CalibrateDiagramLeft = "Calibrate_DiagramLeft";
+
+    /// <summary>Key of "Diagram turned 180°: G1 on the right, T1 at the bottom.".</summary>
+    public const string CalibrateDiagramRight = "Calibrate_DiagramRight";
+
+    /// <summary>Key of "Choose the side of G1: it is UNKNOWN now.".</summary>
+    public const string CalibrateDiagramNoSide = "Calibrate_DiagramNoSide";
+
+    /// <summary>Key of "Points".</summary>
+    public const string CalibrateSectionPoints = "Calibrate_Section_Points";
+
+    /// <summary>Key of "Click a point in the picture.".</summary>
+    public const string CalibratePendingNone = "Calibrate_PendingNone";
+
+    /// <summary>Key of "Point ({0}, {1}) is waiting: click its place on the diagram or pick it in the list.".</summary>
+    public const string CalibratePendingSet = "Calibrate_PendingSet";
+
+    /// <summary>Key of "Cancel point".</summary>
+    public const string CalibrateCancelPending = "Calibrate_CancelPending";
+
+    /// <summary>Key of "Pitch points".</summary>
+    public const string CalibrateLandmarks = "Calibrate_Landmarks";
+
+    /// <summary>Key of "Pairs".</summary>
+    public const string CalibratePairs = "Calibrate_Pairs";
+
+    /// <summary>Key of "No pairs yet.".</summary>
+    public const string CalibratePairsEmpty = "Calibrate_PairsEmpty";
+
+    /// <summary>Key of "{0}. {1} at ({2}, {3})".</summary>
+    public const string CalibratePairRow = "Calibrate_PairRow";
+
+    /// <summary>Key of "Check point".</summary>
+    public const string CalibratePairCheck = "Calibrate_PairCheck";
+
+    /// <summary>Key of "Remove".</summary>
+    public const string CalibratePairRemove = "Calibrate_PairRemove";
+
+    /// <summary>Key of "Undo".</summary>
+    public const string CalibrateUndo = "Calibrate_Undo";
+
+    /// <summary>Key of "Redo".</summary>
+    public const string CalibrateRedo = "Calibrate_Redo";
+
+    /// <summary>Key of "Result".</summary>
+    public const string CalibrateSectionResult = "Calibrate_Section_Result";
+
+    /// <summary>Key of "Reprojection error: {0} px".</summary>
+    public const string CalibrateReprojPx = "Calibrate_ReprojPx";
+
+    /// <summary>Key of "Reprojection error: not applicable with exactly 4 pairs.".</summary>
+    public const string CalibrateReprojNa = "Calibrate_ReprojNa";
+
+    /// <summary>Key of "Reprojection error: not computed.".</summary>
+    public const string CalibrateReprojNone = "Calibrate_ReprojNone";
+
+    /// <summary>Key of "Check error: {0} m over {1} check points".</summary>
+    public const string CalibrateCheckM = "Calibrate_CheckM";
+
+    /// <summary>Key of "Check error: no check points (UNKNOWN).".</summary>
+    public const string CalibrateCheckNone = "Calibrate_CheckNone";
+
+    /// <summary>Key of "Check error: not computed.".</summary>
+    public const string CalibrateCheckNotComputed = "Calibrate_CheckNotComputed";
+
+    /// <summary>Key of "Add at least 4 pairs.".</summary>
+    public const string CalibrateStatusEmpty = "Calibrate_StatusEmpty";
+
+    /// <summary>Key of "Calibration is valid.".</summary>
+    public const string CalibrateStatusValid = "Calibrate_StatusValid";
+
+    /// <summary>Key of "Calibration is NOT valid:".</summary>
+    public const string CalibrateStatusInvalid = "Calibrate_StatusInvalid";
+
+    /// <summary>Key of "Fewer than 4 used points (check points do not count).".</summary>
+    public const string CalibrateIssueTooFew = "Calibrate_Issue_TooFew";
+
+    /// <summary>Key of "The used points are on one line or too close together.".</summary>
+    public const string CalibrateIssueDegenerate = "Calibrate_Issue_Degenerate";
+
+    /// <summary>Key of "The points give a flat (singular) mapping.".</summary>
+    public const string CalibrateIssueSingular = "Calibrate_Issue_Singular";
+
+    /// <summary>Key of "A point would be behind the camera.".</summary>
+    public const string CalibrateIssueBehind = "Calibrate_Issue_Behind";
+
+    /// <summary>Key of "A coordinate is not a number.".</summary>
+    public const string CalibrateIssueNotNumber = "Calibrate_Issue_NotNumber";
+
+    /// <summary>Key of "The picture size is UNKNOWN.".</summary>
+    public const string CalibrateIssueImageSize = "Calibrate_Issue_ImageSize";
+
+    /// <summary>Key of "The side of G1 is UNKNOWN: choose it.".</summary>
+    public const string CalibrateIssueG1 = "Calibrate_Issue_G1";
+
+    /// <summary>Key of "The pitch size is UNKNOWN: confirm it.".</summary>
+    public const string CalibrateIssuePitchSize = "Calibrate_Issue_PitchSize";
+
+    /// <summary>Key of "A pair is not on a pitch point of this pitch size.".</summary>
+    public const string CalibrateIssueNotOnModel = "Calibrate_Issue_NotOnModel";
+
+    /// <summary>Key of "The reprojection error is too large (over 0.5% of the picture diagonal).".</summary>
+    public const string CalibrateIssueReproj = "Calibrate_Issue_Reproj";
+
+    /// <summary>Key of "The check error is too large (over 1.0 m).".</summary>
+    public const string CalibrateIssueCheck = "Calibrate_Issue_Check";
+
+    /// <summary>Key of "{0} saved pair(s) did not fit this pitch size and were left out.".</summary>
+    public const string CalibrateDroppedPairs = "Calibrate_DroppedPairs";
+
+    /// <summary>Key of "Frames this calibration is valid for".</summary>
+    public const string CalibrateSectionSpan = "Calibrate_Section_Span";
+
+    /// <summary>Key of "First frame".</summary>
+    public const string CalibrateLabelSpanStart = "Calibrate_Label_SpanStart";
+
+    /// <summary>Key of "Last frame".</summary>
+    public const string CalibrateLabelSpanEnd = "Calibrate_Label_SpanEnd";
+
+    /// <summary>Key of "Use current frame".</summary>
+    public const string CalibrateUseCurrent = "Calibrate_UseCurrent";
+
+    /// <summary>Key of "Whole video".</summary>
+    public const string CalibrateSpanWhole = "Calibrate_SpanWhole";
+
+    /// <summary>Key of "Use whole numbers: first frame at most the last, between 0 and {0}.".</summary>
+    public const string CalibrateSpanBad = "Calibrate_SpanBad";
+
+    /// <summary>Key of "Frames {0} to {1} already belong to another calibration of this video: change the range or delete that one.".</summary>
+    public const string CalibrateSpanOverlap = "Calibrate_SpanOverlap";
+
+    /// <summary>Key of "Save calibration".</summary>
+    public const string CalibrateSave = "Calibrate_Save";
+
+    /// <summary>Key of "New calibration".</summary>
+    public const string CalibrateNew = "Calibrate_New";
+
+    /// <summary>Key of "Editing: a new calibration".</summary>
+    public const string CalibrateModeNew = "Calibrate_ModeNew";
+
+    /// <summary>Key of "Editing: a saved calibration".</summary>
+    public const string CalibrateModeEdit = "Calibrate_ModeEdit";
+
+    /// <summary>Key of "Saved ({0}).".</summary>
+    public const string CalibrateSaved = "Calibrate_Saved";
+
+    /// <summary>Key of "Could not save: {0}".</summary>
+    public const string CalibrateSaveFailed = "Calibrate_SaveFailed";
+
+    /// <summary>Key of "Deleted.".</summary>
+    public const string CalibrateDeleted = "Calibrate_Deleted";
+
+    /// <summary>Key of "Saved calibrations of this video".</summary>
+    public const string CalibrateSectionSaved = "Calibrate_Section_Saved";
+
+    /// <summary>Key of "Frames {0} to {1}, {2} pairs, {3}".</summary>
+    public const string CalibrateSavedRow = "Calibrate_SavedRow";
+
+    /// <summary>Key of "valid".</summary>
+    public const string CalibrateRowValid = "Calibrate_RowValid";
+
+    /// <summary>Key of "not valid".</summary>
+    public const string CalibrateRowInvalid = "Calibrate_RowInvalid";
+
+    /// <summary>Key of "None saved yet.".</summary>
+    public const string CalibrateSavedEmpty = "Calibrate_SavedEmpty";
+
+    /// <summary>Key of "Edit selected".</summary>
+    public const string CalibrateOpenSaved = "Calibrate_OpenSaved";
+
+    /// <summary>Key of "Delete selected".</summary>
+    public const string CalibrateDeleteSaved = "Calibrate_DeleteSaved";
+
+    /// <summary>Key of "Zoom in".</summary>
+    public const string CalibrateZoomIn = "Calibrate_ZoomIn";
+
+    /// <summary>Key of "Zoom out".</summary>
+    public const string CalibrateZoomOut = "Calibrate_ZoomOut";
+
+    /// <summary>Key of "Fit".</summary>
+    public const string CalibrateZoomFit = "Calibrate_ZoomFit";
+
+    /// <summary>Key of "Frame".</summary>
+    public const string CalibrateFrameSlider = "Calibrate_FrameSlider";
+
+    /// <summary>Key of "Corner".</summary>
+    public const string CalibrateKindCorner = "Calibrate_Kind_Corner";
+
+    /// <summary>Key of "Halfway line end".</summary>
+    public const string CalibrateKindHalfway = "Calibrate_Kind_Halfway";
+
+    /// <summary>Key of "Centre spot".</summary>
+    public const string CalibrateKindCentreSpot = "Calibrate_Kind_CentreSpot";
+
+    /// <summary>Key of "Penalty spot".</summary>
+    public const string CalibrateKindPenaltySpot = "Calibrate_Kind_PenaltySpot";
+
+    /// <summary>Key of "Penalty box, goal-line corner".</summary>
+    public const string CalibrateKindPenaltyGoalLine = "Calibrate_Kind_PenaltyGoalLine";
+
+    /// <summary>Key of "Penalty box, inner corner".</summary>
+    public const string CalibrateKindPenaltyInner = "Calibrate_Kind_PenaltyInner";
+
+    /// <summary>Key of "Goal area, goal-line corner".</summary>
+    public const string CalibrateKindGoalAreaGoalLine = "Calibrate_Kind_GoalAreaGoalLine";
+
+    /// <summary>Key of "Goal area, inner corner".</summary>
+    public const string CalibrateKindGoalAreaInner = "Calibrate_Kind_GoalAreaInner";
+
+    /// <summary>Key of "Centre circle on the halfway line".</summary>
+    public const string CalibrateKindCentreCircle = "Calibrate_Kind_CentreCircle";
+
+    /// <summary>Key of "goal {0}".</summary>
+    public const string CalibrateGoalName = "Calibrate_GoalName";
+
+    /// <summary>Key of "T1 = left of G1, facing G2".</summary>
+    public const string CalibrateSideT1 = "Calibrate_Side_T1";
+
+    /// <summary>Key of "T2 = right of G1, facing G2".</summary>
+    public const string CalibrateSideT2 = "Calibrate_Side_T2";
+
+    /// <summary>Key of "The pairs are a mirror image: T1 and T2 (or G1 and G2) are swapped. Check which touchline is T1.".</summary>
+    public const string CalibrateIssueMirrored = "Calibrate_Issue_Mirrored";
+
+    /// <summary>Key of "Accuracy not measured: add check points.".</summary>
+    public const string CalibrateAccuracyWarning = "Calibrate_AccuracyWarning";
+
+    /// <summary>Key of "pitch size changed: reopen and confirm".</summary>
+    public const string CalibrateRowStale = "Calibrate_RowStale";
+
+    /// <summary>Key of "Pitch size changed: {0} saved calibration(s) are no longer valid. Reopen and confirm.".</summary>
+    public const string CalibrateStaleStatus = "Calibrate_StaleStatus";
+
+    /// <summary>Key of "Could not read the calibrations: {0}".</summary>
+    public const string CalibrateLoadFailed = "Calibrate_LoadFailed";
 
     /// <summary>Key of "Tasks T20–T22 and T27 fill this page: overview, shot map, passing network, heatmaps, team shape and physical data.".</summary>
     public const string PageAnalyzeBody = "Page_Analyze_Body";

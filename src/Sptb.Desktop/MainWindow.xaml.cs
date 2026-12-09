@@ -87,12 +87,12 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (!stopCv && !stopExport && !shell.HasPendingTagWork)
+        if (!stopCv && !stopExport && !shell.HasPendingTagWork && !shell.HasPendingCalibrateWork)
         {
             return;
         }
 
-        // T32 (S2-6): the window stays until the CV run and a running clip export (T11: the unfinished clip is removed) have stopped and Tag has committed its open picker and finished its queued writes; only then it closes (and the shell,
+        // T32 (S2-6): the window stays until the CV run and a running clip export (T11: the unfinished clip is removed) have stopped and Tag has committed its open picker and finished its queued writes (T16: and Calibrate has finished a running save or delete); only then it closes (and the shell,
         // then the project, are disposed by Closed / Exit).
         e.Cancel = true;
         IsEnabled = false;
@@ -142,6 +142,7 @@ public partial class MainWindow : Window
             }
 
             saveFailure = await shell.PrepareTagForShutdownAsync().ConfigureAwait(true);
+            await shell.PrepareCalibrateForShutdownAsync().ConfigureAwait(true);
         }
         finally
         {

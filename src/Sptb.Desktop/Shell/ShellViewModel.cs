@@ -75,6 +75,7 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
     private readonly TagPageViewModel _tagPage;
     private readonly ReviewTracksViewModel _reviewPage;
     private readonly PresentPageViewModel _presentPage;
+    private readonly CalibratePageViewModel _calibratePage;
     private readonly Dictionary<WorkspaceId, object> _pages;
     private WorkspaceId _current = WorkspaceId.Import;
 
@@ -97,6 +98,7 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
         _reviewPage = new ReviewTracksViewModel(video, _project, cvService, cvRunsRoot);
         _reviewPage.SetActive(false);
         _presentPage = new PresentPageViewModel(video, _project, import.Player);
+        _calibratePage = new CalibratePageViewModel(video, _project);
         Workspaces =
         [
             new(this, WorkspaceId.Import, Strings.NavPageImport, ""),
@@ -109,7 +111,7 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
         _pages = new Dictionary<WorkspaceId, object>
         {
             [WorkspaceId.Import] = import,
-            [WorkspaceId.Calibrate] = new PlaceholderPageViewModel(WorkspaceId.Calibrate, Strings.NavPageCalibrate, Strings.PageCalibrateBody),
+            [WorkspaceId.Calibrate] = _calibratePage,
             [WorkspaceId.Tag] = _tagPage,
             [WorkspaceId.Review] = _reviewPage,
             [WorkspaceId.Analyze] = new PlaceholderPageViewModel(WorkspaceId.Analyze, Strings.NavPageAnalyze, Strings.PageAnalyzeBody),
@@ -138,6 +140,15 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
 
     /// <summary>Gets the Tag page view model (the gamepad service of T09 drives it).</summary>
     public TagPageViewModel TagPage => _tagPage;
+
+    /// <summary>Gets the Calibrate page view model (T16).</summary>
+    public CalibratePageViewModel CalibratePage => _calibratePage;
+
+    /// <summary>Gets whether the Calibrate page still has a save or delete running that the window must wait for before it closes.</summary>
+    public bool HasPendingCalibrateWork => _calibratePage.HasPendingWork;
+
+    /// <summary>Waits (at most 10 s) for what Calibrate is still writing. Never throws.</summary>
+    public Task PrepareCalibrateForShutdownAsync() => _calibratePage.PrepareForShutdownAsync();
 
     /// <summary>Gets the Present page view model (the gamepad service of T34 drives it).</summary>
     public PresentPageViewModel PresentPage => _presentPage;
@@ -243,6 +254,11 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
             _presentPage.Deactivate();
         }
 
+        if (_current == WorkspaceId.Calibrate)
+        {
+            _calibratePage.Deactivate();
+        }
+
         _current = id;
         OnPropertyChanged(nameof(Current));
         OnPropertyChanged(nameof(CurrentPage));
@@ -260,6 +276,11 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
         if (id == WorkspaceId.Present)
         {
             _ = _presentPage.ActivateAsync();
+        }
+
+        if (id == WorkspaceId.Calibrate)
+        {
+            _ = _calibratePage.ActivateAsync();
         }
 
         if (id == WorkspaceId.Import && _pages[WorkspaceId.Import] is ImportPageViewModel { MatchSetup: { } matchSetup })
@@ -303,6 +324,7 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
     {
         _reviewPage.Dispose();
         _presentPage.Dispose();
+        _calibratePage.Dispose();
         _tagPage.Dispose();
     }
 }

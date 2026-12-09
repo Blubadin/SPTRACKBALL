@@ -62,13 +62,13 @@ public sealed partial class CommandRegistry
             keys: [new KeyChord(VirtualKey.Down), new KeyChord(VirtualKey.Down, KeyModifiers.Shift)]));
 
         list.Add(Cmd("playback.toggle", "เล่น / หยุด", "Play / pause", [N], VirtualKey.Space, Pad(PadControl.RightTrigger)));
-        list.Add(Cmd("scrub.back", "เลื่อนวิดีโอถอยหลัง (ค้าง)", "Scrub back (hold)", [N], VirtualKey.J, Pad(PadControl.LeftStickLeft), RepeatMode.Hold));
-        list.Add(Cmd("scrub.forward", "เลื่อนวิดีโอไปหน้า (ค้าง)", "Scrub forward (hold)", [N], VirtualKey.L, Pad(PadControl.LeftStickRight), RepeatMode.Hold));
+        list.Add(Cmd("scrub.back", "เลื่อนวิดีโอถอยหลัง (ค้าง)", "Scrub back (hold)", [N], VirtualKey.J, Pad(PadControl.LeftStickLeft), RepeatMode.Hold, padPressure: true));
+        list.Add(Cmd("scrub.forward", "เลื่อนวิดีโอไปหน้า (ค้าง)", "Scrub forward (hold)", [N], VirtualKey.L, Pad(PadControl.LeftStickRight), RepeatMode.Hold, padPressure: true));
         list.Add(Cmd("step.back", "ถอยหลังหนึ่งเฟรม", "Step back one frame", [N], VirtualKey.OemComma, Pad(PadControl.RightStickLeft), RepeatMode.Repeatable));
         list.Add(Cmd("step.forward", "เดินหน้าหนึ่งเฟรม", "Step forward one frame", [N], VirtualKey.OemPeriod, Pad(PadControl.RightStickRight), RepeatMode.Repeatable));
         list.Add(Cmd("seek.back5", "ย้อน 5 วินาที", "Back 5 seconds", [N], new KeyChord(VirtualKey.J, KeyModifiers.Shift), Pad(PadHold.LeftBumper, PadControl.DPadLeft)));
         list.Add(Cmd("seek.forward5", "เดินหน้า 5 วินาที", "Forward 5 seconds", [N], new KeyChord(VirtualKey.L, KeyModifiers.Shift), Pad(PadHold.LeftBumper, PadControl.DPadRight)));
-        list.Add(Cmd("speed.slow", "ชะลอวิดีโอ", "Slow down", [N], VirtualKey.Oem4, Pad(PadControl.LeftTrigger)));
+        list.Add(Cmd("speed.slow", "ชะลอวิดีโอ", "Slow down", [N], VirtualKey.Oem4, Pad(PadControl.LeftTrigger), padPressure: true));
         list.Add(Cmd("speed.fast", "เร่งวิดีโอ", "Speed up", [N], VirtualKey.Oem6, Pad(PadControl.RightStickUp)));
         list.Add(Cmd("speed.normal", "ความเร็วปกติ 1×", "Normal speed 1x", [N], VirtualKey.Oem5, Pad(PadControl.RightStickDown)));
         list.Add(Cmd("undo", "ย้อนกลับ (Undo)", "Undo", [N], new KeyChord(VirtualKey.Z, KeyModifiers.Control), Pad(PadControl.RightStickPress)));
@@ -90,8 +90,8 @@ public sealed partial class CommandRegistry
     private static PadChord Pad(PadHold hold, PadControl control) => new(hold, control);
 
     private static CommandDefinition Cmd(string id, string th, string en, CommandLayer[] layers, VirtualKey key, PadChord pad, RepeatMode repeat = RepeatMode.Once,
-        KeyChord[]? keys = null) =>
-        new(id, th, en, layers, repeat, null, keys ?? [new KeyChord(key)], pad);
+        KeyChord[]? keys = null, bool padPressure = false) =>
+        new(id, th, en, layers, repeat, null, keys ?? [new KeyChord(key)], pad, padPressure);
 
     private static CommandDefinition Cmd(string id, string th, string en, CommandLayer[] layers, KeyChord chord, PadChord pad, RepeatMode repeat = RepeatMode.Once) =>
         new(id, th, en, layers, repeat, null, [chord], pad);

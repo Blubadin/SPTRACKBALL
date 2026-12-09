@@ -538,11 +538,8 @@ public static partial class AutomationIds
     /// <summary>Review: custom frame range radio button.</summary>
     public const string ReviewRangeCustom = "Review.RangeCustom";
 
-    /// <summary>Review: custom range start frame box.</summary>
-    public const string ReviewRangeStart = "Review.RangeStart";
-
-    /// <summary>Review: custom range end frame box.</summary>
-    public const string ReviewRangeEnd = "Review.RangeEnd";
+    /// <summary>Review: text that says the frame range is not available yet.</summary>
+    public const string ReviewRangeUnavailable = "Review.RangeUnavailable";
 
     /// <summary>Review: match team kit colour mapping summary.</summary>
     public const string ReviewTeamMappingSummary = "Review.TeamMappingSummary";

@@ -562,7 +562,7 @@ public sealed class ReviewTracksViewModelTests : IDisposable
     });
 
     [Fact]
-    public Task Custom_frame_range_and_match_kits_flow_into_cv_config_and_invalid_range_is_refused() => Sta.RunAsync(async () =>
+    public Task Match_kits_flow_into_cv_config_and_a_frame_range_cannot_be_chosen() => Sta.RunAsync(async () =>
     {
         var python = FindPython();
         if (python is null)
@@ -596,24 +596,17 @@ public sealed class ReviewTracksViewModelTests : IDisposable
         await WaitUntilAsync(() => vm.TeamMappingSummaryText.Contains("RED", StringComparison.Ordinal));
         vm.SelectedDevice = vm.Devices.Single(d => d.Device == CvDevice.Cpu);
 
-        // Invalid custom range refused before starting CV
+        // T32 (S2-1): a frame range cannot be chosen; asking for one leaves the run on the whole video.
         vm.IsCustomRange = true;
-        vm.RangeStartText = "40";
-        vm.RangeEndText = "10";
-        await vm.RunCommand.ExecuteAsync();
-        Assert.True(vm.HasError);
-        Assert.Equal(CvHostErrorCodes.BadConfig, vm.ErrorDetail);
-
-        // Valid custom range writes exact config.json with team.references + frames
-        vm.RangeStartText = "5";
-        vm.RangeEndText = "40";
+        Assert.True(vm.IsFullRange);
+        Assert.False(vm.IsCustomRange);
         await vm.RunCommand.ExecuteAsync();
 
         var configFile = Directory.EnumerateFiles(cvRoot, "config.json", SearchOption.AllDirectories).Single();
         var configText = await File.ReadAllTextAsync(configFile);
         using var doc = JsonDocument.Parse(configText);
-        Assert.Equal(5, doc.RootElement.GetProperty("frames").GetProperty("start").GetInt32());
-        Assert.Equal(40, doc.RootElement.GetProperty("frames").GetProperty("end").GetInt32());
+        Assert.Equal(0, doc.RootElement.GetProperty("frames").GetProperty("start").GetInt32());
+        Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("frames").GetProperty("end").ValueKind);
         var refs = doc.RootElement.GetProperty("team").GetProperty("references");
         Assert.Equal([200, 10, 10], refs.GetProperty("a").GetProperty("kit").EnumerateArray().Select(e => e.GetInt32()));
         Assert.Equal([10, 10, 220], refs.GetProperty("b").GetProperty("kit").EnumerateArray().Select(e => e.GetInt32()));

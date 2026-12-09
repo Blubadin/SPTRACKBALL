@@ -379,6 +379,7 @@ public sealed class MiniPitchFlowTests
     [Fact]
     public Task Rendered_MiniPitchControl_maps_G2_penalty_spot_click_within_half_metre() => Sta.RunAsync(async () =>
     {
+        Sptb.Desktop.Theming.ThemeManager.Apply(System.Windows.Application.Current.Resources, Sptb.Desktop.Theming.ThemeKind.Dark); // the control's styles need the theme, whichever test ran first
         PitchPoint? confirmed = null;
         var vm = new MiniPitchViewModel(p => confirmed = p, () => { });
         vm.Open("Shot", 105.0, 68.0, isPitchAssumed: true, Known.Of(PlayDirection.TowardG2), "HOM", isHomeTeam: true, isAwayTeam: false);

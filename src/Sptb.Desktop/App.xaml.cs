@@ -44,17 +44,18 @@ public partial class App : Application
         var video = new VideoViewModel(player, new DispatcherUiDispatcher(Dispatcher), OverlaysFor(player));
         var videoPicker = new WpfFilePicker();
         var project = CreateProject(videoPicker, player is FfmpegVideoPlayer);
+        var import = new ImportPageViewModel(player, videoPicker, video, simulated, player is FfmpegVideoPlayer ? ProbeMediaLibrary : null, project);
+        var shell = new ShellViewModel(video, import, theme, simulated, new KeyBindingsStore(KeyBindingsStore.DefaultPath));
         Exit += (_, _) =>
         {
-            // The project closes first (its lock is released); the player stops playback and frees the decoder and its frame cache on exit.
+            // T32 (S2-6): the pages (shell, Import) are closed first, then the project (its lock is released), then the video and the player (they stop playback and free the
+            // decoder and its frame cache). The window has already saved what Tag still held (MainWindow.OnClosing) before it let the app get here.
+            shell.Dispose();
+            import.Dispose();
             project.Dispose();
             video.Dispose();
             player.Dispose();
         };
-        var import = new ImportPageViewModel(player, videoPicker, video, simulated, player is FfmpegVideoPlayer ? ProbeMediaLibrary : null, project);
-        Exit += (_, _) => import.Dispose();
-        var shell = new ShellViewModel(video, import, theme, simulated, new KeyBindingsStore(KeyBindingsStore.DefaultPath));
-        Exit += (_, _) => shell.Dispose();
         MainWindow = new MainWindow { DataContext = shell };
         MainWindow.Show();
     }

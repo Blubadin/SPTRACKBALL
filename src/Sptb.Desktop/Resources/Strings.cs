@@ -738,8 +738,7 @@ public static class Strings
     public const string ReviewLabelFrameRange = "Review_Label_FrameRange";
     public const string ReviewRangeFull = "Review_Range_Full";
     public const string ReviewRangeCustom = "Review_Range_Custom";
-    public const string ReviewRangeStart = "Review_Range_Start";
-    public const string ReviewRangeEnd = "Review_Range_End";
+    public const string ReviewRangeComingSoon = "Review_Range_ComingSoon";
     public const string ReviewTeamsConfigured = "Review_Teams_Configured";
     public const string ReviewTeamsDisabled = "Review_Teams_Disabled";
     public const string ReviewRun = "Review_Run";
@@ -766,7 +765,6 @@ public static class Strings
     public const string ReviewStatusCancelledNotImported = "Review_Status_CancelledNotImported";
     public const string ReviewWarningProviderFallback = "Review_Warning_ProviderFallback";
     public const string ReviewWarningProtocolErrors = "Review_Warning_ProtocolErrors";
-    public const string ReviewErrorRangeInvalid = "Review_Error_RangeInvalid";
     public const string ReviewErrorStalled = "Review_Error_Stalled";
     public const string ReviewErrorCancelTimeout = "Review_Error_CancelTimeout";
     public const string ReviewErrorCrashed = "Review_Error_Crashed";
@@ -787,4 +785,7 @@ public static class Strings
     public const string ReviewNoteT18 = "Review_Note_T18";
     public const string ReviewCloseConfirmTitle = "Review_CloseConfirm_Title";
     public const string ReviewCloseConfirmBody = "Review_CloseConfirm_Body";
+    public const string TagShutdownSaveFailedTitle = "Tag_Shutdown_SaveFailed_Title";
+    public const string TagShutdownSaveFailedBody = "Tag_Shutdown_SaveFailed_Body";
+    public const string TagShutdownTimeout = "Tag_Shutdown_Timeout";
 }

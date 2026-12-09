@@ -406,6 +406,8 @@ public sealed class TimelineViewModelTests
         rig.Vm.HandleKeyUp(Key.D6);
         await rig.Vm.FlushPendingWritesAsync();
 
+        // The control's XAML needs the theme resources; load them here so the test does not depend on which test ran first (T32: the order of test classes varies).
+        _ = new Sptb.Desktop.Theming.ApplicationThemeService(System.Windows.Application.Current.Resources, Sptb.Desktop.Theming.ThemeKind.Dark);
         var control = new TimelineControl { DataContext = rig.Vm.Timeline, Width = 920, Height = 260 };
         var host = new System.Windows.Window
         {

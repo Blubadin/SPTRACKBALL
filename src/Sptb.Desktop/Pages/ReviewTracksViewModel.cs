@@ -101,9 +101,6 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
 
     private ReviewBoundVideoItem? _selectedVideo;
     private ReviewDeviceChoice _selectedDevice;
-    private bool _isFullRange = true;
-    private string _rangeStartText = "0";
-    private string _rangeEndText = string.Empty;
     private bool _isOverlayVisible = true;
     private bool _isActive = true;
 
@@ -203,12 +200,6 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
         {
             if (SetProperty(ref _selectedVideo, value))
             {
-                if (value is not null && string.IsNullOrWhiteSpace(_rangeEndText))
-                {
-                    _rangeEndText = Math.Max(0, value.Bound.Video.FrameCount - 1).ToString(CultureInfo.InvariantCulture);
-                    OnPropertyChanged(nameof(RangeEndText));
-                }
-
                 RaiseSelectionProperties();
             }
         }
@@ -246,38 +237,35 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
         }
     }
 
-    /// <summary>Gets or sets whether to run CV on the full video.</summary>
+    /// <summary>
+    /// Gets whether a frame range can be chosen: always false (T32, S2-1). The CV import refuses a run that covers only part of the video, so Review Tracks runs the whole
+    /// video only; a range comes in a later version.
+    /// </summary>
+    public bool CanSelectCustomRange { get; }
+
+    /// <summary>Gets the text that says the frame range is not available yet (Thai or English).</summary>
+    public string RangeUnavailableText => Text[Strings.ReviewRangeComingSoon];
+
+    /// <summary>Gets or sets whether CV runs on the full video: always true; setting it to false is ignored (see <see cref="CanSelectCustomRange"/>).</summary>
     public bool IsFullRange
     {
-        get => _isFullRange;
+        get => true;
         set
         {
-            if (SetProperty(ref _isFullRange, value))
-            {
-                OnPropertyChanged(nameof(IsCustomRange));
-            }
+            OnPropertyChanged(nameof(IsFullRange));
+            OnPropertyChanged(nameof(IsCustomRange));
         }
     }
 
-    /// <summary>Gets or sets whether to run CV on a selected frame range.</summary>
+    /// <summary>Gets or sets whether CV runs on a frame range: always false; setting it to true is ignored (see <see cref="CanSelectCustomRange"/>).</summary>
     public bool IsCustomRange
     {
-        get => !IsFullRange;
-        set => IsFullRange = !value;
-    }
-
-    /// <summary>Gets or sets the start frame text for custom range mode.</summary>
-    public string RangeStartText
-    {
-        get => _rangeStartText;
-        set => SetProperty(ref _rangeStartText, value ?? string.Empty);
-    }
-
-    /// <summary>Gets or sets the end frame text for custom range mode.</summary>
-    public string RangeEndText
-    {
-        get => _rangeEndText;
-        set => SetProperty(ref _rangeEndText, value ?? string.Empty);
+        get => false;
+        set
+        {
+            OnPropertyChanged(nameof(IsFullRange));
+            OnPropertyChanged(nameof(IsCustomRange));
+        }
     }
 
     /// <summary>Gets the summary of match team kit colours used for CV.</summary>
@@ -659,14 +647,6 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
         }
         else
         {
-            if (!TryParseFrameRange(selected.Bound.Video.FrameCount, out var frameRange))
-            {
-                var maxFrame = Math.Max(0, selected.Bound.Video.FrameCount - 1).ToString(CultureInfo.InvariantCulture);
-                SetError(() => Text.Format(Strings.ReviewErrorRangeInvalid, maxFrame), CvHostErrorCodes.BadConfig);
-                RaiseAllState();
-                return;
-            }
-
             // 1. Obtain VerifiedVideo (cached or verified off UI thread via IVideoVerifier)
             _isVerifying = true;
             _stage = StageKind.Verifying;
@@ -724,7 +704,7 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
             {
                 var (pid, matchContext) = await Task.Run(() => (store.GetProjectInfo().Id, ReviewTracksConfigFactory.ReadMatchContext(store))).ConfigureAwait(true);
                 projectId = pid;
-                built = ReviewTracksConfigFactory.Build(verified, matchContext, frameRange);
+                built = ReviewTracksConfigFactory.Build(verified, matchContext);
             }
             catch (CvHostException error)
             {
@@ -1030,28 +1010,6 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
         if (string.IsNullOrWhiteSpace(code)) return message;
         if (string.IsNullOrWhiteSpace(message)) return code;
         return message.Contains(code, StringComparison.Ordinal) ? message : $"{code}: {message}";
-    }
-
-    private bool TryParseFrameRange(long frameCount, out CvFrameRange? range)
-    {
-        if (_isFullRange)
-        {
-            range = null;
-            return true;
-        }
-
-        if (!int.TryParse(_rangeStartText.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var start)
-            || !int.TryParse(_rangeEndText.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var end)
-            || start < 0
-            || end < start
-            || end >= frameCount)
-        {
-            range = null;
-            return false;
-        }
-
-        range = new CvFrameRange(start, end);
-        return true;
     }
 
     private async Task RefreshOverlaysForPresentedFrameAsync()

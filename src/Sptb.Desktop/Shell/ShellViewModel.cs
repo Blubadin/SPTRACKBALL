@@ -133,6 +133,12 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
     /// <summary>Gets whether a CV analysis job is currently running.</summary>
     public bool IsCvRunActive => _reviewPage.IsCvRunActive;
 
+    /// <summary>Gets whether the Tag page still has something to save before the window may close (an open picker or a write in progress).</summary>
+    public bool HasPendingTagWork => _tagPage.HasPendingWork;
+
+    /// <summary>Saves what Tag still holds (T32, S2-6); returns an error message, or null when everything was saved. Never throws.</summary>
+    public Task<string?> PrepareTagForShutdownAsync() => _tagPage.PrepareForShutdownAsync();
+
     /// <summary>Cancels and disposes any active CV run cleanly on application shutdown.</summary>
     public Task StopCvForShutdownAsync() => _reviewPage.StopForShutdownAsync();
 
@@ -227,6 +233,12 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
         if (id == WorkspaceId.Tag)
         {
             _ = _tagPage.ActivateAsync();
+        }
+
+        if (id == WorkspaceId.Import && _pages[WorkspaceId.Import] is ImportPageViewModel { MatchSetup: { } matchSetup })
+        {
+            // T32 (S1-1): every time the Import page is shown, Match Setup lines up with the project's active match (Tag may have made the placeholder meanwhile).
+            _ = matchSetup.RefreshAsync();
         }
 
         _reviewPage.SetActive(id == WorkspaceId.Review);

@@ -18,7 +18,7 @@ namespace Sptb.Desktop;
 public partial class MainWindow : Window
 {
     private ShellViewModel? _shell;
-    private bool _closingAfterCvStop;
+    private bool _closingAfterShutdownPrep;
 
     /// <summary>Creates the window.</summary>
     public MainWindow()
@@ -48,6 +48,9 @@ public partial class MainWindow : Window
     /// <summary>Optional confirmation callback used when closing while CV is running (for tests; defaults to a Yes/No dialog).</summary>
     public Func<bool>? ConfirmCloseWhileCvRunning { get; set; }
 
+    /// <summary>Optional callback that receives the message when the last tagged events could not be saved on close (for tests; defaults to a message box). The window closes either way.</summary>
+    public Action<string>? ReportShutdownSaveFailure { get; set; }
+
     /// <summary>
     /// Resolves and runs a shell shortcut from the virtual key, before the focused control sees the key (tunnelling preview): Space toggles playback and never also
     /// presses a focused button, a held key does not toggle again, and Ctrl+1..6 works whatever the keyboard layout (Thai Kedmanee included).
@@ -64,21 +67,28 @@ public partial class MainWindow : Window
     {
         ArgumentNullException.ThrowIfNull(e);
         base.OnClosing(e);
-        if (e.Cancel || _closingAfterCvStop || _shell is not { IsCvRunActive: true } shell)
+        if (e.Cancel || _closingAfterShutdownPrep || _shell is not { } shell)
         {
             return;
         }
 
-        var confirmed = ConfirmCloseWhileCvRunning?.Invoke() ?? PromptCloseWhileCvRunning();
-        if (!confirmed)
+        var stopCv = shell.IsCvRunActive;
+        if (stopCv && !(ConfirmCloseWhileCvRunning?.Invoke() ?? PromptCloseWhileCvRunning()))
         {
             e.Cancel = true;
             return;
         }
 
+        if (!stopCv && !shell.HasPendingTagWork)
+        {
+            return;
+        }
+
+        // T32 (S2-6): the window stays until the CV run has stopped and Tag has committed its open picker and finished its queued writes; only then it closes (and the shell,
+        // then the project, are disposed by Closed / Exit).
         e.Cancel = true;
         IsEnabled = false;
-        _ = StopCvAndCloseAsync(shell);
+        _ = PrepareAndCloseAsync(shell, stopCv);
     }
 
     private bool PromptCloseWhileCvRunning()
@@ -93,17 +103,45 @@ public partial class MainWindow : Window
         return result == MessageBoxResult.Yes;
     }
 
-    private async Task StopCvAndCloseAsync(ShellViewModel shell)
+    private async Task PrepareAndCloseAsync(ShellViewModel shell, bool stopCv)
     {
+        string? saveFailure = null;
         try
         {
-            await shell.StopCvForShutdownAsync().ConfigureAwait(true);
+            if (stopCv)
+            {
+                await shell.StopCvForShutdownAsync().ConfigureAwait(true);
+            }
+
+            saveFailure = await shell.PrepareTagForShutdownAsync().ConfigureAwait(true);
         }
         finally
         {
-            _closingAfterCvStop = true;
-            Close();
+            try
+            {
+                if (saveFailure is not null)
+                {
+                    ReportSaveFailure(saveFailure);
+                }
+            }
+            finally
+            {
+                _closingAfterShutdownPrep = true;
+                Close();
+            }
         }
+    }
+
+    private void ReportSaveFailure(string detail)
+    {
+        var message = Loc.Instance.Format(Strings.TagShutdownSaveFailedBody, detail);
+        if (ReportShutdownSaveFailure is { } report)
+        {
+            report(message);
+            return;
+        }
+
+        MessageBox.Show(this, message, Loc.Instance[Strings.TagShutdownSaveFailedTitle], MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     /// <inheritdoc/>

@@ -82,33 +82,19 @@
                             <RadioButton AutomationProperties.AutomationId="Review.RangeFull"
                                          GroupName="ReviewFrameRange"
                                          Content="{loc:Tr Review_Range_Full}"
-                                         IsChecked="{Binding IsFullRange, Mode=TwoWay}"
+                                         IsChecked="{Binding IsFullRange, Mode=OneWay}"
                                          Margin="0,0,0,4"/>
                             <RadioButton AutomationProperties.AutomationId="Review.RangeCustom"
                                          GroupName="ReviewFrameRange"
                                          Content="{loc:Tr Review_Range_Custom}"
-                                         IsChecked="{Binding IsCustomRange, Mode=TwoWay}"
-                                         Margin="0,0,0,6"/>
-
-                            <Grid IsEnabled="{Binding IsCustomRange}" Margin="16,0,0,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="8"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0">
-                                    <TextBlock Text="{loc:Tr Review_Range_Start}" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,2"/>
-                                    <TextBox AutomationProperties.AutomationId="Review.RangeStart"
-                                             AutomationProperties.Name="{loc:Tr Review_Range_Start}"
-                                             Text="{Binding RangeStartText, UpdateSourceTrigger=PropertyChanged}"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="2">
-                                    <TextBlock Text="{loc:Tr Review_Range_End}" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,2"/>
-                                    <TextBox AutomationProperties.AutomationId="Review.RangeEnd"
-                                             AutomationProperties.Name="{loc:Tr Review_Range_End}"
-                                             Text="{Binding RangeEndText, UpdateSourceTrigger=PropertyChanged}"/>
-                                </StackPanel>
-                            </Grid>
+                                         IsEnabled="{Binding CanSelectCustomRange}"
+                                         IsChecked="{Binding IsCustomRange, Mode=OneWay}"
+                                         Margin="0,0,0,2"/>
+                            <TextBlock AutomationProperties.AutomationId="Review.RangeUnavailable"
+                                       Text="{Binding RangeUnavailableText}"
+                                       TextWrapping="Wrap"
+                                       Style="{StaticResource TextStyle.Secondary}"
+                                       Margin="22,0,0,8"/>
 
                             <TextBlock AutomationProperties.AutomationId="Review.TeamMappingSummary"
                                        Text="{Binding TeamMappingSummaryText}"

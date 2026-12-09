@@ -13,7 +13,7 @@ public sealed record ReviewMatchContext(
     Team? AwayTeam)
 {
     /// <summary>True when a real user-configured match (not the TagPage placeholder) is present.</summary>
-    public bool HasConfiguredMatch => Match is not null && !string.Equals(Match.Title, ReviewTracksConfigFactory.PlaceholderMatchTitle, StringComparison.Ordinal);
+    public bool HasConfiguredMatch => Match is not null && !ActiveMatchResolver.IsPlaceholder(Match);
 }
 
 /// <summary>Built CV configuration and import team mapping for one run.</summary>
@@ -28,16 +28,11 @@ public sealed record ReviewCvBuildResult(
 /// </summary>
 public static class ReviewTracksConfigFactory
 {
-    /// <summary>Placeholder match title created by TagPage when tagging before MatchSetup.</summary>
-    internal const string PlaceholderMatchTitle = "__sptb_default_match__";
-
     /// <summary>Reads the active match and its home/away teams from <paramref name="store"/> (call off the UI thread).</summary>
     public static ReviewMatchContext ReadMatchContext(ProjectStore store)
     {
         ArgumentNullException.ThrowIfNull(store);
-        var matches = store.ListMatches();
-        var match = matches.FirstOrDefault(m => !string.Equals(m.Title, PlaceholderMatchTitle, StringComparison.Ordinal))
-                    ?? (matches.Count > 0 ? matches[0] : null);
+        var match = ActiveMatchResolver.Resolve(store);
         if (match is null)
         {
             return new ReviewMatchContext(null, null, null);

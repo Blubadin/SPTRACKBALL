@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows.Media;
 using Sptb.Desktop.Localization;
+using Sptb.Desktop.MatchSetup;
 using Sptb.Desktop.Mvvm;
 using Sptb.Desktop.Resources;
 using Sptb.Desktop.Shell;
@@ -190,7 +191,7 @@ public sealed class TimelineDragState
 /// </summary>
 public sealed class TimelineViewModel : LocalizedObject, IDisposable
 {
-    private readonly Action<Event> _editEvent;
+    private readonly Action<Guid, Func<Event, Event>> _editEvent;
     private readonly Action<Guid> _deleteEvent;
     private readonly Func<long, Task> _jumpToFrame;
     private readonly TimelineCoordinateMapper _mapper = new(1, 800);
@@ -230,7 +231,7 @@ public sealed class TimelineViewModel : LocalizedObject, IDisposable
     private bool _disposed;
 
     /// <summary>Creates the Timeline ViewModel.</summary>
-    public TimelineViewModel(Action<Event> editEvent, Action<Guid> deleteEvent, Func<long, Task> jumpToFrame)
+    public TimelineViewModel(Action<Guid, Func<Event, Event>> editEvent, Action<Guid> deleteEvent, Func<long, Task> jumpToFrame)
     {
         _editEvent = editEvent ?? throw new ArgumentNullException(nameof(editEvent));
         _deleteEvent = deleteEvent ?? throw new ArgumentNullException(nameof(deleteEvent));
@@ -717,7 +718,8 @@ public sealed class TimelineViewModel : LocalizedObject, IDisposable
             var item = AllItems.FirstOrDefault(i => i.Event.Id == drag.EventId);
             if (item is not null)
             {
-                _editEvent(item.Event with { Span = drag.PreviewSpan });
+                var span = drag.PreviewSpan;
+                _editEvent(item.Event.Id, e => e with { Span = span });
                 return;
             }
         }
@@ -746,7 +748,7 @@ public sealed class TimelineViewModel : LocalizedObject, IDisposable
             return;
         }
 
-        _editEvent(ev with { Code = newCode, TemplateId = nextTemplateId, TemplateVersion = nextTemplateVer });
+        _editEvent(ev.Id, e => e with { Code = newCode, TemplateId = nextTemplateId, TemplateVersion = nextTemplateVer });
     }
 
     /// <summary>Edits the selected event's Team via Storage.</summary>
@@ -758,19 +760,23 @@ public sealed class TimelineViewModel : LocalizedObject, IDisposable
         if (currentTeam == teamId) return;
 
         var nextTeam = teamId is { } tid ? Known.Of(tid) : Known.Unknown<Guid>(UnknownReason.NotTagged);
-        var nextPlayer = ev.PlayerId;
-        if (ev.PlayerId.IsKnown)
+        _editEvent(ev.Id, e =>
         {
-            var belongsToNewTeam = teamId is { } t &&
-                ((_homeTeam?.Id == t && _homePlayers.Any(p => p.Id == ev.PlayerId.Value))
-                 || (_awayTeam?.Id == t && _awayPlayers.Any(p => p.Id == ev.PlayerId.Value)));
-            if (!belongsToNewTeam)
+            // The player is checked against the newest stored event (it may have been changed since this snapshot).
+            var nextPlayer = e.PlayerId;
+            if (e.PlayerId.IsKnown)
             {
-                nextPlayer = Known.Unknown<Guid>(UnknownReason.NotTagged);
+                var belongsToNewTeam = teamId is { } t &&
+                    ((_homeTeam?.Id == t && _homePlayers.Any(p => p.Id == e.PlayerId.Value))
+                     || (_awayTeam?.Id == t && _awayPlayers.Any(p => p.Id == e.PlayerId.Value)));
+                if (!belongsToNewTeam)
+                {
+                    nextPlayer = Known.Unknown<Guid>(UnknownReason.NotTagged);
+                }
             }
-        }
 
-        _editEvent(ev with { TeamId = nextTeam, PlayerId = nextPlayer });
+            return e with { TeamId = nextTeam, PlayerId = nextPlayer };
+        });
     }
 
     /// <summary>Edits the selected event's Player via Storage.</summary>
@@ -782,7 +788,7 @@ public sealed class TimelineViewModel : LocalizedObject, IDisposable
         if (currentPlayer == playerId) return;
 
         var nextPlayer = playerId is { } pid ? Known.Of(pid) : Known.Unknown<Guid>(UnknownReason.NotTagged);
-        _editEvent(ev with { PlayerId = nextPlayer });
+        _editEvent(ev.Id, e => e with { PlayerId = nextPlayer });
     }
 
     /// <summary>Edits the selected event's Outcome via Storage.</summary>
@@ -796,7 +802,7 @@ public sealed class TimelineViewModel : LocalizedObject, IDisposable
         var nextOutcome = string.IsNullOrEmpty(outcome)
             ? Known.Unknown<string>(UnknownReason.NotTagged)
             : Known.Of(outcome);
-        _editEvent(ev with { Outcome = nextOutcome });
+        _editEvent(ev.Id, e => e with { Outcome = nextOutcome });
     }
 
     /// <summary>Soft-deletes the selected event via Storage.</summary>
@@ -922,7 +928,7 @@ public sealed class TimelineViewModel : LocalizedObject, IDisposable
         base.OnLanguageChanged();
     }
 
-    private bool IsPlaceholderMatch => _match is null || _match.Title == "__sptb_default_match__";
+    private bool IsPlaceholderMatch => ActiveMatchResolver.IsPlaceholder(_match);
 
     private void RebuildFilterOptions()
     {

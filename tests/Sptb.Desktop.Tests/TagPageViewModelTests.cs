@@ -14,7 +14,7 @@ namespace Sptb.Desktop.Tests;
 
 public sealed class TagPageViewModelTests
 {
-    private sealed class FakeTagTimer : ITagTimer
+    internal sealed class FakeTagTimer : ITagTimer
     {
         public bool IsRunning { get; private set; }
         public TimeSpan? LastInterval { get; private set; }
@@ -38,30 +38,30 @@ public sealed class TagPageViewModelTests
         public void Dispose() => Cancel();
     }
 
-    private sealed class NoRecentProjects : IRecentProjects
+    internal sealed class NoRecentProjects : IRecentProjects
     {
         public IReadOnlyList<string> Load() => [];
         public void Add(string path) { }
         public void Remove(string path) { }
     }
 
-    private sealed class NoProjectPicker : IProjectFilePicker
+    internal sealed class NoProjectPicker : IProjectFilePicker
     {
         public string? PickNewProjectPath(string title, string filter, string initialFolder, string suggestedFileName) => null;
         public string? PickOpenProjectPath(string title, string filter, string initialFolder) => null;
     }
 
-    private sealed class NoVideoPicker : IFilePicker
+    internal sealed class NoVideoPicker : IFilePicker
     {
         public string? PickVideoFile(string title, string filter) => null;
     }
 
-    private sealed class FixedVerifier(VerifiedVideo verified) : IVideoVerifier
+    internal sealed class FixedVerifier(VerifiedVideo verified) : IVideoVerifier
     {
         public Task<VerifiedVideo> VerifyAsync(string path, IProgress<double>? progress, CancellationToken cancellationToken) => Task.FromResult(verified);
     }
 
-    private sealed class InMemoryKeyBindingsStore : IKeyBindingsStore
+    internal sealed class InMemoryKeyBindingsStore : IKeyBindingsStore
     {
         private IReadOnlyDictionary<string, IReadOnlyList<KeyChord>>? _saved;
         public int SaveCount { get; private set; }
@@ -78,7 +78,7 @@ public sealed class TagPageViewModelTests
         }
     }
 
-    private sealed class TagRig : IDisposable
+    internal sealed class TagRig : IDisposable
     {
         private readonly string _dir;
         public FakeVideoPlayer Player { get; }
@@ -204,7 +204,14 @@ public sealed class TagPageViewModelTests
             Project.Dispose();
             Video.Dispose();
             Player.Dispose();
-            if (Directory.Exists(_dir)) Directory.Delete(_dir, recursive: true);
+            try
+            {
+                if (Directory.Exists(_dir)) Directory.Delete(_dir, recursive: true);
+            }
+            catch (IOException)
+            {
+                // The store releases its file a moment after Dispose returns; a leftover temp folder is harmless (same as the other view-model tests).
+            }
         }
 
         private sealed class FakeLocalEnv : Storage.Sqlite.IStorageLocationEnvironment

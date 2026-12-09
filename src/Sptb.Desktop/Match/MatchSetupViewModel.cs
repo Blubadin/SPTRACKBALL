@@ -84,6 +84,49 @@ public sealed class MatchSetupViewModel : LocalizedObject, IDisposable
         SyncProjectState();
     }
 
+    /// <summary>
+    /// Brings the form in line with the project's active match (T32, S1-1); called every time the Import page is shown and before every save. When Tag has made the placeholder
+    /// match since the form loaded, the form takes over its match id and team ids (what was typed stays) so the first save renames that match instead of making a second one;
+    /// when another real match is active, the form is reloaded from the store. Never throws.
+    /// </summary>
+    public async Task RefreshAsync()
+    {
+        if (_disposed || _project.Store is not { } store)
+        {
+            return;
+        }
+
+        try
+        {
+            if (_pendingLoad is { IsCompleted: false } running)
+            {
+                await running.ConfigureAwait(true);
+            }
+
+            var active = await Task.Run(() => ActiveMatchResolver.Resolve(store)).ConfigureAwait(true);
+            if (_disposed || !ReferenceEquals(_loadedStore, store) || active is null || active.Id == _matchId)
+            {
+                return;
+            }
+
+            if (ActiveMatchResolver.IsPlaceholder(active))
+            {
+                _matchId = active.Id;
+                HomeTeam.TeamId = active.HomeTeamId;
+                AwayTeam.TeamId = active.AwayTeamId;
+                return;
+            }
+
+            _pendingLoad = LoadFromStoreAsync(store);
+            await _pendingLoad.ConfigureAwait(true);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            // UI boundary: a failed refresh is shown like a failed load; the page stays usable.
+            SetError(() => Text[Strings.MatchErrorLoadFailed], error.Message);
+        }
+    }
+
     /// <summary>Gets the in-flight initial load task for the open project, if any.</summary>
     public Task? PendingLoad => _pendingLoad;
 
@@ -407,13 +450,12 @@ public sealed class MatchSetupViewModel : LocalizedObject, IDisposable
             var loaded = await Task.Run(() =>
             {
                 StorageCallObserver?.Invoke("LoadMatchSetup");
-                var matches = store.ListMatches();
-                if (matches.Count == 0)
+                var match = ActiveMatchResolver.Resolve(store);
+                if (match is null)
                 {
                     return (MatchSnapshot?)null;
                 }
 
-                var match = matches[0];
                 var home = store.GetTeam(match.HomeTeamId);
                 var away = store.GetTeam(match.AwayTeamId);
                 var homePlayers = home is not null ? store.ListPlayers(home.Id) : [];
@@ -450,7 +492,7 @@ public sealed class MatchSetupViewModel : LocalizedObject, IDisposable
     private void ApplySnapshot(MatchSnapshot s)
     {
         _matchId = s.Match.Id;
-        MatchTitle = s.Match.Title;
+        MatchTitle = ActiveMatchResolver.IsPlaceholder(s.Match) ? string.Empty : s.Match.Title;
         DateText = s.Match.Date.TryGetValue(out var d) ? d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : string.Empty;
         CompetitionText = s.Match.Competition.TryGetValue(out var comp) ? comp : string.Empty;
         VenueText = s.Match.Venue.TryGetValue(out var venue) ? venue : string.Empty;
@@ -530,6 +572,7 @@ public sealed class MatchSetupViewModel : LocalizedObject, IDisposable
         }
 
         ClearFeedback();
+        await RefreshAsync().ConfigureAwait(true);
         if (!TryBuildRequest(out var request, out var errorKey, out var errorArgs))
         {
             SetError(() => errorArgs is null ? Text[errorKey!] : Text.Format(errorKey!, errorArgs), null);

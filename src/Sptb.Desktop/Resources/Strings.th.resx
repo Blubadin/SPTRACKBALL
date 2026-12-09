@@ -984,11 +984,8 @@
   <data name="Review_Range_Custom" xml:space="preserve">
     <value>ช่วงที่เลือก</value>
   </data>
-  <data name="Review_Range_Start" xml:space="preserve">
-    <value>เริ่ม</value>
-  </data>
-  <data name="Review_Range_End" xml:space="preserve">
-    <value>จบ</value>
+  <data name="Review_Range_ComingSoon" xml:space="preserve">
+    <value>ยังเลือกช่วงเฟรมไม่ได้ ตอนนี้วิเคราะห์ CV ทั้งวิดีโอ ตัวเลือกนี้จะมาในรุ่นถัดไป</value>
   </data>
   <data name="Review_Teams_Configured" xml:space="preserve">
     <value>ใช้สีเสื้อแมตช์แล้ว ({0} พบ {1})</value>
@@ -1068,9 +1065,6 @@
   <data name="Review_Warning_ProtocolErrors" xml:space="preserve">
     <value>ข้ามข้อความรูปแบบผิดจาก CV จำนวน {0} บรรทัด ดูรายละเอียดในไฟล์ log</value>
   </data>
-  <data name="Review_Error_RangeInvalid" xml:space="preserve">
-    <value>กรอกเลขเฟรมเริ่มและจบให้ถูกต้องในช่วงวิดีโอ (0..{0})</value>
-  </data>
   <data name="Review_Error_Stalled" xml:space="preserve">
     <value>โปรเซส CV ค้างไม่ตอบสนองและถูกยุติแล้ว ดูรายละเอียดในไฟล์ log</value>
   </data>
@@ -1130,5 +1124,14 @@
   </data>
   <data name="Review_CloseConfirm_Body" xml:space="preserve">
     <value>งานวิเคราะห์ CV กำลังทำงานอยู่ หากปิดโปรแกรมระบบจะยกเลิกและหยุดโปรเซสทั้งหมด ต้องการปิดหรือไม่?</value>
+  </data>
+  <data name="Tag_Shutdown_SaveFailed_Title" xml:space="preserve">
+    <value>บันทึกไม่สำเร็จ</value>
+  </data>
+  <data name="Tag_Shutdown_SaveFailed_Body" xml:space="preserve">
+    <value>บันทึกเหตุการณ์ล่าสุดไม่สำเร็จก่อนปิดโปรแกรม: {0}</value>
+  </data>
+  <data name="Tag_Shutdown_Timeout" xml:space="preserve">
+    <value>การบันทึกใช้เวลานานเกินไป</value>
   </data>
 </root>

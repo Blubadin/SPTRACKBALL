@@ -1,4 +1,5 @@
 using System.Globalization;
+using Sptb.Desktop.MatchSetup;
 using Sptb.Desktop.Video;
 using Sptb.Domain;
 using Sptb.Storage;
@@ -240,9 +241,7 @@ public sealed class TrackOverlayCache
         }
 
         var runs = source.ListCvRuns(videoId).ToDictionary(r => r.Id);
-        var matches = source.ListMatches();
-        var activeMatch = matches.FirstOrDefault(m => !string.Equals(m.Title, ReviewTracksConfigFactory.PlaceholderMatchTitle, StringComparison.Ordinal))
-                          ?? (matches.Count > 0 ? matches[0] : null);
+        var activeMatch = ActiveMatchResolver.Resolve(source.ListMatches());
         var fallbackTeamA = activeMatch?.HomeTeamId;
         var fallbackTeamB = activeMatch?.AwayTeamId;
 

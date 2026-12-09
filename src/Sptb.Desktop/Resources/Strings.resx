@@ -984,11 +984,8 @@
   <data name="Review_Range_Custom" xml:space="preserve">
     <value>Selected range</value>
   </data>
-  <data name="Review_Range_Start" xml:space="preserve">
-    <value>Start</value>
-  </data>
-  <data name="Review_Range_End" xml:space="preserve">
-    <value>End</value>
+  <data name="Review_Range_ComingSoon" xml:space="preserve">
+    <value>Selected frame ranges are not available yet; CV analyses the whole video. This comes in a later version.</value>
   </data>
   <data name="Review_Teams_Configured" xml:space="preserve">
     <value>Match kit colours active ({0} vs {1})</value>
@@ -1068,9 +1065,6 @@
   <data name="Review_Warning_ProtocolErrors" xml:space="preserve">
     <value>Skipped {0} invalid protocol lines from CV stdout; see the log file.</value>
   </data>
-  <data name="Review_Error_RangeInvalid" xml:space="preserve">
-    <value>Enter valid non-negative start and end frame numbers within the video (0..{0}).</value>
-  </data>
   <data name="Review_Error_Stalled" xml:space="preserve">
     <value>The CV process stopped responding (stalled) and was terminated. Check the log file.</value>
   </data>
@@ -1130,5 +1124,14 @@
   </data>
   <data name="Review_CloseConfirm_Body" xml:space="preserve">
     <value>A CV analysis is still running. Closing the app will cancel it and stop the worker process. Close anyway?</value>
+  </data>
+  <data name="Tag_Shutdown_SaveFailed_Title" xml:space="preserve">
+    <value>Could not save</value>
+  </data>
+  <data name="Tag_Shutdown_SaveFailed_Body" xml:space="preserve">
+    <value>The last tagged events could not be saved before closing: {0}</value>
+  </data>
+  <data name="Tag_Shutdown_Timeout" xml:space="preserve">
+    <value>Saving took too long.</value>
   </data>
 </root>

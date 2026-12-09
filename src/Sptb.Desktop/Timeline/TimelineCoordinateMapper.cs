@@ -228,7 +228,8 @@ public static class TimelineTimeAxis
 
         for (var sec = startSec; sec <= endSec; sec += stepSec)
         {
-            var frame = (long)((Int128)sec * info.FrameRateNumerator / info.FrameRateDenominator);
+            // ceil, not floor: the first frame AT OR AFTER the labelled second, so "00:01" never sits before one real second (29.97 fps: 30, not 29).
+            var frame = (long)((((Int128)sec * info.FrameRateNumerator) + info.FrameRateDenominator - 1) / info.FrameRateDenominator);
             if (frame < 0 || frame >= mapper.FrameCount) continue;
 
             var x = mapper.FrameToViewportX(frame);

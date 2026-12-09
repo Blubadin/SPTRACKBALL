@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Sptb.Desktop.Input;
 using Sptb.Desktop.Localization;
+using Sptb.Desktop.MatchSetup;
 using Sptb.Desktop.Mvvm;
 using Sptb.Desktop.Project;
 using Sptb.Desktop.Resources;
@@ -397,6 +398,8 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
     private KeyRebindDialogViewModel? _keyRebindDialog;
     private TemplateEditorViewModel? _templateEditor;
     private Task _lastQueuedWrite = Task.CompletedTask;
+    private int _pendingWrites;
+    private string? _unreportedWriteError;
     private bool _lastKnownIsOpen;
     private int _lastKnownVideoCount;
     private bool _disposed;
@@ -735,6 +738,56 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
         Timeline.UpdatePlayhead(_getPresentedFrame());
     }
 
+    /// <summary>Gets whether something is still unsaved: an open outcome picker or a store write in progress (T32, S2-6).</summary>
+    public bool HasPendingWork => !_disposed && (IsOutcomePickerOpen || Volatile.Read(ref _pendingWrites) > 0);
+
+    /// <summary>
+    /// Saves everything the page still holds before the window closes (T32, S2-6): the outcome picker that is still open is committed with the outcome highlighted, an open
+    /// Mini-pitch is dropped (its event is already stored with an UNKNOWN location), and every queued write is awaited, for at most <see cref="ShutdownFlushTimeout"/>.
+    /// Returns an error message when a write failed or did not finish, or null when everything was saved. Never throws.
+    /// </summary>
+    public async Task<string?> PrepareForShutdownAsync()
+    {
+        try
+        {
+            if (IsOutcomePickerOpen) CommitOutcomePicker();
+            if (IsMiniPitchOpen) CancelMiniPitchSilent();
+
+            var drain = DrainWritesAsync();
+            if (await Task.WhenAny(drain, Task.Delay(ShutdownFlushTimeout)).ConfigureAwait(true) != drain)
+            {
+                return Text[Strings.TagShutdownTimeout];
+            }
+
+            await drain.ConfigureAwait(true);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            // UI boundary: closing must never hang or crash because a write failed; the caller shows the message and still closes.
+            return error.Message;
+        }
+
+        var failure = _unreportedWriteError;
+        _unreportedWriteError = null;
+        return failure;
+    }
+
+    /// <summary>How long closing waits for the queued writes before it gives up and says so.</summary>
+    internal static readonly TimeSpan ShutdownFlushTimeout = TimeSpan.FromSeconds(10);
+
+    private async Task DrainWritesAsync()
+    {
+        while (true)
+        {
+            var last = _lastQueuedWrite;
+            await last.ConfigureAwait(true);
+            if (ReferenceEquals(last, _lastQueuedWrite) && Volatile.Read(ref _pendingWrites) == 0)
+            {
+                return;
+            }
+        }
+    }
+
     /// <summary>Waits until all queued background store writes have completed (used by tests and before closing).</summary>
     public Task FlushPendingWritesAsync() => _lastQueuedWrite;
 
@@ -905,7 +958,7 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
         SetStatus(null);
         QueueStoreOperation(store =>
         {
-            var matchId = EnsureMatchForEvent(store);
+            var matchId = ActiveMatchResolver.EnsureActiveMatch(store, ProjectViewModel.Actor).Id;
             var resolved = ev with { MatchId = matchId };
             store.CreateEvent(new CreateEventCommand(commandId, undoGroupId, ProjectViewModel.Actor, resolved));
             return ReadSnapshot(store);
@@ -1312,7 +1365,7 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
 
         QueueStoreOperation(store =>
         {
-            var matchId = _activeMatchId ?? EnsureMatchForEvent(store);
+            var matchId = _activeMatchId ?? ActiveMatchResolver.EnsureActiveMatch(store, ProjectViewModel.Actor).Id;
             var stored = store.GetEvent(session.Event.Id) ?? (updatedEvent with { MatchId = matchId });
             store.EditEvent(new EditEventCommand(Guid.NewGuid(), session.UndoGroupId, ProjectViewModel.Actor, stored with { Outcome = Known.Of(chosen) }));
             return ReadSnapshot(store);
@@ -1420,22 +1473,41 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
 
     private async Task QueueStoreOperationAsync(Func<ProjectStore, StoreSnapshot> work, string? completionStatusKey = null)
     {
-        await _storeGate.WaitAsync().ConfigureAwait(true);
+        Interlocked.Increment(ref _pendingWrites);
         try
         {
-            var store = _project?.Store;
-            if (store is null) return;
-            var snapshot = await Task.Run(() => work(store)).ConfigureAwait(true);
-            ApplySnapshot(snapshot);
-            if (completionStatusKey is not null) SetStatus(Text[completionStatusKey]);
+            await _storeGate.WaitAsync().ConfigureAwait(true);
+            try
+            {
+                var store = _project?.Store;
+                if (store is null) return;
+                var snapshot = await Task.Run(() => work(store)).ConfigureAwait(true);
+                ApplySnapshot(snapshot);
+                if (completionStatusKey is not null) SetStatus(Text[completionStatusKey]);
+            }
+            catch (StorageException ex)
+            {
+                _unreportedWriteError = ex.Message;
+                SetStatus(ex.Message);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // UI boundary: a failed write is shown in the status line and remembered for the close check; it must not leave the page's queue faulted.
+                _unreportedWriteError = ex.Message;
+                SetStatus(ex.Message);
+            }
+            finally
+            {
+                _storeGate.Release();
+            }
         }
-        catch (StorageException ex)
+        catch (ObjectDisposedException) when (_disposed)
         {
-            SetStatus(ex.Message);
+            // The page was closed while this write waited: nothing to apply any more.
         }
         finally
         {
-            _storeGate.Release();
+            Interlocked.Decrement(ref _pendingWrites);
         }
     }
 
@@ -1492,8 +1564,7 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
             .ToList();
 
         var isBound = _video.Info?.VideoId is { } vidHex && VideoId.TryParse(vidHex, out var vid) && store.GetVideo(vid) is not null;
-        var matches = store.ListMatches();
-        var match = matches.Count > 0 ? matches[0] : null;
+        var match = ActiveMatchResolver.Resolve(store);
         Team? home = null;
         Team? away = null;
         IReadOnlyList<Player> homePlayers = [];
@@ -1544,7 +1615,7 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
         _activeMatch = snapshot.Match;
         _homeTeam = snapshot.HomeTeam;
         _awayTeam = snapshot.AwayTeam;
-        _matchTitle = snapshot.Match is null || snapshot.Match.Title == PlaceholderMatchTitle ? null : snapshot.Match.Title;
+        _matchTitle = ActiveMatchResolver.IsPlaceholder(snapshot.Match) ? null : snapshot.Match!.Title;
         _homePlayers = snapshot.HomePlayers;
         _awayPlayers = snapshot.AwayPlayers;
         _periods = snapshot.Periods;
@@ -1567,35 +1638,6 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
             snapshot.Events,
             snapshot.ResolvedButtons);
         RaiseStatusProperties();
-    }
-
-    private const string PlaceholderMatchTitle = "__sptb_default_match__";
-
-    private static Guid EnsureMatchForEvent(ProjectStore store)
-    {
-        var matches = store.ListMatches();
-        if (matches.Count > 0) return matches[0].Id;
-
-        var homeId = Guid.NewGuid();
-        var awayId = Guid.NewGuid();
-        var unkRgb = Known.Unknown<Rgb>(UnknownReason.NotTagged);
-        store.SaveTeam(new Team { Id = homeId, Name = "Team A", ShortName = "A", KitPrimary = new Rgb(255, 158, 74), KitSecondary = unkRgb, GoalkeeperKit = unkRgb, IsSavedForReuse = false }, ProjectViewModel.Actor);
-        store.SaveTeam(new Team { Id = awayId, Name = "Team B", ShortName = "B", KitPrimary = new Rgb(92, 184, 255), KitSecondary = unkRgb, GoalkeeperKit = unkRgb, IsSavedForReuse = false }, ProjectViewModel.Actor);
-
-        var matchId = Guid.NewGuid();
-        store.SaveMatch(new Match
-        {
-            Id = matchId,
-            Title = PlaceholderMatchTitle,
-            Date = Known.Unknown<DateOnly>(UnknownReason.NotTagged),
-            Competition = Known.Unknown<string>(UnknownReason.NotTagged),
-            Venue = Known.Unknown<string>(UnknownReason.NotTagged),
-            PitchLength = Known.Unknown<double>(UnknownReason.NotTagged),
-            PitchWidth = Known.Unknown<double>(UnknownReason.NotTagged),
-            HomeTeamId = homeId,
-            AwayTeamId = awayId,
-        }, ProjectViewModel.Actor);
-        return matchId;
     }
 
     private void LoadBuiltInPreviewTemplates()
@@ -1638,7 +1680,7 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
         var none = new TeamChoiceViewModel(null, string.Empty);
         TeamOptions.Add(none);
 
-        if (match is not null && match.Title != PlaceholderMatchTitle && home is not null && away is not null)
+        if (!ActiveMatchResolver.IsPlaceholder(match) && home is not null && away is not null)
         {
             TeamOptions.Add(new TeamChoiceViewModel(home.Id, home.Name, isHome: true));
             TeamOptions.Add(new TeamChoiceViewModel(away.Id, away.Name, isAway: true));
@@ -1675,6 +1717,12 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
     {
         MissingEvents.Clear();
         RecentEvents.Clear();
+
+        // Only the open video's events (same rule as the timeline); with no video open nothing is filtered.
+        if (_video.Info?.VideoId is { } openHex && VideoId.TryParse(openHex, out var openVideoId))
+        {
+            events = events.Where(e => e.VideoId == openVideoId).ToList();
+        }
 
         var missingIdx = 0;
         foreach (var ev in events)
@@ -1740,7 +1788,7 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
         OpenTemplateEditorCommand.RaiseCanExecuteChanged();
     }
 
-    private void EnqueueTimelineEdit(Event updated)
+    private void EnqueueTimelineEdit(Guid eventId, Func<Event, Event> change)
     {
         if (_project?.Store is null) return;
         if (IsOutcomePickerOpen) CommitOutcomePicker();
@@ -1748,7 +1796,15 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
         var undoGroupId = Guid.NewGuid();
         QueueStoreOperation(store =>
         {
-            store.EditEvent(new EditEventCommand(cmdId, undoGroupId, ProjectViewModel.Actor, updated));
+            // Apply the change to the NEWEST stored event (like OnMiniPitchConfirm): a queued outcome or location write must not be undone by a stale timeline copy.
+            var stored = store.GetEvent(eventId);
+            if (stored is null || stored.IsDeleted) return ReadSnapshot(store);
+            var updated = change(stored);
+            if (!ReferenceEquals(updated, stored) && updated != stored)
+            {
+                store.EditEvent(new EditEventCommand(cmdId, undoGroupId, ProjectViewModel.Actor, updated));
+            }
+
             return ReadSnapshot(store);
         });
     }

@@ -1,5 +1,60 @@
 # Handoffs — lane tag (ใหม่สุดอยู่บนสุด)
 
+## Handoff — 2026-12-09 — T32 (แก้ตามรีวิว R1 ย้อนหลังของ wave 3: S1-1, S1-2, S2-1, S2-5, S2-6 + nit) — Sonnet 5.5
+
+- **Worktree / Branch:** `C:\SPTRACKBALL_WT\t32` / `task/t32-wave3-fixes` (แตกจาก `main` @ `7ad209c`)
+
+### ทำแล้ว
+- **S1-1 แมตช์ที่ใช้งานมีที่เดียว:** ใหม่ `src/Sptb.Desktop/Match/ActiveMatchResolver.cs` (namespace `Sptb.Desktop.MatchSetup`) เป็นที่เดียวที่มี `__sptb_default_match__` (`PlaceholderTitle`), `IsPlaceholder`, `Resolve` (เลือกแมตช์จริงก่อน; ถ้ามีหลายแมตช์จริงเรียงตาม title แบบ ordinal แล้ว Id จึงไม่ขึ้นกับลำดับรายการ/ตำแหน่ง `[0]`) และ `EnsureActiveMatch` (สร้าง placeholder + ทีม A/B เมื่อไม่มีแมตช์เลย) ใช้ร่วมกันใน `TagPageViewModel`, `MatchSetupViewModel`, `TimelineViewModel`, `ReviewTracksConfigFactory`, `TrackOverlayCache` (ลบค่าคงที่ซ้ำ 3 ที่)
+  - MatchSetup: `RefreshAsync()` เรียกทุกครั้งที่เลือกหน้า Import (`ShellViewModel.Select`) และก่อนบันทึกทุกครั้ง: ถ้ามี placeholder ที่เกิดหลังฟอร์มโหลด ฟอร์มรับ **MatchId + TeamId เดิมของ placeholder** (ข้อความที่พิมพ์ไว้ไม่หาย) การบันทึกครั้งแรกจึงเปลี่ยนชื่อ/ทีม/ผู้เล่นในแมตช์เดิม ไม่เกิดแมตช์ที่สอง; ถ้าแมตช์จริงอื่นเป็นตัวที่ใช้งาน ฟอร์มโหลดใหม่จาก DB; หน้า MatchSetup แสดงชื่อแมตช์ว่างแทนชื่อ placeholder
+  - โปรเจกต์ที่มี 2 แมตช์อยู่แล้ว (จากบั๊กเดิม): ไม่ลบ ไม่ย้ายข้อมูล เลือกแมตช์จริงอย่างคงที่ **เหตุการณ์ที่ค้างใน placeholder ยังอยู่ใน DB** (ไม่แสดงบนไทม์ไลน์/หน้าแท็กอีก) ถ้าต้องกู้ให้ทำเป็นงานแยก
+  - **การตัดสินใจ:** ข้อมูลแมตช์ไม่มีเวลาสร้าง (`Match` ไม่มี CreatedAt และห้ามแก้ Storage) จึงใช้ "title แล้ว Id" เป็นกฎคงที่แทน "สร้างก่อนสุด"
+- **S1-2:** callback ของไทม์ไลน์เปลี่ยนเป็น `Action<Guid, Func<Event, Event>>` (id + การเปลี่ยนแปลง) ครอบคลุมลาก/ตัดต้น-ท้าย, เปลี่ยนป้าย, ทีม (เช็กผู้เล่นกับ Event ล่าสุด), ผู้เล่น, ผล; `TagPageViewModel.EnqueueTimelineEdit` อ่าน `store.GetEvent(id)` ล่าสุดในคิวเขียนแล้วค่อยใช้การเปลี่ยนแปลง (ไม่เขียนถ้าไม่มีอะไรเปลี่ยนหรือ Event ถูกลบ)
+- **S2-1:** Review Tracks รันได้เฉพาะทั้งวิดีโอ: `IsFullRange` เป็น true เสมอ (ตั้งค่าอื่นถูกเมิน), `CanSelectCustomRange = false`, ปุ่ม "ช่วงที่เลือก" ปิดใช้งาน + ข้อความ TH+EN `Review_Range_ComingSoon` (`Review.RangeUnavailable`), ลบช่องกรอกเฟรมเริ่ม/จบ พร้อมคีย์/AutomationId ที่ไม่ใช้แล้ว (`Review_Range_Start`, `Review_Error_RangeInvalid`, `Review.RangeStart/End`) ไม่แก้ `ProjectStore.CvImport.cs`
+- **S2-5:** `RebuildEventLists` กรอง Missing/Recent ด้วย VideoId ของวิดีโอที่เปิด (กฎเดียวกับไทม์ไลน์; ไม่มีวิดีโอเปิดก็ไม่กรอง)
+- **S2-6:** `TagPageViewModel.PrepareForShutdownAsync()` (+ `HasPendingWork`): commit ผลที่ไฮไลต์ในหน้าต่างเลือกผลที่ค้าง, ทิ้ง mini-pitch (Event ถูกเก็บแล้วด้วยตำแหน่ง UNKNOWN), รอคิวเขียนจนหมด (ไม่เกิน 10 วินาที) คืนข้อความ error หรือ null ไม่โยน exception; `QueueStoreOperationAsync` นับงานค้าง จับ exception ทุกชนิด จดไว้และแสดงใน status (เดิมมีแต่ `StorageException`) และไม่พังถ้า gate ถูก dispose; `MainWindow.OnClosing` ถ้ามีงานค้างหรือ CV ทำงาน: ยกเลิกการปิด → (หยุด CV) → `PrepareTagForShutdownAsync` → ถ้าบันทึกไม่สำเร็จแสดงกล่องข้อความ TH+EN (`Tag_Shutdown_*`) → ปิดได้เสมอ; `App.xaml.cs` ลำดับ dispose ใหม่: shell → import → project → video → player (เดิม project ก่อน shell)
+- **Nit:** ขีดเวลาบนไทม์ไลน์ใช้ ceil (`TimelineTimeAxis.BuildTicks`): 29.97 fps "00:01" ที่เฟรม 30 ไม่ใช่ 29
+
+### ไฟล์ที่เปลี่ยน
+- ใหม่: `src/Sptb.Desktop/Match/ActiveMatchResolver.cs`, `tests/Sptb.Desktop.Tests/Wave3FixTests.cs` (13 เทสต์)
+- แก้ใน `src/Sptb.Desktop/`: `App.xaml.cs`, `MainWindow.xaml.cs`, `Match/MatchSetupViewModel.cs`, `Pages/{TagPageViewModel.cs,ReviewTracksViewModel.cs,ReviewTracksPage.xaml}`, `Review/{ReviewTracksConfigFactory.cs,TrackOverlayCache.cs}`, `Shell/{ShellViewModel.cs,AutomationIds.cs}`, `Timeline/{TimelineViewModel.cs,TimelineCoordinateMapper.cs}`, `Resources/{Strings.cs,Strings.resx,Strings.th.resx}`
+- แก้ใน `tests/Sptb.Desktop.Tests/`: `TagPageViewModelTests.cs` (เปิด `TagRig` ให้ไฟล์อื่นใช้ + ลบโฟลเดอร์ชั่วคราวแบบทนล็อกไฟล์), `ReviewTracksViewModelTests.cs` (เทสต์ช่วงเฟรมเดิมเปลี่ยนเป็นเช็กว่าเลือกช่วงไม่ได้), `TimelineViewModelTests.cs` (เทสต์ Rendered โหลดธีมเองเพราะเดิมผ่านเพราะบังเอิญมีเทสต์อื่นโหลดธีมก่อน → ล้มเมื่อลำดับต่างออกไปตอนรัน verify)
+- ไม่ได้แตะ `src/Sptb.Storage/**`, `src/Sptb.CvHost/**`, `cv/**`, `docs/contracts/**`, `C:\dev\SportScout`
+
+### ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| Red-first: `Wave3FixTests` รันกับโค้ดเดิม (ตัวช่วยใหม่เป็น stub) | Win 11 | FAIL ทั้ง 13 เทสต์ก่อนแก้ (เช่น 2 แมตช์หลังบันทึก, outcome กลับเป็น UNKNOWN หลังลาก, location หาย, ปิดหน้าต่างแล้ว outcome UNKNOWN, tick เฟรม 29 แทน 30, Missing มี 2 แถว); ข้อที่ล้มเพราะเหตุอื่นระหว่างทางแก้ในเทสต์แล้วและยืนยันแดงซ้ำโดยถอดการแก้เฉพาะจุด (tick/Missing/Closing x2) |
+| `dotnet test tests/Sptb.Desktop.Tests --filter Wave3FixTests` หลังแก้ | Win 11 | PASS 13/13 |
+| `dotnet test tests/Sptb.Desktop.Tests` ทั้งชุด (Debug) | Win 11 | PASS 289/290 รอบแรก (ล้ม 1: `VideoViewModelTests.Presented_frame_changes_only_after_the_ui_thread_paints` แต่รันเดี่ยวผ่าน = เทสต์จับเวลาไม่นิ่ง ไม่เกี่ยวกับ T32) |
+| `powershell -NoProfile -File scripts/verify.ps1` (รอบสุดท้าย หลังแก้ไฟล์ครั้งสุดท้าย) | Win 11 | PASS (`VERIFY PASSED`): build Debug+Release 0 warnings/0 errors; Input 102/102, Foundation 3/3, CvHost 70/70 (+5 skipped), Storage 166/166, Desktop 290/290, Media 101/101 (+2 skipped); log `C:\Users\sport\AppData\Local\Temp\sptb-verify-20261209-120736.log`. รอบก่อนหน้า (115537) ล้ม 2 ข้อใน Desktop: `Rendered_TimelineTrackCanvas...` (ขึ้นกับลำดับเทสต์ ไม่มีธีม → แก้ในเทสต์) และ `TimelineRenderPerfTests` p95=18.7 ms (ผ่านในรอบสุดท้าย; ไวต่อภาระเครื่อง) |
+| Live UIA บนโปรแกรมจริง | - | NOT RUN: ไม่ได้รัน (ไม่มี session หน้าจอที่ยืนยันได้ว่าไม่ล็อก; ภาพ UIA ของ wave 3 ก่อนหน้าเป็นจอขาว) จึงไม่อ้างผ่านจากภาพ; พฤติกรรมปิดหน้าต่างทดสอบด้วย `MainWindow` จริง (นอกจอ) ใน `Closing_the_window_flushes_the_tag_page_before_the_project_is_disposed` |
+| pytest (CV) | - | NOT RUN (ไม่แตะ Python/CV) |
+
+### เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 `scripts/verify.ps1` ผ่าน ไม่มีคำเตือน | ทำแล้ว | ดูตารางทดสอบ |
+| 2 แท็กก่อนตั้งแมตช์ → บันทึก MatchSetup → แมตช์เดียว, เหตุการณ์เดิมอยู่, TagPage/ReviewTracks ใช้ MatchId+TeamId เดียวกัน | ทำแล้ว | `Tag_before_match_setup_then_save_keeps_one_match_and_the_same_ids_on_every_page`, `Match_setup_reload_picks_up_a_placeholder_made_after_it_loaded_and_keeps_typed_text`, `Match_setup_opened_after_tagging_shows_a_blank_title_not_the_placeholder_name`, `Project_with_a_placeholder_and_a_real_match_uses_the_real_match_everywhere_whatever_the_name_order`, `ActiveMatchResolver_prefers_a_real_match_and_does_not_depend_on_list_order` |
+| 3 เลือกผล goal แล้วลากก่อน refresh → DB มี Span ใหม่ **และ** Outcome=goal; ตำแหน่งจากมินิสนามเช่นกัน | ทำแล้ว | `Dragging_a_pin_right_after_choosing_an_outcome_keeps_the_outcome_and_the_new_span`, `Dragging_a_pin_right_after_confirming_a_mini_pitch_location_keeps_the_location`, `Detail_edits_apply_to_the_newest_stored_event_not_the_snapshot` |
+| 4 Review Tracks สั่งรันช่วงเฟรมไม่ได้ + ข้อความ TH+EN | ทำแล้ว | `Review_tracks_cannot_run_a_frame_range_and_says_so_in_thai_and_english`, `Match_kits_flow_into_cv_config_and_a_frame_range_cannot_be_chosen` (ต้องมี python; ถ้าไม่มีจะข้ามเหมือนเดิม) |
+| 5 Missing/Recent มีเฉพาะ Event ของวิดีโอปัจจุบัน | ทำแล้ว | `Missing_and_recent_lists_only_show_events_of_the_open_video` |
+| 6 แท็กแล้วปิดทันที (คิวยังไม่เสร็จ + picker ค้าง) → เปิดใหม่เจอ Event + ผล | ทำแล้ว | `Closing_right_after_tagging_with_the_outcome_picker_open_keeps_the_event_and_the_chosen_outcome`, `Closing_the_window_flushes_the_tag_page_before_the_project_is_disposed` |
+| 7 ข้อความ TH+EN ครบ, AutomationId ครบ, ไม่มี dependency ใหม่ | ทำแล้ว | `TextResourceTests`, `AutomationIdPolicyTests` ผ่านในชุดเต็ม; ไม่แตะ `*.csproj`/`packages.lock.json`/`docs/licenses.md` |
+| 8 UIA บนโปรแกรมจริง | NOT RUN | ดูเหตุผลในตารางทดสอบ |
+
+### Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี
+
+### คำถามถึง Claude/บลู
+- เหตุการณ์ที่ค้างใน placeholder ของโปรเจกต์ที่เกิดบั๊กเดิมแล้ว (มี 2 แมตช์) จะไม่ขึ้นบนหน้าแท็ก/ไทม์ไลน์ ถ้าต้องกู้ ให้เปิดงานแยก (ย้าย MatchId ของ Event ต้องใช้ Storage)
+- ลำดับ "แมตช์ที่ใช้งาน" ระหว่างแมตช์จริงหลายอัน = title แล้ว Id (Storage ไม่เก็บเวลาสร้างแมตช์)
+- เทสต์ perf ไทม์ไลน์ (`TimelineRenderPerfTests`, p95 ≤ 16 ms) ล้มครั้งเดียวระหว่าง verify รอบแรกที่ p95=18.7 ms ตอนเครื่องมีงานอื่นรันอยู่ ไม่เกี่ยวกับโค้ด T32 (รอบสุดท้ายผ่าน)
+
+### งานถัดไปที่ทำได้
+1. รีวิว R1 โดย Opus ตัวใหม่ แล้ว merge เมื่อบลูสั่ง จากนั้น T11
+2. S2-2/S2-3 ใน T18, S2-4 รอบลูตัดสิน
+
 ## Handoff — 2026-12-08 — T10 (ไทม์ไลน์: ดู ลาก ตัด เปลี่ยนป้าย ลบ กรอง) — Gemini 4 Hydrogen
 
 ### ทำแล้ว

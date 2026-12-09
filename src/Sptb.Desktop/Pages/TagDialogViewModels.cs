@@ -44,7 +44,7 @@ public sealed class KeyBindingRowViewModel : LocalizedObject
     }
 
     /// <summary>Gets the pad label from <see cref="CommandRegistry"/>.</summary>
-    public string PadText => Command.Pad?.Label ?? "-";
+    public string PadText => _registry.PadOf(Command.Id)?.Label ?? "-";
 
     /// <summary>Refreshes displayed properties after a rebind or language change.</summary>
     public void Refresh() => OnPropertyChanged(string.Empty);
@@ -68,7 +68,7 @@ public sealed class KeyRebindDialogViewModel : LocalizedObject
         _store = store;
         _onChanged = onChanged;
         _onClose = onClose;
-        Commands = [.. registry.Commands.Select(c => new KeyBindingRowViewModel(c, registry))];
+        Commands = [.. registry.Commands.Where(c => !CommandRegistry.IsPadOnly(c)).Select(c => new KeyBindingRowViewModel(c, registry))]; // the Present page has no keyboard layer (T34)
         _selectedCommand = Commands.FirstOrDefault();
 
         StartCaptureCommand = new RelayCommand(_ => BeginCapture(), _ => SelectedCommand is not null);

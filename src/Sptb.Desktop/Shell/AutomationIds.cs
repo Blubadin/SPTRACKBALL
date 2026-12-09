@@ -395,6 +395,26 @@ public static partial class AutomationIds
     public const string TagPadBanner = "Tag.PadBanner";
     /// <summary>Tag: on-screen gamepad map (group headings and face buttons).</summary>
     public const string TagPadMapList = "Tag.PadMapList";
+    /// <summary>Tag: opens the gamepad settings.</summary>
+    public const string TagPadSettings = "Tag.PadSettings";
+    /// <summary>Tag: gamepad settings command list.</summary>
+    public const string TagPadSettingsList = "Tag.PadSettingsList";
+    /// <summary>Tag: gamepad settings Change button.</summary>
+    public const string TagPadSettingsChange = "Tag.PadSettingsChange";
+    /// <summary>Tag: gamepad settings button that stops waiting for a gamepad button.</summary>
+    public const string TagPadSettingsCancelCapture = "Tag.PadSettingsCancelCapture";
+    /// <summary>Tag: gamepad settings button that swaps the teams of the two gamepads.</summary>
+    public const string TagPadSettingsSwapTeams = "Tag.PadSettingsSwapTeams";
+    /// <summary>Tag: gamepad settings Reset defaults button.</summary>
+    public const string TagPadSettingsReset = "Tag.PadSettingsReset";
+    /// <summary>Tag: gamepad settings Close button.</summary>
+    public const string TagPadSettingsClose = "Tag.PadSettingsClose";
+    /// <summary>Tag: gamepad settings message about the last change.</summary>
+    public const string TagPadSettingsFeedback = "Tag.PadSettingsFeedback";
+    /// <summary>Tag: gamepad settings text saying which gamepad tags which team.</summary>
+    public const string TagPadSettingsTeams = "Tag.PadSettingsTeams";
+    /// <summary>Tag: panel naming the team and draft player of each gamepad (shown while two are connected).</summary>
+    public const string TagPadLanes = "Tag.PadLanes";
     /// <summary>Tag: key rebind dialog command list.</summary>
     public const string TagRebindList = "Tag.RebindList";
     /// <summary>Tag: key rebind dialog change key button.</summary>

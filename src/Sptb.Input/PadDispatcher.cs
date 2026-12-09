@@ -51,6 +51,7 @@ public sealed class PadDispatcher
     private static readonly int ControlCount = (int)Enum.GetValues<PadControl>().Max() + 1;
     private static readonly PadControl[] HoldControls = [PadControl.LeftBumper, PadControl.View, PadControl.Menu];
 
+    private readonly CommandRegistry _registry;
     private readonly PadSettings _settings;
     private readonly RepeatTiming _timing;
     private readonly Dictionary<(CommandLayer Layer, PadChord Chord), CommandDefinition> _lookup = [];
@@ -68,19 +69,57 @@ public sealed class PadDispatcher
     private StickDirection _right;
     private bool _connected;
     private PadHold _hold;
+    private int _padRevision = -1;
+    private bool _captureMode;
+    private PadChord? _captured;
 
-    /// <summary>Creates a dispatcher over a registry (the pad bindings of the registry are fixed; only keyboard keys can be rebound).</summary>
+    /// <summary>Creates a dispatcher over a registry. It follows the pad bindings of the registry: when the user changes them (<see cref="CommandRegistry.PadRevision"/>) the next reading uses the new ones.</summary>
     public PadDispatcher(CommandRegistry registry, PadSettings? settings = null, RepeatTiming? timing = null)
     {
         ArgumentNullException.ThrowIfNull(registry);
+        _registry = registry;
         _settings = settings ?? PadSettings.Default;
         if (_settings.Validate() is { } problem) throw new ArgumentException(problem, nameof(settings));
         _timing = timing ?? new RepeatTiming();
-        foreach (var command in registry.Commands)
+        RebuildLookup();
+    }
+
+    /// <summary>
+    /// While true the dispatcher runs no command: it only watches for the next binding the person makes (a control, with the hold buttons held at that moment, or two hold buttons
+    /// together) for the pad settings (T34). Read it with <see cref="TakeCapturedChord"/>. Turning it on ends whatever pressure command was running.
+    /// </summary>
+    public bool CaptureMode
+    {
+        get => _captureMode;
+        set
         {
-            if (command.Pad is not { } chord) continue;
+            if (_captureMode == value) return;
+            _captureMode = value;
+            _captured = null;
+            _pendingEnds = true;
+        }
+    }
+
+    /// <summary>The binding captured since the last call (null when none): in <see cref="CaptureMode"/> the first control that went down, with the hold buttons held then.</summary>
+    public PadChord? TakeCapturedChord()
+    {
+        var chord = _captured;
+        _captured = null;
+        return chord;
+    }
+
+    private bool _pendingEnds;
+
+    private void RebuildLookup()
+    {
+        _lookup.Clear();
+        foreach (var command in _registry.Commands)
+        {
+            if (_registry.PadOf(command.Id) is not { } chord) continue;
             foreach (var layer in command.Layers) _lookup.TryAdd((layer, chord), command);
         }
+
+        _padRevision = _registry.PadRevision;
     }
 
     /// <summary>True while the last reading was from a connected pad.</summary>
@@ -93,6 +132,19 @@ public sealed class PadDispatcher
     public IReadOnlyList<PadDispatchResult> Update(in GamepadState state, long timestampMs, long timestampTicks, PadContext context)
     {
         _results.Clear();
+        if (_padRevision != _registry.PadRevision)
+        {
+            // The user changed the pad bindings: what is running under the old ones ends, and a control that is down is not a press of the new binding.
+            EndAllActive(timestampMs, timestampTicks);
+            RebuildLookup();
+        }
+
+        if (_pendingEnds)
+        {
+            _pendingEnds = false;
+            EndAllActive(timestampMs, timestampTicks);
+        }
+
         if (!state.IsConnected)
         {
             Disconnect(timestampMs, timestampTicks);
@@ -151,13 +203,25 @@ public sealed class PadDispatcher
                 if (_effective[(int)hold]) _holdUsed[(int)hold] = true;
             }
 
-            if (_lookup.TryGetValue((layer, new PadChord(_hold, control)), out var command))
+            if (_captureMode)
+            {
+                _captured ??= new PadChord(_hold, control);
+            }
+            else if (_lookup.TryGetValue((layer, new PadChord(_hold, control)), out var command))
             {
                 Begin(command, control, timestampMs, timestampTicks);
             }
         }
 
-        if (newHold && BitCount(_hold) >= 2 && !AnyHoldUsed() && _lookup.TryGetValue((layer, new PadChord(_hold, PadControl.None)), out var combo))
+        if (_captureMode && newHold && BitCount(_hold) >= 2 && !AnyHoldUsed())
+        {
+            _captured ??= new PadChord(_hold, PadControl.None);
+            foreach (var hold in HoldControls)
+            {
+                if (_effective[(int)hold]) _holdUsed[(int)hold] = true;
+            }
+        }
+        else if (!_captureMode && newHold && BitCount(_hold) >= 2 && !AnyHoldUsed() && _lookup.TryGetValue((layer, new PadChord(_hold, PadControl.None)), out var combo))
         {
             _results.Add(new PadDispatchResult(PadDispatchKind.Fired, combo, PadControl.None, 1.0, timestampMs, timestampTicks));
             foreach (var hold in HoldControls)

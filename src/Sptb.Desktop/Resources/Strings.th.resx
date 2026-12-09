@@ -726,8 +726,122 @@
   <data name="Tag_Pad_Disconnected" xml:space="preserve">
     <value>จอยหลุด วิดีโอถูกหยุดไว้ และทีมกับผู้เล่นที่เลือกไว้ยังอยู่ ให้เสียบจอยใหม่เพื่อทำต่อ</value>
   </data>
-  <data name="Tag_Pad_Reconnected" xml:space="preserve">
-    <value>จอยเชื่อมต่อแล้ว ให้ปล่อยปุ่มทั้งหมดก่อน แล้วค่อยกดใหม่</value>
+  <data name="Tag_Pad_WaitPicker" xml:space="preserve">
+    <value>จอย {0}: รอก่อน จอย {1} กำลังเลือกผล</value>
+  </data>
+  <data name="Tag_Pad_WaitMiniPitch" xml:space="preserve">
+    <value>จอย {0}: รอก่อน จอย {1} กำลังเลือกตำแหน่ง</value>
+  </data>
+  <data name="Tag_Pad_WaitDialog" xml:space="preserve">
+    <value>จอย {0}: รอก่อน จอย {1} กำลังใช้หน้าต่างย่อย</value>
+  </data>
+  <data name="Tag_Pad_LaneConnected" xml:space="preserve">
+    <value>จอย {0} ต่อแล้ว: แท็กให้ {1}</value>
+  </data>
+  <data name="Tag_Pad_ModeTwo" xml:space="preserve">
+    <value>จอย 2 ตัว: จอย 1 แท็กให้ {0} จอย 2 แท็กให้ {1}</value>
+  </data>
+  <data name="Tag_Pad_ModeOne" xml:space="preserve">
+    <value>จอยตัวเดียว: จอย {0} แท็กให้ {1} (ทีมที่เลือกบนหน้าจอ)</value>
+  </data>
+  <data name="Tag_PadSettings" xml:space="preserve">
+    <value>ตั้งค่าจอย</value>
+  </data>
+  <data name="Tag_PadSettings_Title" xml:space="preserve">
+    <value>ตั้งค่าจอย</value>
+  </data>
+  <data name="Tag_PadSettings_Hint" xml:space="preserve">
+    <value>เลือกคำสั่ง แล้วกด "เปลี่ยน" (หรือกด A บนจอย) จากนั้นกดปุ่มใหม่บนจอย ถ้าจะใช้ LB, View หรือ Menu ให้กดค้างไว้แล้วกดอีกปุ่ม การเปลี่ยนบันทึกทันที กด B เพื่อปิด</value>
+  </data>
+  <data name="Tag_PadSettings_Change" xml:space="preserve">
+    <value>เปลี่ยน</value>
+  </data>
+  <data name="Tag_PadSettings_CancelCapture" xml:space="preserve">
+    <value>เลิกรอ</value>
+  </data>
+  <data name="Tag_PadSettings_Reset" xml:space="preserve">
+    <value>คืนค่าเริ่มต้น</value>
+  </data>
+  <data name="Tag_PadSettings_SwapTeams" xml:space="preserve">
+    <value>สลับทีมของจอย</value>
+  </data>
+  <data name="Tag_PadSettings_Close" xml:space="preserve">
+    <value>ปิด</value>
+  </data>
+  <data name="Tag_PadSettings_Teams" xml:space="preserve">
+    <value>จอย 1 แท็กให้ {0} · จอย 2 แท็กให้ {1} (ใช้ตอนต่อจอย 2 ตัว)</value>
+  </data>
+  <data name="Tag_PadSettings_PressButton" xml:space="preserve">
+    <value>กดปุ่มใหม่บนจอยได้เลย (กด Esc หรือ "เลิกรอ" เพื่อยกเลิก)</value>
+  </data>
+  <data name="Tag_PadSettings_Applied" xml:space="preserve">
+    <value>เรียบร้อย ปุ่มนี้เป็น {0} แล้ว</value>
+  </data>
+  <data name="Tag_PadSettings_Conflict" xml:space="preserve">
+    <value>{0} ถูกใช้โดย "{1}" ในโหมดเดียวกันอยู่แล้ว จึงไม่เปลี่ยนอะไร ให้เลือกปุ่มอื่น</value>
+  </data>
+  <data name="Tag_PadSettings_Invalid" xml:space="preserve">
+    <value>ปุ่มนี้ใช้เดี่ยว ๆ ไม่ได้ (LB, View และ Menu ใช้ได้เมื่อกดค้างคู่กับปุ่มอื่น) จึงไม่เปลี่ยนอะไร</value>
+  </data>
+  <data name="Tag_PadSettings_TimedOut" xml:space="preserve">
+    <value>ไม่มีการกดปุ่ม จึงไม่เปลี่ยนอะไร</value>
+  </data>
+  <data name="Tag_PadSettings_ResetDone" xml:space="preserve">
+    <value>ปุ่มจอยกลับเป็นค่าเริ่มต้นแล้ว</value>
+  </data>
+  <data name="Tag_PadSettings_TeamsSwapped" xml:space="preserve">
+    <value>สลับทีมของจอยทั้งสองตัวแล้ว</value>
+  </data>
+  <data name="Tag_PadSettings_SaveFailed" xml:space="preserve">
+    <value>ตั้งค่านี้ใช้ได้ตอนนี้ แต่บันทึกลงไฟล์ไม่ได้ ({0})</value>
+  </data>
+  <data name="Tag_Layer_Normal" xml:space="preserve">
+    <value>แท็ก</value>
+  </data>
+  <data name="Tag_Layer_OutcomePicker" xml:space="preserve">
+    <value>เลือกผล</value>
+  </data>
+  <data name="Tag_Layer_MiniPitch" xml:space="preserve">
+    <value>มินิสนาม</value>
+  </data>
+  <data name="Tag_Layer_Dialog" xml:space="preserve">
+    <value>หน้าต่างย่อย</value>
+  </data>
+  <data name="Tag_Layer_Present" xml:space="preserve">
+    <value>หน้านำเสนอ</value>
+  </data>
+  <data name="Tag_Pad_LaneLost" xml:space="preserve">
+    <value>จอย {0} ({1}) หลุด ให้เสียบกลับเพื่อทำต่อ วิดีโอจะหยุดเฉพาะตอนที่ไม่มีจอยเหลือเลย</value>
+  </data>
+  <data name="Tag_Pad_LaneHome" xml:space="preserve">
+    <value>ทีม A (เหย้า)</value>
+  </data>
+  <data name="Tag_Pad_LaneAway" xml:space="preserve">
+    <value>ทีม B (เยือน)</value>
+  </data>
+  <data name="Tag_Pad_LaneRow" xml:space="preserve">
+    <value>จอย {0}: {1} · ผู้เล่น: {2}</value>
+  </data>
+  <data name="Tag_Pad_LanesTitle" xml:space="preserve">
+    <value>จอย</value>
+  </data>
+  <data name="Tag_Pad_TeamFixed" xml:space="preserve">
+    <value>ตอนต่อจอย 2 ตัว แต่ละตัวแท็กให้ทีมของตัวเอง สลับได้ที่ตั้งค่าจอย</value>
+  </data>
+  <data name="Tag_Pad_DurationDropped" xml:space="preserve">
+    <value>ช่วงเวลาที่เริ่มค้างไว้ถูกยกเลิก เพราะจำนวนจอยเปลี่ยน ให้เริ่มใหม่</value>
+  </data>
+  <data name="Tag_Pad_FileBad" xml:space="preserve">
+    <value>ใช้ไฟล์ pad.json ไม่ได้ จึงใช้ค่าจอยเริ่มต้นแทน (ไฟล์เดิมจะถูกคัดลอกเป็น pad.json.bak ก่อนถูกเขียนทับ)</value>
+  </data>
+  <data name="Tag_Pad_FileNewer" xml:space="preserve">
+    <value>ไฟล์ pad.json มาจากโปรแกรมรุ่นใหม่กว่า จึงใช้ค่าจอยเริ่มต้นแทน (ไฟล์เดิมจะถูกคัดลอกเป็น pad.json.bak ก่อนถูกเขียนทับ)</value>
+  </data>
+  <data name="Present_Pad_NothingSelected" xml:space="preserve">
+    <value>เลือกคลิปก่อน (กากบาทบน/ล่างบนจอย)</value>
+  </data>
+  <data name="Present_Pad_NoPlaylist" xml:space="preserve">
+    <value>เลือกเพลย์ลิสต์ก่อน แล้วค่อยเพิ่มคลิป</value>
   </data>
   <data name="Tag_Rebind_Title" xml:space="preserve">
     <value>ตั้งค่าคีย์ลัด</value>

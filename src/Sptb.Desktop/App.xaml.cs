@@ -62,14 +62,21 @@ public partial class App : Application
         MainWindow = window;
         window.Show();
 
-        // T09: the Xbox / XInput pad. Thresholds come from pad.json (defaults when it is missing or wrong). A machine without a pad or without XInput just has no pad.
+        // T09 / T34: up to two Xbox / XInput pads. pad.json gives the thresholds, the pad bindings the person changed and which pad tags which team (defaults, with a message, when the
+        // file is missing, bad or from a newer version). A machine without a pad or without XInput just has no pad.
+        var padStore = new PadSettingsStore(PadSettingsStore.DefaultPath);
+        var padConfig = padStore.LoadConfig();
+        shell.TagPage.ConfigurePad(padStore, padConfig);
         gamepad = new GamepadInputService(
             shell.TagPage,
             () => ReferenceEquals(shell.CurrentPage, shell.TagPage),
             () => GamepadInputService.WindowAllowsInput(window),
             () => WpfKeyMapper.IsTextEntryElement(System.Windows.Input.Keyboard.FocusedElement),
-            new PadSettingsStore(PadSettingsStore.DefaultPath).Load());
-        gamepad.StartPolling(new Sptb.Input.XInputGamepadSource(), Dispatcher);
+            shell.TagPage.PadSettingsInUse,
+            shell.PresentPage,
+            () => ReferenceEquals(shell.CurrentPage, shell.PresentPage));
+        var (first, second) = Sptb.Input.XInputGamepadSource.CreatePair();
+        gamepad.StartPolling(first, second, Dispatcher);
     }
 
     /// <summary>

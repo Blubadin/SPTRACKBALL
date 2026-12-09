@@ -16,6 +16,18 @@ public partial class PresentPage : UserControl
     public PresentPage()
     {
         InitializeComponent();
+
+        // The gamepad moves the picked clip (T34): keep it in view.
+        DataContextChanged += (_, e) =>
+        {
+            if (e.OldValue is PresentPageViewModel old) old.PropertyChanged -= OnPageChanged;
+            if (e.NewValue is PresentPageViewModel current) current.PropertyChanged += OnPageChanged;
+        };
+    }
+
+    private void OnPageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(PresentPageViewModel.SelectedClip) && DataContext is PresentPageViewModel { SelectedClip: { } clip }) ClipList.ScrollIntoView(clip);
     }
 
     private void OnItemMouseDown(object sender, MouseButtonEventArgs e)

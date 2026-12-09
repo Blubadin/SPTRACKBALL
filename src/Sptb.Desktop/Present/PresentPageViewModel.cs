@@ -674,12 +674,16 @@ public sealed partial class PresentPageViewModel : LocalizedObject, IDisposable
             }
 
             var checkedIds = Clips.Where(c => c.IsChecked).Select(c => c.Event.Id).ToHashSet();
+            var pickedId = _selectedClip?.Event.Id;
             Clips.Clear();
             for (var i = 0; i < snapshot.Clips.Count; i++)
             {
                 var data = snapshot.Clips[i];
                 Clips.Add(new ClipRowViewModel(this, i, data.Event, data.Button, data.Plan, data.TeamName, data.PlayerName) { IsChecked = checkedIds.Contains(data.Event.Id) });
             }
+
+            _selectedClip = pickedId is { } picked ? Clips.FirstOrDefault(c => c.Event.Id == picked) : null;
+            OnPropertyChanged(nameof(SelectedClip));
 
             Playlists.Clear();
             foreach (var playlist in snapshot.Playlists)
@@ -717,6 +721,8 @@ public sealed partial class PresentPageViewModel : LocalizedObject, IDisposable
         {
             _totalEventCount = 0;
             Clips.Clear();
+            _selectedClip = null;
+            OnPropertyChanged(nameof(SelectedClip));
             Playlists.Clear();
             Items.Clear();
             SelectedItem = null;

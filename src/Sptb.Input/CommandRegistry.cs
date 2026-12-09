@@ -95,6 +95,24 @@ public sealed record KeyConflict(CommandLayer Layer, KeyChord Chord, string Firs
 /// <param name="SecondCommandId">The other.</param>
 public sealed record PadConflict(CommandLayer Layer, PadChord Chord, string FirstCommandId, string SecondCommandId);
 
+/// <summary>Result of <see cref="CommandRegistry.TryRebindPad"/>.</summary>
+public enum PadRebindStatus
+{
+    /// <summary>The new pad binding is in use.</summary>
+    Applied = 1,
+
+    /// <summary>The binding is used by another command in a shared layer. Nothing changed (a pad binding is never taken from another command).</summary>
+    Conflict = 2,
+
+    /// <summary>The request makes no sense (unknown command, or a binding the pad cannot produce). Nothing changed.</summary>
+    Invalid = 3,
+}
+
+/// <summary>What <see cref="CommandRegistry.TryRebindPad"/> did.</summary>
+/// <param name="Status">Applied, Conflict or Invalid.</param>
+/// <param name="ConflictCommandId">The command that already holds the binding in a shared layer (null unless Conflict).</param>
+public sealed record PadRebindResult(PadRebindStatus Status, string? ConflictCommandId);
+
 /// <summary>
 /// The one table of commands (tagging spec section 1 and 5). Keyboard, pad and mouse all turn into these commands. UI-free; not thread-safe (use it
 /// from the UI thread). The keyboard keys can be changed; a clash is never resolved silently.
@@ -104,13 +122,18 @@ public sealed partial class CommandRegistry
     private readonly List<CommandDefinition> _commands;
     private readonly Dictionary<string, CommandDefinition> _byId;
     private Dictionary<string, List<KeyChord>> _keys;
+    private Dictionary<string, PadChord?> _pads;
 
     private CommandRegistry(List<CommandDefinition> commands)
     {
         _commands = commands;
         _byId = commands.ToDictionary(c => c.Id, StringComparer.Ordinal);
         _keys = DefaultKeyMap(commands);
+        _pads = DefaultPadMap(commands);
     }
+
+    /// <summary>Counts every change of the pad table (T34). A <see cref="PadDispatcher"/> reads the table again when this moved.</summary>
+    public int PadRevision { get; private set; }
 
     /// <summary>Counts every change of the key table. An old <see cref="RebindAttempt"/> is refused when this moved.</summary>
     public int Revision { get; private set; }
@@ -141,8 +164,15 @@ public sealed partial class CommandRegistry
     /// <summary>The keyboard keys now bound to a command, in slot order (empty when it was left without one).</summary>
     public IReadOnlyList<KeyChord> KeysOf(string id) => _keys.TryGetValue(id, out var keys) ? keys.ToArray() : throw new KeyNotFoundException($"No command {id}.");
 
-    /// <summary>Commands that have no keyboard key (after a Replace).</summary>
-    public IReadOnlyList<string> UnboundCommandIds => _commands.Where(c => _keys[c.Id].Count == 0).Select(c => c.Id).ToArray();
+    /// <summary>Commands that have no keyboard key (after a Replace). Commands that only exist on the pad (the Present page, T34) never take a keyboard key and are not listed.</summary>
+    public IReadOnlyList<string> UnboundCommandIds => _commands.Where(c => !IsPadOnly(c) && _keys[c.Id].Count == 0).Select(c => c.Id).ToArray();
+
+    /// <summary>True for a command that is only read from the pad (its layers are only <see cref="CommandLayer.Present"/>): it has no keyboard key and none can be bound.</summary>
+    public static bool IsPadOnly(CommandDefinition command)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        return command.Layers.All(l => l == CommandLayer.Present);
+    }
 
     /// <summary>The command a key means in a layer, or null. With a clash (only possible from <see cref="Create"/>) the first in table order wins.</summary>
     public CommandDefinition? Resolve(CommandLayer layer, KeyChord chord)
@@ -164,17 +194,87 @@ public sealed partial class CommandRegistry
         var result = new List<PadConflict>();
         foreach (var layer in Enum.GetValues<CommandLayer>())
         {
-            var inLayer = _commands.Where(c => c.Pad is not null && c.Layers.Contains(layer)).ToList();
+            var inLayer = _commands.Where(c => _pads[c.Id] is not null && c.Layers.Contains(layer)).ToList();
             for (var i = 0; i < inLayer.Count; i++)
             {
                 for (var j = i + 1; j < inLayer.Count; j++)
                 {
-                    if (inLayer[i].Pad == inLayer[j].Pad) result.Add(new PadConflict(layer, inLayer[i].Pad!.Value, inLayer[i].Id, inLayer[j].Id));
+                    if (_pads[inLayer[i].Id] == _pads[inLayer[j].Id]) result.Add(new PadConflict(layer, _pads[inLayer[i].Id]!.Value, inLayer[i].Id, inLayer[j].Id));
                 }
             }
         }
 
         return result;
+    }
+
+    /// <summary>The pad binding now used for a command (the spec default unless the user changed it, T34), or null when it has none.</summary>
+    /// <exception cref="KeyNotFoundException">No such command.</exception>
+    public PadChord? PadOf(string id) => _pads.TryGetValue(id, out var chord) ? chord : throw new KeyNotFoundException($"No command {id}.");
+
+    /// <summary>Every command whose pad binding is <paramref name="chord"/> in <paramref name="layer"/> (empty or one for a healthy table).</summary>
+    public IReadOnlyList<CommandDefinition> PadCommandsFor(CommandLayer layer, PadChord chord) =>
+        [.. _commands.Where(c => c.Layers.Contains(layer) && _pads[c.Id] == chord)];
+
+    /// <summary>
+    /// Gives a command another pad binding (T34). A binding the pad cannot produce is Invalid; a binding another command already uses in a shared layer is a Conflict: nothing is
+    /// taken from the other command, so no command is ever left without a pad binding (the OK / Cancel of a dialog and the way out of the picker and the mini pitch stay reachable).
+    /// </summary>
+    public PadRebindResult TryRebindPad(string commandId, PadChord chord)
+    {
+        ArgumentNullException.ThrowIfNull(commandId);
+        if (!_byId.TryGetValue(commandId, out var command) || !chord.IsBindable) return new PadRebindResult(PadRebindStatus.Invalid, null);
+        if (_pads[commandId] == chord) return new PadRebindResult(PadRebindStatus.Applied, null);
+        foreach (var other in _commands)
+        {
+            if (other.Id != commandId && _pads[other.Id] == chord && other.Layers.Any(command.Layers.Contains))
+            {
+                return new PadRebindResult(PadRebindStatus.Conflict, other.Id);
+            }
+        }
+
+        _pads[commandId] = chord;
+        PadRevision++;
+        return new PadRebindResult(PadRebindStatus.Applied, null);
+    }
+
+    /// <summary>Back to the pad bindings of the spec table.</summary>
+    public void ResetPadToDefaults()
+    {
+        _pads = DefaultPadMap(_commands);
+        PadRevision++;
+    }
+
+    /// <summary>Exports only the commands whose pad binding differs from <see cref="CommandDefinition.Pad"/>.</summary>
+    public IReadOnlyDictionary<string, PadChord> ExportPadOverrides()
+    {
+        var overrides = new Dictionary<string, PadChord>(StringComparer.Ordinal);
+        foreach (var command in _commands)
+        {
+            if (_pads[command.Id] is { } current && current != command.Pad) overrides[command.Id] = current;
+        }
+
+        return overrides;
+    }
+
+    /// <summary>
+    /// Applies saved pad bindings on top of the defaults. The whole set is refused (returns false, nothing changes) when a binding cannot be produced by the pad or two commands
+    /// would share one in a layer. A command id this version does not know is skipped.
+    /// </summary>
+    public bool ApplyPadOverrides(IReadOnlyDictionary<string, PadChord> overrides)
+    {
+        ArgumentNullException.ThrowIfNull(overrides);
+        var candidate = DefaultPadMap(_commands);
+        foreach (var (id, chord) in overrides)
+        {
+            if (!_byId.ContainsKey(id)) continue;
+            if (!chord.IsBindable) return false;
+            candidate[id] = chord;
+        }
+
+        if (FindPadConflicts(_commands, candidate).Count > 0) return false;
+        _pads = candidate;
+        PadRevision++;
+        return true;
     }
 
     /// <summary>Back to the keys of the spec table.</summary>
@@ -241,6 +341,7 @@ public sealed partial class CommandRegistry
         RebindAttempt Fail(string why) => new(RebindStatus.Invalid, why, commandId, slot, chord, [], false, Revision);
 
         if (!_byId.TryGetValue(commandId, out var command)) return Fail("Unknown command.");
+        if (IsPadOnly(command)) return Fail("This command is only read from the pad.");
         var keys = _keys[commandId];
         if (slot < 0 || slot > keys.Count) return Fail("Key slot out of range.");
         if (!chord.IsBindable) return Fail("This key cannot be bound.");
@@ -323,6 +424,27 @@ public sealed partial class CommandRegistry
                 for (var j = i + 1; j < inLayer.Count; j++)
                 {
                     foreach (var chord in map[inLayer[i].Id].Intersect(map[inLayer[j].Id])) result.Add(new KeyConflict(layer, chord, inLayer[i].Id, inLayer[j].Id));
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private static Dictionary<string, PadChord?> DefaultPadMap(List<CommandDefinition> commands) =>
+        commands.ToDictionary(c => c.Id, c => c.Pad, StringComparer.Ordinal);
+
+    private static List<PadConflict> FindPadConflicts(List<CommandDefinition> commands, Dictionary<string, PadChord?> map)
+    {
+        var result = new List<PadConflict>();
+        foreach (var layer in Enum.GetValues<CommandLayer>())
+        {
+            var inLayer = commands.Where(c => map[c.Id] is not null && c.Layers.Contains(layer)).ToList();
+            for (var i = 0; i < inLayer.Count; i++)
+            {
+                for (var j = i + 1; j < inLayer.Count; j++)
+                {
+                    if (map[inLayer[i].Id] == map[inLayer[j].Id]) result.Add(new PadConflict(layer, map[inLayer[i].Id]!.Value, inLayer[i].Id, inLayer[j].Id));
                 }
             }
         }

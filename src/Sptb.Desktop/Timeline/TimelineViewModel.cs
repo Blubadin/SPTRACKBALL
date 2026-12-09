@@ -1163,14 +1163,14 @@ public sealed class TimelineViewModel : LocalizedObject, IDisposable
         if (_homeTeam is not null && !IsPlaceholderMatch)
         {
             homeIdx = tempRows.Count;
-            var brush = CreateFrozenBrush(_homeTeam.KitPrimary);
+            var brush = TeamRowBrush(_homeTeam.KitPrimary, "Team.A");
             tempRows.Add((_homeTeam.Id.ToString("D"), _homeTeam.Name, _homeTeam.Name, null, brush));
         }
 
         if (_awayTeam is not null && !IsPlaceholderMatch)
         {
             awayIdx = tempRows.Count;
-            var brush = CreateFrozenBrush(_awayTeam.KitPrimary);
+            var brush = TeamRowBrush(_awayTeam.KitPrimary, "Team.B");
             tempRows.Add((_awayTeam.Id.ToString("D"), _awayTeam.Name, _awayTeam.Name, null, brush));
         }
 
@@ -1307,6 +1307,27 @@ public sealed class TimelineViewModel : LocalizedObject, IDisposable
         OnPropertyChanged(nameof(MaxScrollOffsetPx));
         OnPropertyChanged(nameof(ViewportWidth));
         OnPropertyChanged(nameof(ZoomText));
+    }
+
+    /// <summary>
+    /// The accent of a team row: the team's main kit colour when the user picked one; otherwise the theme's own team token (<paramref name="themeToken"/>, F-33), never a colour made up for the team.
+    /// Without a running application (or off the UI thread) the neutral grey of the unassigned row is used.
+    /// </summary>
+    private static SolidColorBrush TeamRowBrush(Known<Rgb> kit, string themeToken)
+    {
+        if (kit.TryGetValue(out var rgb))
+        {
+            return CreateFrozenBrush(rgb);
+        }
+
+        if (System.Windows.Application.Current is { } app && app.Dispatcher.CheckAccess() && app.TryFindResource(themeToken) is SolidColorBrush token)
+        {
+            var copy = token.Clone();
+            copy.Freeze();
+            return copy;
+        }
+
+        return CreateFrozenBrush(new Rgb(140, 140, 140));
     }
 
     private static SolidColorBrush CreateFrozenBrush(Rgb rgb)

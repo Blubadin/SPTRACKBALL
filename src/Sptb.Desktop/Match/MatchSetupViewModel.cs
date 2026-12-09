@@ -19,8 +19,8 @@ namespace Sptb.Desktop.MatchSetup;
 /// </summary>
 public sealed class MatchSetupViewModel : LocalizedObject, IDisposable
 {
-    private static readonly Rgb DefaultHomeColor = new(0xFF, 0x9E, 0x4A);
-    private static readonly Rgb DefaultAwayColor = new(0x5C, 0xB8, 0xFF);
+    /// <summary>The colour the picker shows for a slot nobody has picked yet. Showing it picks nothing: a team's colour stays UNKNOWN until the user changes the picker or uses the eyedropper (F-33).</summary>
+    private static readonly Rgb PickerStartColor = new(0xFF, 0x9E, 0x4A);
 
     private readonly ProjectViewModel _project;
     private readonly VideoViewModel _video;
@@ -59,8 +59,8 @@ public sealed class MatchSetupViewModel : LocalizedObject, IDisposable
             new(PlayDirectionOption.TowardG1, Strings.MatchDirTowardG1),
         ];
 
-        HomeTeam = new TeamEditorViewModel("Home", Strings.MatchTeamHome, DefaultHomeColor, OpenColorPicker, StartEyedropper, t => _ = SaveTeamToLibraryAsync(t));
-        AwayTeam = new TeamEditorViewModel("Away", Strings.MatchTeamAway, DefaultAwayColor, OpenColorPicker, StartEyedropper, t => _ = SaveTeamToLibraryAsync(t));
+        HomeTeam = new TeamEditorViewModel("Home", Strings.MatchTeamHome, OpenColorPicker, StartEyedropper, t => _ = SaveTeamToLibraryAsync(t));
+        AwayTeam = new TeamEditorViewModel("Away", Strings.MatchTeamAway, OpenColorPicker, StartEyedropper, t => _ = SaveTeamToLibraryAsync(t));
 
         SaveCommand = new AsyncRelayCommand(SaveAsync, ShowSaveFailure, () => CanSave);
         UseStandardPitchCommand = new RelayCommand(_ =>
@@ -282,7 +282,7 @@ public sealed class MatchSetupViewModel : LocalizedObject, IDisposable
     /// <summary>Gets or sets the colour in the custom colour picker for <see cref="ActiveColorSlot"/>.</summary>
     public Rgb PickerColor
     {
-        get => GetSlotColor(_activeColorSlot) ?? DefaultHomeColor;
+        get => GetSlotColor(_activeColorSlot) ?? PickerStartColor;
         set
         {
             if (_activeColorSlot == KitColorSlot.None)
@@ -499,22 +499,25 @@ public sealed class MatchSetupViewModel : LocalizedObject, IDisposable
         PitchLengthText = s.Match.PitchLength.TryGetValue(out var len) ? len.ToString("0.##", CultureInfo.InvariantCulture) : string.Empty;
         PitchWidthText = s.Match.PitchWidth.TryGetValue(out var wid) ? wid.ToString("0.##", CultureInfo.InvariantCulture) : string.Empty;
 
+        var isPlaceholder = ActiveMatchResolver.IsPlaceholder(s.Match);
         if (s.Home is not null)
         {
             HomeTeam.LoadFrom(s.Home, s.HomePlayers);
+            ForgetMadeUpPlaceholderKit(HomeTeam, isPlaceholder, ActiveMatchResolver.LegacyPlaceholderHomeKit);
         }
         else
         {
-            HomeTeam.Reset(DefaultHomeColor);
+            HomeTeam.Reset();
         }
 
         if (s.Away is not null)
         {
             AwayTeam.LoadFrom(s.Away, s.AwayPlayers);
+            ForgetMadeUpPlaceholderKit(AwayTeam, isPlaceholder, ActiveMatchResolver.LegacyPlaceholderAwayKit);
         }
         else
         {
-            AwayTeam.Reset(DefaultAwayColor);
+            AwayTeam.Reset();
         }
 
         _deletedPeriodIndices.Clear();
@@ -558,8 +561,8 @@ public sealed class MatchSetupViewModel : LocalizedObject, IDisposable
         VenueText = string.Empty;
         PitchLengthText = string.Empty;
         PitchWidthText = string.Empty;
-        HomeTeam.Reset(DefaultHomeColor);
-        AwayTeam.Reset(DefaultAwayColor);
+        HomeTeam.Reset();
+        AwayTeam.Reset();
         _deletedPeriodIndices.Clear();
         Periods.Clear();
     }
@@ -778,6 +781,18 @@ public sealed class MatchSetupViewModel : LocalizedObject, IDisposable
         return false;
     }
 
+    /// <summary>
+    /// Builds before T33 gave the teams of the placeholder match (made by Tag) a made-up orange and light blue. Those were never picked by anyone, so when such an old placeholder is opened the
+    /// editor shows the colour as not picked (F-33). Only the placeholder match is touched: a colour on a real match is the user's, whatever it is.
+    /// </summary>
+    private static void ForgetMadeUpPlaceholderKit(TeamEditorViewModel team, bool isPlaceholder, Rgb madeUp)
+    {
+        if (isPlaceholder && team.KitPrimary == madeUp)
+        {
+            team.KitPrimary = null;
+        }
+    }
+
     private static bool TryParsePositiveDouble(string text, out double value)
     {
         value = 0;
@@ -807,10 +822,12 @@ public sealed class MatchSetupViewModel : LocalizedObject, IDisposable
 
     private void OpenColorPicker(TeamEditorViewModel team, KitColorSlot slot)
     {
+        // The secondary and goalkeeper pickers start from the main colour when one was picked; an unknown main colour is never turned into a made-up start colour.
         if (slot is KitColorSlot.HomeSecondary or KitColorSlot.AwaySecondary or KitColorSlot.HomeGoalkeeper or KitColorSlot.AwayGoalkeeper
-            && GetSlotColor(slot) is null)
+            && GetSlotColor(slot) is null
+            && team.KitPrimary is { } primary)
         {
-            SetSlotColor(slot, team.KitPrimary);
+            SetSlotColor(slot, primary);
         }
 
         ActiveColorSlot = slot;

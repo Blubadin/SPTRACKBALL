@@ -281,6 +281,44 @@ public sealed class ReviewTracksViewModelTests : IDisposable
     });
 
     [Fact]
+    public Task The_team_summary_says_the_cv_groups_the_teams_itself_unless_both_main_colours_were_picked() => Sta.RunAsync(async () =>
+    {
+        var (project, video, _, _, _) = await SetupOpenProjectWithVideoAsync();
+        var store = project.Store!;
+        var homeId = Guid.NewGuid();
+        var awayId = Guid.NewGuid();
+        Team NewTeam(Guid id, string name, string shortName, Known<Rgb> primary) => new() { Id = id, Name = name, ShortName = shortName, KitPrimary = primary, KitSecondary = Known.Unknown<Rgb>(UnknownReason.NotTagged), GoalkeeperKit = Known.Unknown<Rgb>(UnknownReason.NotTagged), IsSavedForReuse = false };
+        await Task.Run(() =>
+        {
+            store.SaveTeam(NewTeam(homeId, "Red", "RED", Known.Of(new Rgb(200, 10, 10))), "test");
+            store.SaveTeam(NewTeam(awayId, "Blue", "BLU", Known.Unknown<Rgb>(UnknownReason.NotTagged)), "test");
+            store.SaveMatch(new Domain.Match { Id = Guid.NewGuid(), Title = "Test Match", Date = Known.Unknown<DateOnly>(UnknownReason.NotTagged), Competition = Known.Unknown<string>(UnknownReason.NotTagged), Venue = Known.Unknown<string>(UnknownReason.NotTagged), PitchLength = Known.Of(105.0), PitchWidth = Known.Of(68.0), HomeTeamId = homeId, AwayTeamId = awayId }, "test");
+        });
+
+        var beforeLang = Loc.Instance.Language;
+        try
+        {
+            Loc.Instance.Language = AppLanguage.Thai;
+            using var vm = new ReviewTracksViewModel(video, project);
+            await WaitUntilAsync(() => vm.TeamMappingSummaryText.Contains("CV จะแยกทีมจากสีเสื้อเอง", StringComparison.Ordinal));
+            Assert.DoesNotContain("RED", vm.TeamMappingSummaryText, StringComparison.Ordinal);
+
+            Loc.Instance.Language = AppLanguage.English;
+            await WaitUntilAsync(() => vm.TeamMappingSummaryText.Contains("separate the teams by shirt colour itself", StringComparison.Ordinal));
+
+            // Both main colours picked: the old summary naming the two teams comes back.
+            await Task.Run(() => store.SaveTeam(NewTeam(awayId, "Blue", "BLU", Known.Of(new Rgb(10, 10, 220))), "test"));
+            Loc.Instance.Language = AppLanguage.Thai;
+            Loc.Instance.Language = AppLanguage.English;
+            await WaitUntilAsync(() => vm.TeamMappingSummaryText.Contains("RED", StringComparison.Ordinal) && vm.TeamMappingSummaryText.Contains("BLU", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Loc.Instance.Language = beforeLang;
+        }
+    });
+
+    [Fact]
     public Task Unknown_eta_shows_unknown_in_th_and_en() => Sta.RunAsync(async () =>
     {
         var python = FindPython();
@@ -576,8 +614,8 @@ public sealed class ReviewTracksViewModelTests : IDisposable
         var awayId = Guid.NewGuid();
         await Task.Run(() =>
         {
-            store.SaveTeam(new Team { Id = homeId, Name = "Red", ShortName = "RED", KitPrimary = new Rgb(200, 10, 10), KitSecondary = Known.Unknown<Rgb>(UnknownReason.NotTagged), GoalkeeperKit = Known.Unknown<Rgb>(UnknownReason.NotTagged), IsSavedForReuse = false }, "test");
-            store.SaveTeam(new Team { Id = awayId, Name = "Blue", ShortName = "BLU", KitPrimary = new Rgb(10, 10, 220), KitSecondary = Known.Unknown<Rgb>(UnknownReason.NotTagged), GoalkeeperKit = Known.Unknown<Rgb>(UnknownReason.NotTagged), IsSavedForReuse = false }, "test");
+            store.SaveTeam(new Team { Id = homeId, Name = "Red", ShortName = "RED", KitPrimary = Known.Of(new Rgb(200, 10, 10)), KitSecondary = Known.Unknown<Rgb>(UnknownReason.NotTagged), GoalkeeperKit = Known.Unknown<Rgb>(UnknownReason.NotTagged), IsSavedForReuse = false }, "test");
+            store.SaveTeam(new Team { Id = awayId, Name = "Blue", ShortName = "BLU", KitPrimary = Known.Of(new Rgb(10, 10, 220)), KitSecondary = Known.Unknown<Rgb>(UnknownReason.NotTagged), GoalkeeperKit = Known.Unknown<Rgb>(UnknownReason.NotTagged), IsSavedForReuse = false }, "test");
             store.SaveMatch(new Domain.Match { Id = Guid.NewGuid(), Title = "Test Match", Date = Known.Unknown<DateOnly>(UnknownReason.NotTagged), Competition = Known.Unknown<string>(UnknownReason.NotTagged), Venue = Known.Unknown<string>(UnknownReason.NotTagged), PitchLength = Known.Of(105.0), PitchWidth = Known.Of(68.0), HomeTeamId = homeId, AwayTeamId = awayId }, "test");
         });
 

@@ -1079,7 +1079,10 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
 
             if (ctx.HasConfiguredMatch && ctx.HomeTeam is { } home && ctx.AwayTeam is { } away)
             {
-                _matchTeamSummary = Text.Format(Strings.ReviewTeamsConfigured, home.ShortName, away.ShortName);
+                // F-33: the colours are used only when both main colours were picked; otherwise the CV groups the teams itself and the page says so.
+                _matchTeamSummary = MatchSetup.MatchCvMapping.HasTeamReferences(home, away)
+                    ? Text.Format(Strings.ReviewTeamsConfigured, home.ShortName, away.ShortName)
+                    : Text[Strings.ReviewTeamsCvOwn];
             }
             else
             {

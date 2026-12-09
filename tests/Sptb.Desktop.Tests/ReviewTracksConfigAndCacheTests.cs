@@ -77,7 +77,7 @@ public sealed class ReviewTracksConfigAndCacheTests : IDisposable
             Id = homeId,
             Name = "Home FC",
             ShortName = "HOM",
-            KitPrimary = new Rgb(220, 30, 40),
+            KitPrimary = Known.Of(new Rgb(220, 30, 40)),
             KitSecondary = Known.Unknown<Rgb>(UnknownReason.NotTagged),
             GoalkeeperKit = Known.Of(new Rgb(10, 200, 30)),
             IsSavedForReuse = false,
@@ -87,7 +87,7 @@ public sealed class ReviewTracksConfigAndCacheTests : IDisposable
             Id = awayId,
             Name = "Away Utd",
             ShortName = "AWY",
-            KitPrimary = new Rgb(20, 80, 230),
+            KitPrimary = Known.Of(new Rgb(20, 80, 230)),
             KitSecondary = Known.Unknown<Rgb>(UnknownReason.NotTagged),
             GoalkeeperKit = Known.Unknown<Rgb>(UnknownReason.NotTagged),
             IsSavedForReuse = false,
@@ -151,6 +151,107 @@ public sealed class ReviewTracksConfigAndCacheTests : IDisposable
         Assert.False(doc.RootElement.GetProperty("team").GetProperty("enabled").GetBoolean());
         Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("team").GetProperty("references").ValueKind);
         Assert.Equal("assumed", doc.RootElement.GetProperty("camera").GetProperty("pitch").GetProperty("status").GetString());
+    }
+
+    // ---------------------------------------------------------------- T33 (F-33): a kit colour the user did not pick is never sent to the CV
+
+    private static Team KitTeam(string name, Known<Rgb> primary, Known<Rgb>? goalkeeper = null) => new()
+    {
+        Id = Guid.NewGuid(),
+        Name = name,
+        ShortName = name[..3].ToUpperInvariant(),
+        KitPrimary = primary,
+        KitSecondary = Known.Unknown<Rgb>(UnknownReason.NotTagged),
+        GoalkeeperKit = goalkeeper ?? Known.Unknown<Rgb>(UnknownReason.NotTagged),
+        IsSavedForReuse = false,
+    };
+
+    private ReviewMatchContext ConfiguredMatch(Team home, Team away, string file)
+    {
+        using var store = ProjectStore.Create(Path.Combine(_dir, file));
+        store.SaveTeam(home, "test");
+        store.SaveTeam(away, "test");
+        store.SaveMatch(new DomainMatch
+        {
+            Id = Guid.NewGuid(),
+            Title = "League Match",
+            Date = Known.Unknown<DateOnly>(UnknownReason.NotTagged),
+            Competition = Known.Unknown<string>(UnknownReason.NotTagged),
+            Venue = Known.Unknown<string>(UnknownReason.NotTagged),
+            PitchLength = Known.Of(105.0),
+            PitchWidth = Known.Of(68.0),
+            HomeTeamId = home.Id,
+            AwayTeamId = away.Id,
+        }, "test");
+        return ReviewTracksConfigFactory.ReadMatchContext(store);
+    }
+
+    [Fact]
+    public void Teams_whose_main_colours_were_not_picked_send_no_team_references_and_let_the_cv_group_the_shirts_itself()
+    {
+        var unpicked = Known.Unknown<Rgb>(UnknownReason.NotTagged);
+        var ctx = ConfiguredMatch(KitTeam("Home FC", unpicked), KitTeam("Away SC", unpicked), "unpicked.sptb");
+        Assert.True(ctx.HasConfiguredMatch);
+
+        var built = ReviewTracksConfigFactory.Build(MakeVerified(frames: 1500), ctx);
+
+        using var doc = JsonDocument.Parse(built.ConfigJson);
+        var team = doc.RootElement.GetProperty("team");
+        Assert.True(team.GetProperty("enabled").GetBoolean()); // the CV still groups the teams (cv-io-v1: references null = it clusters the colours itself)
+        Assert.Equal(JsonValueKind.Null, team.GetProperty("references").ValueKind);
+        Assert.False(built.SendsTeamReferences);
+
+        // a/b are the CV's own clusters, so they are NOT tied to the home/away team ids.
+        Assert.False(built.TeamMapping.TeamA.IsKnown);
+        Assert.False(built.TeamMapping.TeamB.IsKnown);
+        Assert.Equal(JsonValueKind.Object, doc.RootElement.GetProperty("camera").GetProperty("pitch").ValueKind);
+    }
+
+    [Fact]
+    public void One_team_with_a_picked_colour_and_one_without_still_sends_no_references_and_not_even_the_known_colour()
+    {
+        var ctx = ConfiguredMatch(
+            KitTeam("Home FC", Known.Of(new Rgb(220, 30, 40)), Known.Of(new Rgb(10, 200, 30))),
+            KitTeam("Away SC", Known.Unknown<Rgb>(UnknownReason.NotTagged)),
+            "half.sptb");
+
+        var built = ReviewTracksConfigFactory.Build(MakeVerified(frames: 1500), ctx);
+
+        using var doc = JsonDocument.Parse(built.ConfigJson);
+        var team = doc.RootElement.GetProperty("team");
+        Assert.True(team.GetProperty("enabled").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, team.GetProperty("references").ValueKind);
+        Assert.False(built.SendsTeamReferences);
+        Assert.False(built.TeamMapping.TeamA.IsKnown);
+        Assert.False(built.TeamMapping.TeamB.IsKnown);
+        Assert.DoesNotContain("220", built.ConfigJson, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Both_teams_with_picked_colours_send_references_that_match_the_picked_colours_and_remember_which_team_is_a_and_b()
+    {
+        var home = KitTeam("Home FC", Known.Of(new Rgb(220, 30, 40)), Known.Of(new Rgb(10, 200, 30)));
+        var away = KitTeam("Away SC", Known.Of(new Rgb(20, 80, 230)));
+        var ctx = ConfiguredMatch(home, away, "picked.sptb");
+
+        var built = ReviewTracksConfigFactory.Build(MakeVerified(frames: 1500), ctx);
+
+        Assert.True(built.SendsTeamReferences);
+        Assert.Equal(Known.Of(home.Id), built.TeamMapping.TeamA);
+        Assert.Equal(Known.Of(away.Id), built.TeamMapping.TeamB);
+        using var doc = JsonDocument.Parse(built.ConfigJson);
+        var refs = doc.RootElement.GetProperty("team").GetProperty("references");
+        Assert.Equal([220, 30, 40], refs.GetProperty("a").GetProperty("kit").EnumerateArray().Select(e => e.GetInt32()));
+        Assert.Equal([10, 200, 30], refs.GetProperty("a").GetProperty("goalkeeper").EnumerateArray().Select(e => e.GetInt32()));
+        Assert.Equal([20, 80, 230], refs.GetProperty("b").GetProperty("kit").EnumerateArray().Select(e => e.GetInt32()));
+    }
+
+    [Fact]
+    public void The_cv_kit_mapping_of_a_team_without_a_picked_main_colour_is_null_never_black()
+    {
+        Assert.Null(Sptb.Desktop.MatchSetup.MatchCvMapping.ToCvTeamKit(KitTeam("Home FC", Known.Unknown<Rgb>(UnknownReason.NotTagged), Known.Of(new Rgb(1, 2, 3)))));
+        var kit = Sptb.Desktop.MatchSetup.MatchCvMapping.ToCvTeamKit(KitTeam("Away SC", Known.Of(new Rgb(9, 8, 7))));
+        Assert.Equal(new CvRgb(9, 8, 7), kit!.Kit);
     }
 
     [Fact]

@@ -18,7 +18,7 @@ public sealed class TeamEditorViewModel : LocalizedObject
     private readonly List<Guid> _deletedPlayerIds = [];
     private string _name = string.Empty;
     private string _shortName = string.Empty;
-    private Rgb _kitPrimary;
+    private Rgb? _kitPrimary;
     private Rgb? _kitSecondary;
     private Rgb? _goalkeeperKit;
     private List<int> _duplicateShirts = [];
@@ -27,14 +27,12 @@ public sealed class TeamEditorViewModel : LocalizedObject
     public TeamEditorViewModel(
         string sideTag,
         string headerKey,
-        Rgb defaultPrimary,
         Action<TeamEditorViewModel, KitColorSlot> onPickColor,
         Action<TeamEditorViewModel, KitColorSlot> onEyedropColor,
         Action<TeamEditorViewModel> onSaveToLibrary)
     {
         SideTag = sideTag;
         HeaderKey = headerKey;
-        _kitPrimary = defaultPrimary;
         _onPickColor = onPickColor;
         _onEyedropColor = onEyedropColor;
         _onSaveToLibrary = onSaveToLibrary;
@@ -46,6 +44,7 @@ public sealed class TeamEditorViewModel : LocalizedObject
         EyedropPrimaryCommand = new RelayCommand(_ => _onEyedropColor(this, IsHome ? KitColorSlot.HomePrimary : KitColorSlot.AwayPrimary));
         EyedropSecondaryCommand = new RelayCommand(_ => _onEyedropColor(this, IsHome ? KitColorSlot.HomeSecondary : KitColorSlot.AwaySecondary));
         EyedropGoalkeeperCommand = new RelayCommand(_ => _onEyedropColor(this, IsHome ? KitColorSlot.HomeGoalkeeper : KitColorSlot.AwayGoalkeeper));
+        ClearPrimaryCommand = new RelayCommand(_ => KitPrimary = null);
         ClearSecondaryCommand = new RelayCommand(_ => KitSecondary = null);
         ClearGoalkeeperCommand = new RelayCommand(_ => GoalkeeperKit = null);
         SaveToLibraryCommand = new RelayCommand(_ => _onSaveToLibrary(this));
@@ -83,25 +82,29 @@ public sealed class TeamEditorViewModel : LocalizedObject
         set => SetProperty(ref _shortName, value ?? string.Empty);
     }
 
-    /// <summary>Gets or sets the primary kit colour.</summary>
-    public Rgb KitPrimary
+    /// <summary>Gets or sets the primary kit colour (null = UNKNOWN: the user has not picked one; F-33).</summary>
+    public Rgb? KitPrimary
     {
         get => _kitPrimary;
         set
         {
             if (SetProperty(ref _kitPrimary, value))
             {
-                OnPropertyChanged(nameof(KitPrimaryHex));
+                OnPropertyChanged(nameof(HasKitPrimary));
+                OnPropertyChanged(nameof(KitPrimaryText));
                 OnPropertyChanged(nameof(KitPrimaryBrush));
             }
         }
     }
 
-    /// <summary>Gets the hex label for <see cref="KitPrimary"/>.</summary>
-    public string KitPrimaryHex => ColorMath.FormatHex(KitPrimary);
+    /// <summary>Gets whether the primary kit colour was picked.</summary>
+    public bool HasKitPrimary => KitPrimary.HasValue;
 
-    /// <summary>Gets a frozen brush for <see cref="KitPrimary"/>.</summary>
-    public Brush KitPrimaryBrush => FrozenBrush(KitPrimary);
+    /// <summary>Gets the primary kit hex, or "colour not picked" while it is UNKNOWN.</summary>
+    public string KitPrimaryText => KitPrimary is { } rgb ? ColorMath.FormatHex(rgb) : Text[Strings.MatchTeamKitNotPicked];
+
+    /// <summary>Gets a frozen brush for <see cref="KitPrimary"/>, or a hatched pattern while it is UNKNOWN (never a team colour that nobody picked).</summary>
+    public Brush KitPrimaryBrush => KitPrimary is { } rgb ? FrozenBrush(rgb) : NotPickedBrush;
 
     /// <summary>Gets or sets the optional secondary kit colour (null = UNKNOWN).</summary>
     public Rgb? KitSecondary
@@ -186,6 +189,9 @@ public sealed class TeamEditorViewModel : LocalizedObject
     /// <summary>Activates frame eyedropper for goalkeeper kit.</summary>
     public RelayCommand EyedropGoalkeeperCommand { get; }
 
+    /// <summary>Clears primary kit back to UNKNOWN.</summary>
+    public RelayCommand ClearPrimaryCommand { get; }
+
     /// <summary>Clears secondary kit back to UNKNOWN.</summary>
     public RelayCommand ClearSecondaryCommand { get; }
 
@@ -206,6 +212,9 @@ public sealed class TeamEditorViewModel : LocalizedObject
 
     /// <summary>AutomationId for primary eyedropper button.</summary>
     public string PrimaryEyedropId => AutomationIds.MatchTeam(SideTag, "PrimaryEyedrop");
+
+    /// <summary>AutomationId for primary clear button.</summary>
+    public string PrimaryClearId => AutomationIds.MatchTeam(SideTag, "PrimaryClear");
 
     /// <summary>AutomationId for secondary colour picker button.</summary>
     public string SecondaryPickId => AutomationIds.MatchTeam(SideTag, "SecondaryPick");
@@ -246,7 +255,7 @@ public sealed class TeamEditorViewModel : LocalizedObject
         IsSavedForReuse = team.IsSavedForReuse;
         Name = team.Name;
         ShortName = team.ShortName;
-        KitPrimary = team.KitPrimary;
+        KitPrimary = team.KitPrimary.TryGetValue(out var primary) ? primary : null;
         KitSecondary = team.KitSecondary.TryGetValue(out var sec) ? sec : null;
         GoalkeeperKit = team.GoalkeeperKit.TryGetValue(out var gk) ? gk : null;
         _deletedPlayerIds.Clear();
@@ -294,13 +303,13 @@ public sealed class TeamEditorViewModel : LocalizedObject
         RecomputeDuplicates();
     }
 
-    /// <summary>Resets to a blank team with the default kit colour.</summary>
-    public void Reset(Rgb defaultPrimary)
+    /// <summary>Resets to a blank team; no kit colour is picked (all UNKNOWN).</summary>
+    public void Reset()
     {
         TeamId = Guid.NewGuid();
         Name = string.Empty;
         ShortName = string.Empty;
-        KitPrimary = defaultPrimary;
+        KitPrimary = null;
         KitSecondary = null;
         GoalkeeperKit = null;
         _deletedPlayerIds.Clear();
@@ -314,7 +323,7 @@ public sealed class TeamEditorViewModel : LocalizedObject
         Id = TeamId,
         Name = Name.Trim(),
         ShortName = ShortName.Trim(),
-        KitPrimary = KitPrimary,
+        KitPrimary = KitPrimary is { } primary ? Known.Of(primary) : Known.Unknown<Rgb>(UnknownReason.NotTagged),
         KitSecondary = KitSecondary is { } sec ? Known.Of(sec) : Known.Unknown<Rgb>(UnknownReason.NotTagged),
         GoalkeeperKit = GoalkeeperKit is { } gk ? Known.Of(gk) : Known.Unknown<Rgb>(UnknownReason.NotTagged),
         IsSavedForReuse = IsSavedForReuse,
@@ -386,6 +395,32 @@ public sealed class TeamEditorViewModel : LocalizedObject
         _duplicateShirts = dupes;
         OnPropertyChanged(nameof(HasDuplicateShirtWarning));
         OnPropertyChanged(nameof(DuplicateShirtWarningText));
+    }
+
+    /// <summary>The swatch of a colour nobody picked: a grey check pattern from theme-neutral greys.</summary>
+    private static readonly Brush NotPickedBrush = CreateNotPickedBrush();
+
+    private static DrawingBrush CreateNotPickedBrush()
+    {
+        var light = new SolidColorBrush(Color.FromRgb(0xB0, 0xB0, 0xB0));
+        var dark = new SolidColorBrush(Color.FromRgb(0x70, 0x70, 0x70));
+        light.Freeze();
+        dark.Freeze();
+        var group = new DrawingGroup();
+        group.Children.Add(new GeometryDrawing(light, null, new RectangleGeometry(new System.Windows.Rect(0, 0, 8, 8))));
+        group.Children.Add(new GeometryDrawing(dark, null, new RectangleGeometry(new System.Windows.Rect(0, 0, 4, 4))));
+        group.Children.Add(new GeometryDrawing(dark, null, new RectangleGeometry(new System.Windows.Rect(4, 4, 4, 4))));
+        group.Freeze();
+        var brush = new DrawingBrush(group)
+        {
+            TileMode = TileMode.Tile,
+            Viewport = new System.Windows.Rect(0, 0, 8, 8),
+            ViewportUnits = BrushMappingMode.Absolute,
+            Viewbox = new System.Windows.Rect(0, 0, 8, 8),
+            ViewboxUnits = BrushMappingMode.Absolute,
+        };
+        brush.Freeze();
+        return brush;
     }
 
     private static SolidColorBrush FrozenBrush(Rgb rgb)

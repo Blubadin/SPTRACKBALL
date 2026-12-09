@@ -1335,4 +1335,22 @@
   <data name="Present_Export_RepeatedFailure" xml:space="preserve">
     <value>หยุดแล้ว: 3 คลิปติดกันล้มเหลวด้วยข้อผิดพลาดเดียวกัน ส่งออกได้ {0} จาก {1} คลิป</value>
   </data>
+  <data name="Match_Team_KitNotPicked" xml:space="preserve">
+    <value>ยังไม่ได้เลือกสี</value>
+  </data>
+  <data name="Review_Teams_CvOwn" xml:space="preserve">
+    <value>ยังไม่ได้เลือกสีเสื้อของทีม: CV จะแยกทีมจากสีเสื้อเอง</value>
+  </data>
+  <data name="Present_CloseConfirm_Title" xml:space="preserve">
+    <value>กำลังส่งออกคลิป</value>
+  </data>
+  <data name="Present_CloseConfirm_Body" xml:space="preserve">
+    <value>การส่งออกคลิปยังทำงานอยู่ หากปิดโปรแกรมจะยกเลิกและลบคลิปที่กำลังเขียนอยู่ ต้องการปิดหรือไม่?</value>
+  </data>
+  <data name="Close_ConfirmBoth_Body" xml:space="preserve">
+    <value>การวิเคราะห์ CV และการส่งออกคลิปยังทำงานอยู่ หากปิดโปรแกรมจะยกเลิกทั้งสองอย่างและลบคลิปที่กำลังเขียนอยู่ ต้องการปิดหรือไม่?</value>
+  </data>
+  <data name="Close_ConfirmBoth_Title" xml:space="preserve">
+    <value>มีงานกำลังทำอยู่</value>
+  </data>
 </root>

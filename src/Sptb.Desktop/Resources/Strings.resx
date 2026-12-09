@@ -1335,4 +1335,22 @@
   <data name="Present_Export_RepeatedFailure" xml:space="preserve">
     <value>Stopped: 3 clips in a row failed with the same error. {0} of {1} clips exported</value>
   </data>
+  <data name="Match_Team_KitNotPicked" xml:space="preserve">
+    <value>Colour not picked</value>
+  </data>
+  <data name="Review_Teams_CvOwn" xml:space="preserve">
+    <value>Team colours not picked: the CV will separate the teams by shirt colour itself.</value>
+  </data>
+  <data name="Present_CloseConfirm_Title" xml:space="preserve">
+    <value>Clips are being exported</value>
+  </data>
+  <data name="Present_CloseConfirm_Body" xml:space="preserve">
+    <value>A clip export is still running. Closing the app will cancel it and delete the clip being written. Close anyway?</value>
+  </data>
+  <data name="Close_ConfirmBoth_Body" xml:space="preserve">
+    <value>A CV analysis and a clip export are still running. Closing the app will cancel both and delete the clip being written. Close anyway?</value>
+  </data>
+  <data name="Close_ConfirmBoth_Title" xml:space="preserve">
+    <value>Work in progress</value>
+  </data>
 </root>

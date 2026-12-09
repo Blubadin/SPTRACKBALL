@@ -482,6 +482,9 @@ public static class Strings
     /// <summary>Key of "UNKNOWN".</summary>
     public const string MatchTeamColorUnknown = "Match_Team_ColorUnknown";
 
+    /// <summary>Text next to the swatch of a main kit colour the user has not picked (F-33).</summary>
+    public const string MatchTeamKitNotPicked = "Match_Team_KitNotPicked";
+
     /// <summary>Key of "Save team for reuse".</summary>
     public const string MatchTeamSaveLibrary = "Match_Team_SaveLibrary";
 
@@ -745,6 +748,21 @@ public static class Strings
     public const string ReviewRangeComingSoon = "Review_Range_ComingSoon";
     public const string ReviewTeamsConfigured = "Review_Teams_Configured";
     public const string ReviewTeamsDisabled = "Review_Teams_Disabled";
+
+    /// <summary>Review Tracks note when the main kit colours of the teams were not both picked: the CV groups the teams by shirt colour itself (F-33).</summary>
+    public const string ReviewTeamsCvOwn = "Review_Teams_CvOwn";
+
+    /// <summary>Title of the confirmation when the window is closed while clips are being exported (F-32).</summary>
+    public const string PresentCloseConfirmTitle = "Present_CloseConfirm_Title";
+
+    /// <summary>Body of the confirmation when the window is closed while clips are being exported (F-32).</summary>
+    public const string PresentCloseConfirmBody = "Present_CloseConfirm_Body";
+
+    /// <summary>Title of the single confirmation when the window is closed while both a CV run and a clip export are active.</summary>
+    public const string CloseConfirmBothTitle = "Close_ConfirmBoth_Title";
+
+    /// <summary>Body of the single confirmation when the window is closed while both a CV run and a clip export are active.</summary>
+    public const string CloseConfirmBothBody = "Close_ConfirmBoth_Body";
     public const string ReviewRun = "Review_Run";
     public const string ReviewResume = "Review_Resume";
     public const string ReviewCancel = "Review_Cancel";

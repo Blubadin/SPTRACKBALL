@@ -1,6 +1,6 @@
 # สัญญา domain-v1: โมเดลข้อมูลหลักของ SPTRACKBALL
 
-- **สถานะ:** v1.1 (T00, 2 ธ.ค. 2026; แก้ตามรีวิวแยกแล้ว) · ผู้เขียน: Claude · ผู้ใช้: T06 (Storage), T08–T12 (แท็ก), T15 (CvHost), T18–T23 (ตรวจแทร็ก/วิเคราะห์)
+- **สถานะ:** v1.4 (T33, 9 ธ.ค. 2026; ดู §9) · v1.1 (T00, 2 ธ.ค. 2026; แก้ตามรีวิวแยกแล้ว) · ผู้เขียน: Claude · ผู้ใช้: T06 (Storage), T08–T12 (แท็ก), T15 (CvHost), T18–T23 (ตรวจแทร็ก/วิเคราะห์)
 - **การเปลี่ยนแปลง:** เพิ่มฟิลด์ที่ไม่บังคับได้ใน v1.x ส่วนการเปลี่ยนความหมาย, ลบฟิลด์ หรือเปลี่ยนชนิด ต้องออกเป็น v2 พร้อม migration (T06)
 - ชื่อในโค้ดเป็นภาษาอังกฤษตามตารางนี้ ส่วนคำอธิบายเป็นภาษาไทย
 
@@ -43,7 +43,7 @@
 | `Video` | `VideoId`, `OriginalPath`, `Width`, `Height`, `FrameCount`, `FrameRateNum/Den`, `IsConstantFrameRate`, `DurationTicks` | ค่าทั้งหมดได้จาก `IVideoPlayer.OpenAsync` ถ้าเป็น VFR ต้องแปลงเป็น CFR ตอนนำเข้า (ข้อเสนอจาก T04) หรือห้ามใช้กับ CV |
 | `Match` | `Id`, `Title`, `Date` (Known), `Competition` (Known), `Venue` (Known), `PitchLength/Width` (Known), `HomeTeamId`, `AwayTeamId` | |
 | `Period` | `MatchId`, `Index` (1,2,ต่อเวลา…), `VideoId`, `Span` (FrameSpan, Known ทั้งสองปลาย) | แมตช์หนึ่งมีหลายวิดีโอได้ |
-| `Team` | `Id`, `Name`, `ShortName`, `KitPrimary` (Rgb), `KitSecondary` (Known Rgb), `GoalkeeperKit` (Known Rgb), `IsSavedForReuse` | สีชุดตอนตั้งแมตช์ คนใส่ (T07) และ T14 ใช้เป็นค่าตั้งต้น |
+| `Team` | `Id`, `Name`, `ShortName`, `KitPrimary` (Known Rgb; v1.4), `KitSecondary` (Known Rgb), `GoalkeeperKit` (Known Rgb), `IsSavedForReuse` | สีชุดตอนตั้งแมตช์ คนใส่ (T07) และ T14 ใช้เป็นค่าตั้งต้น |
 | `Player` | `Id`, `TeamId`, `DisplayName`, `ShirtNumber` (Known int), `Position` (Known) | ผู้เล่นไม่บังคับตอนแท็ก (F-11) |
 | `AttackingDirection` | `MatchId`, `PeriodIndex`, `TeamId`, `Direction` (Known) | |
 | `CodeTemplate` | `Id`, `Name`, `Level` (`Basic`/`Standard`/`Research`/`Custom`), `Version` | สเปกอยู่ใน `docs/specs/tagging-and-gamepad.md` |
@@ -107,3 +107,8 @@
 - **ช่วงคลิป** (`ClipPlanner` ใน `Sptb.Domain`): ช่วงเฟรม = `Span` ของ Event ขยายด้วย lead/lag (มิลลิวินาที ตามปุ่ม) โดยแปลงเป็นเฟรมด้วยเลขจำนวนเต็มจากอัตราเฟรมแบบเศษส่วน (`FrameRateNum/Den`) แล้ว**ปัดขึ้น**ให้คลิปยาวขึ้น จากนั้นตัดให้อยู่ใน `[0, FrameCount − 1]` (รายงานว่าถูกตัดหรือไม่) **ห้ามแก้ `Span` ที่บันทึกไว้** (§5) Event ที่เริ่มหลังเฟรมสุดท้ายไม่มีคลิป
 - **ชื่อไฟล์คลิป:** `<ลำดับ>_<code>_<นาที>-<วินาที>.mp4` (ลำดับเริ่มที่ 1 อย่างน้อย 3 หลัก; เวลาเป็นเวลาของเฟรมที่ Event เริ่ม ตัดเป็นวินาทีเต็ม; อักขระที่ Windows ห้ามใช้ในชื่อไฟล์ถูกแทนด้วย `_` และ code ยาวเกิน 40 ตัวอักษรถูกตัด)
 - **schema:** migration ลำดับที่ 2 (`playlists`, `playlist_items`, คอลัมน์ `audit_entries.entity_kind` ซึ่งแถวเดิมทั้งหมดเป็น `Event`) เปิดโปรเจกต์ v1 แล้วอัปเกรดอัตโนมัติและเขียนไฟล์สำรอง `.bak-1` ก่อน
+
+## 9. บันทึกการเปลี่ยนแปลง
+| รุ่น | วันที่ | งาน | เปลี่ยนอะไร |
+|---|---|---|---|
+| v1.4 | 2026-12-09 | T33 (F-33) | `Team.KitPrimary` เปลี่ยนจาก `Rgb` เป็น `Known Rgb`: **UNKNOWN (`NotTagged`) = ผู้ใช้ไม่ได้เลือกสีหลักเอง** ทีมใหม่และทีม placeholder ที่ Tag สร้างเริ่มที่ UNKNOWN ห้ามแต่งสีขึ้นเอง · ผู้ใช้สีนี้ต้องมีสีสำรองเมื่อเป็น UNKNOWN (วาดด้วย token ของธีม) และห้ามส่งเป็น `team.references` ให้ CV เว้นแต่ทั้งสองทีมมีสีหลักที่ Known (cv-io-v1 §2: `references = null` แปลว่าให้ CV จัดกลุ่มสีเอง) · schema: migration ลำดับที่ 4 (`0004_team_kit_primary_unknown`) สร้างตาราง `teams` ใหม่ให้ `kit_primary` เป็น NULL ได้คู่กับ `kit_primary_unk` (ต้องมีอย่างใดอย่างหนึ่งพอดี เหมือนคอลัมน์ Known อื่น) ทีมเดิมทุกทีมคงเป็น Known ค่าเดิม เปิดโปรเจกต์ v3 แล้วอัปเกรดอัตโนมัติและเขียนไฟล์สำรอง `.bak-3` ก่อน |

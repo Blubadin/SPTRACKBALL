@@ -47,7 +47,7 @@ public sealed class Wave3FixTests
         Id = Guid.NewGuid(),
         Name = name,
         ShortName = name[..3].ToUpperInvariant(),
-        KitPrimary = new Rgb(10, 20, 30),
+        KitPrimary = Known.Of(new Rgb(10, 20, 30)),
         KitSecondary = Known.Unknown<Rgb>(UnknownReason.NotTagged),
         GoalkeeperKit = Known.Unknown<Rgb>(UnknownReason.NotTagged),
         IsSavedForReuse = false,

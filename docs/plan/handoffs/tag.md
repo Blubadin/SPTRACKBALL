@@ -1,5 +1,72 @@
 # Handoffs — lane tag (ใหม่สุดอยู่บนสุด)
 
+## Handoff — 2026-12-10 — T34 (จอย 2 ตัว + ตั้งค่าผังปุ่มจอย + ชั้นจอยของหน้านำเสนอ) — Sonnet 5.5
+
+- **Worktree / Branch:** `C:\SPTRACKBALL_WT\t34` / `task/t34-pads-plus` (แตกจาก `main` @ `8f3d1c7`) · ไม่มี dependency ใหม่ ไม่แก้ `docs/licenses.md`
+
+### ทำแล้ว
+- **จอย 2 ตัวพร้อมกัน (F-34):** จอยตัวแรกที่พบ = จอย 1 (แท็กทีมเหย้า/A) ตัวถัดไป = จอย 2 (เยือน/B) สลับทีมได้ในหน้าตั้งค่าจอย (`PadTeamSwap`, เก็บใน `pad.json`)
+  - `XInputGamepadSource.CreatePair()` สร้าง reader 2 ตัวใช้ `XInputSlotClaims` ร่วมกัน (reader 2 สแกนหลัง reader 1 ได้ช่องแล้ว, ช่วงรอ 250 ms ยังถือช่องไว้) ดังนั้นสองตัวไม่แย่งช่องเดียวกัน
+  - `GamepadInputService` มี `PadDispatcher` แยกต่อจอย (latch, ปุ่มกดค้าง, ค่าแรงกดแยกกัน) กดพร้อมกันจึงไม่ยิงซ้ำ ไม่หาย; ctor เดิมและ `Process(snapshot)` ใช้ได้เหมือนเดิม (= จอย 1)
+  - **จอยตัวเดียว = พฤติกรรม T09 เป๊ะ** (ใช้ทีม/ผู้เล่นร่างของหน้าจอ) ตอนต่อ 2 ตัว: แต่ละจอยมีทีมคงที่และผู้เล่นร่างของตัวเอง; `team.a/team.b` ไม่ทำงาน (ขึ้นข้อความ `Tag_Pad_TeamFixed`); `player.next/prev/clear` ใช้กับร่างของจอยนั้น; ช่วงเวลา (duration) ที่เริ่มค้างไว้แยกตามจอย; ตอนจำนวนจอยเปลี่ยน (1↔2) ร่างถูกส่งต่อ (จอยที่อยู่ก่อนเก็บผู้เล่นไว้ถ้าทีมตรง, จอยที่เหลือคนเดียวกลับไปใช้ทีม/ผู้เล่นของจอยนั้นบนหน้าจอ) และช่วงเวลาที่ค้างอยู่ถูกยกเลิกพร้อมข้อความ
+  - **เจ้าของชั้น:** จอยที่เปิดหน้าต่างเลือกผล/มินิสนาม/dialog เป็นเจ้าของจนกว่าจะปิด (`_padOwner`) การกดของจอยอีกตัวถูกทิ้ง (ยกเว้น "ปล่อยปุ่ม" เพื่อไม่ให้เลื่อน/ชะลอวิดีโอค้าง) ถ้าเจ้าของหลุด ชั้นเปิดให้ตัวที่เหลือ การเลื่อน/ชะลอวิดีโอเป็นของจอยที่เริ่มก่อน
+  - **จอยหลุด:** แถบเตือนบอก "จอย N (ทีม)" (`Tag_Pad_LaneLost`) ถ้ามีแค่จอย 1 เคยต่อ ใช้ข้อความ T09 เดิม วิดีโอหยุดเฉพาะตอนไม่มีจอยเหลือเลย (และหน้า Tag เปิดอยู่) เสียบกลับแล้วปุ่มที่ค้างอยู่ไม่ยิง (latch เดิม) มีแผงบนหน้า Tag (`Tag.PadLanes`) บอกทีม+ผู้เล่นร่างของแต่ละจอย ตอนต่อ 2 ตัว
+- **ตั้งค่าจอย (`Tag.PadSettings` เปิด dialog):** รายการทุกคำสั่งใน registry พร้อมชั้นและปุ่มจอยปัจจุบัน กด "เปลี่ยน" (หรือ A บนจอย) แล้วกดปุ่ม/ชุดปุ่มใหม่ (โหมดจับปุ่มที่ `PadDispatcher.CaptureMode` ไม่สั่งคำสั่งใด ๆ ระหว่างรอ รอ 10 วินาที Esc/"เลิกรอ" ยกเลิก) · **ชนกันในชั้นเดียวกัน = ปฏิเสธ ไม่บันทึก** บอกว่าชนกับคำสั่งไหน (ไม่สลับ/ไม่แทนที่) · ปุ่มเดี่ยว LB/View/Menu ผูกไม่ได้ และ **ผูกเป็น "ไม่มี" ไม่ได้เลย** (เปลี่ยนเป็นปุ่มอื่นเท่านั้น จึงถอด ตกลง/ยกเลิก/ทางออกของชั้นไม่ได้) · บันทึกทันทีทุกครั้ง · ปุ่ม "คืนค่าเริ่มต้น" และ "สลับทีมของจอย" · ผังที่แก้ใช้กับทั้งสองจอย และแผงผังปุ่มบนจอ (`PadMapCells`) กับ keymap overlay อ่านจาก `registry.PadOf` เสมอ
+- **`pad.json` เวอร์ชัน 2:** `{Version, Deadzone, Activation, StickHysteresis, TriggerPress, TriggerRelease, SwapTeams, Bindings:{id:"LB+A"}}` · ไฟล์ T09 ที่ไม่มี `Version` อ่านได้ (migrate) · เวอร์ชันใหม่กว่า / JSON เสีย / ค่าเกินช่วง / ปุ่มอ่านไม่ออก / ชนกันในไฟล์ → ใช้ค่าเริ่มต้นทั้งชุด + ข้อความสถานะ (`Tag_Pad_FileBad/FileNewer`) และคัดลอกไฟล์เดิมเป็น `pad.json.bak` ก่อนเขียนทับครั้งแรก · เขียนแบบ atomic (ไฟล์ชั่วคราว → แทนที่)
+- **ชั้น Present (`CommandLayer.Present`):** `present.play.toggle` (A), `present.clip.prev/next` (กากบาท ซ้าย/ขวา), `present.select.up/down` (กากบาท บน/ล่าง ซ้ำได้), `present.scrub.back/forward` (สติ๊กซ้าย ซ้าย/ขวา แรงกด = ความเร็ว), `present.add` (X) ไม่มีคีย์บอร์ด (ไม่โผล่ใน dialog ตั้งค่าคีย์) ไม่มีคำสั่งแท็ก/Undo · ทำงานเมื่อหน้าที่แสดงคือ Present เท่านั้น (`isPresentPageCurrent`) · `PresentPageViewModel.SelectedClip` (ผูก TwoWay กับลิสต์คลิป เลื่อนให้เห็นอัตโนมัติ คงไว้ข้ามการรีโหลดด้วย event id) · เล่น: ถ้ากำลังเล่นเพลย์ลิสต์ → สลับเล่น/หยุด ไม่งั้นเล่นคลิปที่เลือก ไม่ได้เลือกขึ้นข้อความ · ก่อนหน้า/ถัดไปใช้ได้เฉพาะตอนเล่นเพลย์ลิสต์ · เพิ่มคลิป = ใส่คลิปที่เลือกเข้าเพลย์ลิสต์ที่เลือก (ไม่มีเพลย์ลิสต์ → ข้อความ) · ไม่สร้าง/แก้ Event · เงียบตอนส่งออกกำลังทำงาน
+- **เอกสาร:** `docs/specs/tagging-and-gamepad.md` §5 เพิ่ม "หน้านำเสนอ", "จอย 2 ตัว", "ตั้งค่าจอย"; ข้อความ TH+EN ใหม่ 33 คีย์ + AutomationId 10 ตัว (ใช้จริงใน `TagPage.xaml` ทั้งหมด)
+
+### ไฟล์ที่เปลี่ยน
+- Input: `src/Sptb.Input/{CommandDefinition,CommandRegistry,CommandRegistry.Defaults,KeyTypes,PadDispatcher,XInputGamepadSource}.cs`
+- Desktop: `Input/{GamepadInputService,PadSettingsStore}.cs`, ใหม่ `Pages/PadSettingsDialogViewModel.cs`, `Pages/{TagPageViewModel,TagPageViewModel.Pad,TagDialogViewModels}.cs`, `Pages/TagPage.xaml`, ใหม่ `Present/PresentPageViewModel.Pad.cs`, `Present/{PresentPageViewModel,PresentPage.xaml,PresentPage.xaml.cs}`, `Shell/{AutomationIds,ShellViewModel}.cs`, `Resources/{Strings.cs,Strings.resx,Strings.th.resx}`, `App.xaml.cs`
+- เทสต์ใหม่: `tests/Sptb.Input.Tests/{PadRemapTests,XInputPairTests}.cs`, `tests/Sptb.Desktop.Tests/TwoPadTests.cs` (25 เทสต์); แก้ `RegistryTests.cs`, `PadDispatcherTests.cs`
+- ไม่ได้แตะ Storage, CvHost, cv, contracts, `docs/plan/MASTER.md`, `docs/decisions.md`, เกณฑ์ในแคปซูล, `C:\dev\SportScout`
+
+### ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| `dotnet test tests/Sptb.Input.Tests` | Win 11 | PASS 352/352 |
+| `dotnet test tests/Sptb.Desktop.Tests --filter TwoPadTests` | Win 11 | PASS 25/25 |
+| `powershell -NoProfile -File scripts/verify.ps1` | Win 11 | PASS (VERIFY PASSED, ไม่มีคำเตือน) log `C:\Users\sport\AppData\Local\Temp\sptb-verify-20261210-004405.log` · Foundation 3, Input 352, CvHost 70 (skip 5), Storage 170, Desktop 414, Media 101 (skip 2) ผ่านหมดในรอบเดียว |
+| จอยจริง 2 ตัว | - | NOT RUN: ไม่มีจอยจริงใน session นี้ ใช้ fake pad ผ่าน `GamepadInputService.Process(lane, snapshot)` (เส้นทางเดียวกับของจริงตั้งแต่ snapshot) ดู "เช็กลิสต์ให้บลู" |
+| Live UIA / เปิดโปรแกรมจริง | - | NOT RUN: ไม่ได้เปิดโปรแกรมจริง ไม่อ้างผ่านจากภาพ (dialog และแผงใหม่ผ่าน `AutomationIdPolicyTests`/`TextResourceTests` ซึ่งสแกน XAML และ resx) |
+
+**หมายเหตุ red-first (ตรงไปตรงมา):** ส่วน Input (registry/dispatcher/capture/XInput pair) ผมเขียนโค้ดก่อนแล้วค่อยเขียนเทสต์ ไม่ได้รันแดงก่อน; ส่วน Desktop (`TwoPadTests`) เขียนเทสต์หลังโค้ดเสร็จ เทสต์ผ่าน 24/25 ในรอบแรก ข้อเดียวที่ล้มเป็นข้อผิดพลาดของเทสต์เอง (คาดว่าทีมเยือนมีผู้เล่น 2 คน จริงมี 1 และลำดับผู้เล่นเรียงตามชื่อ) ไม่ได้ทำ mutation test ยืนยันว่าเทสต์ล้มเมื่อถอด owner gating ออก — รีวิวควรลองถอดดู
+
+### เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 verify.ps1 ผ่าน ไม่มีคำเตือน | ทำแล้ว | ดูตารางทดสอบ (VERIFY PASSED) |
+| 2 สองจอยแท็กสลับ 20 เหตุการณ์ ทีมตรง; กดพร้อมกันไม่ซ้ำ ไม่หาย | ทำแล้ว (เทสต์เขียนหลังโค้ด) | `TwoPadTests.Twenty_alternating_events_from_two_pads_each_get_the_team_of_their_pad`, `Presses_at_the_same_moment_neither_fire_twice_nor_get_lost` (10 รอบ × 2 จอยกดพร้อมกันทีละสเตป ได้ 20 เหตุการณ์ 10/10 ต่อทีม), `Each_pad_has_its_own_draft_player...`, `Swapping_the_teams...`, `One_pad_alone_works_as_in_t09...`; Input: `PadRemapTests` (two independent dispatchers), `XInputPairTests` |
+| 3 จอย 1 เปิดตัวเลือกผล จอย 2 กดไม่มีผล | ทำแล้ว | `TwoPadTests.While_pad_one_has_the_mini_pitch_or_outcome_picker_open_pad_two_presses_do_nothing_to_it` (มินิสนามและตัวเลือกผล, จอย 2 กด confirm/skip/cycle/unknown/event แล้วชั้นไม่เปลี่ยน, จอย 1 ยืนยันแล้วได้ 1 เหตุการณ์ทีมเหย้า, ปิดแล้วจอย 2 แท็กได้), `When_the_pad_that_owns_the_layer_is_lost_the_other_pad_can_finish_it` |
+| 4 หลุด/ต่อใหม่ทีละตัว ไม่ยิงซ้ำ แถบบอกถูกตัว | ทำแล้ว | `Losing_one_pad_names_it_keeps_the_video_going_and_replugging_fires_nothing_extra` (แถบ "Gamepad 2 ... Away SC", วิดีโอเล่นต่อ, ต่อใหม่ขณะ LB+A ค้างไม่เกิดเหตุการณ์เพิ่ม, หลุดทั้งคู่ → วิดีโอหยุด แถบบอกทั้งสอง), `The_lost_pad_bar_text_is_in_thai_and_english`; Input: `XInputPairTests` |
+| 5 แก้ผัง → บันทึก → เปิดใหม่ใช้ผังใหม่; ชนถูกปฏิเสธ; ไฟล์เสีย → ค่าเริ่มต้น; reset | ทำแล้ว | `A_remapped_button_is_saved_used_after_reopening_and_shown_on_the_pad_map`, `A_button_that_another_command_in_the_same_mode_uses_is_refused_and_nothing_is_saved` (ไฟล์ไม่ถูกสร้าง), `A_bad_or_unknown_version_file...` (4 กรณี + `.bak` เท่ากับไฟล์เดิม), `A_clash_inside_a_hand_edited_file_is_refused_as_a_whole`, `A_t09_file_without_a_version_still_gives_its_thresholds`, `Reset_to_defaults...`, `The_wait_for_a_button_ends_on_time_out_or_Esc...`, `The_pad_drives_the_settings_dialog_...`; Input: `PadRemapTests` |
+| 6 ชั้น Present เฉพาะหน้านำเสนอ ไม่สร้าง Event | ทำแล้ว | `The_present_layer_picks_clips_adds_plays_and_scrubs_and_creates_no_event`, `The_present_layer_works_only_on_the_present_page_and_tag_commands_do_not_work_there`, `Present_pad_clip_buttons_move_between_the_clips_of_a_running_playlist` |
+| 7 ทดสอบจอยจริง 2 ตัว | NOT RUN | เช็กลิสต์ด้านล่าง |
+| 8 TH+EN และ AutomationId ครบ ไม่มี dependency ใหม่ | ทำแล้ว | `TextResourceTests` (คีย์ตรงกัน มีภาษาไทย placeholder ตรง ไม่มีคีย์ไม่ถูกใช้) และ `AutomationIdPolicyTests` ผ่านใน verify |
+
+### เช็กลิสต์ทดสอบจอยจริงให้บลู (ข้อ 7)
+1. ต่อจอย Xbox 2 ตัว เปิดโปรแกรม เปิดแมตช์ที่มีวิดีโอ เข้าหน้า Tag → ต้องเห็นแผง "จอย" ที่บอกทีมของจอย 1 (เหย้า) และจอย 2 (เยือน)
+2. จอย 1 กด A (เหตุการณ์ 1) แล้วจอย 2 กด A สลับกัน 5 ครั้ง → ทีมของแต่ละเหตุการณ์ในไทม์ไลน์ต้องตรงกับจอยที่กด
+3. จอย 1 กดเหตุการณ์ที่เปิดตัวเลือกผล (หรือมินิสนาม) แล้วให้จอย 2 กดมั่ว ๆ → หน้าต่างต้องไม่ขยับ จอย 1 ยืนยันได้ตามปกติ
+4. ดึงจอย 2 ออกขณะวิดีโอเล่น → แถบเตือนต้องบอก "จอย 2 (ชื่อทีมเยือน)" และวิดีโอ **ต้องเล่นต่อ**; จอย 1 ยังแท็กได้ เสียบจอย 2 กลับ → ไม่มีเหตุการณ์เกิดเอง แล้วจอย 2 แท็กได้อีก; ดึงทั้งสองตัว → วิดีโอหยุด
+5. เปิด "ตั้งค่าจอย" → เลือก "เหตุการณ์ 6" → กด "เปลี่ยน" แล้วกดชุดปุ่มใหม่ที่ไม่ได้ใช้ (เช่น LB + กดสติ๊กซ้าย) → ปิดโปรแกรมเปิดใหม่ ปุ่มใหม่ต้องใช้ได้ แล้วลองกดปุ่มที่ชนกับคำสั่งอื่น → ต้องไม่เปลี่ยน มีข้อความบอก; กด "คืนค่าเริ่มต้น" → กลับเป็น LB+A
+6. สลับไปหน้านำเสนอ: กากบาท บน/ล่างเลือกคลิป, X เพิ่มเข้าเพลย์ลิสต์ที่เลือก, A เล่น, สติ๊กซ้ายเลื่อนวิดีโอ → ต้องไม่เกิดเหตุการณ์ใหม่ในไทม์ไลน์
+7. ลองจอยตัวเดียว (ถอดตัวที่ 2 ออก) → ต้องใช้ได้เหมือนก่อนหน้านี้ (ทีม A/B ด้วยกากบาท ซ้าย/ขวา)
+8. ถ้าเป็นจอยที่ไม่ใช่ XInput (เช่น PlayStation) จะยังไม่รองรับ (ตาม F-29)
+
+### Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี
+
+### คำถามถึง Claude/บลู
+- **ผูกจอยกับตำแหน่ง:** "จอย 1" = จอยตัวแรกที่ Windows ตอบเมื่อเปิดโปรแกรม (ไม่ใช่หมายเลขช่อง XInput) ถ้าเสียบสลับตัวตอนเปิดโปรแกรม ทีมของจอยจะสลับตาม (สลับกลับได้ที่ "สลับทีมของจอย") ต้องการให้ผูกกับช่อง XInput ตายตัวไหม?
+- **ชนกัน:** แคปซูล/F-34 ไม่ได้ระบุ "สลับ/แทนที่" ผมเลือก "ปฏิเสธเฉย ๆ" ตามเกณฑ์ข้อ 5 และแก้บรรทัด "เปลี่ยนผังปุ่ม: ถามสลับ/แทนที่/ยกเลิก" ใน spec §5 ด้วยหมายเหตุ T34 (ไม่ได้ลบบรรทัดเดิม)
+- **dialog ตั้งค่าจอย** ยังไม่มีปุ่ม OK/Cancel แบบพักการเปลี่ยน (บันทึกทันที) ตามที่ออกแบบไว้ในแคปซูลว่า "ไม่มีสถานะยังไม่บันทึก"
+
+### งานถัดไปที่ทำได้
+1. รีวิว R1 (โดย subagent ใหม่ที่ไม่ใช่ผู้เขียน) โดยเฉพาะตรรกะเจ้าของชั้น (`HandlePadResult`, `_padOwner`), การส่งต่อร่างตอนจำนวนจอยเปลี่ยน (`OnPadModeChanged`) และการแข่งช่อง XInput (`XInputSlotClaims`) แล้ว merge เมื่อบลูสั่ง
+2. บลูทดสอบจอยจริง 2 ตัวตามเช็กลิสต์
+
 ## Handoff — 2026-12-09 — T33 (ถามยืนยันก่อนปิดตอนส่งออก + สีเสื้อหลักที่ไม่ได้เลือกเป็น UNKNOWN) — Sonnet 5.5
 
 - **Worktree / Branch:** `C:\SPTRACKBALL_WT\t33` / `task/t33-confirm-kit-unknown` (แตกจาก `main` @ `3ea5310`)

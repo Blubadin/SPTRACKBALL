@@ -1297,7 +1297,7 @@
     <value>{0}: เขียนด้วย {1}</value>
   </data>
   <data name="Present_Export_Line_Failed" xml:space="preserve">
-    <value>{0}: ล้มเหลว</value>
+    <value>{0}: ล้มเหลว ({1})</value>
   </data>
   <data name="Present_Export_Line_Cancelled" xml:space="preserve">
     <value>{0}: ยกเลิก ไม่เหลือไฟล์</value>
@@ -1310,5 +1310,8 @@
   </data>
   <data name="Present_Playlist_Label" xml:space="preserve">
     <value>เพลย์ลิสต์</value>
+  </data>
+  <data name="Present_Export_RepeatedFailure" xml:space="preserve">
+    <value>หยุดแล้ว: 3 คลิปติดกันล้มเหลวด้วยข้อผิดพลาดเดียวกัน ส่งออกได้ {0} จาก {1} คลิป</value>
   </data>
 </root>

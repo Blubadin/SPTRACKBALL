@@ -537,4 +537,205 @@ public sealed class PresentPageViewModelTests
         Assert.Equal(1, picker.Calls);
         Assert.Equal(picked, vm.ExportFolder);
     });
+
+    // ---------------------------------------------------------------- T11 review fixes
+
+    [Fact]
+    public Task Stopping_for_shutdown_never_throws_even_when_the_export_task_faulted() => Sta.RunAsync(async () =>
+    {
+        var (rig, _, _) = await ExportRigAsync();
+        using (rig)
+        {
+            // The export task ended with an error (what a store failure while planning does). Closing must still go on to Tag's flush.
+            var field = typeof(PresentPageViewModel).GetField("_exportTask", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            field.SetValue(rig.Vm, Task.FromException(new IOException("export task faulted")));
+
+            await rig.Vm.StopForShutdownAsync(TimeSpan.FromSeconds(2));
+
+            Assert.False(rig.Vm.IsExportRunning);
+        }
+    });
+
+    [Fact]
+    public Task Stopping_for_shutdown_cancels_a_running_export_leaves_no_partial_file_and_returns_within_the_timeout() => Sta.RunAsync(async () =>
+    {
+        var (rig, player, _) = await ExportRigAsync();
+        using (rig)
+        {
+            var started = new TaskCompletionSource();
+            player.OnExport = async (start, end, path, preferred, progress, ct) =>
+            {
+                await File.WriteAllTextAsync(path + ".partial", "half", CancellationToken.None);
+                started.SetResult();
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, ct);
+                }
+                finally
+                {
+                    File.Delete(path + ".partial"); // what the real player does when it is cancelled
+                }
+
+                return preferred;
+            };
+
+            var run = rig.Vm.ExportCommand.ExecuteAsync();
+            await started.Task;
+            Assert.True(rig.Vm.IsExportRunning);
+
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            await rig.Vm.StopForShutdownAsync(TimeSpan.FromSeconds(10));
+            await run;
+
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), "stopping must not wait for the whole timeout");
+            Assert.False(rig.Vm.IsExportRunning);
+            Assert.Empty(Directory.GetFiles(rig.ExportDir));
+        }
+    });
+
+    [Fact]
+    public Task A_clip_is_not_cut_when_the_player_has_another_video_open_than_the_clip_needs() => Sta.RunAsync(async () =>
+    {
+        var (rig, player, _) = await ExportRigAsync();
+        using (rig)
+        {
+            var calls = 0;
+            player.OnExport = (start, end, path, preferred, progress, ct) =>
+            {
+                calls++;
+                return Task.FromResult(preferred);
+            };
+            player.InfoOverride = rig.Info with { VideoId = new string('b', 64) }; // the player shows some other file
+
+            await rig.Vm.ExportCommand.ExecuteAsync();
+
+            Assert.Equal(0, calls); // nothing was cut from the wrong file
+            Assert.Empty(Directory.GetFiles(rig.ExportDir));
+            Assert.True(rig.Vm.HasExportError);
+            Assert.Contains(Loc.Instance[Strings.PresentVideoUnavailable], rig.Vm.ExportErrorText, StringComparison.Ordinal);
+            Loc.Instance.Language = AppLanguage.Thai;
+            try
+            {
+                Assert.Contains(Loc.Instance[Strings.PresentVideoUnavailable], rig.Vm.ExportErrorText, StringComparison.Ordinal);
+            }
+            finally
+            {
+                Loc.Instance.Language = AppLanguage.English;
+            }
+        }
+    });
+
+    [Fact]
+    public Task An_existing_file_is_never_overwritten_the_new_clip_gets_a_numeric_suffix_and_the_result_shows_its_name() => Sta.RunAsync(async () =>
+    {
+        var (rig, player, _) = await ExportRigAsync();
+        using (rig)
+        {
+            Directory.CreateDirectory(rig.ExportDir);
+            var old = Path.Combine(rig.ExportDir, "001_SHOT_00-04.mp4");
+            var old2 = Path.Combine(rig.ExportDir, "002_SHOT_00-20 (2).mp4"); // the first free suffix of the second clip is (3)
+            await File.WriteAllTextAsync(old, "old clip");
+            await File.WriteAllTextAsync(Path.Combine(rig.ExportDir, "002_SHOT_00-20.mp4"), "old clip 2");
+            await File.WriteAllTextAsync(old2, "old clip 2b");
+            player.OnExport = async (start, end, path, preferred, progress, ct) =>
+            {
+                await File.WriteAllTextAsync(path, "new clip", ct);
+                return preferred;
+            };
+
+            await rig.Vm.ExportCommand.ExecuteAsync();
+
+            Assert.Equal("old clip", await File.ReadAllTextAsync(old)); // untouched
+            Assert.Equal("old clip 2", await File.ReadAllTextAsync(Path.Combine(rig.ExportDir, "002_SHOT_00-20.mp4")));
+            Assert.Equal("old clip 2b", await File.ReadAllTextAsync(old2));
+            Assert.Equal("new clip", await File.ReadAllTextAsync(Path.Combine(rig.ExportDir, "001_SHOT_00-04 (2).mp4")));
+            Assert.Equal("new clip", await File.ReadAllTextAsync(Path.Combine(rig.ExportDir, "002_SHOT_00-20 (3).mp4")));
+            Assert.Equal("new clip", await File.ReadAllTextAsync(Path.Combine(rig.ExportDir, "003_PASS_00-12.mp4")));
+            Assert.Contains("001_SHOT_00-04 (2).mp4", rig.Vm.ExportResultText, StringComparison.Ordinal);
+            Assert.Contains("002_SHOT_00-20 (3).mp4", rig.Vm.ExportResultText, StringComparison.Ordinal);
+        }
+    });
+
+    [Fact]
+    public Task Every_failed_clip_shows_its_own_reason_in_the_result() => Sta.RunAsync(async () =>
+    {
+        var (rig, player, _) = await ExportRigAsync();
+        using (rig)
+        {
+            player.OnExport = (start, end, path, preferred, progress, ct) =>
+                throw new IOException($"reason-for-{start}");
+
+            await rig.Vm.ExportCommand.ExecuteAsync();
+
+            var lines = rig.Vm.ExportResultText.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            Assert.Equal(3, lines.Length);
+            Assert.Contains(lines, l => l.Contains("001_SHOT_00-04.mp4", StringComparison.Ordinal) && l.Contains("reason-for-75", StringComparison.Ordinal));
+            Assert.Contains(lines, l => l.Contains("002_SHOT_00-20.mp4", StringComparison.Ordinal) && l.Contains("reason-for-475", StringComparison.Ordinal));
+            Assert.Contains(lines, l => l.Contains("003_PASS_00-12.mp4", StringComparison.Ordinal) && l.Contains("reason-for-250", StringComparison.Ordinal));
+            Assert.Contains("reason-for-475", rig.Vm.ExportErrorText, StringComparison.Ordinal); // the error box lists them all, not only the first
+            Assert.Contains("reason-for-250", rig.Vm.ExportErrorText, StringComparison.Ordinal);
+        }
+    });
+
+    [Fact]
+    public Task The_export_stops_after_three_clips_in_a_row_fail_with_the_same_error_and_says_so_in_both_languages() => Sta.RunAsync(async () =>
+    {
+        using var rig = await PresentRig.CreateAsync(activate: false);
+        var events = new[] { rig.AddEvent("SHOT", 100), rig.AddEvent("SHOT", 200), rig.AddEvent("SHOT", 300), rig.AddEvent("SHOT", 400), rig.AddEvent("SHOT", 500) };
+        rig.NewPlaylist("Many", [.. events.Select(e => e.Id)]);
+        var player = (ExportingPlayer)rig.Player;
+        var calls = 0;
+        player.OnExport = (start, end, path, preferred, progress, ct) =>
+        {
+            calls++;
+            throw new IOException("The folder is not writable.");
+        };
+        await rig.Vm.ActivateAsync();
+        rig.Vm.ExportFolder = rig.ExportDir;
+
+        await rig.Vm.ExportCommand.ExecuteAsync();
+
+        Assert.Equal(3, calls);
+        Assert.Equal(Loc.Instance.Format(Strings.PresentExportRepeatedFailure, "0", "5"), rig.Vm.ExportStatusText);
+        Assert.Equal(2, rig.Vm.ExportResultText.Split('\n', StringSplitOptions.RemoveEmptyEntries).Count(l => l.Contains("not started", StringComparison.Ordinal)));
+        Loc.Instance.Language = AppLanguage.Thai;
+        try
+        {
+            Assert.Equal(Loc.Instance.Format(Strings.PresentExportRepeatedFailure, "0", "5"), rig.Vm.ExportStatusText);
+            Assert.Contains("0", rig.Vm.ExportStatusText, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Loc.Instance.Language = AppLanguage.English;
+        }
+    });
+
+    [Theory]
+    [InlineData("CON", "_CON")]
+    [InlineData("nul", "_nul")]
+    [InlineData("COM1", "_COM1")]
+    [InlineData("lpt9", "_lpt9")]
+    [InlineData("aux.txt", "_aux.txt")]
+    [InlineData("Prn.v2", "_Prn.v2")]
+    [InlineData("CONSOLE", "CONSOLE")]
+    [InlineData("COM10", "COM10")]
+    [InlineData("Final cut", "Final cut")]
+    public Task Playlist_names_that_are_windows_device_names_get_a_prefix_in_the_default_folder(string name, string expectedFolder) => Sta.RunAsync(async () =>
+    {
+        using var rig = await PresentRig.CreateAsync(activate: false);
+        rig.NewPlaylist(name);
+        await rig.Vm.ActivateAsync();
+
+        Assert.Equal(expectedFolder, Path.GetFileName(rig.Vm.ExportFolder));
+    });
+
+    [Fact]
+    public Task A_very_long_playlist_name_is_cut_to_a_folder_name_of_at_most_80_characters() => Sta.RunAsync(async () =>
+    {
+        using var rig = await PresentRig.CreateAsync(activate: false);
+        rig.NewPlaylist(new string('x', 200));
+        await rig.Vm.ActivateAsync();
+
+        Assert.Equal(new string('x', 80), Path.GetFileName(rig.Vm.ExportFolder));
+    });
 }

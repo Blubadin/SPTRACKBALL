@@ -18,7 +18,10 @@ internal sealed class ExportingPlayer(IVideoPlayer inner) : IVideoPlayer
 
     public int OpenCalls { get; private set; }
 
-    public VideoInfo? Info => inner.Info;
+    /// <summary>When set, the player reports this instead of what it really has open (a player that shows another video than the clip needs).</summary>
+    public VideoInfo? InfoOverride { get; set; }
+
+    public VideoInfo? Info => InfoOverride ?? inner.Info;
 
     public long CurrentFrame => inner.CurrentFrame;
 

@@ -26,7 +26,7 @@ namespace Sptb.Desktop.Present;
 /// <item>Export runs off the UI thread, with progress and cancel; a clip that did not finish leaves no file (see <see cref="ClipExportBatch"/>).</item>
 /// </list>
 /// </summary>
-public sealed class PresentPageViewModel : LocalizedObject, IDisposable
+public sealed partial class PresentPageViewModel : LocalizedObject, IDisposable
 {
     private static readonly ClipEncoder[] EncoderOrder = [ClipEncoder.MediaFoundation, ClipEncoder.Nvenc, ClipEncoder.Amf, ClipEncoder.Qsv];
 
@@ -448,15 +448,22 @@ public sealed class PresentPageViewModel : LocalizedObject, IDisposable
     /// <summary>Cancels a running export and waits (at most <paramref name="timeout"/>) until its last clip is cleaned up. Never throws.</summary>
     public async Task StopForShutdownAsync(TimeSpan timeout)
     {
-        StopPlayback();
-        _exportCts?.Cancel();
         try
         {
+            StopPlayback();
+            _exportCts?.Cancel();
             await _exportTask.WaitAsync(timeout).ConfigureAwait(true);
         }
-        catch (Exception error) when (error is TimeoutException or OperationCanceledException)
+        catch (Exception error) when (error is not OutOfMemoryException)
         {
-            // The window closes anyway; the player removes the unfinished file when it is disposed.
+            // Closing must go on to Tag's flush whatever happened to the export (timeout, cancel, a store failure, a cts that was disposed a moment ago).
+            // The window closes anyway; the player removes the unfinished file when it is disposed. The reason is kept on the page for the log of the session.
+            if (error is not (TimeoutException or OperationCanceledException))
+            {
+                var message = error.Message;
+                _exportError = () => Text.Format(Strings.PresentExportClipFailed, ExportFolder, message);
+                RaiseExportState();
+            }
         }
     }
 
@@ -1344,8 +1351,9 @@ public sealed class PresentPageViewModel : LocalizedObject, IDisposable
     {
         // Opening a video touches the player and the video area, so it runs on the UI thread; the cutting itself does not.
         var ready = await OnUiAsync(ui, () => EnsureVideoOpenAsync(job.VideoId)).ConfigureAwait(false);
-        if (!ready)
+        if (!ready || !string.Equals(player.Info?.VideoId, job.VideoId.Hex, StringComparison.Ordinal))
         {
+            // Checked right before the cut: the player must have this clip's video open, never another file.
             throw new ClipSourceUnavailableException(job.VideoId);
         }
 
@@ -1391,9 +1399,11 @@ public sealed class PresentPageViewModel : LocalizedObject, IDisposable
         }
         else if (summary.Results.Any(r => r.Status == ClipJobStatus.Failed))
         {
-            _exportStatus = () => Text.Format(Strings.PresentExportFailed, done, total);
-            var failed = summary.Results.First(r => r.Status == ClipJobStatus.Failed);
-            _exportError = ErrorText(failed);
+            _exportStatus = summary.StoppedAfterRepeatedFailure
+                ? () => Text.Format(Strings.PresentExportRepeatedFailure, done, total)
+                : () => Text.Format(Strings.PresentExportFailed, done, total);
+            var failed = summary.Results.Where(r => r.Status == ClipJobStatus.Failed).ToList();
+            _exportError = () => string.Join(Environment.NewLine, failed.Select(r => ErrorText(r)()).Distinct(StringComparer.Ordinal));
         }
         else
         {
@@ -1403,6 +1413,16 @@ public sealed class PresentPageViewModel : LocalizedObject, IDisposable
         _exportResult = () => ResultText(plan, summary, preferred);
         RaiseExportState();
     }
+
+    /// <summary>One-line reason of a failed clip, in the current language (every encoder tried, for a clip that no encoder could write).</summary>
+    private string ReasonText(Exception? error) => error switch
+    {
+        ClipExportException all => string.Join("; ", all.Attempts.Select(a => $"{RowText.EncoderName(a.Encoder)}: {a.Error}")),
+        NotSupportedException => Text[Strings.PresentExportNeedsRealPlayer],
+        ClipSourceUnavailableException => Text[Strings.PresentVideoUnavailable],
+        { } other => other.Message,
+        null => string.Empty,
+    };
 
     private Func<string> ErrorText(ClipJobResult failed) => () => failed.Error switch
     {
@@ -1422,7 +1442,7 @@ public sealed class PresentPageViewModel : LocalizedObject, IDisposable
             lines.Add(result.Status switch
             {
                 ClipJobStatus.Done => Text.Format(Strings.PresentExportLineDone, result.Job.FileName, RowText.EncoderName(result.EncoderUsed ?? preferred)),
-                ClipJobStatus.Failed => Text.Format(Strings.PresentExportLineFailed, result.Job.FileName),
+                ClipJobStatus.Failed => Text.Format(Strings.PresentExportLineFailed, result.Job.FileName, ReasonText(result.Error)),
                 ClipJobStatus.Cancelled => Text.Format(Strings.PresentExportLineCancelled, result.Job.FileName),
                 _ => Text.Format(Strings.PresentExportLineNotStarted, result.Job.FileName),
             });
@@ -1465,9 +1485,27 @@ public sealed class PresentPageViewModel : LocalizedObject, IDisposable
     private static string SafeFolderName(string name)
     {
         var invalid = Path.GetInvalidFileNameChars();
-        var cleaned = new string([.. name.Trim().Select(c => invalid.Contains(c) || char.IsControl(c) ? '_' : c)]).TrimEnd('.', ' ');
-        return cleaned.Length == 0 ? "playlist" : cleaned;
+        var cleaned = new string([.. name.Trim().Select(c => invalid.Contains(c) || char.IsControl(c) ? '_' : c)]);
+        if (cleaned.Length > MaxFolderNameLength)
+        {
+            cleaned = cleaned[..MaxFolderNameLength];
+        }
+
+        cleaned = cleaned.TrimEnd('.', ' ');
+        if (cleaned.Length == 0)
+        {
+            return "playlist";
+        }
+
+        // Windows device names (also with an extension: "aux.txt") cannot be folder names.
+        var stem = cleaned.Split('.')[0].TrimEnd(' ');
+        return ReservedDeviceName().IsMatch(stem) ? "_" + cleaned : cleaned;
     }
+
+    private const int MaxFolderNameLength = 80;
+
+    [System.Text.RegularExpressions.GeneratedRegex("^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex ReservedDeviceName();
 
     // ------------------------------------------------------------------ change notification
 

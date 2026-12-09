@@ -158,6 +158,48 @@ public sealed class ClipExportBatchTests : IDisposable
     }
 
     [Fact]
+    public async Task Three_clips_in_a_row_that_fail_with_the_same_error_stop_the_queue()
+    {
+        var calls = 0;
+        var queue = new ClipExportBatch((job, preferred, progress, ct) =>
+        {
+            calls++;
+            throw new IOException($"The folder is not writable: {job.OutputPath}"); // the file name differs per clip, the error does not
+        });
+
+        var summary = await queue.RunAsync([Job(1), Job(2), Job(3), Job(4), Job(5)], ClipEncoder.MediaFoundation, null, CancellationToken.None);
+
+        Assert.Equal(3, calls);
+        Assert.True(summary.StoppedAfterRepeatedFailure);
+        Assert.False(summary.StoppedAfterFailure);
+        Assert.False(summary.WasCancelled);
+        Assert.Equal([ClipJobStatus.Failed, ClipJobStatus.Failed, ClipJobStatus.Failed, ClipJobStatus.NotStarted, ClipJobStatus.NotStarted], summary.Results.Select(r => r.Status));
+    }
+
+    [Fact]
+    public async Task Failures_that_differ_or_are_not_in_a_row_do_not_stop_the_queue()
+    {
+        var calls = 0;
+        var queue = new ClipExportBatch(async (job, preferred, progress, ct) =>
+        {
+            calls++;
+            if (job.Sequence is 1 or 2 or 4 or 5)
+            {
+                throw new IOException(job.Sequence == 1 ? "disk full" : job.Sequence == 2 ? "disk full" : "access denied");
+            }
+
+            await File.WriteAllTextAsync(job.OutputPath, "mp4", ct);
+            return preferred;
+        });
+
+        var summary = await queue.RunAsync([Job(1), Job(2), Job(3), Job(4), Job(5)], ClipEncoder.MediaFoundation, null, CancellationToken.None);
+
+        Assert.Equal(5, calls); // disk full x2, then a clip that works, then access denied x2: never three the same in a row
+        Assert.False(summary.StoppedAfterRepeatedFailure);
+        Assert.Equal([ClipJobStatus.Failed, ClipJobStatus.Failed, ClipJobStatus.Done, ClipJobStatus.Failed, ClipJobStatus.Failed], summary.Results.Select(r => r.Status));
+    }
+
+    [Fact]
     public async Task The_output_folder_is_created_when_it_does_not_exist()
     {
         var queue = new ClipExportBatch(async (job, preferred, progress, ct) =>

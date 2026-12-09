@@ -951,7 +951,7 @@ public static class Strings
     /// <summary>Key of "{0}: written with {1}".</summary>
     public const string PresentExportLineDone = "Present_Export_Line_Done";
 
-    /// <summary>Key of "{0}: failed".</summary>
+    /// <summary>Key of "{0}: failed ({1})".</summary>
     public const string PresentExportLineFailed = "Present_Export_Line_Failed";
 
     /// <summary>Key of "{0}: cancelled, nothing kept".</summary>
@@ -965,4 +965,7 @@ public static class Strings
 
     /// <summary>Key of "Playlist".</summary>
     public const string PresentPlaylistLabel = "Present_Playlist_Label";
+
+    /// <summary>Key of "Stopped: 3 clips in a row failed with the same error. {0} of {1} clips exported".</summary>
+    public const string PresentExportRepeatedFailure = "Present_Export_RepeatedFailure";
 }

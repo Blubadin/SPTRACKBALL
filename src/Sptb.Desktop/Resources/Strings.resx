@@ -1297,7 +1297,7 @@
     <value>{0}: written with {1}</value>
   </data>
   <data name="Present_Export_Line_Failed" xml:space="preserve">
-    <value>{0}: failed</value>
+    <value>{0}: failed ({1})</value>
   </data>
   <data name="Present_Export_Line_Cancelled" xml:space="preserve">
     <value>{0}: cancelled, nothing kept</value>
@@ -1310,5 +1310,8 @@
   </data>
   <data name="Present_Playlist_Label" xml:space="preserve">
     <value>Playlist</value>
+  </data>
+  <data name="Present_Export_RepeatedFailure" xml:space="preserve">
+    <value>Stopped: 3 clips in a row failed with the same error. {0} of {1} clips exported</value>
   </data>
 </root>

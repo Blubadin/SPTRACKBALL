@@ -62,11 +62,33 @@ public sealed record ClipExportPlan(IReadOnlyList<ClipExportJob> Jobs, IReadOnly
                 continue;
             }
 
-            var fileName = ClipPlanner.FileName(jobs.Count + 1, ev.Code, ev.Span.Start, timing);
+            // An existing file is never overwritten: the clip gets the first free name "<name> (2).mp4", "<name> (3).mp4", ...
+            var fileName = FreeName(folder, ClipPlanner.FileName(jobs.Count + 1, ev.Code, ev.Span.Start, timing));
             jobs.Add(new ClipExportJob(jobs.Count + 1, ev.Id, ev.Code, ev.VideoId, range.Span.Start, range.Span.End, ev.Span.Start, fileName, Path.Combine(folder, fileName)));
         }
 
         return new ClipExportPlan(jobs, skipped);
+    }
+
+    /// <summary>Returns <paramref name="fileName"/> when nothing of that name (or of its unfinished <c>.partial</c>) is in <paramref name="folder"/>, else the name with the first free " (n)" before the extension.</summary>
+    internal static string FreeName(string folder, string fileName)
+    {
+        static bool Taken(string folder, string name) => File.Exists(Path.Combine(folder, name)) || File.Exists(Path.Combine(folder, name + ".partial")) || Directory.Exists(Path.Combine(folder, name));
+        if (!Taken(folder, fileName))
+        {
+            return fileName;
+        }
+
+        var stem = Path.GetFileNameWithoutExtension(fileName);
+        var extension = Path.GetExtension(fileName);
+        for (var n = 2; ; n++)
+        {
+            var candidate = string.Create(CultureInfo.InvariantCulture, $"{stem} ({n}){extension}");
+            if (!Taken(folder, candidate))
+            {
+                return candidate;
+            }
+        }
     }
 }
 
@@ -107,7 +129,8 @@ public readonly record struct ClipExportProgress(int JobIndex, int JobCount, dou
 /// <param name="Results">One entry per clip, in order.</param>
 /// <param name="WasCancelled">The caller cancelled.</param>
 /// <param name="StoppedAfterFailure">No encoder could write a clip, so the rest was not tried.</param>
-public sealed record ClipExportSummary(IReadOnlyList<ClipJobResult> Results, bool WasCancelled, bool StoppedAfterFailure)
+/// <param name="StoppedAfterRepeatedFailure">Three clips in a row failed with the same error, so the rest was not tried.</param>
+public sealed record ClipExportSummary(IReadOnlyList<ClipJobResult> Results, bool WasCancelled, bool StoppedAfterFailure, bool StoppedAfterRepeatedFailure = false)
 {
     /// <summary>Clips that were written.</summary>
     public int DoneCount => Results.Count(r => r.Status == ClipJobStatus.Done);
@@ -136,10 +159,13 @@ public sealed class ClipExportBatch(ClipExportFunc export)
         var results = new List<ClipJobResult>(jobs.Count);
         var cancelled = false;
         var stoppedAfterFailure = false;
+        var stoppedAfterRepeatedFailure = false;
+        string? lastFailure = null;
+        var sameFailureCount = 0;
         for (var i = 0; i < jobs.Count; i++)
         {
             var job = jobs[i];
-            if (cancelled || stoppedAfterFailure || cancellationToken.IsCancellationRequested)
+            if (cancelled || stoppedAfterFailure || stoppedAfterRepeatedFailure || cancellationToken.IsCancellationRequested)
             {
                 cancelled |= cancellationToken.IsCancellationRequested;
                 results.Add(new ClipJobResult(job, ClipJobStatus.NotStarted, null, null));
@@ -156,6 +182,8 @@ public sealed class ClipExportBatch(ClipExportFunc export)
                 var used = await _export(job, preferred, jobProgress, cancellationToken).ConfigureAwait(false);
                 results.Add(new ClipJobResult(job, ClipJobStatus.Done, used, null));
                 progress?.Report(new ClipExportProgress(index, jobs.Count, 1));
+                lastFailure = null;
+                sameFailureCount = 0;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -174,11 +202,22 @@ public sealed class ClipExportBatch(ClipExportFunc export)
                 // One clip failed for its own reason (video not available, disk full, ...): keep the reason and go on with the next clip.
                 CleanUp(job, existedBefore);
                 results.Add(new ClipJobResult(job, ClipJobStatus.Failed, null, error));
+                var signature = FailureSignature(error, job);
+                sameFailureCount = signature == lastFailure ? sameFailureCount + 1 : 1;
+                lastFailure = signature;
+                stoppedAfterRepeatedFailure = sameFailureCount >= RepeatedFailureLimit;
             }
         }
 
-        return new ClipExportSummary(results, cancelled, stoppedAfterFailure);
+        return new ClipExportSummary(results, cancelled, stoppedAfterFailure, stoppedAfterRepeatedFailure);
     }
+
+    /// <summary>The same error this many times in a row stops the queue: the rest would fail the same way (a folder that cannot be written, a full disk).</summary>
+    private const int RepeatedFailureLimit = 3;
+
+    /// <summary>What makes two failures "the same error": the exception type and its message with this clip's file name taken out (a path error names the file of every clip).</summary>
+    private static string FailureSignature(Exception error, ClipExportJob job) =>
+        error.GetType().FullName + "|" + error.Message.Replace(job.OutputPath, "<file>", StringComparison.OrdinalIgnoreCase).Replace(job.FileName, "<file>", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>After a clip that did not finish: no half-written file may stay under a name that looks like a clip.</summary>
     private static void CleanUp(ClipExportJob job, bool targetExistedBefore)

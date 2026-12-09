@@ -10,6 +10,7 @@ public sealed class RegistryTests
     private const CommandLayer P = CommandLayer.OutcomePicker;
     private const CommandLayer M = CommandLayer.MiniPitch;
     private const CommandLayer D = CommandLayer.Dialog;
+    private const CommandLayer R = CommandLayer.Present;
 
     /// <summary>Independent copy of the spec table (section 5): id, layers, keyboard labels, pad label. NOT derived from the registry.</summary>
     public static TheoryData<string, CommandLayer[], string[], string> SpecRows()
@@ -71,6 +72,48 @@ public sealed class RegistryTests
         return rows;
     }
 
+    /// <summary>Independent copy of the Present rows of the spec (T34, section 5 "หน้านำเสนอ"): id, pad label, repeat mode. The Present page reads the pad only: no keyboard key.</summary>
+    public static TheoryData<string, string, RepeatMode> PresentRows() => new()
+    {
+        { "present.play.toggle", "A", RepeatMode.Once },
+        { "present.clip.prev", "DPadLeft", RepeatMode.Once },
+        { "present.clip.next", "DPadRight", RepeatMode.Once },
+        { "present.select.up", "DPadUp", RepeatMode.Repeatable },
+        { "present.select.down", "DPadDown", RepeatMode.Repeatable },
+        { "present.scrub.back", "LStickLeft", RepeatMode.Hold },
+        { "present.scrub.forward", "LStickRight", RepeatMode.Hold },
+        { "present.add", "X", RepeatMode.Once },
+    };
+
+    [Theory]
+    [MemberData(nameof(PresentRows))]
+    public void Every_present_row_is_a_pad_only_command_in_the_present_layer(string id, string pad, RepeatMode repeat)
+    {
+        var registry = CommandRegistry.CreateDefault();
+        Assert.True(registry.TryGet(id, out var command), $"missing command {id}");
+        Assert.Equal([R], command!.Layers);
+        Assert.Empty(registry.KeysOf(id));
+        Assert.True(CommandRegistry.IsPadOnly(command));
+        Assert.Equal(pad, command.Pad?.Label);
+        Assert.Equal(repeat, command.Repeat);
+        Assert.Null(command.EventSlot);
+    }
+
+    [Fact]
+    public void The_present_layer_has_no_tag_commands_and_the_tag_layers_have_no_present_commands()
+    {
+        var registry = CommandRegistry.CreateDefault();
+        string[] tagPrefixes = ["event.", "team.", "player.", "outcome.", "location.", "undo", "redo", "page.", "events.list"];
+        foreach (var command in registry.Commands.Where(c => c.Layers.Contains(R)))
+        {
+            Assert.StartsWith("present.", command.Id, StringComparison.Ordinal);
+            Assert.DoesNotContain(tagPrefixes, p => command.Id.StartsWith(p, StringComparison.Ordinal));
+            Assert.Equal([R], command.Layers); // never shared with a tag layer
+        }
+
+        Assert.All(registry.Commands.Where(c => c.Id.StartsWith("present.", StringComparison.Ordinal)), c => Assert.Equal([R], c.Layers));
+    }
+
     [Theory]
     [MemberData(nameof(SpecRows))]
     public void Every_spec_row_is_a_command_with_its_layers_keyboard_keys_and_pad_slot(string id, CommandLayer[] layers, string[] keys, string pad)
@@ -86,7 +129,7 @@ public sealed class RegistryTests
     public void The_registry_has_exactly_the_spec_commands_and_unique_ids()
     {
         var registry = CommandRegistry.CreateDefault();
-        var expected = SpecRows().Select(r => (string)r[0]).ToArray();
+        var expected = SpecRows().Select(r => (string)r[0]).Concat(PresentRows().Select(r => (string)r[0])).ToArray();
         Assert.Equal(expected.OrderBy(x => x, StringComparer.Ordinal), registry.Commands.Select(c => c.Id).OrderBy(x => x, StringComparer.Ordinal));
         Assert.Equal(registry.Commands.Count, registry.Commands.Select(c => c.Id).Distinct(StringComparer.Ordinal).Count());
     }
@@ -97,7 +140,8 @@ public sealed class RegistryTests
         var registry = CommandRegistry.CreateDefault();
         foreach (var command in registry.Commands)
         {
-            Assert.NotEmpty(registry.KeysOf(command.Id));
+            if (CommandRegistry.IsPadOnly(command)) Assert.Empty(registry.KeysOf(command.Id)); // the Present page has no keyboard layer (T34)
+            else Assert.NotEmpty(registry.KeysOf(command.Id));
             Assert.NotNull(command.Pad);
             Assert.False(string.IsNullOrWhiteSpace(command.NameEn), command.Id);
             Assert.False(string.IsNullOrWhiteSpace(command.NameTh), command.Id);

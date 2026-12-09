@@ -4,6 +4,56 @@ using System.Runtime.InteropServices;
 namespace Sptb.Input;
 
 /// <summary>
+/// Shares the four XInput slots between the readers of two controllers (T34): a slot belongs to one reader at a time, and reader 1 (the second controller) only starts looking
+/// for a pad once reader 0 (the first) has one, so the first pad plugged in is always controller 1. Thread-safe: each reader runs on its own polling thread.
+/// </summary>
+public sealed class XInputSlotClaims
+{
+    private readonly Lock _gate = new();
+    private readonly int[] _owner = [-1, -1, -1, -1];
+
+    /// <summary>True when <paramref name="slot"/> is held by a reader other than <paramref name="reader"/>.</summary>
+    public bool IsTakenByOther(int slot, int reader)
+    {
+        lock (_gate) return _owner[slot] is var owner && owner >= 0 && owner != reader;
+    }
+
+    /// <summary>True when the reader may look for a pad: reader 0 always, reader 1 only while reader 0 holds a slot.</summary>
+    public bool MayScan(int reader)
+    {
+        lock (_gate) return reader == 0 || _owner.Contains(reader - 1);
+    }
+
+    /// <summary>Takes the slot for the reader. False when another reader holds it. The reader gives up any slot it held before.</summary>
+    public bool TryClaim(int slot, int reader)
+    {
+        lock (_gate)
+        {
+            if (_owner[slot] >= 0 && _owner[slot] != reader) return false;
+            for (var i = 0; i < _owner.Length; i++)
+            {
+                if (_owner[i] == reader) _owner[i] = -1;
+            }
+
+            _owner[slot] = reader;
+            return true;
+        }
+    }
+
+    /// <summary>The reader gives up its slot.</summary>
+    public void Release(int reader)
+    {
+        lock (_gate)
+        {
+            for (var i = 0; i < _owner.Length; i++)
+            {
+                if (_owner[i] == reader) _owner[i] = -1;
+            }
+        }
+    }
+}
+
+/// <summary>
 /// Reads the first connected Xbox / XInput controller through the Windows library xinput1_4.dll (F-29; a system DLL, no package). While no pad answers, the four slots are
 /// scanned at most once a second (asking an empty slot is slow), so a missing pad costs nothing between scans. A machine without the library reads as "no pad", never an error.
 /// </summary>
@@ -18,6 +68,8 @@ public sealed class XInputGamepadSource : IGamepadSource
 
     private readonly Func<int, GamepadState?> _readSlot;
     private readonly Func<long> _clock;
+    private readonly XInputSlotClaims? _claims;
+    private readonly int _reader;
     private int _slot = -1;
     private int _lostSlot = -1;
     private long _lostSinceTicks;
@@ -31,13 +83,29 @@ public sealed class XInputGamepadSource : IGamepadSource
     {
     }
 
+    /// <summary>The readers of the first and second controller (T34), sharing the four slots: the first pad found is controller 1, the next one controller 2.</summary>
+    public static (XInputGamepadSource First, XInputGamepadSource Second) CreatePair()
+    {
+        var claims = new XInputSlotClaims();
+        return (new XInputGamepadSource(ReadNative, Stopwatch.GetTimestamp, claims, 0), new XInputGamepadSource(ReadNative, Stopwatch.GetTimestamp, claims, 1));
+    }
+
     /// <summary>Reads through <paramref name="readSlot"/> (null when the slot has no pad) with <paramref name="clock"/> in <see cref="Stopwatch"/> ticks; used by tests.</summary>
     public XInputGamepadSource(Func<int, GamepadState?> readSlot, Func<long> clock)
+        : this(readSlot, clock, null, 0)
+    {
+    }
+
+    /// <summary>Like the constructor above, as reader <paramref name="reader"/> (0 or 1) of the slots in <paramref name="claims"/> (null: this reader has the four slots to itself).</summary>
+    public XInputGamepadSource(Func<int, GamepadState?> readSlot, Func<long> clock, XInputSlotClaims? claims, int reader)
     {
         ArgumentNullException.ThrowIfNull(readSlot);
         ArgumentNullException.ThrowIfNull(clock);
+        ArgumentOutOfRangeException.ThrowIfNegative(reader);
         _readSlot = readSlot;
         _clock = clock;
+        _claims = claims;
+        _reader = reader;
     }
 
     /// <inheritdoc/>
@@ -71,15 +139,18 @@ public sealed class XInputGamepadSource : IGamepadSource
                 }
 
                 _lostSlot = -1; // gone for good as far as retrying goes: look at every slot now
+                _claims?.Release(_reader);
                 _scannedOnce = false;
             }
 
+            if (_claims is not null && !_claims.MayScan(_reader)) return GamepadState.Disconnected;
             if (_scannedOnce && now - _lastScanTicks < ScanIntervalTicks) return GamepadState.Disconnected;
             _scannedOnce = true;
             _lastScanTicks = now;
             for (var slot = 0; slot < SlotCount; slot++)
             {
-                if (_readSlot(slot) is { } found)
+                if (_claims?.IsTakenByOther(slot, _reader) == true) continue;
+                if (_readSlot(slot) is { } found && (_claims is null || _claims.TryClaim(slot, _reader)))
                 {
                     _slot = slot;
                     return found;

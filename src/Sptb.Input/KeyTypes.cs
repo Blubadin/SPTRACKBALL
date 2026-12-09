@@ -250,6 +250,64 @@ public readonly record struct PadChord(PadHold Hold, PadControl Control)
         }
     }
 
+    /// <summary>
+    /// True when the pad can really produce this binding (T34): a control other than the hold buttons themselves (LB, View and Menu are held to change what the next control
+    /// means, so on their own they start nothing), or at least two hold buttons together (such as View+Menu).
+    /// </summary>
+    public bool IsBindable
+    {
+        get
+        {
+            if (Control is PadControl.LeftBumper or PadControl.View or PadControl.Menu) return false;
+            if (Control == PadControl.None) return System.Numerics.BitOperations.PopCount((uint)Hold) >= 2;
+            return true;
+        }
+    }
+
+    /// <summary>Reads the text of <see cref="Label"/> back (<c>A</c>, <c>LB+A</c>, <c>View+Menu</c>, <c>LStickLeft</c>). Returns false for anything else, and for a chord that is not <see cref="IsBindable"/>.</summary>
+    public static bool TryParse(string? text, out PadChord chord)
+    {
+        chord = default;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        var hold = PadHold.None;
+        var control = PadControl.None;
+        var parts = text.Split('+');
+        for (var i = 0; i < parts.Length; i++)
+        {
+            var part = parts[i].Trim();
+            var holdPart = part switch { "LB" => PadHold.LeftBumper, "View" => PadHold.View, "Menu" => PadHold.Menu, _ => PadHold.None };
+            if (holdPart != PadHold.None)
+            {
+                if (hold.HasFlag(holdPart)) return false;
+                hold |= holdPart;
+                continue;
+            }
+
+            if (i != parts.Length - 1 || !TryControl(part, out control)) return false;
+        }
+
+        var candidate = new PadChord(hold, control);
+        if (!candidate.IsBindable) return false;
+        chord = candidate;
+        return true;
+    }
+
+    private static bool TryControl(string name, out PadControl control)
+    {
+        foreach (var candidate in Enum.GetValues<PadControl>())
+        {
+            if (candidate is PadControl.None or PadControl.LeftBumper or PadControl.View or PadControl.Menu) continue;
+            if (string.Equals(ControlName(candidate), name, StringComparison.Ordinal))
+            {
+                control = candidate;
+                return true;
+            }
+        }
+
+        control = PadControl.None;
+        return false;
+    }
+
     private static string ControlName(PadControl control) => control switch
     {
         PadControl.LeftBumper => "LB",

@@ -14,6 +14,9 @@ public enum CommandLayer
 
     /// <summary>A dialog.</summary>
     Dialog = 4,
+
+    /// <summary>The Present page (T34): watching and picking clips. Never creates an event.</summary>
+    Present = 5,
 }
 
 /// <summary>What holding the key does (spec section 1.4).</summary>

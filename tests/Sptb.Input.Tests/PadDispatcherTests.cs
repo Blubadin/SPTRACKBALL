@@ -388,7 +388,7 @@ public sealed class PadDispatcherTests
     public void Registry_marks_scrub_and_slow_motion_as_pressure_and_nothing_else()
     {
         var pressure = CommandRegistry.CreateDefault().Commands.Where(c => c.PadPressure).Select(c => c.Id).Order(StringComparer.Ordinal).ToArray();
-        Assert.Equal(["scrub.back", "scrub.forward", "speed.slow"], pressure);
+        Assert.Equal(["present.scrub.back", "present.scrub.forward", "scrub.back", "scrub.forward", "speed.slow"], pressure);
     }
 
     // ---------- R1 S2-1: no direction flapping near a diagonal ----------

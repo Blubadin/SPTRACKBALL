@@ -6,6 +6,7 @@ public sealed partial class CommandRegistry
     private const CommandLayer P = CommandLayer.OutcomePicker;
     private const CommandLayer M = CommandLayer.MiniPitch;
     private const CommandLayer D = CommandLayer.Dialog;
+    private const CommandLayer R = CommandLayer.Present;
 
     /// <summary>Keys that produce the digits 1 to 5, then 6 to 0 (the keyboard number row has 0 after 9).</summary>
     private static readonly VirtualKey[] DigitRow =
@@ -82,8 +83,21 @@ public sealed partial class CommandRegistry
         list.Add(Cmd("dialog.move.right", "เลื่อนตัวเลือกขวา", "Option right", [D], VirtualKey.Right, Pad(PadControl.DPadRight), RepeatMode.Repeatable));
         list.Add(Cmd("dialog.move.up", "เลื่อนตัวเลือกขึ้น", "Option up", [D], VirtualKey.Up, Pad(PadControl.DPadUp), RepeatMode.Repeatable, keys: [new KeyChord(VirtualKey.Up), new KeyChord(VirtualKey.Tab, KeyModifiers.Shift)]));
         list.Add(Cmd("dialog.move.down", "เลื่อนตัวเลือกลง", "Option down", [D], VirtualKey.Down, Pad(PadControl.DPadDown), RepeatMode.Repeatable, keys: [new KeyChord(VirtualKey.Down), new KeyChord(VirtualKey.Tab)]));
+
+        // T34: the Present page. Pad only: the page has no keyboard layer, so these commands carry no keyboard key. None of them creates or edits an event.
+        list.Add(Present("present.play.toggle", "เล่น / หยุดคลิป", "Play / pause clip", Pad(PadControl.A)));
+        list.Add(Present("present.clip.prev", "คลิปก่อนหน้า", "Previous clip", Pad(PadControl.DPadLeft)));
+        list.Add(Present("present.clip.next", "คลิปถัดไป", "Next clip", Pad(PadControl.DPadRight)));
+        list.Add(Present("present.select.up", "เลือกรายการขึ้น", "Select up", Pad(PadControl.DPadUp), RepeatMode.Repeatable));
+        list.Add(Present("present.select.down", "เลือกรายการลง", "Select down", Pad(PadControl.DPadDown), RepeatMode.Repeatable));
+        list.Add(Present("present.scrub.back", "เลื่อนวิดีโอถอยหลัง (ค้าง)", "Scrub back (hold)", Pad(PadControl.LeftStickLeft), RepeatMode.Hold, padPressure: true));
+        list.Add(Present("present.scrub.forward", "เลื่อนวิดีโอไปหน้า (ค้าง)", "Scrub forward (hold)", Pad(PadControl.LeftStickRight), RepeatMode.Hold, padPressure: true));
+        list.Add(Present("present.add", "เพิ่มคลิปที่เลือกเข้าเพลย์ลิสต์", "Add selected clip to playlist", Pad(PadControl.X)));
         return list;
     }
+
+    private static CommandDefinition Present(string id, string th, string en, PadChord pad, RepeatMode repeat = RepeatMode.Once, bool padPressure = false) =>
+        new(id, th, en, [R], repeat, null, [], pad, padPressure);
 
     private static PadChord Pad(PadControl control) => new(PadHold.None, control);
 

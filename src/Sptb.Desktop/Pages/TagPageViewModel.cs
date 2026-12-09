@@ -750,6 +750,8 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
     {
         try
         {
+            // An error from before the close request was already shown in the status line; only failures from the writes made now are reported by the close dialog.
+            _unreportedWriteError = null;
             if (IsOutcomePickerOpen) CommitOutcomePicker();
             if (IsMiniPitchOpen) CancelMiniPitchSilent();
 
@@ -781,9 +783,15 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
         {
             var last = _lastQueuedWrite;
             await last.ConfigureAwait(true);
-            if (ReferenceEquals(last, _lastQueuedWrite) && Volatile.Read(ref _pendingWrites) == 0)
+            if (ReferenceEquals(last, _lastQueuedWrite))
             {
-                return;
+                if (Volatile.Read(ref _pendingWrites) == 0)
+                {
+                    return;
+                }
+
+                // A write is still running that is not the last one queued: give the UI thread back (so the caller's timeout can fire) and look again.
+                await Task.Delay(10).ConfigureAwait(true);
             }
         }
     }
@@ -1452,12 +1460,14 @@ public sealed class TagPageViewModel : LocalizedObject, IDisposable
     {
         if (_project?.Store is null) return;
         Guid savedId = Guid.Empty;
-        await QueueStoreOperationAsync(store =>
+        var queued = QueueStoreOperationAsync(store =>
         {
             var saved = store.SaveTemplateEdit(originalId, buttons, ProjectViewModel.Actor, customName);
             savedId = saved.Id;
             return ReadSnapshot(store);
-        }).ConfigureAwait(true);
+        });
+        _lastQueuedWrite = queued; // so flushing (tests, closing) waits for this save too
+        await queued.ConfigureAwait(true);
 
         if (savedId != Guid.Empty)
         {

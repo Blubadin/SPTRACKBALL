@@ -449,6 +449,90 @@ public sealed class Wave3FixTests
         }
     });
 
+    [Fact]
+    public Task Closing_the_window_with_the_outcome_picker_open_and_nothing_highlighted_still_closes_and_keeps_the_event() => Sta.RunAsync(async () =>
+    {
+        using var rig = await TagPageViewModelTests.TagRig.CreateAsync();
+        var import = new ImportPageViewModel(rig.Player, new TagPageViewModelTests.NoVideoPicker(), rig.Video, simulatedPlayer: true, project: rig.Project);
+        var shell = new ShellViewModel(rig.Video, import, new ApplicationThemeService(Application.Current.Resources, ThemeKind.Dark), simulatedPlayer: true);
+        var window = new MainWindow
+        {
+            DataContext = shell,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -20000,
+            Top = -20000,
+            Width = 1024,
+            Height = 640,
+            ShowActivated = false,
+            ShowInTaskbar = false,
+        };
+        window.Show();
+        try
+        {
+            shell.Select(WorkspaceId.Tag);
+            await Sta.DrainAsync();
+            var tag = (TagPageViewModel)shell.CurrentPage;
+            await tag.FlushPendingWritesAsync();
+            await rig.Video.GoToFrameAsync(100);
+            await Sta.DrainAsync();
+            Assert.True(tag.HandlePreviewKeyDown(Key.D1, ModifierKeys.None, false, false, false));
+            tag.HandleKeyUp(Key.D1);
+            Assert.True(tag.HandlePreviewKeyDown(Key.Escape, ModifierKeys.None, false, false, false)); // skip location -> picker
+            tag.HandleKeyUp(Key.Escape);
+            await tag.FlushPendingWritesAsync();
+            Assert.True(tag.IsOutcomePickerOpen);
+            Assert.Equal(-1, tag.HighlightedOutcomeIndex); // nothing chosen: closing queues no write at all
+
+            var closed = new TaskCompletionSource();
+            window.Closed += (_, _) => closed.TrySetResult();
+            window.Close();
+            for (var i = 0; i < 100 && !closed.Task.IsCompleted; i++)
+            {
+                await Sta.DrainAsync();
+                await Task.Delay(50);
+            }
+
+            Assert.True(closed.Task.IsCompleted, "the window must close even when closing has nothing to write");
+
+            var path = ProjectPathOf(rig);
+            await rig.Project.CloseAsync();
+            await rig.Project.OpenAsync(path);
+            var store = rig.Project.Store!;
+            var ev = Assert.Single(store.ListEvents(Assert.Single(store.ListMatches()).Id));
+            Assert.Equal("SHOT", ev.Code);
+            Assert.False(ev.Outcome.IsKnown);
+        }
+        finally
+        {
+            if (window.IsVisible)
+            {
+                window.Close();
+            }
+        }
+    });
+
+    [Fact]
+    public Task Closing_while_a_template_save_is_still_running_does_not_hang_the_ui_thread() => Sta.RunAsync(async () =>
+    {
+        using var rig = await TagPageViewModelTests.TagRig.CreateAsync();
+        rig.Vm.OpenTemplateEditorCommand.Execute(null);
+        var editor = rig.Vm.TemplateEditor!;
+        if (editor.IsCreatingCustomCopy)
+        {
+            editor.CustomName = "My buttons";
+        }
+
+        // The save is queued but has not finished (it runs on a worker thread); closing must wait for it without spinning the UI thread.
+        var save = editor.SaveCommand.ExecuteAsync();
+        Assert.True(rig.Vm.HasPendingWork);
+        var prepare = rig.Vm.PrepareForShutdownAsync();
+        var finished = await Task.WhenAny(prepare, Task.Delay(TimeSpan.FromSeconds(8)));
+        Assert.True(finished == prepare, "PrepareForShutdownAsync must finish once the template save has");
+        Assert.Null(await prepare);
+        await save;
+        Assert.False(rig.Vm.HasPendingWork);
+    });
+
     // ------------------------------------------------------------------ nit: tick frame uses ceil
 
     [Fact]

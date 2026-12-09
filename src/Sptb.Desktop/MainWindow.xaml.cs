@@ -105,6 +105,8 @@ public partial class MainWindow : Window
 
     private async Task PrepareAndCloseAsync(ShellViewModel shell, bool stopCv)
     {
+        // Let OnClosing return first: when there is nothing to wait for, everything below would otherwise run (and call Close) inside the closing event, which WPF refuses.
+        await Task.Yield();
         string? saveFailure = null;
         try
         {

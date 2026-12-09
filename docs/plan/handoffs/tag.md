@@ -60,8 +60,7 @@
 - **Poller เทียบค่าหลังกรองสัญญาณรบกวน:** `GamepadPoller.Settle` ตัด PacketNumber, ปัดสติ๊ก <0.10 และทริกเกอร์ <0.05 เป็น 0 และปัดที่ 0.02 ก่อนเทียบ (ส่งค่าจริงเข้าคิว) เทสต์ `Noise_at_rest_with_a_changing_packet_number_queues_nothing_...` (แดงก่อนแก้)
 - **Drain:** `try/finally` re-arm สัญญาณแม้ consume โยน exception เทสต์ `A_consumer_that_throws_does_not_leave_the_signal_stuck` (แดงก่อนแก้)
 - **หยุดวิดีโอตอนจอยหลุดเฉพาะเมื่อหน้า Tag แสดงอยู่:** `OnGamepadConnectionChanged(false, tagPageShown)`; หน้าอื่นไม่หยุดวิดีโอ แต่แถบเตือนยังตั้งไว้รอตอนกลับมาหน้า Tag เทสต์ `The_pad_losing_the_tag_page_does_not_pause_the_video_when_another_page_is_shown` (แดงก่อนแก้)
-- เทสต์: Input 289/289, Desktop Gamepad* 21/21; ผล verify หลังแก้ ดูตารางด้านล่าง
-R1_VERIFY_LINE
+- **ผล verify หลังแก้ R1:** `scripts/verify.ps1` VERIFY PASSED, 0 warnings; Input 289/289, Foundation 3/3, CvHost 70/70 (+5 skipped), Storage 166/166, Desktop 313/313, Media 101/101 (+2 skipped); log `C:\Users\sport\AppData\Local\Temp\sptb-verify-20261209-180630.log`. รอบก่อนหน้า (log `sptb-verify-20261209-175953.log`) ล้ม 2 ข้อใน Release: `GamepadPollerTests.A_change_is_queued_...` (เทสต์ของผมเองมี race: สัญญาณ keepalive ที่ค้างอยู่ทำให้รอสัญญาณใหม่ไม่เจอ → แก้เทสต์ให้ drain วนจนเห็นการปล่อยปุ่ม รันซ้ำ 3 รอบผ่าน) และ `TimelineRenderPerfTests` p95 (เทสต์จับเวลาที่แกว่งเดิม รันเดี่ยวผ่าน)
 
 ### Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
 - ไม่มี (ใช้ `xinput1_4.dll` และ `winmm.dll` ของ Windows ผ่าน P/Invoke; ไม่มี package, ไม่แก้ `docs/licenses.md`)

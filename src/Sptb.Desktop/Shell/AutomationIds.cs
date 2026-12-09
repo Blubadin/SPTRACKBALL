@@ -607,6 +607,156 @@ public static partial class AutomationIds
     /// <summary>Review: open log file button.</summary>
     public const string ReviewOpenLog = "Review.OpenLog";
 
+    /// <summary>Calibrate: right-hand column scroll area.</summary>
+    public const string CalibrateScroll = "Calibrate.Scroll";
+
+    /// <summary>Calibrate: picture area (click, drag, zoom).</summary>
+    public const string CalibrateImage = "Calibrate.Image";
+
+    /// <summary>Calibrate: pitch diagram.</summary>
+    public const string CalibrateDiagram = "Calibrate.Diagram";
+
+    /// <summary>Calibrate: text that says a project or a video is missing.</summary>
+    public const string CalibrateMissing = "Calibrate.Missing";
+
+    /// <summary>Calibrate: frame slider.</summary>
+    public const string CalibrateFrameSlider = "Calibrate.Frame.Slider";
+
+    /// <summary>Calibrate: 10 frames back button.</summary>
+    public const string CalibrateStepBack10 = "Calibrate.Frame.Back10";
+
+    /// <summary>Calibrate: 1 frame back button.</summary>
+    public const string CalibrateStepBack = "Calibrate.Frame.Back";
+
+    /// <summary>Calibrate: 1 frame forward button.</summary>
+    public const string CalibrateStepForward = "Calibrate.Frame.Forward";
+
+    /// <summary>Calibrate: 10 frames forward button.</summary>
+    public const string CalibrateStepForward10 = "Calibrate.Frame.Forward10";
+
+    /// <summary>Calibrate: frame number text.</summary>
+    public const string CalibrateFrameText = "Calibrate.Frame.Text";
+
+    /// <summary>Calibrate: zoom in button.</summary>
+    public const string CalibrateZoomIn = "Calibrate.Zoom.In";
+
+    /// <summary>Calibrate: zoom out button.</summary>
+    public const string CalibrateZoomOut = "Calibrate.Zoom.Out";
+
+    /// <summary>Calibrate: fit-to-area button.</summary>
+    public const string CalibrateZoomFit = "Calibrate.Zoom.Fit";
+
+    /// <summary>Calibrate: pitch length box.</summary>
+    public const string CalibrateSizeLength = "Calibrate.Size.Length";
+
+    /// <summary>Calibrate: pitch width box.</summary>
+    public const string CalibrateSizeWidth = "Calibrate.Size.Width";
+
+    /// <summary>Calibrate: confirm pitch size button.</summary>
+    public const string CalibrateSizeConfirm = "Calibrate.Size.Confirm";
+
+    /// <summary>Calibrate: pitch size status text.</summary>
+    public const string CalibrateSizeStatus = "Calibrate.Size.Status";
+
+    /// <summary>Calibrate: pitch size error text.</summary>
+    public const string CalibrateSizeError = "Calibrate.Size.Error";
+
+    /// <summary>Calibrate: G1 on the left option.</summary>
+    public const string CalibrateG1Left = "Calibrate.G1.Left";
+
+    /// <summary>Calibrate: G1 on the right option.</summary>
+    public const string CalibrateG1Right = "Calibrate.G1.Right";
+
+    /// <summary>Calibrate: text under the diagram.</summary>
+    public const string CalibrateDiagramText = "Calibrate.Diagram.Text";
+
+    /// <summary>Calibrate: text that says what to click next.</summary>
+    public const string CalibratePending = "Calibrate.Pending";
+
+    /// <summary>Calibrate: cancel waiting point button.</summary>
+    public const string CalibratePendingCancel = "Calibrate.Pending.Cancel";
+
+    /// <summary>Calibrate: list of pitch points.</summary>
+    public const string CalibrateLandmarks = "Calibrate.Landmarks";
+
+    /// <summary>Calibrate: list of pairs.</summary>
+    public const string CalibratePairs = "Calibrate.Pairs";
+
+    /// <summary>Calibrate: text that says there is no pair.</summary>
+    public const string CalibratePairsEmpty = "Calibrate.Pairs.Empty";
+
+    /// <summary>Calibrate: undo button.</summary>
+    public const string CalibrateUndo = "Calibrate.Undo";
+
+    /// <summary>Calibrate: redo button.</summary>
+    public const string CalibrateRedo = "Calibrate.Redo";
+
+    /// <summary>Calibrate: valid / not valid text.</summary>
+    public const string CalibrateResultStatus = "Calibrate.Result.Status";
+
+    /// <summary>Calibrate: reprojection error text.</summary>
+    public const string CalibrateReproj = "Calibrate.Result.Reproj";
+
+    /// <summary>Calibrate: check error text.</summary>
+    public const string CalibrateCheckError = "Calibrate.Result.CheckError";
+
+    /// <summary>Calibrate: list of reasons the calibration is not valid.</summary>
+    public const string CalibrateIssues = "Calibrate.Result.Issues";
+
+    /// <summary>Calibrate: note about saved pairs that were left out.</summary>
+    public const string CalibrateDropped = "Calibrate.Dropped";
+
+    /// <summary>Calibrate: first frame box.</summary>
+    public const string CalibrateSpanStart = "Calibrate.Span.Start";
+
+    /// <summary>Calibrate: last frame box.</summary>
+    public const string CalibrateSpanEnd = "Calibrate.Span.End";
+
+    /// <summary>Calibrate: first frame = current frame button.</summary>
+    public const string CalibrateSpanStartCurrent = "Calibrate.Span.StartCurrent";
+
+    /// <summary>Calibrate: last frame = current frame button.</summary>
+    public const string CalibrateSpanEndCurrent = "Calibrate.Span.EndCurrent";
+
+    /// <summary>Calibrate: whole video button.</summary>
+    public const string CalibrateSpanWhole = "Calibrate.Span.Whole";
+
+    /// <summary>Calibrate: frame range error text.</summary>
+    public const string CalibrateSpanError = "Calibrate.Span.Error";
+
+    /// <summary>Calibrate: save button.</summary>
+    public const string CalibrateSave = "Calibrate.Save";
+
+    /// <summary>Calibrate: new calibration button.</summary>
+    public const string CalibrateNew = "Calibrate.New";
+
+    /// <summary>Calibrate: new / editing text.</summary>
+    public const string CalibrateMode = "Calibrate.Mode";
+
+    /// <summary>Calibrate: saved / deleted / failure text.</summary>
+    public const string CalibrateStatus = "Calibrate.Status";
+
+    /// <summary>Calibrate: list of saved calibrations.</summary>
+    public const string CalibrateSaved = "Calibrate.Saved";
+
+    /// <summary>Calibrate: text that says none is saved.</summary>
+    public const string CalibrateSavedEmpty = "Calibrate.Saved.Empty";
+
+    /// <summary>Calibrate: edit selected button.</summary>
+    public const string CalibrateSavedOpen = "Calibrate.Saved.Open";
+
+    /// <summary>Calibrate: delete selected button.</summary>
+    public const string CalibrateSavedDelete = "Calibrate.Saved.Delete";
+
+    /// <summary>Calibrate: pair row part: the check-point box.</summary>
+    public static readonly string CalibratePartCheck = "Check";
+
+    /// <summary>Calibrate: pair row part: the label.</summary>
+    public static readonly string CalibratePartLabel = "Label";
+
+    /// <summary>Calibrate: pair row part: the remove button.</summary>
+    public static readonly string CalibratePartRemove = "Remove";
+
     /// <summary>Present: scroll area of the right-hand column.</summary>
     public const string PresentScroll = "Present.Scroll";
 
@@ -737,7 +887,7 @@ public static partial class AutomationIds
     public static readonly string PresentPartPlay = "Play";
 
     /// <summary>Gets the registered areas (first part of every id).</summary>
-    public static IReadOnlyList<string> Areas { get; } = ["Shell", "Nav", "Status", "Page", "Import", "Project", "Video", "Match", "Color", "Tag", "Review", "Present"];
+    public static IReadOnlyList<string> Areas { get; } = ["Shell", "Nav", "Status", "Page", "Import", "Project", "Video", "Match", "Color", "Tag", "Review", "Present", "Calibrate"];
 
     /// <summary>Id of a team editor field: <c>Match.&lt;side&gt;.&lt;part&gt;</c>.</summary>
     public static string MatchTeam(string side, string part) => $"Match.{side}.{part}";
@@ -777,6 +927,9 @@ public static partial class AutomationIds
 
     /// <summary>Id of a part of a bound-video row: <c>Project.Video.Row&lt;index&gt;.&lt;part&gt;</c> (the parts are the <c>ProjectVideoPart…</c> values).</summary>
     public static string ProjectVideo(int index, string part) => $"Project.Video.Row{index}.{part}";
+
+    /// <summary>Id of a part of a pair row: <c>Calibrate.Pair.Row&lt;index&gt;.&lt;part&gt;</c> (the parts are the <c>CalibratePart...</c> values).</summary>
+    public static string CalibratePair(int index, string part) => $"Calibrate.Pair.Row{index}.{part}";
 
     /// <summary>Id of a part of a clip row: <c>Present.Clip.Row&lt;index&gt;.&lt;part&gt;</c> (the parts are the <c>PresentPart...</c> values).</summary>
     public static string PresentClip(int index, string part) => $"Present.Clip.Row{index}.{part}";

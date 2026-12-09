@@ -159,8 +159,275 @@
   <data name="Import_Value_Vfr" xml:space="preserve">
     <value>ไม่คงที่ (VFR): เวลาจะแสดงเป็นไม่ทราบ</value>
   </data>
-  <data name="Page_Calibrate_Body" xml:space="preserve">
-    <value>งาน T16 จะเติมหน้านี้: คลิกจุดที่รู้ตำแหน่งบนสนามอย่างน้อย 4 จุด ตรวจค่าคลาดเคลื่อน และดูมินิแมป 2D</value>
+  <data name="Calibrate_Title" xml:space="preserve">
+    <value>คาลิเบรต</value>
+  </data>
+  <data name="Calibrate_NoProject" xml:space="preserve">
+    <value>เปิดหรือสร้างโปรเจกต์ก่อน (หน้านำเข้า)</value>
+  </data>
+  <data name="Calibrate_NoVideo" xml:space="preserve">
+    <value>เปิดวิดีโอก่อน (หน้านำเข้า)</value>
+  </data>
+  <data name="Calibrate_Hint" xml:space="preserve">
+    <value>1) คลิกจุดบนเส้นสนามในภาพ 2) คลิกจุดเดียวกันบนผังสนามหรือเลือกในรายการ ใช้อย่างน้อย 4 จุด จุดที่เหลือทำเป็นจุดตรวจเพื่อวัดค่าคลาด</value>
+  </data>
+  <data name="Calibrate_Section_Size" xml:space="preserve">
+    <value>ขนาดสนาม</value>
+  </data>
+  <data name="Calibrate_Label_Length" xml:space="preserve">
+    <value>ยาว (ม.)</value>
+  </data>
+  <data name="Calibrate_Label_Width" xml:space="preserve">
+    <value>กว้าง (ม.)</value>
+  </data>
+  <data name="Calibrate_ConfirmSize" xml:space="preserve">
+    <value>ยืนยันขนาด</value>
+  </data>
+  <data name="Calibrate_SizeProposed" xml:space="preserve">
+    <value>{0} × {1} ม. เป็นแค่ค่าเสนอ (ยังเป็น UNKNOWN จนกว่าจะยืนยัน)</value>
+  </data>
+  <data name="Calibrate_SizeConfirmed" xml:space="preserve">
+    <value>ยืนยันแล้ว: {0} × {1} ม.</value>
+  </data>
+  <data name="Calibrate_SizeEdited" xml:space="preserve">
+    <value>{0} × {1} ม. ยังไม่ได้ยืนยัน (แมตช์ยังใช้ขนาดเดิม)</value>
+  </data>
+  <data name="Calibrate_SizeBad" xml:space="preserve">
+    <value>ขนาดสนามนี้ใช้ไม่ได้ (ยาว 40 ถึง 200 ม. กว้าง 41 ถึง 200 ม.)</value>
+  </data>
+  <data name="Calibrate_SizeSaved" xml:space="preserve">
+    <value>บันทึกขนาดสนามลงแมตช์แล้ว</value>
+  </data>
+  <data name="Calibrate_Section_G1" xml:space="preserve">
+    <value>ประตู G1 อยู่ด้านไหนของภาพ</value>
+  </data>
+  <data name="Calibrate_G1Left" xml:space="preserve">
+    <value>G1 อยู่ซ้าย</value>
+  </data>
+  <data name="Calibrate_G1Right" xml:space="preserve">
+    <value>G1 อยู่ขวา</value>
+  </data>
+  <data name="Calibrate_DiagramLeft" xml:space="preserve">
+    <value>ผัง: G1 ซ้าย T1 อยู่ด้านบน</value>
+  </data>
+  <data name="Calibrate_DiagramRight" xml:space="preserve">
+    <value>ผังหมุน 180°: G1 ขวา T1 อยู่ด้านล่าง</value>
+  </data>
+  <data name="Calibrate_DiagramNoSide" xml:space="preserve">
+    <value>เลือกด้านของ G1 ตอนนี้ยังเป็น UNKNOWN</value>
+  </data>
+  <data name="Calibrate_Section_Points" xml:space="preserve">
+    <value>จุด</value>
+  </data>
+  <data name="Calibrate_PendingNone" xml:space="preserve">
+    <value>คลิกจุดในภาพ</value>
+  </data>
+  <data name="Calibrate_PendingSet" xml:space="preserve">
+    <value>จุด ({0}, {1}) รออยู่: คลิกตำแหน่งบนผังหรือเลือกในรายการ</value>
+  </data>
+  <data name="Calibrate_CancelPending" xml:space="preserve">
+    <value>ยกเลิกจุด</value>
+  </data>
+  <data name="Calibrate_Landmarks" xml:space="preserve">
+    <value>จุดบนสนาม</value>
+  </data>
+  <data name="Calibrate_Pairs" xml:space="preserve">
+    <value>คู่จุด</value>
+  </data>
+  <data name="Calibrate_PairsEmpty" xml:space="preserve">
+    <value>ยังไม่มีคู่จุด</value>
+  </data>
+  <data name="Calibrate_PairRow" xml:space="preserve">
+    <value>{0}. {1} ที่ ({2}, {3})</value>
+  </data>
+  <data name="Calibrate_PairCheck" xml:space="preserve">
+    <value>จุดตรวจ</value>
+  </data>
+  <data name="Calibrate_PairRemove" xml:space="preserve">
+    <value>ลบ</value>
+  </data>
+  <data name="Calibrate_Undo" xml:space="preserve">
+    <value>เลิกทำ</value>
+  </data>
+  <data name="Calibrate_Redo" xml:space="preserve">
+    <value>ทำซ้ำ</value>
+  </data>
+  <data name="Calibrate_Section_Result" xml:space="preserve">
+    <value>ผลลัพธ์</value>
+  </data>
+  <data name="Calibrate_ReprojPx" xml:space="preserve">
+    <value>ค่าคลาดการฉายกลับ: {0} พิกเซล</value>
+  </data>
+  <data name="Calibrate_ReprojNa" xml:space="preserve">
+    <value>ค่าคลาดการฉายกลับ: ใช้ไม่ได้เมื่อมี 4 คู่พอดี</value>
+  </data>
+  <data name="Calibrate_ReprojNone" xml:space="preserve">
+    <value>ค่าคลาดการฉายกลับ: ยังคำนวณไม่ได้</value>
+  </data>
+  <data name="Calibrate_CheckM" xml:space="preserve">
+    <value>ค่าคลาดจุดตรวจ: {0} ม. จาก {1} จุด</value>
+  </data>
+  <data name="Calibrate_CheckNone" xml:space="preserve">
+    <value>ค่าคลาดจุดตรวจ: ไม่มีจุดตรวจ (UNKNOWN)</value>
+  </data>
+  <data name="Calibrate_CheckNotComputed" xml:space="preserve">
+    <value>ค่าคลาดจุดตรวจ: ยังคำนวณไม่ได้</value>
+  </data>
+  <data name="Calibrate_StatusEmpty" xml:space="preserve">
+    <value>เพิ่มคู่จุดอย่างน้อย 4 คู่</value>
+  </data>
+  <data name="Calibrate_StatusValid" xml:space="preserve">
+    <value>คาลิเบรตนี้ใช้ได้ (valid)</value>
+  </data>
+  <data name="Calibrate_StatusInvalid" xml:space="preserve">
+    <value>คาลิเบรตนี้ยังใช้ไม่ได้ เพราะ:</value>
+  </data>
+  <data name="Calibrate_Issue_TooFew" xml:space="preserve">
+    <value>มีจุดที่ใช้คำนวณไม่ถึง 4 จุด (จุดตรวจไม่นับ)</value>
+  </data>
+  <data name="Calibrate_Issue_Degenerate" xml:space="preserve">
+    <value>จุดที่ใช้อยู่ในแนวเส้นตรงเดียวกันหรือชิดกันเกินไป</value>
+  </data>
+  <data name="Calibrate_Issue_Singular" xml:space="preserve">
+    <value>จุดเหล่านี้ให้การแปลงที่แบนจนใช้ไม่ได้</value>
+  </data>
+  <data name="Calibrate_Issue_Behind" xml:space="preserve">
+    <value>มีจุดที่จะอยู่หลังกล้อง</value>
+  </data>
+  <data name="Calibrate_Issue_NotNumber" xml:space="preserve">
+    <value>มีพิกัดที่ไม่ใช่ตัวเลข</value>
+  </data>
+  <data name="Calibrate_Issue_ImageSize" xml:space="preserve">
+    <value>ขนาดภาพยังเป็น UNKNOWN</value>
+  </data>
+  <data name="Calibrate_Issue_G1" xml:space="preserve">
+    <value>ยังไม่ได้เลือกด้านของ G1 (UNKNOWN)</value>
+  </data>
+  <data name="Calibrate_Issue_PitchSize" xml:space="preserve">
+    <value>ขนาดสนามยังเป็น UNKNOWN: ต้องยืนยัน</value>
+  </data>
+  <data name="Calibrate_Issue_NotOnModel" xml:space="preserve">
+    <value>มีคู่จุดที่ไม่ตรงจุดบนสนามของขนาดนี้</value>
+  </data>
+  <data name="Calibrate_Issue_Reproj" xml:space="preserve">
+    <value>ค่าคลาดการฉายกลับใหญ่เกินไป (เกิน 0.5% ของเส้นทแยงภาพ)</value>
+  </data>
+  <data name="Calibrate_Issue_Check" xml:space="preserve">
+    <value>ค่าคลาดจุดตรวจใหญ่เกินไป (เกิน 1.0 ม.)</value>
+  </data>
+  <data name="Calibrate_DroppedPairs" xml:space="preserve">
+    <value>คู่จุดที่บันทึกไว้ {0} คู่ไม่ตรงกับขนาดสนามนี้ จึงไม่ได้โหลด</value>
+  </data>
+  <data name="Calibrate_Section_Span" xml:space="preserve">
+    <value>ช่วงเฟรมที่คาลิเบรตนี้ใช้ได้</value>
+  </data>
+  <data name="Calibrate_Label_SpanStart" xml:space="preserve">
+    <value>เฟรมแรก</value>
+  </data>
+  <data name="Calibrate_Label_SpanEnd" xml:space="preserve">
+    <value>เฟรมสุดท้าย</value>
+  </data>
+  <data name="Calibrate_UseCurrent" xml:space="preserve">
+    <value>ใช้เฟรมนี้</value>
+  </data>
+  <data name="Calibrate_SpanWhole" xml:space="preserve">
+    <value>ทั้งวิดีโอ</value>
+  </data>
+  <data name="Calibrate_SpanBad" xml:space="preserve">
+    <value>ใส่จำนวนเต็ม: เฟรมแรกไม่เกินเฟรมสุดท้าย อยู่ระหว่าง 0 ถึง {0}</value>
+  </data>
+  <data name="Calibrate_SpanOverlap" xml:space="preserve">
+    <value>เฟรม {0} ถึง {1} เป็นของคาลิเบรตอื่นของวิดีโอนี้แล้ว: แก้ช่วงหรือลบอันนั้นก่อน</value>
+  </data>
+  <data name="Calibrate_Save" xml:space="preserve">
+    <value>บันทึกคาลิเบรต</value>
+  </data>
+  <data name="Calibrate_New" xml:space="preserve">
+    <value>คาลิเบรตใหม่</value>
+  </data>
+  <data name="Calibrate_ModeNew" xml:space="preserve">
+    <value>กำลังแก้: คาลิเบรตใหม่</value>
+  </data>
+  <data name="Calibrate_ModeEdit" xml:space="preserve">
+    <value>กำลังแก้: คาลิเบรตที่บันทึกไว้</value>
+  </data>
+  <data name="Calibrate_Saved" xml:space="preserve">
+    <value>บันทึกแล้ว ({0})</value>
+  </data>
+  <data name="Calibrate_SaveFailed" xml:space="preserve">
+    <value>บันทึกไม่ได้: {0}</value>
+  </data>
+  <data name="Calibrate_Deleted" xml:space="preserve">
+    <value>ลบแล้ว</value>
+  </data>
+  <data name="Calibrate_Section_Saved" xml:space="preserve">
+    <value>คาลิเบรตที่บันทึกไว้ของวิดีโอนี้</value>
+  </data>
+  <data name="Calibrate_SavedRow" xml:space="preserve">
+    <value>เฟรม {0} ถึง {1} {2} คู่ {3}</value>
+  </data>
+  <data name="Calibrate_RowValid" xml:space="preserve">
+    <value>ใช้ได้</value>
+  </data>
+  <data name="Calibrate_RowInvalid" xml:space="preserve">
+    <value>ใช้ไม่ได้</value>
+  </data>
+  <data name="Calibrate_SavedEmpty" xml:space="preserve">
+    <value>ยังไม่มีที่บันทึก</value>
+  </data>
+  <data name="Calibrate_OpenSaved" xml:space="preserve">
+    <value>แก้อันที่เลือก</value>
+  </data>
+  <data name="Calibrate_DeleteSaved" xml:space="preserve">
+    <value>ลบอันที่เลือก</value>
+  </data>
+  <data name="Calibrate_ZoomIn" xml:space="preserve">
+    <value>ขยาย</value>
+  </data>
+  <data name="Calibrate_ZoomOut" xml:space="preserve">
+    <value>ย่อ</value>
+  </data>
+  <data name="Calibrate_ZoomFit" xml:space="preserve">
+    <value>พอดีภาพ</value>
+  </data>
+  <data name="Calibrate_FrameSlider" xml:space="preserve">
+    <value>เฟรม</value>
+  </data>
+  <data name="Calibrate_Kind_Corner" xml:space="preserve">
+    <value>มุมสนาม</value>
+  </data>
+  <data name="Calibrate_Kind_Halfway" xml:space="preserve">
+    <value>ปลายเส้นแบ่งครึ่ง</value>
+  </data>
+  <data name="Calibrate_Kind_CentreSpot" xml:space="preserve">
+    <value>จุดกลางสนาม</value>
+  </data>
+  <data name="Calibrate_Kind_PenaltySpot" xml:space="preserve">
+    <value>จุดโทษ</value>
+  </data>
+  <data name="Calibrate_Kind_PenaltyGoalLine" xml:space="preserve">
+    <value>เขตโทษ มุมที่เส้นประตู</value>
+  </data>
+  <data name="Calibrate_Kind_PenaltyInner" xml:space="preserve">
+    <value>เขตโทษ มุมด้านใน</value>
+  </data>
+  <data name="Calibrate_Kind_GoalAreaGoalLine" xml:space="preserve">
+    <value>เขตประตู มุมที่เส้นประตู</value>
+  </data>
+  <data name="Calibrate_Kind_GoalAreaInner" xml:space="preserve">
+    <value>เขตประตู มุมด้านใน</value>
+  </data>
+  <data name="Calibrate_Kind_CentreCircle" xml:space="preserve">
+    <value>วงกลางสนามบนเส้นแบ่งครึ่ง</value>
+  </data>
+  <data name="Calibrate_GoalName" xml:space="preserve">
+    <value>ประตู {0}</value>
+  </data>
+  <data name="Calibrate_Side_T1" xml:space="preserve">
+    <value>ฝั่ง T1</value>
+  </data>
+  <data name="Calibrate_Side_T2" xml:space="preserve">
+    <value>ฝั่ง T2</value>
   </data>
   <data name="Page_Analyze_Body" xml:space="preserve">
     <value>งาน T20–T22 และ T27 จะเติมหน้านี้: ภาพรวม แผนที่ยิง เครือข่ายการส่ง ฮีตแมป รูปทรงทีม และค่ากายภาพ</value>

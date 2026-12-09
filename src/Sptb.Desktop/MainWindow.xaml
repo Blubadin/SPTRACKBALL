@@ -24,6 +24,9 @@
         <DataTemplate DataType="{x:Type pages:PlaceholderPageViewModel}">
             <pages:PlaceholderPage AutomationProperties.AutomationId="{Binding AutomationId}"/>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type pages:CalibratePageViewModel}">
+            <pages:CalibratePage AutomationProperties.AutomationId="{Binding AutomationId}"/>
+        </DataTemplate>
         <DataTemplate DataType="{x:Type pages:ReviewTracksViewModel}">
             <pages:ReviewTracksPage AutomationProperties.AutomationId="{Binding AutomationId}"/>
         </DataTemplate>

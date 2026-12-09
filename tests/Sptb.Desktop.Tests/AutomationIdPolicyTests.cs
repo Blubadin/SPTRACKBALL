@@ -65,6 +65,9 @@ public sealed class AutomationIdPolicyTests
         ["{Binding OutcomesId}"] = "template editor row (T08): AutomationIds.TagEditorRow(index, \"Outcomes\")",
         ["{Binding UpId}"] = "template editor row (T08): AutomationIds.TagEditorRow(index, \"Up\")",
         ["{Binding DownId}"] = "template editor row (T08): AutomationIds.TagEditorRow(index, \"Down\")",
+        ["{Binding PairCheckId}"] = "Calibrate pair row (T16): AutomationIds.CalibratePair(index, CalibratePartCheck) = Calibrate.Pair.Row<index>.Check",
+        ["{Binding PairRemoveId}"] = "Calibrate pair row (T16): AutomationIds.CalibratePair(index, CalibratePartRemove)",
+        ["{Binding PairLabelId}"] = "Calibrate pair row (T16): AutomationIds.CalibratePair(index, CalibratePartLabel)",
         ["{Binding LocationAutomationId}"] = "missing/recent event row location button (T12): AutomationIds.TagMissingLocation / AutomationIds.TagRecentLocation",
     };
 

@@ -159,8 +159,275 @@
   <data name="Import_Value_Vfr" xml:space="preserve">
     <value>Variable (VFR): times show as UNKNOWN</value>
   </data>
-  <data name="Page_Calibrate_Body" xml:space="preserve">
-    <value>Task T16 fills this page: click at least 4 known points on the pitch, check the error and see the 2D mini-map.</value>
+  <data name="Calibrate_Title" xml:space="preserve">
+    <value>Calibrate</value>
+  </data>
+  <data name="Calibrate_NoProject" xml:space="preserve">
+    <value>Open or create a project first (Import page).</value>
+  </data>
+  <data name="Calibrate_NoVideo" xml:space="preserve">
+    <value>Open a video first (Import page).</value>
+  </data>
+  <data name="Calibrate_Hint" xml:space="preserve">
+    <value>1) Click a pitch-line point in the picture. 2) Click the same point on the diagram or pick it in the list. Use at least 4 points; mark extra ones as check points to measure the error.</value>
+  </data>
+  <data name="Calibrate_Section_Size" xml:space="preserve">
+    <value>Pitch size</value>
+  </data>
+  <data name="Calibrate_Label_Length" xml:space="preserve">
+    <value>Length (m)</value>
+  </data>
+  <data name="Calibrate_Label_Width" xml:space="preserve">
+    <value>Width (m)</value>
+  </data>
+  <data name="Calibrate_ConfirmSize" xml:space="preserve">
+    <value>Confirm size</value>
+  </data>
+  <data name="Calibrate_SizeProposed" xml:space="preserve">
+    <value>{0} × {1} m is only a proposal (UNKNOWN until you confirm it).</value>
+  </data>
+  <data name="Calibrate_SizeConfirmed" xml:space="preserve">
+    <value>Confirmed: {0} × {1} m.</value>
+  </data>
+  <data name="Calibrate_SizeEdited" xml:space="preserve">
+    <value>{0} × {1} m is not confirmed yet (the match keeps its old size).</value>
+  </data>
+  <data name="Calibrate_SizeBad" xml:space="preserve">
+    <value>The pitch size cannot be used (length 40 to 200 m, width 41 to 200 m).</value>
+  </data>
+  <data name="Calibrate_SizeSaved" xml:space="preserve">
+    <value>Pitch size saved to the match.</value>
+  </data>
+  <data name="Calibrate_Section_G1" xml:space="preserve">
+    <value>Where is goal G1 in the picture?</value>
+  </data>
+  <data name="Calibrate_G1Left" xml:space="preserve">
+    <value>G1 on the left</value>
+  </data>
+  <data name="Calibrate_G1Right" xml:space="preserve">
+    <value>G1 on the right</value>
+  </data>
+  <data name="Calibrate_DiagramLeft" xml:space="preserve">
+    <value>Diagram: G1 on the left, T1 at the top.</value>
+  </data>
+  <data name="Calibrate_DiagramRight" xml:space="preserve">
+    <value>Diagram turned 180°: G1 on the right, T1 at the bottom.</value>
+  </data>
+  <data name="Calibrate_DiagramNoSide" xml:space="preserve">
+    <value>Choose the side of G1: it is UNKNOWN now.</value>
+  </data>
+  <data name="Calibrate_Section_Points" xml:space="preserve">
+    <value>Points</value>
+  </data>
+  <data name="Calibrate_PendingNone" xml:space="preserve">
+    <value>Click a point in the picture.</value>
+  </data>
+  <data name="Calibrate_PendingSet" xml:space="preserve">
+    <value>Point ({0}, {1}) is waiting: click its place on the diagram or pick it in the list.</value>
+  </data>
+  <data name="Calibrate_CancelPending" xml:space="preserve">
+    <value>Cancel point</value>
+  </data>
+  <data name="Calibrate_Landmarks" xml:space="preserve">
+    <value>Pitch points</value>
+  </data>
+  <data name="Calibrate_Pairs" xml:space="preserve">
+    <value>Pairs</value>
+  </data>
+  <data name="Calibrate_PairsEmpty" xml:space="preserve">
+    <value>No pairs yet.</value>
+  </data>
+  <data name="Calibrate_PairRow" xml:space="preserve">
+    <value>{0}. {1} at ({2}, {3})</value>
+  </data>
+  <data name="Calibrate_PairCheck" xml:space="preserve">
+    <value>Check point</value>
+  </data>
+  <data name="Calibrate_PairRemove" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="Calibrate_Undo" xml:space="preserve">
+    <value>Undo</value>
+  </data>
+  <data name="Calibrate_Redo" xml:space="preserve">
+    <value>Redo</value>
+  </data>
+  <data name="Calibrate_Section_Result" xml:space="preserve">
+    <value>Result</value>
+  </data>
+  <data name="Calibrate_ReprojPx" xml:space="preserve">
+    <value>Reprojection error: {0} px</value>
+  </data>
+  <data name="Calibrate_ReprojNa" xml:space="preserve">
+    <value>Reprojection error: not applicable with exactly 4 pairs.</value>
+  </data>
+  <data name="Calibrate_ReprojNone" xml:space="preserve">
+    <value>Reprojection error: not computed.</value>
+  </data>
+  <data name="Calibrate_CheckM" xml:space="preserve">
+    <value>Check error: {0} m over {1} check points</value>
+  </data>
+  <data name="Calibrate_CheckNone" xml:space="preserve">
+    <value>Check error: no check points (UNKNOWN).</value>
+  </data>
+  <data name="Calibrate_CheckNotComputed" xml:space="preserve">
+    <value>Check error: not computed.</value>
+  </data>
+  <data name="Calibrate_StatusEmpty" xml:space="preserve">
+    <value>Add at least 4 pairs.</value>
+  </data>
+  <data name="Calibrate_StatusValid" xml:space="preserve">
+    <value>Calibration is valid.</value>
+  </data>
+  <data name="Calibrate_StatusInvalid" xml:space="preserve">
+    <value>Calibration is NOT valid:</value>
+  </data>
+  <data name="Calibrate_Issue_TooFew" xml:space="preserve">
+    <value>Fewer than 4 used points (check points do not count).</value>
+  </data>
+  <data name="Calibrate_Issue_Degenerate" xml:space="preserve">
+    <value>The used points are on one line or too close together.</value>
+  </data>
+  <data name="Calibrate_Issue_Singular" xml:space="preserve">
+    <value>The points give a flat (singular) mapping.</value>
+  </data>
+  <data name="Calibrate_Issue_Behind" xml:space="preserve">
+    <value>A point would be behind the camera.</value>
+  </data>
+  <data name="Calibrate_Issue_NotNumber" xml:space="preserve">
+    <value>A coordinate is not a number.</value>
+  </data>
+  <data name="Calibrate_Issue_ImageSize" xml:space="preserve">
+    <value>The picture size is UNKNOWN.</value>
+  </data>
+  <data name="Calibrate_Issue_G1" xml:space="preserve">
+    <value>The side of G1 is UNKNOWN: choose it.</value>
+  </data>
+  <data name="Calibrate_Issue_PitchSize" xml:space="preserve">
+    <value>The pitch size is UNKNOWN: confirm it.</value>
+  </data>
+  <data name="Calibrate_Issue_NotOnModel" xml:space="preserve">
+    <value>A pair is not on a pitch point of this pitch size.</value>
+  </data>
+  <data name="Calibrate_Issue_Reproj" xml:space="preserve">
+    <value>The reprojection error is too large (over 0.5% of the picture diagonal).</value>
+  </data>
+  <data name="Calibrate_Issue_Check" xml:space="preserve">
+    <value>The check error is too large (over 1.0 m).</value>
+  </data>
+  <data name="Calibrate_DroppedPairs" xml:space="preserve">
+    <value>{0} saved pair(s) did not fit this pitch size and were left out.</value>
+  </data>
+  <data name="Calibrate_Section_Span" xml:space="preserve">
+    <value>Frames this calibration is valid for</value>
+  </data>
+  <data name="Calibrate_Label_SpanStart" xml:space="preserve">
+    <value>First frame</value>
+  </data>
+  <data name="Calibrate_Label_SpanEnd" xml:space="preserve">
+    <value>Last frame</value>
+  </data>
+  <data name="Calibrate_UseCurrent" xml:space="preserve">
+    <value>Use current frame</value>
+  </data>
+  <data name="Calibrate_SpanWhole" xml:space="preserve">
+    <value>Whole video</value>
+  </data>
+  <data name="Calibrate_SpanBad" xml:space="preserve">
+    <value>Use whole numbers: first frame at most the last, between 0 and {0}.</value>
+  </data>
+  <data name="Calibrate_SpanOverlap" xml:space="preserve">
+    <value>Frames {0} to {1} already belong to another calibration of this video: change the range or delete that one.</value>
+  </data>
+  <data name="Calibrate_Save" xml:space="preserve">
+    <value>Save calibration</value>
+  </data>
+  <data name="Calibrate_New" xml:space="preserve">
+    <value>New calibration</value>
+  </data>
+  <data name="Calibrate_ModeNew" xml:space="preserve">
+    <value>Editing: a new calibration</value>
+  </data>
+  <data name="Calibrate_ModeEdit" xml:space="preserve">
+    <value>Editing: a saved calibration</value>
+  </data>
+  <data name="Calibrate_Saved" xml:space="preserve">
+    <value>Saved ({0}).</value>
+  </data>
+  <data name="Calibrate_SaveFailed" xml:space="preserve">
+    <value>Could not save: {0}</value>
+  </data>
+  <data name="Calibrate_Deleted" xml:space="preserve">
+    <value>Deleted.</value>
+  </data>
+  <data name="Calibrate_Section_Saved" xml:space="preserve">
+    <value>Saved calibrations of this video</value>
+  </data>
+  <data name="Calibrate_SavedRow" xml:space="preserve">
+    <value>Frames {0} to {1}, {2} pairs, {3}</value>
+  </data>
+  <data name="Calibrate_RowValid" xml:space="preserve">
+    <value>valid</value>
+  </data>
+  <data name="Calibrate_RowInvalid" xml:space="preserve">
+    <value>not valid</value>
+  </data>
+  <data name="Calibrate_SavedEmpty" xml:space="preserve">
+    <value>None saved yet.</value>
+  </data>
+  <data name="Calibrate_OpenSaved" xml:space="preserve">
+    <value>Edit selected</value>
+  </data>
+  <data name="Calibrate_DeleteSaved" xml:space="preserve">
+    <value>Delete selected</value>
+  </data>
+  <data name="Calibrate_ZoomIn" xml:space="preserve">
+    <value>Zoom in</value>
+  </data>
+  <data name="Calibrate_ZoomOut" xml:space="preserve">
+    <value>Zoom out</value>
+  </data>
+  <data name="Calibrate_ZoomFit" xml:space="preserve">
+    <value>Fit</value>
+  </data>
+  <data name="Calibrate_FrameSlider" xml:space="preserve">
+    <value>Frame</value>
+  </data>
+  <data name="Calibrate_Kind_Corner" xml:space="preserve">
+    <value>Corner</value>
+  </data>
+  <data name="Calibrate_Kind_Halfway" xml:space="preserve">
+    <value>Halfway line end</value>
+  </data>
+  <data name="Calibrate_Kind_CentreSpot" xml:space="preserve">
+    <value>Centre spot</value>
+  </data>
+  <data name="Calibrate_Kind_PenaltySpot" xml:space="preserve">
+    <value>Penalty spot</value>
+  </data>
+  <data name="Calibrate_Kind_PenaltyGoalLine" xml:space="preserve">
+    <value>Penalty box, goal-line corner</value>
+  </data>
+  <data name="Calibrate_Kind_PenaltyInner" xml:space="preserve">
+    <value>Penalty box, inner corner</value>
+  </data>
+  <data name="Calibrate_Kind_GoalAreaGoalLine" xml:space="preserve">
+    <value>Goal area, goal-line corner</value>
+  </data>
+  <data name="Calibrate_Kind_GoalAreaInner" xml:space="preserve">
+    <value>Goal area, inner corner</value>
+  </data>
+  <data name="Calibrate_Kind_CentreCircle" xml:space="preserve">
+    <value>Centre circle on the halfway line</value>
+  </data>
+  <data name="Calibrate_GoalName" xml:space="preserve">
+    <value>goal {0}</value>
+  </data>
+  <data name="Calibrate_Side_T1" xml:space="preserve">
+    <value>T1 side</value>
+  </data>
+  <data name="Calibrate_Side_T2" xml:space="preserve">
+    <value>T2 side</value>
   </data>
   <data name="Page_Analyze_Body" xml:space="preserve">
     <value>Tasks T20–T22 and T27 fill this page: overview, shot map, passing network, heatmaps, team shape and physical data.</value>

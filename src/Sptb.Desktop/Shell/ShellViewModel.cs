@@ -139,6 +139,9 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
     /// <summary>Gets the Tag page view model (the gamepad service of T09 drives it).</summary>
     public TagPageViewModel TagPage => _tagPage;
 
+    /// <summary>Gets the Present page view model (the gamepad service of T34 drives it).</summary>
+    public PresentPageViewModel PresentPage => _presentPage;
+
     /// <summary>Gets whether the Tag page still has something to save before the window may close (an open picker or a write in progress).</summary>
     public bool HasPendingTagWork => _tagPage.HasPendingWork;
 

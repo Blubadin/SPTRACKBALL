@@ -386,7 +386,7 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
     private IReadOnlyList<AttackingDirection> _attackingDirections = [];
     private TeamChoiceViewModel _selectedTeam;
     private PlayerChoiceViewModel _selectedPlayer;
-    private PendingDuration? _pendingDuration;
+    private readonly Dictionary<int, PendingDuration> _pendingDurations = [];
     private ActiveMiniPitchSession? _activeMiniPitch;
     private ActiveOutcomeSession? _activeOutcome;
     private int _highlightedOutcomeIndex = -1;
@@ -471,6 +471,10 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
         OpenKeyBindingsCommand = new RelayCommand(_ => OpenKeyBindings());
         OpenTemplateEditorCommand = new RelayCommand(_ => OpenTemplateEditor(), _ => CanEditTemplate);
 
+        OpenPadSettingsCommand = new RelayCommand(_ => OpenPadSettings());
+        PropertyChanged += OnLayerPropertyChanged;
+        RefreshPadLanes();
+
         _video.PropertyChanged += OnVideoChanged;
         if (_project is not null)
         {
@@ -513,7 +517,7 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
             if (SetProperty(ref _selectedTemplate, value))
             {
                 _currentPageIndex = 0;
-                _pendingDuration = null;
+                _pendingDurations.Clear();
                 RebuildVisibleButtons();
                 OpenTemplateEditorCommand.RaiseCanExecuteChanged();
                 Timeline?.UpdateActiveTemplate(value?.Id ?? Guid.Empty, value?.Version ?? 1, value?.Buttons ?? []);
@@ -702,7 +706,7 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
     public bool IsTemplateEditorOpen => _templateEditor is not null;
 
     /// <summary>Gets whether any modal dialog is open (suppresses Normal/OutcomePicker/MiniPitch commands).</summary>
-    public bool IsModalDialogOpen => IsKeyRebindOpen || IsTemplateEditorOpen;
+    public bool IsModalDialogOpen => IsKeyRebindOpen || IsTemplateEditorOpen || IsPadSettingsOpen;
 
     public RelayCommand NextPageCommand { get; }
     public RelayCommand UndoCommand { get; }
@@ -715,6 +719,7 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
     public RelayCommand ToggleRecentEventsCommand { get; }
     public RelayCommand ToggleKeyMapOverlayCommand { get; }
     public RelayCommand OpenKeyBindingsCommand { get; }
+    public RelayCommand OpenPadSettingsCommand { get; }
     public RelayCommand OpenTemplateEditorCommand { get; }
 
     private int PageCount => _selectedTemplate is { Buttons.Count: > 0 } t
@@ -805,6 +810,7 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
     {
         foreach (var button in VisibleButtons) button.RefreshShortcut();
         if (IsKeyMapOverlayOpen) RebuildKeyMapRows();
+        else if (PadMapCells.Count > 0) RebuildPadMap(); // the pad map follows the pad bindings the person set
     }
 
     /// <summary>Handles a WPF <c>PreviewKeyDown</c> event using <see cref="WpfKeyMapper"/>.</summary>
@@ -831,6 +837,13 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
                 rebind.SubmitKey(captured);
             }
 
+            return true;
+        }
+
+        if (PadSettingsDialog is { IsCapturing: true } padSettings && !isRepeat)
+        {
+            // The gamepad settings wait for a button: Esc stops waiting; no other key does anything meanwhile (the keyboard is not what is being set).
+            if (key == Key.Escape && modifiers == ModifierKeys.None) padSettings.CancelCapture(timedOut: false);
             return true;
         }
 
@@ -903,26 +916,28 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
         }
 
         var btn = buttonVm.Button;
+        var (draftTeamId, draftPlayerId, source) = ResolveDraft(); // two gamepads: the team and player of the gamepad that pressed (F-34)
         FrameSpan span;
         if (btn.Kind == ButtonKind.Duration)
         {
-            if (_pendingDuration is null || !string.Equals(_pendingDuration.Button.Code, btn.Code, StringComparison.Ordinal))
+            _pendingDurations.TryGetValue(source, out var pending);
+            if (pending is null || !string.Equals(pending.Button.Code, btn.Code, StringComparison.Ordinal))
             {
-                ClearPendingDurationVisual();
-                _pendingDuration = new PendingDuration(btn, frame, _selectedTeam.TeamId, _selectedPlayer.PlayerId);
-                buttonVm.IsDurationActive = true;
+                _pendingDurations[source] = new PendingDuration(btn, frame, draftTeamId, draftPlayerId);
+                RefreshDurationVisuals();
                 SetStatus(Text.Format(Strings.TagDurationStarted, buttonVm.PrimaryLabel, frame.ToString(CultureInfo.InvariantCulture)));
                 return;
             }
 
-            if (frame < _pendingDuration.StartFrame)
+            if (frame < pending.StartFrame)
             {
                 SetStatus(Text[Strings.TagDurationInvalidOrder]);
                 return;
             }
 
-            span = new FrameSpan(_pendingDuration.StartFrame, frame);
-            ClearPendingDurationVisual();
+            span = new FrameSpan(pending.StartFrame, frame);
+            _pendingDurations.Remove(source);
+            RefreshDurationVisuals();
         }
         else
         {
@@ -931,8 +946,8 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
 
         var undoGroupId = Guid.NewGuid();
         var commandId = Guid.NewGuid();
-        var teamId = _selectedTeam.TeamId is { } tid ? Known.Of(tid) : Known.Unknown<Guid>(UnknownReason.NotTagged);
-        var playerId = _selectedPlayer.PlayerId is { } pid ? Known.Of(pid) : Known.Unknown<Guid>(UnknownReason.NotTagged);
+        var teamId = draftTeamId is { } tid ? Known.Of(tid) : Known.Unknown<Guid>(UnknownReason.NotTagged);
+        var playerId = draftPlayerId is { } pid ? Known.Of(pid) : Known.Unknown<Guid>(UnknownReason.NotTagged);
         var videoId = VideoId.Parse(videoInfo.VideoId);
         var templateId = _selectedTemplate!.Id;
         var templateVersion = _selectedTemplate.Version;
@@ -1016,7 +1031,7 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
     internal string PadLabelForSlot(int slot)
     {
         if (slot < 1 || slot > BuiltInTemplates.PageSize) return string.Empty;
-        return _registry.Get($"event.{slot:D2}").Pad?.Label ?? string.Empty;
+        return _registry.PadOf($"event.{slot:D2}")?.Label ?? string.Empty;
     }
 
     /// <inheritdoc/>
@@ -1024,6 +1039,7 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
     {
         base.OnLanguageChanged();
         if (IsKeyMapOverlayOpen) RebuildKeyMapRows();
+        foreach (var row in PadLaneRows) row.Refresh();
     }
 
     /// <inheritdoc/>
@@ -1169,6 +1185,12 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
 
     private void SelectTeam(bool isHome)
     {
+        if (InPadLaneDraft())
+        {
+            SetStatus(Text[Strings.TagPadTeamFixed]); // with two gamepads each one tags its own team (the gamepad settings swap them)
+            return;
+        }
+
         var choice = isHome
             ? TeamOptions.FirstOrDefault(t => t.IsHome)
             : TeamOptions.FirstOrDefault(t => t.IsAway);
@@ -1177,13 +1199,23 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
 
     private void CyclePlayer(int delta)
     {
+        if (_activePadLane is { } lane && IsMultiPad)
+        {
+            CyclePadPlayer(lane, delta);
+            return;
+        }
+
         if (PlayerOptions.Count <= 1) return;
         var idx = PlayerOptions.IndexOf(SelectedPlayer);
         var next = idx < 0 ? 1 : (idx + delta + PlayerOptions.Count) % PlayerOptions.Count;
         SelectedPlayer = PlayerOptions[next];
     }
 
-    private void ClearPlayer() => SelectedPlayer = PlayerOptions[0];
+    private void ClearPlayer()
+    {
+        if (_activePadLane is { } lane && IsMultiPad) ClearPadPlayer(lane);
+        else SelectedPlayer = PlayerOptions[0];
+    }
 
     private void MoveMiniPitchCursor(int dx, int dy, KeyModifiers modifiers)
     {
@@ -1436,13 +1468,22 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
 
     private void CloseOpenDialog()
     {
-        if (KeyRebindDialog is not null) KeyRebindDialog.CloseCommand.Execute(null);
+        if (PadSettingsDialog is { } padSettings)
+        {
+            if (padSettings.IsCapturing) padSettings.CancelCapture(timedOut: false);
+            else padSettings.CloseCommand.Execute(null);
+        }
+        else if (KeyRebindDialog is not null) KeyRebindDialog.CloseCommand.Execute(null);
         else if (TemplateEditor is not null) TemplateEditor = null;
     }
 
     private void ConfirmOpenDialog()
     {
-        if (KeyRebindDialog is { HasConflict: true } rebind)
+        if (PadSettingsDialog is { } padSettings)
+        {
+            padSettings.BeginCapture(); // A on the gamepad: change the selected row (B closes)
+        }
+        else if (KeyRebindDialog is { HasConflict: true } rebind)
         {
             if (rebind.CanSwap) rebind.ResolveSwapCommand.Execute(null);
             else rebind.ResolveReplaceCommand.Execute(null);
@@ -1703,7 +1744,13 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
         OnPropertyChanged(nameof(HasMatch));
         OnPropertyChanged(nameof(MatchStatusText));
         RebuildPlayerOptions();
+        RefreshPadLanes();
     }
+
+    private static string PlayerLabel(Player p) =>
+        p.ShirtNumber.IsKnown
+            ? string.Create(CultureInfo.InvariantCulture, $"#{p.ShirtNumber.Value} {p.DisplayName}")
+            : p.DisplayName;
 
     private void RebuildPlayerOptions()
     {
@@ -1713,13 +1760,7 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
         PlayerOptions.Add(none);
 
         var players = _selectedTeam.IsHome ? _homePlayers : _selectedTeam.IsAway ? _awayPlayers : [];
-        foreach (var p in players)
-        {
-            var label = p.ShirtNumber.IsKnown
-                ? string.Create(CultureInfo.InvariantCulture, $"#{p.ShirtNumber.Value} {p.DisplayName}")
-                : p.DisplayName;
-            PlayerOptions.Add(new PlayerChoiceViewModel(p.Id, label));
-        }
+        foreach (var p in players) PlayerOptions.Add(new PlayerChoiceViewModel(p.Id, PlayerLabel(p)));
 
         _selectedPlayer = (prevPlayerId is { } pid ? PlayerOptions.FirstOrDefault(p => p.PlayerId == pid) : null) ?? none;
         OnPropertyChanged(nameof(SelectedPlayer));
@@ -1774,7 +1815,7 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
             var def = _registry.Get(cmdId);
             var keys = string.Join(" / ", _registry.KeysOf(cmdId).Select(k => k.Label));
             var label = Loc.Instance.Language == AppLanguage.Thai ? def.NameTh : def.NameEn;
-            KeyMapRows.Add(new KeyMapRowViewModel(keys, def.Pad?.Label ?? "-", label));
+            KeyMapRows.Add(new KeyMapRowViewModel(keys, _registry.PadOf(cmdId)?.Label ?? "-", label));
         }
 
         RebuildPadMap();
@@ -1782,8 +1823,14 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
 
     private void ClearPendingDurationVisual()
     {
-        _pendingDuration = null;
+        _pendingDurations.Clear();
         foreach (var b in VisibleButtons) b.IsDurationActive = false;
+    }
+
+    /// <summary>A button shows as recording while any controller (or the keyboard) has its duration started.</summary>
+    private void RefreshDurationVisuals()
+    {
+        foreach (var b in VisibleButtons) b.IsDurationActive = _pendingDurations.Values.Any(p => string.Equals(p.Button.Code, b.Code, StringComparison.Ordinal));
     }
 
     private void SetStatus(string? text)

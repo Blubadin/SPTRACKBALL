@@ -62,6 +62,7 @@
                                Visibility="{Binding HasMultiplePages, Converter={StaticResource TagBoolToVis}}" Margin="0,0,6,4"/>
                     <Button AutomationProperties.AutomationId="Tag.EditTemplate" Content="{loc:Tr Tag_EditTemplate}" Command="{Binding OpenTemplateEditorCommand}" Margin="0,0,6,4"/>
                     <Button AutomationProperties.AutomationId="Tag.KeyBindings" Content="{loc:Tr Tag_KeyBindings}" Command="{Binding OpenKeyBindingsCommand}" Margin="0,0,6,4"/>
+                    <Button AutomationProperties.AutomationId="Tag.PadSettings" Content="{loc:Tr Tag_PadSettings}" Command="{Binding OpenPadSettingsCommand}" Margin="0,0,6,4"/>
                     <Button AutomationProperties.AutomationId="Tag.KeyMapToggle" Content="{loc:Tr Tag_KeyMap}" Command="{Binding ToggleKeyMapOverlayCommand}" Margin="0,0,6,4"/>
                     <Button AutomationProperties.AutomationId="Tag.Undo" Content="{loc:Tr Tag_Undo}" Command="{Binding UndoCommand}" Margin="0,0,6,4"/>
                     <Button AutomationProperties.AutomationId="Tag.Redo" Content="{loc:Tr Tag_Redo}" Command="{Binding RedoCommand}" Margin="0,0,0,4"/>
@@ -108,6 +109,21 @@
                             Visibility="{Binding IsGamepadDisconnected, Converter={StaticResource TagBoolToVis}}">
                         <TextBlock AutomationProperties.AutomationId="Tag.PadBanner" Text="{Binding GamepadBannerText}" Style="{StaticResource TextStyle.Body}"
                                    FontSize="{DynamicResource Font.Size.Dense}" TextWrapping="Wrap"/>
+                    </Border>
+                    <!-- T34: two gamepads: which one tags which team, with its own draft player -->
+                    <Border Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
+                            CornerRadius="{DynamicResource Radius.Control}" Padding="8,6" Margin="0,0,0,8"
+                            Visibility="{Binding IsMultiPad, Converter={StaticResource TagBoolToVis}}">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Tr Tag_Pad_LanesTitle}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,2"/>
+                            <ItemsControl AutomationProperties.AutomationId="Tag.PadLanes" ItemsSource="{Binding PadLaneRows}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding LineText}" Style="{StaticResource TextStyle.Body}" FontSize="{DynamicResource Font.Size.Dense}" TextWrapping="Wrap"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
                     </Border>
                 </StackPanel>
 
@@ -430,6 +446,62 @@
                                 Content="{loc:Tr Tag_Rebind_Reset}" Command="{Binding ResetDefaultsCommand}"/>
                         <Button DockPanel.Dock="Right" AutomationProperties.AutomationId="Tag.RebindClose"
                                 Content="{loc:Tr Tag_Rebind_Close}" Command="{Binding CloseCommand}"/>
+                    </DockPanel>
+                </Grid>
+            </Border>
+        </Border>
+
+        <!-- T34 Gamepad Settings Modal Dialog -->
+        <Border Grid.Row="0" Grid.RowSpan="3" Grid.Column="0" Grid.ColumnSpan="2" Background="{DynamicResource Surface.Canvas}" Opacity="0.96"
+                Visibility="{Binding IsPadSettingsOpen, Converter={StaticResource TagBoolToVis}}">
+            <Border Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Strong}" BorderThickness="1"
+                    CornerRadius="{DynamicResource Radius.Card}" MaxWidth="760" MaxHeight="640" Margin="32" Padding="16">
+                <Grid DataContext="{Binding PadSettingsDialog}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Text="{loc:Tr Tag_PadSettings_Title}" Style="{StaticResource TextStyle.Title}" Margin="0,0,0,6"/>
+                    <TextBlock Grid.Row="1" Text="{loc:Tr Tag_PadSettings_Hint}" Style="{StaticResource TextStyle.Secondary}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <ListBox Grid.Row="2" AutomationProperties.AutomationId="Tag.PadSettingsList"
+                             AutomationProperties.Name="{loc:Tr Tag_PadSettings_Title}"
+                             ItemsSource="{Binding Commands}" SelectedItem="{Binding SelectedCommand}"
+                             Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Border.Subtle}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="4,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="260"/>
+                                        <ColumnDefinition Width="200"/>
+                                        <ColumnDefinition Width="140"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{Binding DisplayName}" Foreground="{DynamicResource Text.Primary}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding LayerText}" Foreground="{DynamicResource Text.Secondary}" FontSize="{DynamicResource Font.Size.Caption}" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding PadText}" FontFamily="{DynamicResource Font.Family.Mono}" Foreground="{DynamicResource Text.Primary}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock Grid.Row="3" AutomationProperties.AutomationId="Tag.PadSettingsTeams" Text="{Binding TeamsText}"
+                               Style="{StaticResource TextStyle.Body}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                    <TextBlock Grid.Row="4" AutomationProperties.AutomationId="Tag.PadSettingsFeedback" Text="{Binding FeedbackText}"
+                               Style="{StaticResource TextStyle.Body}" TextWrapping="Wrap" Margin="0,8,0,4"
+                               Visibility="{Binding HasFeedback, Converter={StaticResource TagBoolToVis}}"/>
+                    <DockPanel Grid.Row="5" LastChildFill="False" Margin="0,8,0,0">
+                        <Button DockPanel.Dock="Left" AutomationProperties.AutomationId="Tag.PadSettingsChange" Style="{StaticResource Button.Primary}"
+                                Content="{loc:Tr Tag_PadSettings_Change}" Command="{Binding StartCaptureCommand}" Margin="0,0,8,0"/>
+                        <Button DockPanel.Dock="Left" AutomationProperties.AutomationId="Tag.PadSettingsCancelCapture"
+                                Content="{loc:Tr Tag_PadSettings_CancelCapture}" Command="{Binding CancelCaptureCommand}" Margin="0,0,8,0"/>
+                        <Button DockPanel.Dock="Left" AutomationProperties.AutomationId="Tag.PadSettingsSwapTeams"
+                                Content="{loc:Tr Tag_PadSettings_SwapTeams}" Command="{Binding SwapTeamsCommand}" Margin="0,0,8,0"/>
+                        <Button DockPanel.Dock="Left" AutomationProperties.AutomationId="Tag.PadSettingsReset"
+                                Content="{loc:Tr Tag_PadSettings_Reset}" Command="{Binding ResetDefaultsCommand}"/>
+                        <Button DockPanel.Dock="Right" AutomationProperties.AutomationId="Tag.PadSettingsClose"
+                                Content="{loc:Tr Tag_PadSettings_Close}" Command="{Binding CloseCommand}"/>
                     </DockPanel>
                 </Grid>
             </Border>

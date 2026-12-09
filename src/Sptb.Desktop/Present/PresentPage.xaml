@@ -53,7 +53,7 @@
                 </StackPanel>
                 <Grid Grid.Row="3">
                     <ListBox AutomationProperties.AutomationId="Present.ClipList" AutomationProperties.Name="{loc:Tr Present_Clips_Header}"
-                             ItemsSource="{Binding Clips}" HorizontalContentAlignment="Stretch"
+                             x:Name="ClipList" ItemsSource="{Binding Clips}" SelectedItem="{Binding SelectedClip, Mode=TwoWay}" HorizontalContentAlignment="Stretch"
                              Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Border.Subtle}"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                         <ListBox.ItemTemplate>

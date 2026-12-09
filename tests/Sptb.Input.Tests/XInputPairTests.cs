@@ -129,6 +129,70 @@ public sealed class XInputPairTests
     }
 
     [Fact]
+    public void A_pad_that_dropped_out_keeps_its_slot_reserved_while_the_other_pad_works_and_gives_it_up_when_no_pad_works()
+    {
+        var fake = new FakeSlots();
+        var claims = new XInputSlotClaims();
+        var first = fake.Reader(claims, 0);
+        var second = fake.Reader(claims, 1);
+        fake.Slots[0] = Pad();
+        fake.Slots[1] = Pad(GamepadButtons.B);
+        _ = first.Read();
+        fake.Advance(1100);
+        _ = second.Read();
+
+        fake.Slots[1] = null; // controller 2 is gone far longer than the quick retry window
+        for (var t = 0; t < 3000; t += 8)
+        {
+            fake.Advance(8);
+            Assert.True(first.Read().IsConnected);
+            Assert.False(second.Read().IsConnected);
+        }
+
+        Assert.True(claims.IsHeldBy(1, 1));
+        Assert.True(claims.IsTakenByOther(1, 0)); // still reserved for controller 2
+
+        fake.Slots[0] = null; // now nobody works: the reservations go
+        for (var t = 0; t < 1500; t += 8)
+        {
+            fake.Advance(8);
+            _ = first.Read();
+            _ = second.Read();
+        }
+
+        Assert.False(claims.IsHeldBy(1, 1));
+        Assert.False(claims.AnyActive);
+    }
+
+    [Fact]
+    public void A_pad_that_comes_back_in_its_reserved_slot_wins_over_a_stranger_in_a_lower_slot()
+    {
+        var fake = new FakeSlots();
+        var claims = new XInputSlotClaims();
+        var first = fake.Reader(claims, 0);
+        var second = fake.Reader(claims, 1);
+        fake.Slots[3] = Pad(GamepadButtons.A);
+        Assert.Equal(GamepadButtons.A, first.Read().Buttons);
+        fake.Slots[2] = Pad(GamepadButtons.B);
+        fake.Advance(1100);
+        Assert.Equal(GamepadButtons.B, second.Read().Buttons);
+
+        fake.Slots[2] = null;
+        for (var t = 0; t < 2000; t += 8)
+        {
+            fake.Advance(8);
+            _ = first.Read();
+            _ = second.Read();
+        }
+
+        fake.Slots[0] = Pad(GamepadButtons.Y); // a stranger in a lower slot ...
+        fake.Slots[2] = Pad(GamepadButtons.X); // ... and the pad that was controller 2 coming back
+        fake.Advance(1100);
+        Assert.Equal(GamepadButtons.X, second.Read().Buttons);
+        Assert.Equal(GamepadButtons.A, first.Read().Buttons);
+    }
+
+    [Fact]
     public void Without_a_native_library_the_pair_reads_as_no_pad_and_never_throws()
     {
         var (first, second) = XInputGamepadSource.CreatePair();

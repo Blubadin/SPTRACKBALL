@@ -215,13 +215,13 @@ public sealed partial class TagPageViewModel
         _padTeamSwap = !_padTeamSwap;
         if (IsMultiPad)
         {
-            // Each gamepad now tags the other team: its draft player belonged to the old team.
+            // Each gamepad now tags the other team: its draft player belonged to the old team, and a duration it started belonged to the old team too.
             foreach (var lane in _padLanes) lane.PlayerId = null;
+            if (_pendingDurations.Count > 0) SetStatus(Text[Strings.TagPadDurationDropped]);
             ClearPendingDurationVisual();
         }
 
-        RefreshPadLanes();
-        PersistPadConfig();
+        RefreshPadLanes(); // the dialog saves the file after this call (once)
         OnPropertyChanged(nameof(PadTeamSwap));
     }
 
@@ -255,7 +255,12 @@ public sealed partial class TagPageViewModel
         if (IsPadCaptureActive && result.Kind != PadDispatchKind.Ended) return;
 
         // The gamepad that opened the picker, the mini pitch or a dialog owns it until it closes: the other gamepad cannot press into it (F-34, two people must not fight over it).
-        if (result.Kind != PadDispatchKind.Ended && CurrentLayer != CommandLayer.Normal && _padOwner is { } owner && owner != lane) return;
+        if (result.Kind != PadDispatchKind.Ended && CurrentLayer != CommandLayer.Normal && _padOwner is { } owner && owner != lane)
+        {
+            // Refused, but not silently: the person at the other pad is told who to wait for (not for a held stick or a repeat, only for a press).
+            if (result.Kind == PadDispatchKind.Fired) SetStatus(WaitText(lane, owner));
+            return;
+        }
 
         var before = _activePadLane;
         _activePadLane = lane;
@@ -292,6 +297,12 @@ public sealed partial class TagPageViewModel
         if (result.Kind != PadDispatchKind.Ended && CurrentLayer != CommandLayer.Normal) _padOwner ??= lane;
     }
 
+    private string WaitText(int lane, int owner)
+    {
+        var key = IsOutcomePickerOpen ? Strings.TagPadWaitPicker : IsMiniPitchOpen ? Strings.TagPadWaitMiniPitch : Strings.TagPadWaitDialog;
+        return Text.Format(key, (lane + 1).ToString(CultureInfo.InvariantCulture), (owner + 1).ToString(CultureInfo.InvariantCulture));
+    }
+
     /// <summary>The pad appeared or went away (controller 1).</summary>
     internal void OnGamepadConnectionChanged(bool connected, bool tagPageShown = true) => OnGamepadConnectionChanged(0, connected, tagPageShown);
 
@@ -307,11 +318,8 @@ public sealed partial class TagPageViewModel
         {
             state.EverConnected = true;
             state.Connected = true;
-            if (state.Lost)
-            {
-                state.Lost = false;
-                SetStatus(Text[Strings.TagPadReconnected]);
-            }
+            state.Lost = false;
+            SetStatus(Text.Format(Strings.TagPadLaneConnected, (lane + 1).ToString(CultureInfo.InvariantCulture), PadTeamTextForStatus(lane)));
         }
         else
         {
@@ -358,6 +366,9 @@ public sealed partial class TagPageViewModel
 
     private Guid? PadTeamId(int lane) => PadTeamChoice(lane)?.TeamId;
 
+    /// <summary>The team a pad tags, for the status line: its own team with two pads, else the team picked on the page (the only pad follows the page).</summary>
+    private string PadTeamTextForStatus(int lane) => IsMultiPad ? PadTeamText(lane) : _selectedTeam.DisplayName;
+
     private string PadTeamText(int lane) =>
         PadTeamChoice(lane) is { TeamId: not null } team ? team.DisplayName : Text[LaneIsHome(lane) ? Strings.TagPadLaneHome : Strings.TagPadLaneAway];
 
@@ -393,24 +404,28 @@ public sealed partial class TagPageViewModel
         var isMulti = IsMultiPad;
         if (wasMulti != isMulti)
         {
-            if (_pendingDurations.Count > 0)
-            {
-                ClearPendingDurationVisual();
-                SetStatus(Text[Strings.TagPadDurationDropped]);
-            }
+            var dropped = _pendingDurations.Count > 0;
+            if (dropped) ClearPendingDurationVisual();
 
+            string? modeText = null;
             if (isMulti)
             {
                 // The gamepad that was already connected keeps the player of the page draft, if it belongs to its team.
                 var existing = 1 - changedLane;
                 _padLanes[existing].PlayerId = PadTeamId(existing) is { } team && team == _selectedTeam.TeamId ? _selectedPlayer.PlayerId : null;
+                modeText = Text.Format(Strings.TagPadModeTwo, PadTeamText(0), PadTeamText(1));
             }
             else if (!connected && _padLanes.FirstOrDefault(l => l.Connected) is { } remaining)
             {
                 var lane = Array.IndexOf(_padLanes, remaining);
                 SelectedTeam = PadTeamChoice(lane) ?? TeamOptions[0];
                 SelectedPlayer = PlayerOptions.FirstOrDefault(p => p.PlayerId is not null && p.PlayerId == remaining.PlayerId) ?? PlayerOptions[0];
+                modeText = Text.Format(Strings.TagPadModeOne, (lane + 1).ToString(CultureInfo.InvariantCulture), _selectedTeam.DisplayName);
             }
+
+            // Say who tags what now (and that a started duration was dropped, if one was).
+            if (modeText is not null) SetStatus(dropped ? modeText + " " + Text[Strings.TagPadDurationDropped] : modeText);
+            else if (dropped) SetStatus(Text[Strings.TagPadDurationDropped]);
         }
 
         RefreshPadLanes();

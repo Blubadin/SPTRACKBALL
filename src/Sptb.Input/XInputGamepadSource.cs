@@ -11,6 +11,31 @@ public sealed class XInputSlotClaims
 {
     private readonly Lock _gate = new();
     private readonly int[] _owner = [-1, -1, -1, -1];
+    private readonly bool[] _active = [false, false];
+
+    /// <summary>True while at least one reader has a pad that answers. While it is true a reader that lost its pad keeps its slot reserved; when it turns false the reservations are given up.</summary>
+    public bool AnyActive
+    {
+        get
+        {
+            lock (_gate) return _active.Contains(true);
+        }
+    }
+
+    /// <summary>True when <paramref name="slot"/> is held (reserved) by <paramref name="reader"/>.</summary>
+    public bool IsHeldBy(int slot, int reader)
+    {
+        lock (_gate) return _owner[slot] == reader;
+    }
+
+    /// <summary>Tells the claims whether the reader has a pad that answers now.</summary>
+    public void SetActive(int reader, bool active)
+    {
+        lock (_gate)
+        {
+            if (reader < _active.Length) _active[reader] = active;
+        }
+    }
 
     /// <summary>True when <paramref name="slot"/> is held by a reader other than <paramref name="reader"/>.</summary>
     public bool IsTakenByOther(int slot, int reader)
@@ -45,6 +70,7 @@ public sealed class XInputSlotClaims
     {
         lock (_gate)
         {
+            if (reader < _active.Length) _active[reader] = false;
             for (var i = 0; i < _owner.Length; i++)
             {
                 if (_owner[i] == reader) _owner[i] = -1;
@@ -72,6 +98,7 @@ public sealed class XInputGamepadSource : IGamepadSource
     private readonly int _reader;
     private int _slot = -1;
     private int _lostSlot = -1;
+    private int _reservedSlot = -1;
     private long _lostSinceTicks;
     private long _lastScanTicks;
     private bool _scannedOnce;
@@ -121,6 +148,7 @@ public sealed class XInputGamepadSource : IGamepadSource
                 _lostSlot = _slot;
                 _lostSinceTicks = now;
                 _slot = -1;
+                _claims?.SetActive(_reader, false);
                 return GamepadState.Disconnected;
             }
 
@@ -128,18 +156,28 @@ public sealed class XInputGamepadSource : IGamepadSource
             {
                 if ((now - _lostSinceTicks) * 1000 < RetryWindow.TotalMilliseconds * Stopwatch.Frequency)
                 {
-                    if (_readSlot(_lostSlot) is { } back)
+                    if (_readSlot(_lostSlot) is { } back && (_claims is null || _claims.TryClaim(_lostSlot, _reader)))
                     {
                         _slot = _lostSlot;
                         _lostSlot = -1;
+                        _claims?.SetActive(_reader, true);
                         return back;
                     }
 
                     return GamepadState.Disconnected;
                 }
 
-                _lostSlot = -1; // gone for good as far as retrying goes: look at every slot now
-                _claims?.Release(_reader);
+                // Gone for good as far as the quick retry goes. While the other pad still works this one keeps its slot reserved (so the pad that comes back there is the same
+                // controller, with the same team); with no pad working the reservation is given up below. Either way the slots are looked at again now.
+                _reservedSlot = _claims is null ? -1 : _lostSlot;
+                _lostSlot = -1;
+                _scannedOnce = false;
+            }
+
+            if (_reservedSlot >= 0 && _claims is { AnyActive: false })
+            {
+                _claims.Release(_reader);
+                _reservedSlot = -1;
                 _scannedOnce = false;
             }
 
@@ -147,12 +185,15 @@ public sealed class XInputGamepadSource : IGamepadSource
             if (_scannedOnce && now - _lastScanTicks < ScanIntervalTicks) return GamepadState.Disconnected;
             _scannedOnce = true;
             _lastScanTicks = now;
-            for (var slot = 0; slot < SlotCount; slot++)
+            for (var i = 0; i < SlotCount; i++)
             {
+                var slot = _reservedSlot >= 0 ? (_reservedSlot + i) % SlotCount : i; // the reserved slot first, so a stranger in a lower slot does not win over the pad that was here
                 if (_claims?.IsTakenByOther(slot, _reader) == true) continue;
                 if (_readSlot(slot) is { } found && (_claims is null || _claims.TryClaim(slot, _reader)))
                 {
                     _slot = slot;
+                    _reservedSlot = -1;
+                    _claims?.SetActive(_reader, true);
                     return found;
                 }
             }

@@ -726,8 +726,23 @@
   <data name="Tag_Pad_Disconnected" xml:space="preserve">
     <value>จอยหลุด วิดีโอถูกหยุดไว้ และทีมกับผู้เล่นที่เลือกไว้ยังอยู่ ให้เสียบจอยใหม่เพื่อทำต่อ</value>
   </data>
-  <data name="Tag_Pad_Reconnected" xml:space="preserve">
-    <value>จอยเชื่อมต่อแล้ว ให้ปล่อยปุ่มทั้งหมดก่อน แล้วค่อยกดใหม่</value>
+  <data name="Tag_Pad_WaitPicker" xml:space="preserve">
+    <value>จอย {0}: รอก่อน จอย {1} กำลังเลือกผล</value>
+  </data>
+  <data name="Tag_Pad_WaitMiniPitch" xml:space="preserve">
+    <value>จอย {0}: รอก่อน จอย {1} กำลังเลือกตำแหน่ง</value>
+  </data>
+  <data name="Tag_Pad_WaitDialog" xml:space="preserve">
+    <value>จอย {0}: รอก่อน จอย {1} กำลังใช้หน้าต่างย่อย</value>
+  </data>
+  <data name="Tag_Pad_LaneConnected" xml:space="preserve">
+    <value>จอย {0} ต่อแล้ว: แท็กให้ {1}</value>
+  </data>
+  <data name="Tag_Pad_ModeTwo" xml:space="preserve">
+    <value>จอย 2 ตัว: จอย 1 แท็กให้ {0} จอย 2 แท็กให้ {1}</value>
+  </data>
+  <data name="Tag_Pad_ModeOne" xml:space="preserve">
+    <value>จอยตัวเดียว: จอย {0} แท็กให้ {1} (ทีมที่เลือกบนหน้าจอ)</value>
   </data>
   <data name="Tag_PadSettings" xml:space="preserve">
     <value>ตั้งค่าจอย</value>

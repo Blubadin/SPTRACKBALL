@@ -13,6 +13,7 @@ public sealed partial class PresentPageViewModel
 {
     private readonly PadScrubber _padScrubber = new();
     private ClipRowViewModel? _selectedClip;
+    private int? _padScrubOwner;
 
     /// <summary>Gets or sets the clip that is picked (the cross of the gamepad moves it; "add" and "play" use it). Kept across a reload of the list when the event is still in it.</summary>
     public ClipRowViewModel? SelectedClip
@@ -26,16 +27,24 @@ public sealed partial class PresentPageViewModel
     }
 
     /// <summary>Runs one thing the gamepad asked for in the Present layer. Called on the UI thread.</summary>
-    internal void HandlePadResult(PadDispatchResult result)
+    internal void HandlePadResult(PadDispatchResult result) => HandlePadResult(0, result);
+
+    /// <summary>Runs one thing controller <paramref name="lane"/> (0 or 1) asked for in the Present layer.</summary>
+    internal void HandlePadResult(int lane, PadDispatchResult result)
     {
         if (_disposed) return;
         switch (result.Kind)
         {
             case PadDispatchKind.Ended:
-                _padScrubber.Reset();
+                if (_padScrubOwner == lane) // only the pad that scrubs can end the scrub: the other pad's let-go changes nothing
+                {
+                    _padScrubber.Reset();
+                    _padScrubOwner = null;
+                }
+
                 return;
             case PadDispatchKind.Analog:
-                ApplyPadScrub(result);
+                ApplyPadScrub(lane, result);
                 return;
             case not (PadDispatchKind.Fired or PadDispatchKind.Repeated):
                 return;
@@ -52,8 +61,11 @@ public sealed partial class PresentPageViewModel
         }
     }
 
-    private void ApplyPadScrub(PadDispatchResult result)
+    private void ApplyPadScrub(int lane, PadDispatchResult result)
     {
+        if (IsExporting) return;
+        if (_padScrubOwner is { } owner && owner != lane) return; // one pad scrubs at a time (the one that began)
+        _padScrubOwner = lane;
         if (_video.Info is not { } info) return;
         var fps = info.FrameRateNumerator / (double)info.FrameRateDenominator;
         var signed = result.Command.Id == "present.scrub.back" ? -result.Pressure : result.Pressure;
@@ -63,7 +75,7 @@ public sealed partial class PresentPageViewModel
 
     private void MovePick(int delta)
     {
-        if (Clips.Count == 0) return;
+        if (Clips.Count == 0 || IsExporting) return;
         var index = _selectedClip is null ? (delta > 0 ? -1 : Clips.Count) : Clips.IndexOf(_selectedClip);
         SelectedClip = Clips[Math.Clamp(index + delta, 0, Clips.Count - 1)];
     }

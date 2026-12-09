@@ -726,8 +726,23 @@
   <data name="Tag_Pad_Disconnected" xml:space="preserve">
     <value>Gamepad disconnected. The video is paused and your team and player choice is kept. Plug the gamepad back in to continue.</value>
   </data>
-  <data name="Tag_Pad_Reconnected" xml:space="preserve">
-    <value>Gamepad connected again. Let go of all buttons, then press again.</value>
+  <data name="Tag_Pad_WaitPicker" xml:space="preserve">
+    <value>Gamepad {0}: wait, gamepad {1} is choosing an outcome.</value>
+  </data>
+  <data name="Tag_Pad_WaitMiniPitch" xml:space="preserve">
+    <value>Gamepad {0}: wait, gamepad {1} is placing the location.</value>
+  </data>
+  <data name="Tag_Pad_WaitDialog" xml:space="preserve">
+    <value>Gamepad {0}: wait, gamepad {1} is using a dialog.</value>
+  </data>
+  <data name="Tag_Pad_LaneConnected" xml:space="preserve">
+    <value>Gamepad {0} connected: it tags {1}.</value>
+  </data>
+  <data name="Tag_Pad_ModeTwo" xml:space="preserve">
+    <value>Two gamepads: gamepad 1 tags {0}, gamepad 2 tags {1}.</value>
+  </data>
+  <data name="Tag_Pad_ModeOne" xml:space="preserve">
+    <value>One gamepad: gamepad {0} tags {1} (the team picked on the page).</value>
   </data>
   <data name="Tag_PadSettings" xml:space="preserve">
     <value>Gamepad settings</value>

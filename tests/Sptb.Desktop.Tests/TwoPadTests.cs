@@ -571,7 +571,7 @@ public sealed class TwoPadTests
         pad.Vm.ConfigurePad(store, load);
         Assert.Equal(before, pad.Vm.Registry.PadOf("event.06"));
         Assert.Equal(PadSettings.Default, pad.Vm.PadSettingsInUse);
-        Assert.True(pad.Vm.HasStatusText);
+        Assert.Equal(Loc.Instance[expected == PadFileProblem.NewerVersion ? Sptb.Desktop.Resources.Strings.TagPadFileNewer : Sptb.Desktop.Resources.Strings.TagPadFileBad], pad.Vm.StatusText);
 
         // The first change replaces the bad file, but only after it was copied to pad.json.bak.
         var timer = new TagPageViewModelTests.FakeTagTimer();
@@ -593,7 +593,7 @@ public sealed class TwoPadTests
         Configure(pad.Vm, file);
         Assert.Equal(before, pad.Vm.Registry.PadOf("event.06"));
         Assert.Equal(beforeOther, pad.Vm.Registry.PadOf("event.07"));
-        Assert.True(pad.Vm.HasStatusText);
+        Assert.Equal(Loc.Instance[Sptb.Desktop.Resources.Strings.TagPadFileBad], pad.Vm.StatusText);
     });
 
     [Fact]
@@ -607,7 +607,8 @@ public sealed class TwoPadTests
         Assert.True(load.Migrated);
         pad.Vm.ConfigurePad(file.Store(), load);
         Assert.Equal(0.31, pad.Vm.PadSettingsInUse.Deadzone, 3);
-        Assert.False(pad.Vm.HasStatusText);
+        Assert.NotEqual(Loc.Instance[Sptb.Desktop.Resources.Strings.TagPadFileBad], pad.Vm.StatusText);
+        Assert.NotEqual(Loc.Instance[Sptb.Desktop.Resources.Strings.TagPadFileNewer], pad.Vm.StatusText);
     });
 
     [Fact]
@@ -759,6 +760,196 @@ public sealed class TwoPadTests
         pad.Tap(1, Chord("present.clip.prev"));
         await WaitUntilAsync(() => present.Video.PresentedFrame is >= 190 and < 400);
         present.Vm.StopPlaybackCommand.Execute(null);
+    });
+
+    // ---------- R1 review fixes: say why a press is refused, shutdown on every pad, status lines, per-pad scrub ----------
+
+    private sealed class CountingStore : IPadConfigStore
+    {
+        public int Saves { get; private set; }
+
+        public PadConfigLoad LoadConfig() => new(PadConfig.Default, PadFileProblem.None, false);
+
+        public void SaveConfig(PadConfig config) => Saves++;
+
+        public void KeepBackupOfCurrentFile()
+        {
+        }
+    }
+
+    [Fact]
+    public Task A_press_of_the_other_pad_while_a_layer_is_owned_says_who_to_wait_for_in_both_languages() => Sta.RunAsync(async () =>
+    {
+        using var pad = await TwoPadRig.CreateAsync();
+        var vm = pad.Vm;
+        var original = Loc.Instance.Language;
+        try
+        {
+            Loc.Instance.Language = AppLanguage.English;
+            pad.Rig.OverridePresentedFrame = 90;
+            pad.TapCommand(0, "event.01");
+            Assert.True(vm.IsMiniPitchOpen);
+            pad.TapCommand(1, "location.move.right"); // (an event button has no meaning in the mini pitch layer, a location button does)
+            Assert.True(vm.IsMiniPitchOpen);
+            Assert.Contains("Gamepad 2", vm.StatusText, StringComparison.Ordinal);
+            Assert.Contains("gamepad 1", vm.StatusText, StringComparison.Ordinal);
+            Assert.Contains("location", vm.StatusText, StringComparison.Ordinal);
+
+            pad.TapCommand(0, "location.confirm");
+            Assert.True(vm.IsOutcomePickerOpen);
+            pad.TapCommand(1, "event.06");
+            Assert.True(vm.IsOutcomePickerOpen);
+            Assert.Contains("Gamepad 2", vm.StatusText, StringComparison.Ordinal);
+            Assert.Contains("gamepad 1", vm.StatusText, StringComparison.Ordinal);
+            Assert.Contains("outcome", vm.StatusText, StringComparison.Ordinal);
+
+            Loc.Instance.Language = AppLanguage.Thai;
+            pad.TapCommand(1, "event.07");
+            Assert.Matches("[฀-๿]", vm.StatusText);
+            Assert.Contains("2", vm.StatusText, StringComparison.Ordinal);
+            Assert.Contains("1", vm.StatusText, StringComparison.Ordinal);
+
+            pad.TapCommand(0, "outcome.confirm");
+            await vm.FlushPendingWritesAsync();
+            var ev = Assert.Single(pad.Events()); // pad 2's presses made nothing
+            Assert.Equal("SHOT", ev.Code);
+            Assert.Equal(pad.HomeId, ev.TeamId.Value);
+        }
+        finally
+        {
+            Loc.Instance.Language = original;
+        }
+    });
+
+    [Fact]
+    public Task After_shutdown_starts_neither_pad_tags_or_opens_anything_on_the_tag_page() => Sta.RunAsync(async () =>
+    {
+        using var pad = await TwoPadRig.CreateAsync();
+        pad.Vm.MarkShutdownStarted();
+        pad.Rig.OverridePresentedFrame = 100;
+        foreach (var lane in new[] { 0, 1 })
+        {
+            pad.TapCommand(lane, "event.06");
+            pad.TapCommand(lane, "event.01"); // would open the mini pitch
+            pad.TapCommand(lane, "player.next");
+            Assert.False(pad.Vm.IsMiniPitchOpen);
+            Assert.False(pad.Vm.IsOutcomePickerOpen);
+        }
+
+        await pad.Vm.FlushPendingWritesAsync();
+        Assert.Empty(pad.Events());
+    });
+
+    [Fact]
+    public Task After_shutdown_starts_neither_pad_does_anything_on_the_present_page() => Sta.RunAsync(async () =>
+    {
+        using var present = await PresentRig.CreateAsync(activate: false);
+        var a = present.AddEvent("SHOT", 100);
+        present.NewPlaylist("List");
+        await present.Vm.ActivateAsync();
+        using var pad = await TwoPadRig.CreateAsync(present: present.Vm);
+        pad.TagPageCurrent = false;
+        pad.PresentPageCurrent = true;
+        PadChord Chord(string id) => pad.Vm.Registry.PadOf(id)!.Value;
+
+        pad.Tap(0, Chord("present.select.down"));
+        Assert.Equal(a.Id, present.Vm.SelectedClip!.Event.Id);
+        pad.Tap(0, Chord("present.select.up")); // up from the first clip stays on it
+        var picked = present.Vm.SelectedClip;
+
+        pad.Vm.MarkShutdownStarted();
+        foreach (var lane in new[] { 0, 1 })
+        {
+            pad.Tap(lane, Chord("present.add"));
+            pad.Tap(lane, Chord("present.play.toggle"));
+            pad.Tap(lane, Chord("present.select.down"));
+            pad.Tap(lane, Chord("present.select.up"));
+        }
+
+        await present.Vm.FlushAsync();
+        Assert.Same(picked, present.Vm.SelectedClip);
+        Assert.Empty(present.Vm.Items);
+        Assert.False(present.Video.IsPlaying);
+        Assert.Single(present.Store.ListEvents(present.MatchId));
+    });
+
+    [Fact]
+    public Task Every_connect_names_the_pad_and_its_team_and_going_between_one_and_two_pads_says_who_tags_what() => Sta.RunAsync(async () =>
+    {
+        using var pad = await TwoPadRig.CreateAsync(connectFirst: false, connectSecond: false);
+        await InEnglishAsync(async () =>
+        {
+            pad.Send(0, GamepadState.Neutral);
+            Assert.Contains("Gamepad 1", pad.Vm.StatusText, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("connected", pad.Vm.StatusText, StringComparison.OrdinalIgnoreCase);
+
+            pad.Send(1, GamepadState.Neutral); // the second pad joins: both pads and their teams are named
+            Assert.Contains("Gamepad 1", pad.Vm.StatusText, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Gamepad 2", pad.Vm.StatusText, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Home FC", pad.Vm.StatusText, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Away SC", pad.Vm.StatusText, StringComparison.OrdinalIgnoreCase);
+
+            pad.Send(1, GamepadState.Disconnected); // back to one pad: it says which pad is left and for which team
+            Assert.Contains("Gamepad 1", pad.Vm.StatusText, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Gamepad 2", pad.Vm.StatusText, StringComparison.OrdinalIgnoreCase);
+
+            pad.Send(1, GamepadState.Neutral); // plugged in again: the same team as before
+            Assert.Contains("Gamepad 2", pad.Vm.StatusText, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Away SC", pad.Vm.StatusText, StringComparison.OrdinalIgnoreCase);
+
+            pad.Send(0, GamepadState.Disconnected);
+            pad.Send(0, GamepadState.Neutral); // pad 1 comes back as pad 1
+            Assert.Contains("Gamepad 1", pad.Vm.StatusText, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Home FC", pad.Vm.StatusText, StringComparison.OrdinalIgnoreCase);
+            await Task.CompletedTask;
+            return 0;
+        });
+    });
+
+    [Fact]
+    public Task Swapping_the_pad_teams_saves_once_and_says_when_a_started_duration_was_dropped() => Sta.RunAsync(async () =>
+    {
+        using var pad = await TwoPadRig.CreateAsync();
+        var store = new CountingStore();
+        pad.Vm.ConfigurePad(store, store.LoadConfig());
+        var slot = pad.Vm.VisibleButtons.ToList().FindIndex(b => b.IsDuration) + 1;
+        Assert.True(slot > 0, "the template has a duration button");
+        pad.Rig.OverridePresentedFrame = 100;
+        pad.TapCommand(0, $"event.{slot:D2}"); // starts a duration for pad 1
+        await pad.Vm.FlushPendingWritesAsync();
+        Assert.Empty(pad.Events());
+
+        pad.Vm.OpenPadSettingsCommand.Execute(null);
+        var savesBefore = store.Saves;
+        pad.Vm.PadSettingsDialog!.SwapTeamsCommand.Execute(null);
+        Assert.Equal(savesBefore + 1, store.Saves);
+        Assert.Equal(Loc.Instance[Sptb.Desktop.Resources.Strings.TagPadDurationDropped], pad.Vm.StatusText);
+    });
+
+    [Fact]
+    public Task Two_pads_scrubbing_the_present_page_do_not_cancel_each_other_out() => Sta.RunAsync(async () =>
+    {
+        using var present = await PresentRig.CreateAsync(activate: false);
+        present.AddEvent("SHOT", 100);
+        present.NewPlaylist("List");
+        await present.Vm.ActivateAsync();
+        using var pad = await TwoPadRig.CreateAsync(present: present.Vm);
+        pad.TagPageCurrent = false;
+        pad.PresentPageCurrent = true;
+        var start = present.Video.PresentedFrame;
+        var right = GamepadState.Neutral with { LeftX = 1.0 };
+        var left = GamepadState.Neutral with { LeftX = -1.0 };
+        for (var t = 0; t < 800; t += 8)
+        {
+            pad.Send(0, right);
+            pad.Send(1, left); // pad 2 pulls the other way: only the pad that began scrubbing moves the picture
+            await Task.Delay(8);
+        }
+
+        pad.Send(1, GamepadState.Neutral); // letting go of pad 2 must not reset pad 1's scrub
+        pad.Send(0, GamepadState.Neutral);
+        await Sta.DrainAsync();
+        Assert.True(present.Video.PresentedFrame > start + 3, $"{present.Video.PresentedFrame} should be well after {start}");
     });
 
     // ---------- scrub: one pad at a time ----------

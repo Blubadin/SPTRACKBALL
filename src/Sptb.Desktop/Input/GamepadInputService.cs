@@ -123,7 +123,7 @@ public sealed class GamepadInputService : IDisposable
         foreach (var result in results)
         {
             // The Present page only sees its own commands (plus the end of a scrub it started); what Tag was running when the page changed ends on Tag.
-            if (result.Command.Id.StartsWith("present.", StringComparison.Ordinal)) _present?.HandlePadResult(result);
+            if (result.Command.Id.StartsWith("present.", StringComparison.Ordinal)) _present?.HandlePadResult(lane.Index, result);
             else _tag.HandlePadResult(lane.Index, result);
         }
 

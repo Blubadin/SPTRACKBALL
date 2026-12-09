@@ -647,7 +647,12 @@ public static class Strings
     public const string TagPadGroupView = "Tag_PadMap_Group_View";
     public const string TagPadGroupMenu = "Tag_PadMap_Group_Menu";
     public const string TagPadDisconnected = "Tag_Pad_Disconnected";
-    public const string TagPadReconnected = "Tag_Pad_Reconnected";
+    public const string TagPadWaitPicker = "Tag_Pad_WaitPicker";
+    public const string TagPadWaitMiniPitch = "Tag_Pad_WaitMiniPitch";
+    public const string TagPadWaitDialog = "Tag_Pad_WaitDialog";
+    public const string TagPadLaneConnected = "Tag_Pad_LaneConnected";
+    public const string TagPadModeTwo = "Tag_Pad_ModeTwo";
+    public const string TagPadModeOne = "Tag_Pad_ModeOne";
     public const string TagPadSettings = "Tag_PadSettings";
     public const string TagPadSettingsTitle = "Tag_PadSettings_Title";
     public const string TagPadSettingsHint = "Tag_PadSettings_Hint";

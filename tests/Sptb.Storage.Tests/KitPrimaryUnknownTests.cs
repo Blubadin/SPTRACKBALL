@@ -94,12 +94,38 @@ public sealed class KitPrimaryUnknownTests
         Assert.Equal(0L, command.ExecuteScalar());
     }
 
+    /// <summary>Rows in the other tables that point at a team: an attacking direction (with its period), a CV run with team a/b, and a track with a team.</summary>
+    private static void SeedRowsThatPointAtTeams(string path, Guid playerId)
+    {
+        using var raw = new SqliteConnection($"Data Source={path};Pooling=False");
+        raw.Open();
+        using var command = raw.CreateCommand();
+        command.CommandText = """
+            pragma foreign_keys = on;
+            insert into periods (match_id, idx, video_id, span_start_unk, span_end_unk) values ($match, 1, $video, 'NotTagged', 'NotTagged');
+            insert into attacking_directions (match_id, period_index, team_id, direction, direction_unk) values ($match, 1, $home, 'TowardG2', null);
+            insert into cv_runs (id, video_id, manifest_json, contract_version, imported_at, imported_by, status, frames_start, frames_end, team_a, team_a_unk, team_b, team_b_unk)
+                values ($run, $video, '[]', 'cv-io-v1', '2026-12-09T00:00:00Z', 'test', 'Completed', 0, 100, $home, null, $away, null);
+            insert into tracks (id, video_id, is_pinned, needs_review, role, role_unk, team_id, team_id_unk, team_confidence, team_confidence_unk, kit_unk, player_id, player_id_unk, identity_source, source, confidence, confidence_unk)
+                values ($track, $video, 0, 0, 'Player', null, $away, null, null, 'NotTagged', 'NotTagged', $player, null, 'Human', 'Human', null, 'NotTagged');
+            """;
+        command.Parameters.AddWithValue("$match", Kit.MatchId.ToString("D"));
+        command.Parameters.AddWithValue("$video", Kit.VideoId.Hex);
+        command.Parameters.AddWithValue("$home", Kit.Home.ToString("D"));
+        command.Parameters.AddWithValue("$away", Kit.Away.ToString("D"));
+        command.Parameters.AddWithValue("$run", Guid.NewGuid().ToString("D"));
+        command.Parameters.AddWithValue("$track", Guid.NewGuid().ToString("D"));
+        command.Parameters.AddWithValue("$player", playerId.ToString("D"));
+        command.ExecuteNonQuery();
+    }
+
     [Fact]
     public void A_project_from_the_previous_build_opens_keeps_every_main_kit_colour_and_every_row_that_points_at_a_team()
     {
         using var temp = new TempFolder();
         var path = temp.File("v3.sptb");
         var eventIds = new List<Guid>();
+        var playerId = Guid.NewGuid();
         using (var store = ProjectStore.Create(path))
         {
             Kit.Seed(store);
@@ -109,8 +135,11 @@ public sealed class KitPrimaryUnknownTests
                 store.CreateEvent(Kit.Create(e));
                 eventIds.Add(e.Id);
             }
+
+            store.SavePlayer(new Player { Id = playerId, TeamId = Kit.Home, DisplayName = "Pat", ShirtNumber = Known.Of(7), Position = Known.Unknown<string>(UnknownReason.NotTagged) }, Kit.Actor);
         }
 
+        SeedRowsThatPointAtTeams(path, playerId);
         DowngradeToV3(path);
 
         using (var migrated = ProjectStore.Open(path))
@@ -133,6 +162,9 @@ public sealed class KitPrimaryUnknownTests
             Assert.Equal(eventIds.Order(), migrated.ListEvents(Kit.MatchId).Select(e => e.Id).Order());
             Assert.All(migrated.ListEvents(Kit.MatchId), e => Assert.Equal(Known.Of(Kit.Home), e.TeamId));
 
+            // Players of the team are still there.
+            Assert.Equal(playerId, migrated.ListPlayers(Kit.Home).Single().Id);
+
             // A new team can now be saved without a main colour.
             var fresh = Guid.NewGuid();
             migrated.SaveTeam(TeamWithPrimary(fresh, "New Team", Known.Unknown<Rgb>(UnknownReason.NotTagged)), Kit.Actor);
@@ -145,6 +177,37 @@ public sealed class KitPrimaryUnknownTests
             command.CommandText = "pragma foreign_key_check";
             using var reader = command.ExecuteReader();
             Assert.False(reader.Read());
+        }
+
+        // The tables that point at teams (players, attacking_directions, tracks, cv_runs, matches, events) still point at the table named "teams" and keep their rows.
+        using (var raw = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False"))
+        {
+            raw.Open();
+            using var command = raw.CreateCommand();
+            foreach (var (table, column) in new[] { ("players", "team_id"), ("attacking_directions", "team_id"), ("tracks", "team_id"), ("cv_runs", "team_a"), ("cv_runs", "team_b"), ("matches", "home_team_id"), ("events", "team_id") })
+            {
+                command.Parameters.Clear();
+                command.CommandText = "select count(*) from pragma_foreign_key_list($table) where \"from\" = $column and \"table\" = 'teams'";
+                command.Parameters.AddWithValue("$table", table);
+                command.Parameters.AddWithValue("$column", column);
+                Assert.Equal(1L, command.ExecuteScalar());
+            }
+
+            long Count(string sql)
+            {
+                command.Parameters.Clear();
+#pragma warning disable CA2100 // fixed test queries, passed in as literals below
+                command.CommandText = sql;
+#pragma warning restore CA2100
+                command.Parameters.AddWithValue("$home", Kit.Home.ToString("D"));
+                command.Parameters.AddWithValue("$away", Kit.Away.ToString("D"));
+                return (long)command.ExecuteScalar()!;
+            }
+
+            Assert.Equal(1L, Count("select count(*) from players where team_id = $home"));
+            Assert.Equal(1L, Count("select count(*) from attacking_directions where team_id = $home and direction = 'TowardG2'"));
+            Assert.Equal(1L, Count("select count(*) from tracks where team_id = $away"));
+            Assert.Equal(1L, Count("select count(*) from cv_runs where team_a = $home and team_b = $away"));
         }
 
         using var reopened = ProjectStore.Open(path);

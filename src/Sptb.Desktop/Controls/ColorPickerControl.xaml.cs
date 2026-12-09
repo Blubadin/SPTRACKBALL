@@ -24,7 +24,7 @@ public partial class ColorPickerControl : UserControl
         nameof(SelectedColor),
         typeof(Rgb),
         typeof(ColorPickerControl),
-        new FrameworkPropertyMetadata(new Rgb(255, 158, 74), FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, OnSelectedColorChanged));
+        new FrameworkPropertyMetadata(new Rgb(128, 128, 128), FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, OnSelectedColorChanged));
 
     private readonly WriteableBitmap _svBitmap = new(SvSize, SvSize, 96, 96, PixelFormats.Bgra32, null);
     private readonly WriteableBitmap _hueBitmap = new(HueWidth, HueHeight, 96, 96, PixelFormats.Bgra32, null);

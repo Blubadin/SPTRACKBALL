@@ -14,6 +14,13 @@
   - **CV:** `MatchCvMapping.ToCvTeamKit` คืน `null` เมื่อสีหลักเป็น UNKNOWN; `ReviewTracksConfigFactory` ส่ง `team.references` **เฉพาะเมื่อทั้งสองทีมมีสีหลัก Known** ไม่งั้นส่ง `team.enabled=true` และ `references=null` (cv-io-v1 §2: ให้ CV จัดกลุ่มสีเอง) โดยไม่ส่งแม้สีของทีมที่เลือกไว้ข้างเดียว และ **`TeamMapping` (a/b → TeamId) เป็น UNKNOWN** เพราะ a/b เป็นคลัสเตอร์ของ CV เอง ผูกกับเหย้า/เยือนไม่ได้ · หน้า Review Tracks แสดง "ยังไม่ได้เลือกสีเสื้อของทีม: CV จะแยกทีมจากสีเสื้อเอง" (TH+EN) ที่ช่องสรุปเดิม (`Review.TeamMappingSummary`)
   - **วาด:** ที่เดียวที่วาดด้วยสีหลักของทีมคือแถวทีมในไทม์ไลน์ (โหมดจัดกลุ่มตามทีม) UNKNOWN → ใช้ token ธีม `Team.A` / `Team.B` (ถ้าไม่มีแอป/ไม่ใช่เธรด UI ใช้เทาเดียวกับแถว "ไม่ระบุทีม") ส่วนมินิสนามกับกรอบแทร็กใช้ token ธีมอยู่แล้ว
 
+### แก้ตามรีวิว R1 (10 ธ.ค. 2026)
+- ตัวเลือกสีที่ยังไม่ได้เลือกเริ่มที่เทา `#808080` (เดิมส้ม `#FF9E4A`) ทั้ง `MatchSetupViewModel.PickerStartColor` และค่าเริ่มของ `ColorPickerControl` · เปิดตัวเลือกสียังไม่ถือว่าเลือก (ทดสอบใน `Picking_a_main_colour_...` ว่า `PickerColor` เป็นเทา ข้อนี้เพิ่มเทสต์หลังแก้โค้ด ไม่ได้รันแดงก่อน)
+- แถวทีมในไทม์ไลน์ที่สีหลัก UNKNOWN ใช้เทาเดียวกับแถว "ไม่ระบุทีม" (140,140,140) ไม่ใช้ token `Team.A/Team.B` อีก (`TimelineViewModel.TeamRowBrush`) · red-first: เทสต์ใหม่ล้มก่อนแก้ (ได้ `#FFFF9E4A` ไม่ใช่เทา) แล้วผ่าน
+- เทสต์ migration 0004 ตรวจเพิ่ม: `players`, `attacking_directions`, `tracks.team_id`, `cv_runs.team_a/team_b` (+ `matches`, `events`) ยังชี้ตาราง `teams` และแถวยังอยู่หลังอัปเกรด
+- ทดสอบหลังแก้ (Debug, ไม่มีคำเตือน): `Sptb.Storage.Tests` 170/170, `Sptb.Desktop.Tests` 389/389 (รวมเทสต์ไวต่อโหลดที่ล้มในรอบ verify ก่อนหน้า ผ่านหมดรอบนี้) · ไม่ได้รัน verify.ps1 ทั้งชุดซ้ำตามคำสั่ง (เครื่องใช้ร่วมกัน)
+- `domain-v1.md` §9 เพิ่มเหตุผลว่าทำไมเป็นรุ่นย่อย v1.4 และแก้คำอธิบายสีสำรองเป็นเทากลาง
+
 ### ไฟล์ที่เปลี่ยน
 - สัญญา/Domain/Storage: `docs/contracts/domain-v1.md`, `src/Sptb.Domain/Entities.cs` (record `Team`), ใหม่ `src/Sptb.Storage/Schema/Migrations/0004_team_kit_primary_unknown.sql`, `src/Sptb.Storage/ProjectStore.Entities.cs`
 - Desktop: `MainWindow.xaml.cs`, `Match/{ActiveMatchResolver,MatchCvMapping,MatchSetupViewModel,SavedTeamsStore,TeamEditorViewModel}.cs`, `Pages/{ReviewTracksViewModel.cs,TeamEditorView.xaml}`, `Review/ReviewTracksConfigFactory.cs`, `Timeline/TimelineViewModel.cs`, `Resources/{Strings.cs,Strings.resx,Strings.th.resx}`

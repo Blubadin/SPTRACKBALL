@@ -19,8 +19,8 @@ namespace Sptb.Desktop.MatchSetup;
 /// </summary>
 public sealed class MatchSetupViewModel : LocalizedObject, IDisposable
 {
-    /// <summary>The colour the picker shows for a slot nobody has picked yet. Showing it picks nothing: a team's colour stays UNKNOWN until the user changes the picker or uses the eyedropper (F-33).</summary>
-    private static readonly Rgb PickerStartColor = new(0xFF, 0x9E, 0x4A);
+    /// <summary>The neutral grey the picker shows for a slot nobody has picked yet, so nothing looks pre-picked. Showing it picks nothing: a team's colour stays UNKNOWN until the user changes the picker or uses the eyedropper (F-33).</summary>
+    private static readonly Rgb PickerStartColor = new(0x80, 0x80, 0x80);
 
     private readonly ProjectViewModel _project;
     private readonly VideoViewModel _video;

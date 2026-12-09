@@ -87,6 +87,7 @@ public sealed class KitUnknownTests
         setup.HomeTeam.PickPrimaryCommand.Execute(null);
         Assert.True(setup.IsColorPickerOpen);
         Assert.Null(setup.HomeTeam.KitPrimary); // just opening the picker picks nothing
+        Assert.Equal(new Rgb(0x80, 0x80, 0x80), setup.PickerColor); // and shows a neutral grey, not a colour that looks chosen
         setup.PickerColor = new Rgb(12, 34, 56);
         setup.CloseColorPickerCommand.Execute(null);
 
@@ -270,23 +271,59 @@ public sealed class KitUnknownTests
     // ------------------------------------------------------------------ drawing
 
     [Fact]
-    public Task The_timeline_draws_a_team_row_of_an_unknown_kit_with_a_theme_colour_and_a_known_kit_with_its_own_colour() => Sta.RunAsync(async () =>
+    public Task The_timeline_draws_a_team_row_of_an_unknown_kit_in_the_neutral_colour_never_a_team_token_and_a_known_kit_with_its_own_colour() => Sta.RunAsync(async () =>
     {
         await Task.CompletedTask;
-        var tl = new TimelineViewModel((_, _) => { }, _ => { }, _ => Task.CompletedTask);
-        var home = NewTeam(Guid.NewGuid(), "Home FC", Unpicked);
-        var away = NewTeam(Guid.NewGuid(), "Away SC", Known.Of(new Rgb(40, 140, 255)));
-        var match = NewMatch("Real", home.Id, away.Id);
-        tl.GroupMode = TimelineGroupMode.ByTeam;
-        tl.ApplyData(null, 0, match, home, away, [], [], [], Guid.NewGuid(), 1, [], [], new Dictionary<(Guid, int, string), CodeButton?>());
+        // The dark theme's Team.A is the orange #FF9E4A that builds before T33 invented for a team: an unknown colour must not look like it.
+        var resources = Application.Current!.Resources;
+        var hadA = resources.Contains("Team.A");
+        var hadB = resources.Contains("Team.B");
+        if (!hadA)
+        {
+            resources["Team.A"] = new SolidColorBrush(Color.FromRgb(0xFF, 0x9E, 0x4A));
+        }
 
-        var homeRow = tl.Rows.Single(r => r.Key == home.Id.ToString("D"));
-        var awayRow = tl.Rows.Single(r => r.Key == away.Id.ToString("D"));
-        Assert.True(homeRow.AccentBrush.IsFrozen);
-        var themeA = Application.Current?.TryFindResource("Team.A") as SolidColorBrush;
-        var expectedHome = themeA?.Color ?? Color.FromRgb(140, 140, 140);
-        Assert.Equal(expectedHome, homeRow.AccentBrush.Color);
-        Assert.Equal(Color.FromRgb(40, 140, 255), awayRow.AccentBrush.Color);
+        if (!hadB)
+        {
+            resources["Team.B"] = new SolidColorBrush(Color.FromRgb(0x5C, 0xB8, 0xFF));
+        }
+
+        try
+        {
+            var tl = new TimelineViewModel((_, _) => { }, _ => { }, _ => Task.CompletedTask);
+            var home = NewTeam(Guid.NewGuid(), "Home FC", Unpicked);
+            var away = NewTeam(Guid.NewGuid(), "Away SC", Known.Of(new Rgb(40, 140, 255)));
+            var match = NewMatch("Real", home.Id, away.Id);
+            tl.GroupMode = TimelineGroupMode.ByTeam;
+            tl.ApplyData(null, 0, match, home, away, [], [], [], Guid.NewGuid(), 1, [], [], new Dictionary<(Guid, int, string), CodeButton?>());
+
+            var homeRow = tl.Rows.Single(r => r.Key == home.Id.ToString("D"));
+            var awayRow = tl.Rows.Single(r => r.Key == away.Id.ToString("D"));
+            var unassignedRow = tl.Rows.Single(r => r.Key == "UNASSIGNED");
+            Assert.True(homeRow.AccentBrush.IsFrozen);
+            Assert.Equal(unassignedRow.AccentBrush.Color, homeRow.AccentBrush.Color);
+            Assert.NotEqual(((SolidColorBrush)resources["Team.A"]).Color, homeRow.AccentBrush.Color);
+            Assert.Equal(Color.FromRgb(40, 140, 255), awayRow.AccentBrush.Color);
+
+            // The other side too: an unknown away colour is neutral, not Team.B.
+            var tl2 = new TimelineViewModel((_, _) => { }, _ => { }, _ => Task.CompletedTask);
+            var away2 = NewTeam(Guid.NewGuid(), "Away SC", Unpicked);
+            tl2.GroupMode = TimelineGroupMode.ByTeam;
+            tl2.ApplyData(null, 0, match with { AwayTeamId = away2.Id }, home, away2, [], [], [], Guid.NewGuid(), 1, [], [], new Dictionary<(Guid, int, string), CodeButton?>());
+            Assert.Equal(unassignedRow.AccentBrush.Color, tl2.Rows.Single(r => r.Key == away2.Id.ToString("D")).AccentBrush.Color);
+        }
+        finally
+        {
+            if (!hadA)
+            {
+                resources.Remove("Team.A");
+            }
+
+            if (!hadB)
+            {
+                resources.Remove("Team.B");
+            }
+        }
     });
 
     [Fact]

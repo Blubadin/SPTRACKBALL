@@ -1163,19 +1163,19 @@ public sealed class TimelineViewModel : LocalizedObject, IDisposable
         if (_homeTeam is not null && !IsPlaceholderMatch)
         {
             homeIdx = tempRows.Count;
-            var brush = TeamRowBrush(_homeTeam.KitPrimary, "Team.A");
+            var brush = TeamRowBrush(_homeTeam.KitPrimary);
             tempRows.Add((_homeTeam.Id.ToString("D"), _homeTeam.Name, _homeTeam.Name, null, brush));
         }
 
         if (_awayTeam is not null && !IsPlaceholderMatch)
         {
             awayIdx = tempRows.Count;
-            var brush = TeamRowBrush(_awayTeam.KitPrimary, "Team.B");
+            var brush = TeamRowBrush(_awayTeam.KitPrimary);
             tempRows.Add((_awayTeam.Id.ToString("D"), _awayTeam.Name, _awayTeam.Name, null, brush));
         }
 
         var unassignedIdx = tempRows.Count;
-        tempRows.Add(("UNASSIGNED", string.Empty, string.Empty, Strings.TagDraftUnassigned, CreateFrozenBrush(new Rgb(140, 140, 140))));
+        tempRows.Add(("UNASSIGNED", string.Empty, string.Empty, Strings.TagDraftUnassigned, CreateFrozenBrush(NeutralRowGrey)));
 
         foreach (var item in filtered)
         {
@@ -1310,25 +1310,12 @@ public sealed class TimelineViewModel : LocalizedObject, IDisposable
     }
 
     /// <summary>
-    /// The accent of a team row: the team's main kit colour when the user picked one; otherwise the theme's own team token (<paramref name="themeToken"/>, F-33), never a colour made up for the team.
-    /// Without a running application (or off the UI thread) the neutral grey of the unassigned row is used.
+    /// The accent of a team row: the team's main kit colour when the user picked one; otherwise the neutral grey of the unassigned row (F-33), so an unknown colour looks unknown.
+    /// The theme's team tokens are not used: in the dark theme Team.A is the orange that builds before T33 invented for a team.
     /// </summary>
-    private static SolidColorBrush TeamRowBrush(Known<Rgb> kit, string themeToken)
-    {
-        if (kit.TryGetValue(out var rgb))
-        {
-            return CreateFrozenBrush(rgb);
-        }
+    private static SolidColorBrush TeamRowBrush(Known<Rgb> kit) => CreateFrozenBrush(kit.TryGetValue(out var rgb) ? rgb : NeutralRowGrey);
 
-        if (System.Windows.Application.Current is { } app && app.Dispatcher.CheckAccess() && app.TryFindResource(themeToken) is SolidColorBrush token)
-        {
-            var copy = token.Clone();
-            copy.Freeze();
-            return copy;
-        }
-
-        return CreateFrozenBrush(new Rgb(140, 140, 140));
-    }
+    private static readonly Rgb NeutralRowGrey = new(140, 140, 140);
 
     private static SolidColorBrush CreateFrozenBrush(Rgb rgb)
     {

@@ -99,8 +99,8 @@ public sealed class MiniPitchFlowTests
             var homeId = Guid.NewGuid();
             var awayId = Guid.NewGuid();
             var matchId = Guid.NewGuid();
-            store.SaveTeam(new Team { Id = homeId, Name = "Home FC", ShortName = "HOM", KitPrimary = new Rgb(255, 0, 0), KitSecondary = Known.Unknown<Rgb>(UnknownReason.NotTagged), GoalkeeperKit = Known.Unknown<Rgb>(UnknownReason.NotTagged), IsSavedForReuse = false }, "test");
-            store.SaveTeam(new Team { Id = awayId, Name = "Away SC", ShortName = "AWY", KitPrimary = new Rgb(0, 0, 255), KitSecondary = Known.Unknown<Rgb>(UnknownReason.NotTagged), GoalkeeperKit = Known.Unknown<Rgb>(UnknownReason.NotTagged), IsSavedForReuse = false }, "test");
+            store.SaveTeam(new Team { Id = homeId, Name = "Home FC", ShortName = "HOM", KitPrimary = Known.Of(new Rgb(255, 0, 0)), KitSecondary = Known.Unknown<Rgb>(UnknownReason.NotTagged), GoalkeeperKit = Known.Unknown<Rgb>(UnknownReason.NotTagged), IsSavedForReuse = false }, "test");
+            store.SaveTeam(new Team { Id = awayId, Name = "Away SC", ShortName = "AWY", KitPrimary = Known.Of(new Rgb(0, 0, 255)), KitSecondary = Known.Unknown<Rgb>(UnknownReason.NotTagged), GoalkeeperKit = Known.Unknown<Rgb>(UnknownReason.NotTagged), IsSavedForReuse = false }, "test");
             store.SaveMatch(new Match
             {
                 Id = matchId,

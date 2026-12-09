@@ -29,8 +29,8 @@ public sealed record SavedTeamEntry
     /// <summary>Short name.</summary>
     public required string ShortName { get; init; }
 
-    /// <summary>Primary kit colour.</summary>
-    public required Rgb KitPrimary { get; init; }
+    /// <summary>Primary kit colour; null = the user did not pick one (UNKNOWN, F-33). Files written by earlier builds always have one.</summary>
+    public Rgb? KitPrimary { get; init; }
 
     /// <summary>Optional secondary kit colour.</summary>
     public Rgb? KitSecondary { get; init; }
@@ -189,7 +189,7 @@ public sealed class SavedTeamsStore : ISavedTeamsStore
 
         public string ShortName { get; set; } = string.Empty;
 
-        public RgbDto KitPrimary { get; set; } = new();
+        public RgbDto? KitPrimary { get; set; }
 
         public RgbDto? KitSecondary { get; set; }
 
@@ -202,7 +202,7 @@ public sealed class SavedTeamsStore : ISavedTeamsStore
             Id = entry.Id,
             Name = entry.Name,
             ShortName = entry.ShortName,
-            KitPrimary = RgbDto.FromRgb(entry.KitPrimary),
+            KitPrimary = entry.KitPrimary is { } primary ? RgbDto.FromRgb(primary) : null,
             KitSecondary = entry.KitSecondary is { } sec ? RgbDto.FromRgb(sec) : null,
             GoalkeeperKit = entry.GoalkeeperKit is { } gk ? RgbDto.FromRgb(gk) : null,
             Players = [.. entry.Players.Select(p => new PlayerDto
@@ -218,7 +218,7 @@ public sealed class SavedTeamsStore : ISavedTeamsStore
             Id = Id,
             Name = Name,
             ShortName = ShortName,
-            KitPrimary = KitPrimary.ToRgb(),
+            KitPrimary = KitPrimary?.ToRgb(),
             KitSecondary = KitSecondary?.ToRgb(),
             GoalkeeperKit = GoalkeeperKit?.ToRgb(),
             Players =

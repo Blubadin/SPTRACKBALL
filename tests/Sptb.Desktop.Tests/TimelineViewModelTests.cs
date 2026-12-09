@@ -130,8 +130,8 @@ public sealed class TimelineViewModelTests
             var pHome = new Player { Id = Guid.NewGuid(), TeamId = homeId, DisplayName = "Somchai", ShirtNumber = Known.Of(9), Position = Known.Of("FW") };
             var pAway = new Player { Id = Guid.NewGuid(), TeamId = awayId, DisplayName = "Boon", ShirtNumber = Known.Of(7), Position = Known.Of("MF") };
 
-            store.SaveTeam(new Team { Id = homeId, Name = "Home FC", ShortName = "HOM", KitPrimary = new Rgb(255, 100, 30), KitSecondary = Known.Unknown<Rgb>(UnknownReason.NotTagged), GoalkeeperKit = Known.Unknown<Rgb>(UnknownReason.NotTagged), IsSavedForReuse = false }, "test");
-            store.SaveTeam(new Team { Id = awayId, Name = "Away SC", ShortName = "AWY", KitPrimary = new Rgb(40, 140, 255), KitSecondary = Known.Unknown<Rgb>(UnknownReason.NotTagged), GoalkeeperKit = Known.Unknown<Rgb>(UnknownReason.NotTagged), IsSavedForReuse = false }, "test");
+            store.SaveTeam(new Team { Id = homeId, Name = "Home FC", ShortName = "HOM", KitPrimary = Known.Of(new Rgb(255, 100, 30)), KitSecondary = Known.Unknown<Rgb>(UnknownReason.NotTagged), GoalkeeperKit = Known.Unknown<Rgb>(UnknownReason.NotTagged), IsSavedForReuse = false }, "test");
+            store.SaveTeam(new Team { Id = awayId, Name = "Away SC", ShortName = "AWY", KitPrimary = Known.Of(new Rgb(40, 140, 255)), KitSecondary = Known.Unknown<Rgb>(UnknownReason.NotTagged), GoalkeeperKit = Known.Unknown<Rgb>(UnknownReason.NotTagged), IsSavedForReuse = false }, "test");
             store.SavePlayer(pHome, "test");
             store.SavePlayer(pAway, "test");
             store.SaveMatch(new Match

@@ -36,6 +36,7 @@ public sealed class AutomationIdPolicyTests
         ["{Binding ShortNameId}"] = "team editor (T07): AutomationIds.MatchTeam(side, ShortName)",
         ["{Binding PrimaryPickId}"] = "team editor (T07): AutomationIds.MatchTeam(side, PrimaryPick)",
         ["{Binding PrimaryEyedropId}"] = "team editor (T07): AutomationIds.MatchTeam(side, PrimaryEyedrop)",
+        ["{Binding PrimaryClearId}"] = "team editor (T33): AutomationIds.MatchTeam(side, PrimaryClear)",
         ["{Binding SecondaryPickId}"] = "team editor (T07): AutomationIds.MatchTeam(side, SecondaryPick)",
         ["{Binding SecondaryEyedropId}"] = "team editor (T07): AutomationIds.MatchTeam(side, SecondaryEyedrop)",
         ["{Binding SecondaryClearId}"] = "team editor (T07): AutomationIds.MatchTeam(side, SecondaryClear)",

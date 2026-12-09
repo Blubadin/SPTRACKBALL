@@ -20,7 +20,11 @@ public sealed record ReviewMatchContext(
 public sealed record ReviewCvBuildResult(
     CvConfigOptions ConfigOptions,
     CvTeamMapping TeamMapping,
-    string ConfigJson);
+    string ConfigJson)
+{
+    /// <summary>True when the config carries the kit colours of both teams as <c>team.references</c> (F-33: only when the user picked both main colours).</summary>
+    public bool SendsTeamReferences => ConfigOptions.Team?.References is not null;
+}
 
 /// <summary>
 /// Builds typed <see cref="CvConfigOptions"/>, <see cref="CvTeamMapping"/>, and <c>config.json</c> via
@@ -60,19 +64,17 @@ public static class ReviewTracksConfigFactory
         if (context.HasConfiguredMatch && context.Match is { } match)
         {
             cameraOptions = MatchCvMapping.ToCvCameraOptions(match);
-            if (context.HomeTeam is { } home && context.AwayTeam is { } away)
+            if (context.HomeTeam is { } home && context.AwayTeam is { } away && MatchCvMapping.HasTeamReferences(home, away))
             {
+                // Both main colours were picked: the CV gets them as references, and a/b are remembered as home/away.
                 teamOptions = MatchCvMapping.ToCvTeamOptions(home, away);
                 teamA = Known.Of(home.Id);
                 teamB = Known.Of(away.Id);
             }
-            else if (context.HomeTeam is not null || context.AwayTeam is not null)
+            else
             {
-                var kitA = context.HomeTeam is { } h ? MatchCvMapping.ToCvTeamKit(h) : null;
-                var kitB = context.AwayTeam is { } a ? MatchCvMapping.ToCvTeamKit(a) : null;
-                teamOptions = CvTeamOptions.WithKits(kitA, kitB);
-                if (context.HomeTeam is not null) teamA = Known.Of(context.HomeTeam.Id);
-                if (context.AwayTeam is not null) teamB = Known.Of(context.AwayTeam.Id);
+                // F-33: a colour nobody picked is not sent. The CV groups the teams by shirt colour itself (references null), so its clusters a/b are not tied to the home/away teams (mapping stays UNKNOWN).
+                teamOptions = new CvTeamOptions { Enabled = true };
             }
         }
 

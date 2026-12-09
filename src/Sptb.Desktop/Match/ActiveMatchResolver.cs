@@ -12,6 +12,12 @@ public static class ActiveMatchResolver
     /// <summary>Title of the placeholder match created when an event is tagged before any match exists. Never shown to people.</summary>
     public const string PlaceholderTitle = "__sptb_default_match__";
 
+    /// <summary>The made-up home colour that builds before T33 gave the placeholder team (orange). Kept only to recognise such old placeholder teams; nothing new is made with it (F-33).</summary>
+    public static readonly Rgb LegacyPlaceholderHomeKit = new(255, 158, 74);
+
+    /// <summary>The made-up away colour that builds before T33 gave the placeholder team (light blue). See <see cref="LegacyPlaceholderHomeKit"/>.</summary>
+    public static readonly Rgb LegacyPlaceholderAwayKit = new(92, 184, 255);
+
     /// <summary>True for the placeholder match, and for "no match" (null).</summary>
     public static bool IsPlaceholder(Match? match) => match is null || string.Equals(match.Title, PlaceholderTitle, StringComparison.Ordinal);
 
@@ -54,8 +60,8 @@ public static class ActiveMatchResolver
         }
 
         var unknownRgb = Known.Unknown<Rgb>(UnknownReason.NotTagged);
-        var home = new Team { Id = Guid.NewGuid(), Name = "Team A", ShortName = "A", KitPrimary = new Rgb(255, 158, 74), KitSecondary = unknownRgb, GoalkeeperKit = unknownRgb, IsSavedForReuse = false };
-        var away = new Team { Id = Guid.NewGuid(), Name = "Team B", ShortName = "B", KitPrimary = new Rgb(92, 184, 255), KitSecondary = unknownRgb, GoalkeeperKit = unknownRgb, IsSavedForReuse = false };
+        var home = new Team { Id = Guid.NewGuid(), Name = "Team A", ShortName = "A", KitPrimary = unknownRgb, KitSecondary = unknownRgb, GoalkeeperKit = unknownRgb, IsSavedForReuse = false };
+        var away = new Team { Id = Guid.NewGuid(), Name = "Team B", ShortName = "B", KitPrimary = unknownRgb, KitSecondary = unknownRgb, GoalkeeperKit = unknownRgb, IsSavedForReuse = false };
         store.SaveTeam(home, actor);
         store.SaveTeam(away, actor);
 

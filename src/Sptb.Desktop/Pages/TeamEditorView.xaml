@@ -51,9 +51,11 @@
                 <Border Grid.Row="0" Grid.Column="1" Width="32" MinHeight="24" Background="{Binding KitPrimaryBrush}"
                         BorderBrush="{DynamicResource Border.Control}" BorderThickness="1" CornerRadius="{DynamicResource Radius.Control}" Margin="0,2,8,2"/>
                 <WrapPanel Grid.Row="0" Grid.Column="2" VerticalAlignment="Center" Margin="0,2">
-                    <TextBlock Text="{Binding KitPrimaryHex}" FontFamily="{DynamicResource Font.Family.Mono}" Style="{StaticResource TextStyle.Value}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock Text="{Binding KitPrimaryText}" FontFamily="{DynamicResource Font.Family.Mono}" Style="{StaticResource TextStyle.Value}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <Button AutomationProperties.AutomationId="{Binding PrimaryPickId}" Content="{loc:Tr Match_Team_PickColor}" Command="{Binding PickPrimaryCommand}" Margin="0,0,4,0"/>
-                    <Button AutomationProperties.AutomationId="{Binding PrimaryEyedropId}" Content="{loc:Tr Match_Team_Eyedrop}" Command="{Binding EyedropPrimaryCommand}"/>
+                    <Button AutomationProperties.AutomationId="{Binding PrimaryEyedropId}" Content="{loc:Tr Match_Team_Eyedrop}" Command="{Binding EyedropPrimaryCommand}" Margin="0,0,4,0"/>
+                    <Button AutomationProperties.AutomationId="{Binding PrimaryClearId}" Content="{loc:Tr Match_Team_ClearColor}" Command="{Binding ClearPrimaryCommand}"
+                            Visibility="{Binding HasKitPrimary, Converter={StaticResource Visible}}"/>
                 </WrapPanel>
 
                 <!-- Secondary -->

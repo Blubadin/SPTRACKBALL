@@ -57,7 +57,7 @@ internal static class Kit
         Id = id,
         Name = name,
         ShortName = name[..3],
-        KitPrimary = new Rgb(200, 10, 10),
+        KitPrimary = Known.Of(new Rgb(200, 10, 10)),
         KitSecondary = Known.Unknown<Rgb>(UnknownReason.NotTagged),
         GoalkeeperKit = Known.Of(new Rgb(0, 200, 0)),
         IsSavedForReuse = true,

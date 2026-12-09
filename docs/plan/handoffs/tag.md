@@ -1,5 +1,66 @@
 # Handoffs — lane tag (ใหม่สุดอยู่บนสุด)
 
+## Handoff — 2026-12-09 — T33 (ถามยืนยันก่อนปิดตอนส่งออก + สีเสื้อหลักที่ไม่ได้เลือกเป็น UNKNOWN) — Sonnet 5.5
+
+- **Worktree / Branch:** `C:\SPTRACKBALL_WT\t33` / `task/t33-confirm-kit-unknown` (แตกจาก `main` @ `3ea5310`)
+- **สัญญา:** `docs/contracts/domain-v1.md` ขึ้นเป็น **v1.4** (เพิ่ม §9 บันทึกการเปลี่ยนแปลง) · **schema:** migration ลำดับที่ **4** (`0004_team_kit_primary_unknown.sql`)
+
+### ทำแล้ว
+- **ถามยืนยันก่อนปิดตอนส่งออก (F-32):** `MainWindow.OnClosing` เรียก `AskBeforeClosing(stopCv, stopExport)` ถามครั้งเดียวสำหรับสิ่งที่การปิดจะหยุด (CV อย่างเดียว / ส่งออกอย่างเดียว / ทั้งสอง) กล่องข้อความมีปุ่ม ใช่/ไม่ใช่ ค่าเริ่มต้น "ไม่ใช่" ข้อความ TH+EN ใหม่ 5 คีย์ (`Present_CloseConfirm_*`, `Close_ConfirmBoth_*`) ตอบ "ไม่ใช่" → `e.Cancel` หน้าต่างอยู่ การส่งออกทำต่อ · ตอบ "ใช่" → flow เดิมของ T32/T11 (`PrepareAndCloseAsync` ยกเลิกส่งออก ลบคลิปที่เขียนค้าง แล้ว Tag flush แล้วค่อย `Close()` นอก `OnClosing`) · hook สำหรับเทสต์: `ConfirmCloseWhileExporting` (ส่งออกอย่างเดียว) และ `ConfirmCloseWhileCvRunning` เดิม; ถ้าทั้งสองงานรันพร้อมกัน ถามครั้งเดียวผ่าน `ConfirmCloseWhileCvRunning` ถ้าตั้งไว้ ไม่งั้นผ่าน `ConfirmCloseWhileExporting`
+- **`Team.KitPrimary` เป็น `Known<Rgb>`:** UNKNOWN (`NotTagged`) = ผู้ใช้ไม่ได้เลือกสีเอง
+  - **เก็บอย่างไร:** migration 0004 สร้างตาราง `teams` ใหม่ให้ `kit_primary` เป็น NULL ได้ คู่กับคอลัมน์ `kit_primary_unk` (ต้องมีอย่างใดอย่างหนึ่งพอดี เหมือน `kit_secondary` / `gk_kit`) ใช้ `pragma defer_foreign_keys` + ตารางพัก `teams_old` เพื่อไม่ให้ foreign key ของตารางอื่นที่ชี้ `teams` พัง (runner รัน `foreign_key_check` ต่อท้ายทุก step อยู่แล้ว) ทุกทีมเดิมคงเป็น Known ค่าเดิมเป๊ะ ไฟล์ v3 เปิดแล้วอัปเกรดอัตโนมัติ + เขียน `.bak-3` ก่อน
+  - **Match Setup:** ทีมใหม่เริ่มที่ UNKNOWN (`TeamEditorViewModel.KitPrimary` เป็น `Rgb?` เหมือนสีรอง) ช่องสีแสดงลายตารางเทา + ข้อความ "ยังไม่ได้เลือกสี / Colour not picked" มีปุ่ม "ล้างค่า" (`PrimaryClear`) เพื่อกลับเป็น UNKNOWN เปิดตัวเลือกสีไม่ถือว่าเลือก (ต้องเปลี่ยนค่าหรือใช้ดูดสี) ตัวเลือกสีรอง/ผู้รักษาประตูไม่หยิบสีหลักมาเป็นค่าตั้งต้นถ้าสีหลักยังไม่ได้เลือก คลังทีม (`teams.json`): ไฟล์เก่าอ่านได้ (สีหลักเป็น Known) รายการที่ไม่มีสีบันทึกเป็น `null`
+  - **ทีม placeholder ที่ Tag สร้าง:** สีหลักเป็น UNKNOWN (เลิกใช้ส้ม/ฟ้าที่แต่งขึ้น) · **โปรเจกต์เก่า:** placeholder ที่เคยถูกใส่ส้ม `#FF9E4A` / ฟ้า `#5CB8FF` (ค่าที่ build ก่อนหน้าแต่งไว้) จะถูกแสดงเป็น "ยังไม่ได้เลือกสี" ตอนเปิด Match Setup (เฉพาะแมตช์ placeholder เท่านั้น สีบนแมตช์จริงไม่แตะ) ไม่ได้แก้ข้อมูลใน migration
+  - **CV:** `MatchCvMapping.ToCvTeamKit` คืน `null` เมื่อสีหลักเป็น UNKNOWN; `ReviewTracksConfigFactory` ส่ง `team.references` **เฉพาะเมื่อทั้งสองทีมมีสีหลัก Known** ไม่งั้นส่ง `team.enabled=true` และ `references=null` (cv-io-v1 §2: ให้ CV จัดกลุ่มสีเอง) โดยไม่ส่งแม้สีของทีมที่เลือกไว้ข้างเดียว และ **`TeamMapping` (a/b → TeamId) เป็น UNKNOWN** เพราะ a/b เป็นคลัสเตอร์ของ CV เอง ผูกกับเหย้า/เยือนไม่ได้ · หน้า Review Tracks แสดง "ยังไม่ได้เลือกสีเสื้อของทีม: CV จะแยกทีมจากสีเสื้อเอง" (TH+EN) ที่ช่องสรุปเดิม (`Review.TeamMappingSummary`)
+  - **วาด:** ที่เดียวที่วาดด้วยสีหลักของทีมคือแถวทีมในไทม์ไลน์ (โหมดจัดกลุ่มตามทีม) UNKNOWN → ใช้ token ธีม `Team.A` / `Team.B` (ถ้าไม่มีแอป/ไม่ใช่เธรด UI ใช้เทาเดียวกับแถว "ไม่ระบุทีม") ส่วนมินิสนามกับกรอบแทร็กใช้ token ธีมอยู่แล้ว
+
+### แก้ตามรีวิว R1 (10 ธ.ค. 2026)
+- ตัวเลือกสีที่ยังไม่ได้เลือกเริ่มที่เทา `#808080` (เดิมส้ม `#FF9E4A`) ทั้ง `MatchSetupViewModel.PickerStartColor` และค่าเริ่มของ `ColorPickerControl` · เปิดตัวเลือกสียังไม่ถือว่าเลือก (ทดสอบใน `Picking_a_main_colour_...` ว่า `PickerColor` เป็นเทา ข้อนี้เพิ่มเทสต์หลังแก้โค้ด ไม่ได้รันแดงก่อน)
+- แถวทีมในไทม์ไลน์ที่สีหลัก UNKNOWN ใช้เทาเดียวกับแถว "ไม่ระบุทีม" (140,140,140) ไม่ใช้ token `Team.A/Team.B` อีก (`TimelineViewModel.TeamRowBrush`) · red-first: เทสต์ใหม่ล้มก่อนแก้ (ได้ `#FFFF9E4A` ไม่ใช่เทา) แล้วผ่าน
+- เทสต์ migration 0004 ตรวจเพิ่ม: `players`, `attacking_directions`, `tracks.team_id`, `cv_runs.team_a/team_b` (+ `matches`, `events`) ยังชี้ตาราง `teams` และแถวยังอยู่หลังอัปเกรด
+- ทดสอบหลังแก้ (Debug, ไม่มีคำเตือน): `Sptb.Storage.Tests` 170/170, `Sptb.Desktop.Tests` 389/389 (รวมเทสต์ไวต่อโหลดที่ล้มในรอบ verify ก่อนหน้า ผ่านหมดรอบนี้) · ไม่ได้รัน verify.ps1 ทั้งชุดซ้ำตามคำสั่ง (เครื่องใช้ร่วมกัน)
+- `domain-v1.md` §9 เพิ่มเหตุผลว่าทำไมเป็นรุ่นย่อย v1.4 และแก้คำอธิบายสีสำรองเป็นเทากลาง
+
+### ไฟล์ที่เปลี่ยน
+- สัญญา/Domain/Storage: `docs/contracts/domain-v1.md`, `src/Sptb.Domain/Entities.cs` (record `Team`), ใหม่ `src/Sptb.Storage/Schema/Migrations/0004_team_kit_primary_unknown.sql`, `src/Sptb.Storage/ProjectStore.Entities.cs`
+- Desktop: `MainWindow.xaml.cs`, `Match/{ActiveMatchResolver,MatchCvMapping,MatchSetupViewModel,SavedTeamsStore,TeamEditorViewModel}.cs`, `Pages/{ReviewTracksViewModel.cs,TeamEditorView.xaml}`, `Review/ReviewTracksConfigFactory.cs`, `Timeline/TimelineViewModel.cs`, `Resources/{Strings.cs,Strings.resx,Strings.th.resx}`
+- เทสต์ใหม่: `tests/Sptb.Storage.Tests/KitPrimaryUnknownTests.cs` (4), `tests/Sptb.Desktop.Tests/KitUnknownTests.cs` (10), `tests/Sptb.Desktop.Tests/ExportCloseConfirmTests.cs` (5), เพิ่มใน `ReviewTracksConfigAndCacheTests.cs` (4) และ `ReviewTracksViewModelTests.cs` (1) · แก้เทสต์เดิมให้ตรงชนิดใหม่ (`Known.Of(...)` ที่ `KitPrimary`) และ `MigrationAndOpenTests.cs`/`ProjectStoreTests.cs` (เลข schema: ขั้นทดสอบ 4→5, `.bak-4`, v3→v4 ใช้ migration จริง)
+- ไม่ได้แตะ `cv/**`, `src/Sptb.CvHost/**`, `docs/plan/MASTER.md`, `docs/decisions.md`, เกณฑ์แคปซูล, `C:\dev\SportScout`
+
+### ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| Red-first (Storage): `KitPrimaryUnknownTests` บนโค้ดที่ยังไม่มี migration/การเก็บ UNKNOWN | Win 11 | FAIL 3/4 ก่อนทำ (อ่าน/เขียน UNKNOWN โยน `InvalidOperationException`, migration ไม่ขึ้น v4) แล้ว PASS 4/4 หลังทำ |
+| Red-first (Desktop): `KitUnknownTests` + `ExportCloseConfirmTests` + `ReviewTracksConfigAndCacheTests` บนโค้ดที่มีแต่รูปแบบ API (stub) | Win 11 | FAIL 12/22 ก่อนทำ (ปิดตอนส่งออกไม่ถาม `asked=0`, ทีมใหม่ยังส้ม/ฟ้า, config ยังส่ง references) แล้ว PASS ทั้งหมดหลังทำ |
+| เทสต์สรุป Review (`The_team_summary_says_...`) | Win 11 | เขียนหลังทำโค้ด ไม่ได้รันแดงก่อน (PASS 1/1) |
+| `dotnet test tests/Sptb.Storage.Tests` | Win 11 | PASS 170/170 |
+| `powershell -NoProfile -File scripts/verify.ps1` | Win 11 | FAIL (ไม่ผ่านทั้งชุด 2 รอบ ดูหมายเหตุ): รอบ 1 (log `sptb-verify-20261209-223903.log`) Desktop ล้ม 2 ข้อ = `GamepadLatencyTests` (ไวต่อโหลด รันเดี่ยวผ่าน) และ `AutomationIdPolicyTests` (ผมลืมขึ้นทะเบียน `PrimaryClearId` → แก้แล้วผ่าน); รอบ 2 (log `sptb-verify-20261209-225708.log`) Desktop ล้ม 2 ข้อ = `TimelineRenderPerfTests` (p95 58 ms ไวต่อโหลด) และ `FrameMailboxTests.Posting_from_many_threads...` (ล้มเพราะ Add-Content ของ verify.ps1 เขียน log ชนกับกระบวนการที่ผมเปิดอ่าน log พร้อมกัน) ทั้งสองข้อนี้ **รันเดี่ยวหลังจากนั้นผ่านทั้งคู่ (7/7)** · รอบ 2: Input 289, Foundation 3, CvHost 70 (skip 5), Storage 170, Media 101 (skip 2) ผ่านหมด, Desktop 387/389; ยังไม่มีรอบ verify ที่ขึ้น VERIFY PASSED ครบ ต้องให้ Claude รัน verify ซ้ำบนเครื่องที่ว่าง |
+| Live UIA บนโปรแกรมจริง | - | NOT RUN: ไม่ได้เปิดโปรแกรมจริงใน session นี้ จึงไม่อ้างผ่านจากภาพ; ตรวจ `MatchSetupView` และ `MainWindow` จริงนอกจอใน xUnit (ปิดตอนส่งออกด้วย `MainWindow` จริง) |
+
+### เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 verify.ps1 ผ่าน ไม่มีคำเตือน | ยังไม่ครบ (NOT PASSED ทั้งชุด) | ดูตารางทดสอบ |
+| 2 ส่งออก → ปิด → "ไม่ใช่" หน้าต่างอยู่ ส่งออกครบ; "ใช่" → ยกเลิก ไม่มีไฟล์ค้าง หน้าต่างปิด Tag flush | ทำแล้ว | `ExportCloseConfirmTests.Answering_no_keeps_the_window_open_and_the_export_runs_on_until_every_clip_is_written` (ถาม 1 ครั้ง, หน้าต่างยังเปิด, ปล่อยแล้วได้ 2 ไฟล์ `001_SHOT_*.mp4`/`002_SHOT_*.mp4` ไม่มี `.partial`) และ `Answering_yes_cancels_the_export_leaves_no_partial_file_closes_the_window_and_tag_still_saves_first` (โฟลเดอร์ส่งออกว่าง, หน้าต่างปิด, เปิดโปรเจกต์ใหม่แล้วมี 3 เหตุการณ์ และเหตุการณ์ที่ตัวเลือกผลค้างอยู่มีผล `goal`); `When_a_cv_run_and_an_export_are_both_active_one_question_is_asked_not_two` |
+| 3 migration: โปรเจกต์ก่อนหน้าเปิดได้ สีเดิม Known ตรงเดิม; ทีมใหม่ UNKNOWN เปิดใหม่ยังเป็น UNKNOWN | ทำแล้ว | `KitPrimaryUnknownTests.A_project_from_the_previous_build_opens_keeps_every_main_kit_colour_and_every_row_that_points_at_a_team` (ไฟล์ v3 สร้างโดยแปลงตาราง `teams` ย้อนเป็นรูป v3 ในไฟล์จริงที่มีแมตช์+เหตุการณ์; เปิดแล้ว v4, `.bak-3` (v3 ไม่มี `kit_primary_unk`), `foreign_key_check` ว่าง, integrity ok, สีเดิม Known, เหตุการณ์/แมตช์ยังชี้ทีม) และ `A_team_with_an_unknown_main_kit_colour_is_saved_and_read_back_as_unknown_after_reopening`, `A_team_can_change_between_...`, `The_schema_refuses_a_team_row_that_is_both_known_and_unknown_or_neither` |
+| 4 ไม่เลือกสี → config ไม่มี `team.references`; เลือกครบ → references ตรง | ทำแล้ว | `ReviewTracksConfigAndCacheTests`: `Teams_whose_main_colours_were_not_picked_...` (references = null, enabled = true, mapping UNKNOWN), `One_team_with_a_picked_colour_and_one_without_...` (ไม่ส่งแม้สีข้างเดียว), `Both_teams_with_picked_colours_...` (a/b ตรงสีที่เลือก + goalkeeper), `The_cv_kit_mapping_...` ; ข้อความหน้า Review: `The_team_summary_says_the_cv_groups_the_teams_itself_...` |
+| 5 placeholder จาก Tag สีหลัก UNKNOWN และหน้าต่าง ๆ วาดได้ไม่ล่ม | ทำแล้ว | `KitUnknownTests.The_placeholder_teams_made_by_tag_have_unknown_main_colours_and_match_setup_shows_them_unknown` (Tag, Timeline แบบจัดกลุ่มทีม, Review config), `A_placeholder_made_by_the_previous_build_has_its_invented_orange_and_blue_shown_as_unknown_in_match_setup`, `The_timeline_draws_a_team_row_of_an_unknown_kit_with_a_theme_colour_...`, `The_match_setup_page_draws_with_unknown_main_colours_in_both_themes_and_languages` |
+| 6 TH+EN และ AutomationId ครบ ไม่มี dependency ใหม่ | ทำแล้ว | resx 7 คีย์ทั้งสองภาษา (`Match_Team_KitNotPicked`, `Review_Teams_CvOwn`, `Present_CloseConfirm_{Title,Body}`, `Close_ConfirmBoth_{Title,Body}`), ปุ่มใหม่ `Match.Home/Away.PrimaryClear`; ไม่มี package ใหม่ ไม่แก้ `docs/licenses.md` |
+| 7 UIA บนโปรแกรมจริง | NOT RUN | ดูตารางทดสอบ |
+
+### Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี
+
+### คำถามถึง Claude/บลู
+- `team.enabled`: เมื่อไม่ส่ง references ผมตั้ง `enabled=true, references=null` (ให้ CV แยกทีมเอง ตรงกับ F-33 และข้อความหน้า Review) ไม่ใช่ค่าเริ่มต้น `enabled=false` ของสัญญา cv-io ซึ่งจะปิดการแยกทีมเลย ถ้าบลู/Claude ตั้งใจให้ปิด ต้องแก้ที่ `ReviewTracksConfigFactory.Build` บรรทัดเดียวและข้อความหน้า Review
+- ผลข้างเคียง: เมื่อ CV แยกทีมเอง a/b ไม่ผูกกับเหย้า/เยือน ผลนำเข้าจึงได้ `Track.TeamId` เป็น UNKNOWN จนกว่าคนจะกำหนดทีม (ต้องการให้ T29/หน้า Review มีปุ่ม "a = เหย้า" ไหม?)
+- placeholder เก่า: ผมไม่แก้ข้อมูลใน migration (เลือกซ่อนตอนเปิด Match Setup เท่านั้น) ถ้าต้องการล้างสีส้ม/ฟ้าในไฟล์จริงต้องเพิ่ม migration อีกขั้น
+
+### งานถัดไปที่ทำได้
+1. รีวิว R1 (สัญญา domain-v1.4 + migration 0004) แล้ว merge เมื่อบลูสั่ง
+2. UIA บนโปรแกรมจริง: เปิด Match Setup ดูลายตาราง/ข้อความ, ส่งออกคลิปแล้วกดปิดหน้าต่าง
+
+
 ## Handoff — 2026-12-09 — T09 (แท็กด้วยจอย Xbox/XInput) — Sonnet 5.5
 
 - **Worktree / Branch:** `C:\SPTRACKBALL_WT\t09` / `task/t09-xinput` (แตกจาก `main` @ `cdced8a`)

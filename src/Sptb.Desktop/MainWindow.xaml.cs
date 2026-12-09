@@ -48,6 +48,12 @@ public partial class MainWindow : Window
     /// <summary>Optional confirmation callback used when closing while CV is running (for tests; defaults to a Yes/No dialog).</summary>
     public Func<bool>? ConfirmCloseWhileCvRunning { get; set; }
 
+    /// <summary>
+    /// Optional confirmation callback used when closing while clips are being exported (for tests; defaults to a Yes/No dialog, "No" selected). When a CV run is active at the same time ONE question covers both:
+    /// it goes to <see cref="ConfirmCloseWhileCvRunning"/> when that is set, else to this callback, else to the dialog (F-32).
+    /// </summary>
+    public Func<bool>? ConfirmCloseWhileExporting { get; set; }
+
     /// <summary>Optional callback that receives the message when the last tagged events could not be saved on close (for tests; defaults to a message box). The window closes either way.</summary>
     public Action<string>? ReportShutdownSaveFailure { get; set; }
 
@@ -72,14 +78,15 @@ public partial class MainWindow : Window
             return;
         }
 
+        // One question for everything that closing would stop (a CV run, a clip export, or both). "No" keeps the window and lets the work go on.
         var stopCv = shell.IsCvRunActive;
-        if (stopCv && !(ConfirmCloseWhileCvRunning?.Invoke() ?? PromptCloseWhileCvRunning()))
+        var stopExport = shell.IsExportRunning;
+        if ((stopCv || stopExport) && !AskBeforeClosing(stopCv, stopExport))
         {
             e.Cancel = true;
             return;
         }
 
-        var stopExport = shell.IsExportRunning;
         if (!stopCv && !stopExport && !shell.HasPendingTagWork)
         {
             return;
@@ -92,15 +99,28 @@ public partial class MainWindow : Window
         _ = PrepareAndCloseAsync(shell, stopCv, stopExport);
     }
 
-    private bool PromptCloseWhileCvRunning()
+    /// <summary>
+    /// Asks, once, whether the window may close while work is running (T33, F-32): <paramref name="stopCv"/> = a CV run would be cancelled, <paramref name="stopExport"/> = a clip export would be cancelled
+    /// and its unfinished clip deleted. Returns true when closing may go on. The answer to a dialog defaults to "No".
+    /// </summary>
+    /// <param name="stopCv">A CV run is active.</param>
+    /// <param name="stopExport">A clip export is running.</param>
+    /// <returns>True for "yes, close".</returns>
+    public bool AskBeforeClosing(bool stopCv, bool stopExport)
     {
-        var result = MessageBox.Show(
-            this,
-            Loc.Instance[Strings.ReviewCloseConfirmBody],
-            Loc.Instance[Strings.ReviewCloseConfirmTitle],
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning,
-            MessageBoxResult.No);
+        var hook = stopCv ? ConfirmCloseWhileCvRunning ?? (stopExport ? ConfirmCloseWhileExporting : null) : ConfirmCloseWhileExporting;
+        if (hook is not null)
+        {
+            return hook();
+        }
+
+        var (title, body) = (stopCv, stopExport) switch
+        {
+            (true, true) => (Strings.CloseConfirmBothTitle, Strings.CloseConfirmBothBody),
+            (true, false) => (Strings.ReviewCloseConfirmTitle, Strings.ReviewCloseConfirmBody),
+            _ => (Strings.PresentCloseConfirmTitle, Strings.PresentCloseConfirmBody),
+        };
+        var result = MessageBox.Show(this, Loc.Instance[body], Loc.Instance[title], MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         return result == MessageBoxResult.Yes;
     }
 

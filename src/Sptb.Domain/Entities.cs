@@ -115,8 +115,8 @@ public sealed record Team
     /// <summary>Short name.</summary>
     public required string ShortName { get; init; }
 
-    /// <summary>Main kit colour.</summary>
-    public required Rgb KitPrimary { get; init; }
+    /// <summary>Main kit colour; UNKNOWN (<see cref="UnknownReason.NotTagged"/>) when the user did not pick one (domain-v1.4, F-33).</summary>
+    public required Known<Rgb> KitPrimary { get; init; }
 
     /// <summary>Second kit colour.</summary>
     public required Known<Rgb> KitSecondary { get; init; }

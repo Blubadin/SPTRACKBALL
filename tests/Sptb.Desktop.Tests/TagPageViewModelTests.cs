@@ -163,8 +163,8 @@ public sealed class TagPageViewModelTests
                 var store = project.Store!;
                 var homeId = Guid.NewGuid();
                 var awayId = Guid.NewGuid();
-                store.SaveTeam(new Team { Id = homeId, Name = "Home FC", ShortName = "HOM", KitPrimary = new Rgb(255, 0, 0), KitSecondary = Known.Unknown<Rgb>(UnknownReason.NotTagged), GoalkeeperKit = Known.Unknown<Rgb>(UnknownReason.NotTagged), IsSavedForReuse = false }, "test");
-                store.SaveTeam(new Team { Id = awayId, Name = "Away SC", ShortName = "AWY", KitPrimary = new Rgb(0, 0, 255), KitSecondary = Known.Unknown<Rgb>(UnknownReason.NotTagged), GoalkeeperKit = Known.Unknown<Rgb>(UnknownReason.NotTagged), IsSavedForReuse = false }, "test");
+                store.SaveTeam(new Team { Id = homeId, Name = "Home FC", ShortName = "HOM", KitPrimary = Known.Of(new Rgb(255, 0, 0)), KitSecondary = Known.Unknown<Rgb>(UnknownReason.NotTagged), GoalkeeperKit = Known.Unknown<Rgb>(UnknownReason.NotTagged), IsSavedForReuse = false }, "test");
+                store.SaveTeam(new Team { Id = awayId, Name = "Away SC", ShortName = "AWY", KitPrimary = Known.Of(new Rgb(0, 0, 255)), KitSecondary = Known.Unknown<Rgb>(UnknownReason.NotTagged), GoalkeeperKit = Known.Unknown<Rgb>(UnknownReason.NotTagged), IsSavedForReuse = false }, "test");
                 store.SavePlayer(new Player { Id = Guid.NewGuid(), TeamId = homeId, DisplayName = "Somchai", ShirtNumber = Known.Of(9), Position = Known.Of("FW") }, "test");
                 store.SavePlayer(new Player { Id = Guid.NewGuid(), TeamId = homeId, DisplayName = "Anan", ShirtNumber = Known.Of(10), Position = Known.Of("MF") }, "test");
                 store.SavePlayer(new Player { Id = Guid.NewGuid(), TeamId = awayId, DisplayName = "Boon", ShirtNumber = Known.Of(7), Position = Known.Of("FW") }, "test");

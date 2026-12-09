@@ -227,8 +227,8 @@ internal sealed class PresentRig : IDisposable
         MatchId = Guid.NewGuid();
         TemplateId = Guid.NewGuid();
         var unknownRgb = Known.Unknown<Rgb>(UnknownReason.NotTagged);
-        store.SaveTeam(new Team { Id = HomeId, Name = "Home FC", ShortName = "HOM", KitPrimary = new Rgb(255, 0, 0), KitSecondary = unknownRgb, GoalkeeperKit = unknownRgb, IsSavedForReuse = false }, "test");
-        store.SaveTeam(new Team { Id = AwayId, Name = "Away SC", ShortName = "AWY", KitPrimary = new Rgb(0, 0, 255), KitSecondary = unknownRgb, GoalkeeperKit = unknownRgb, IsSavedForReuse = false }, "test");
+        store.SaveTeam(new Team { Id = HomeId, Name = "Home FC", ShortName = "HOM", KitPrimary = Known.Of(new Rgb(255, 0, 0)), KitSecondary = unknownRgb, GoalkeeperKit = unknownRgb, IsSavedForReuse = false }, "test");
+        store.SaveTeam(new Team { Id = AwayId, Name = "Away SC", ShortName = "AWY", KitPrimary = Known.Of(new Rgb(0, 0, 255)), KitSecondary = unknownRgb, GoalkeeperKit = unknownRgb, IsSavedForReuse = false }, "test");
         store.SaveMatch(new DomainMatch
         {
             Id = MatchId,

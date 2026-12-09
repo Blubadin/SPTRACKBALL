@@ -703,7 +703,8 @@ public sealed class ReviewTracksViewModelTests : IDisposable
         await player.SeekAsync(55, CancellationToken.None);
         await Sta.DrainAsync();
         Assert.Equal(55, video.PresentedFrame);
-        await WaitUntilAsync(() => source.HeldReads >= 2, "the read of frame C to start");
+        await WaitUntilAsync(() => vm.OverlayStatusText == Loc.Instance.Format(Strings.ReviewOverlayStatusLoading, "55"), "frame C to wait for its boxes");
+        Assert.Equal(1, source.HeldReads); // B and C are in the same window: C joins the read that is already running instead of starting a second one
         Assert.Empty(video.Overlays);
         source.Release();
 
@@ -805,6 +806,118 @@ public sealed class ReviewTracksViewModelTests : IDisposable
         await shutdown;
         vm.Dispose();
         vm.Dispose(); // twice is fine
+    });
+
+    [Fact]
+    public Task Closing_waits_for_a_read_ahead_that_is_still_inside_Storage_even_when_later_frames_asked_for_it_again_and_still_ends_within_the_cap() => Sta.RunAsync(async () =>
+    {
+        var (project, video, player, bound, _) = await SetupOpenProjectWithVideoAsync(frames: 600);
+        var info = await player.OpenAsync(bound.PathText, null, CancellationToken.None);
+        await video.OnOpenedAsync(info);
+        await Sta.DrainAsync();
+
+        using var vm = new ReviewTracksViewModel(video, project);
+        var source = TwoWindowSource(Guid.NewGuid(), bound.VideoId);
+        vm.OverlaySourceOverride = source;
+        vm.SetActive(false);
+        vm.SetActive(true);
+        await WaitUntilAsync(() => vm.OverlayCache.StoreReadCount == 1, "window 0");
+        await player.SeekAsync(200, CancellationToken.None);
+        await Sta.DrainAsync();
+        await WaitUntilAsync(() => video.PresentedFrame == 200 && video.Overlays.Count == 1, "the box of frame 200");
+
+        source.Hold(); // the read-ahead of window 1 starts and waits inside Storage
+        player.Play();
+        long startedAt;
+        try
+        {
+            await WaitUntilAsync(() => source.HeldReads >= 1, "the read-ahead to start");
+            startedAt = video.PresentedFrame;
+            // The playhead moves on: every presented frame near the window end asks for the same read-ahead again (it is still running, so nothing new starts).
+            await WaitUntilAsync(() => video.PresentedFrame >= startedAt + 3, "a few more frames");
+        }
+        finally
+        {
+            player.Pause();
+        }
+
+        Assert.Equal(1, source.HeldReads);
+        var shutdown = vm.StopForShutdownAsync();
+        await Task.Delay(500);
+        Assert.False(shutdown.IsCompleted, "StopForShutdownAsync must wait for the read that is still inside Storage");
+
+        // The wait has a cap: with the read still held it ends (about 2 s), without throwing.
+        Assert.True(await Task.WhenAny(shutdown, Task.Delay(6000)) == shutdown, "StopForShutdownAsync must end within its cap");
+        await shutdown;
+        source.Release();
+    });
+
+    [Fact]
+    public Task A_read_that_cannot_finish_because_the_cache_keeps_being_invalidated_ends_as_failed_not_as_loading_forever() => Sta.RunAsync(async () =>
+    {
+        var (project, video, player, bound, _) = await SetupOpenProjectWithVideoAsync();
+        var info = await player.OpenAsync(bound.PathText, null, CancellationToken.None);
+        await video.OnOpenedAsync(info);
+        await Sta.DrainAsync();
+
+        using var vm = new ReviewTracksViewModel(video, project);
+        var trackId = Guid.NewGuid();
+        var source = new GatedOverlaySource
+        {
+            Tracks = [MakeTrack(trackId, bound.VideoId, Guid.NewGuid(), 1, Known.Unknown<Guid>(UnknownReason.NotApplicable))],
+        };
+        source.PointsByTrack[trackId] = [MakePoint(trackId, 0, 100)];
+        vm.OverlaySourceOverride = source;
+        vm.OverlayCache.StorageCallObserver = _ => vm.OverlayCache.Invalidate(); // a CV import "finishes" during every read: three lost races in a row
+
+        vm.SetActive(false);
+        vm.SetActive(true);
+
+        var failed = Loc.Instance.Format(Strings.ReviewOverlayStatusFailed, "0");
+        await WaitUntilAsync(() => vm.OverlayStatusText == failed, "the Failed status");
+        Assert.Empty(video.Overlays);
+        Assert.NotEqual(Loc.Instance.Format(Strings.ReviewOverlayStatusLoading, "0"), vm.OverlayStatusText);
+
+        // Hiding and showing the boxes again starts clean: the failed state is gone and the frame's box is drawn.
+        vm.IsOverlayVisible = false;
+        Assert.Equal(Loc.Instance[Strings.ReviewOverlayStatusHidden], vm.OverlayStatusText);
+        vm.OverlayCache.StorageCallObserver = null;
+        vm.IsOverlayVisible = true;
+        await WaitUntilAsync(() => video.Overlays.Count == 1, "the box of frame 0");
+        Assert.Equal(Loc.Instance.Format(Strings.ReviewOverlayStatusCount, "0", "1"), vm.OverlayStatusText);
+    });
+
+    [Fact]
+    public Task Hiding_the_boxes_while_a_frame_is_loading_stops_that_read_from_drawing_and_resets_the_loading_state() => Sta.RunAsync(async () =>
+    {
+        var (project, video, player, bound, _) = await SetupOpenProjectWithVideoAsync();
+        var info = await player.OpenAsync(bound.PathText, null, CancellationToken.None);
+        await video.OnOpenedAsync(info);
+        await Sta.DrainAsync();
+
+        using var vm = new ReviewTracksViewModel(video, project);
+        var trackId = Guid.NewGuid();
+        var source = new GatedOverlaySource
+        {
+            Tracks = [MakeTrack(trackId, bound.VideoId, Guid.NewGuid(), 1, Known.Unknown<Guid>(UnknownReason.NotApplicable))],
+        };
+        source.PointsByTrack[trackId] = [MakePoint(trackId, 0, 100)];
+        vm.OverlaySourceOverride = source;
+        source.Hold();
+        vm.SetActive(false);
+        vm.SetActive(true);
+        await WaitUntilAsync(() => source.HeldReads >= 1, "the read of frame 0 to start");
+        Assert.Equal(Loc.Instance.Format(Strings.ReviewOverlayStatusLoading, "0"), vm.OverlayStatusText);
+
+        vm.IsOverlayVisible = false;
+        source.Release();
+        await Task.Delay(300);
+        Assert.Empty(video.Overlays); // the read finished while hidden: nothing is drawn
+
+        // Shown again: not "loading" any more, the frame is read (from the cache or again) and drawn.
+        vm.IsOverlayVisible = true;
+        await WaitUntilAsync(() => video.Overlays.Count == 1, "the box of frame 0");
+        Assert.Equal(Loc.Instance.Format(Strings.ReviewOverlayStatusCount, "0", "1"), vm.OverlayStatusText);
     });
 
     private sealed class GatedOverlaySource : ITrackOverlaySource

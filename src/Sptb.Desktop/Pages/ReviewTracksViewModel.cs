@@ -310,6 +310,11 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
             {
                 if (!value)
                 {
+                    // Hidden: the reads that are still running are not needed, and nothing they bring back is drawn.
+                    Interlocked.Increment(ref _overlayRequestSerial);
+                    CancelOverlayReads();
+                    _isLoadingOverlays = false;
+                    _overlayReadFailed = false;
                     _video.ClearTrackOverlays();
                     _currentOverlayCount = 0;
                     OnPropertyChanged(nameof(OverlayStatusText));
@@ -1086,9 +1091,9 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
         {
             boxes = await _overlayCache.GetOverlaysAsync(source, videoId, frame, readCts.Token).ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (readCts.IsCancellationRequested || serial != Interlocked.Read(ref _overlayRequestSerial))
         {
-            return; // superseded, or the page was left: whoever did that owns the state now
+            return; // superseded, or the page was left or the boxes were hidden: whoever did that owns the state now
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
@@ -1174,7 +1179,12 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
             }
         }
 
-        _prefetchTask = _overlayCache.PrefetchNextWindowAsync(source, videoId, frame, frameCount, cts.Token);
+        // Keep the handle of a read that is still running: a call that starts nothing returns an already finished task, which must not hide the running one from the shutdown wait.
+        var next = _overlayCache.PrefetchNextWindowAsync(source, videoId, frame, frameCount, cts.Token);
+        if (!next.IsCompleted || _prefetchTask.IsCompleted)
+        {
+            _prefetchTask = next;
+        }
     }
 
     private async Task RefreshMatchContextSummaryAsync()

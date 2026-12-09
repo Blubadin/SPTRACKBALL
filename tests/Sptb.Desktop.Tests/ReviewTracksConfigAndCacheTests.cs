@@ -516,4 +516,52 @@ public sealed class ReviewTracksConfigAndCacheTests : IDisposable
         cache.Invalidate();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cache.GetOverlaysAsync(source, videoId, 45));
     }
+
+    [Fact]
+    public async Task Callers_that_need_the_same_cold_window_share_one_read_and_a_second_read_ahead_call_returns_the_read_that_is_running()
+    {
+        var (source, videoId) = OneTrackSource();
+        var cache = new TrackOverlayCache(windowSize: 20, maxCachedWindows: 4);
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        cache.StorageCallObserver = _ =>
+        {
+            entered.Set();
+            release.Wait(TimeSpan.FromSeconds(10));
+        };
+
+        var first = cache.PrefetchNextWindowAsync(source, videoId, 17, 100, CancellationToken.None); // window 1 starts
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
+        var second = cache.PrefetchNextWindowAsync(source, videoId, 18, 100, CancellationToken.None);
+        var readers = Enumerable.Range(0, 3).Select(i => cache.GetOverlaysAsync(source, videoId, 21 + i)).ToList(); // the user arrives at window 1 before it is ready
+        await Task.Delay(200);
+        Assert.False(first.IsCompleted);
+        Assert.False(second.IsCompleted, "the second call must be the read that is running, not an already finished task");
+        Assert.All(readers, r => Assert.False(r.IsCompleted));
+
+        release.Set();
+        await Task.WhenAll([first, second, .. readers]);
+        Assert.Equal(1, cache.StoreReadCount); // one read for the window, however many asked
+        Assert.All(readers, r => Assert.Single(r.Result));
+    }
+
+    [Fact]
+    public async Task A_read_ahead_that_finishes_for_another_video_does_not_throw_away_the_windows_on_screen()
+    {
+        var (source, videoId) = OneTrackSource();
+        var otherVideo = VideoId.Parse(new string('e', 64));
+        var cache = new TrackOverlayCache(windowSize: 20, maxCachedWindows: 4);
+
+        _ = await cache.GetOverlaysAsync(source, videoId, 5);
+        Assert.True(cache.TryGetCached(videoId, 5, out _));
+
+        await cache.PrefetchNextWindowAsync(source, otherVideo, 17, 100, CancellationToken.None);
+
+        Assert.True(cache.TryGetCached(videoId, 5, out _)); // the video on screen keeps its window
+        Assert.False(cache.TryGetCached(otherVideo, 25, out _));
+
+        _ = await cache.GetOverlaysAsync(source, otherVideo, 25); // asking for the other video on purpose does replace them
+        Assert.True(cache.TryGetCached(otherVideo, 25, out _));
+        Assert.False(cache.TryGetCached(videoId, 5, out _));
+    }
 }

@@ -52,7 +52,7 @@ public sealed class TrackOverlayCache
     private Dictionary<Guid, TrackLook>? _looks;
     private VideoId? _looksVideoId;
     private long _looksRevision = -1;
-    private (VideoId VideoId, long Revision, long Window)? _prefetchInFlight;
+    private readonly Dictionary<(VideoId VideoId, long Revision, long Window), Task<Dictionary<long, IReadOnlyList<OverlayBox>>?>> _inFlight = [];
     private long? _lastLoadedWindowIndex;
     private Action<string>? _storageObserver;
 
@@ -206,8 +206,17 @@ public sealed class TrackOverlayCache
                 targetRevision = _revision;
             }
 
-            var windowMap = await Task.Run(() => ReadWindowFromSource(source, videoId, windowIndex, targetRevision, cancellationToken), cancellationToken).ConfigureAwait(false);
-            if (TryStoreWindow(videoId, targetRevision, windowIndex, windowMap, markLoaded: true))
+            Dictionary<long, IReadOnlyList<OverlayBox>>? windowMap;
+            try
+            {
+                windowMap = await StartOrJoinRead(source, videoId, targetRevision, windowIndex, isPrefetch: false, cancellationToken).WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                continue; // the read we joined was cancelled by whoever started it (a read-ahead of a page that was left): read it ourselves
+            }
+
+            if (windowMap is not null)
             {
                 return windowMap.TryGetValue(frame, out var found) ? found : [];
             }
@@ -221,8 +230,9 @@ public sealed class TrackOverlayCache
 
     /// <summary>
     /// Reads the window after the one holding <paramref name="frame"/> in the background so that playback does not hit a cache miss at the window boundary. Does nothing when the frame is not
-    /// near the window end, the window is past the last frame, it is cached, or the same read is already running. Never throws: cancellation (the page was left, the program is closing) and read
-    /// errors end the returned task quietly, and the frames are then read on demand like any other miss.
+    /// near the window end, the window is past the last frame, or it is cached. When the same window is already being read, the returned task is that read (so a caller that waits for it, such
+    /// as the shutdown of the page, waits for the read that is really running). Never throws: cancellation (the page was left, the program is closing) and read errors end the returned task
+    /// quietly, and the frames are then read on demand like any other miss.
     /// </summary>
     internal Task PrefetchNextWindowAsync(ITrackOverlaySource source, VideoId videoId, long frame, long frameCount, CancellationToken cancellationToken)
     {
@@ -242,48 +252,85 @@ public sealed class TrackOverlayCache
         lock (_gate)
         {
             revision = _revision;
-            if ((_cachedVideoId == videoId && _cachedRevision == revision && _windows.ContainsKey(nextWindow))
-                || _prefetchInFlight == (videoId, revision, nextWindow))
+            if (_cachedVideoId == videoId && _cachedRevision == revision && _windows.ContainsKey(nextWindow))
             {
                 return Task.CompletedTask;
             }
-
-            _prefetchInFlight = (videoId, revision, nextWindow);
         }
 
-        return Task.Run(
-            () =>
-            {
-                try
-                {
-                    var windowMap = ReadWindowFromSource(source, videoId, nextWindow, revision, cancellationToken);
-                    cancellationToken.ThrowIfCancellationRequested();
-                    TryStoreWindow(videoId, revision, nextWindow, windowMap, markLoaded: false);
-                }
-                catch (OperationCanceledException)
-                {
-                    // the page was left or the program is closing
-                }
-                catch (Exception error) when (error is not OutOfMemoryException)
-                {
-                    Debug.WriteLine("TrackOverlayCache prefetch failed: " + error.Message);
-                }
-                finally
-                {
-                    lock (_gate)
-                    {
-                        if (_prefetchInFlight == (videoId, revision, nextWindow))
-                        {
-                            _prefetchInFlight = null;
-                        }
-                    }
-                }
-            },
-            CancellationToken.None);
+        return AwaitQuietly(StartOrJoinRead(source, videoId, revision, nextWindow, isPrefetch: true, cancellationToken));
     }
 
-    /// <summary>Stores a window read at <paramref name="revision"/>; false (nothing stored) when the cache was invalidated since.</summary>
-    private bool TryStoreWindow(VideoId videoId, long revision, long windowIndex, Dictionary<long, IReadOnlyList<OverlayBox>> windowMap, bool markLoaded)
+    private static async Task AwaitQuietly(Task read)
+    {
+        try
+        {
+            await read.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // the page was left or the program is closing
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            Debug.WriteLine("TrackOverlayCache prefetch failed: " + error.Message);
+        }
+    }
+
+    /// <summary>
+    /// Starts reading one window, or joins the read of the same (video, revision, window) that is already running, so a cold cache during playback never reads one window several times in
+    /// parallel. The read stores its window in the cache; the result is the window, or null when it was not stored (the cache was invalidated meanwhile, or a read-ahead would have replaced
+    /// the windows of the video on screen). A read that was started with a token that gets cancelled ends with <see cref="OperationCanceledException"/> for everyone who joined it.
+    /// </summary>
+    private Task<Dictionary<long, IReadOnlyList<OverlayBox>>?> StartOrJoinRead(
+        ITrackOverlaySource source,
+        VideoId videoId,
+        long revision,
+        long windowIndex,
+        bool isPrefetch,
+        CancellationToken cancellationToken)
+    {
+        var key = (videoId, revision, windowIndex);
+        lock (_gate)
+        {
+            if (_inFlight.TryGetValue(key, out var running))
+            {
+                return running;
+            }
+
+            // Created inside the lock: the read's own clean-up takes the same lock, so it cannot run before the task is registered.
+            var started = Task.Run(
+                () =>
+                {
+                    try
+                    {
+                        var windowMap = ReadWindowFromSource(source, videoId, windowIndex, revision, cancellationToken);
+                        if (isPrefetch)
+                        {
+                            cancellationToken.ThrowIfCancellationRequested(); // a read-ahead of a page that was left stores nothing
+                        }
+
+                        return TryStoreWindow(videoId, revision, windowIndex, windowMap, replaceOtherVideo: !isPrefetch) ? windowMap : null;
+                    }
+                    finally
+                    {
+                        lock (_gate)
+                        {
+                            _inFlight.Remove(key);
+                        }
+                    }
+                },
+                CancellationToken.None);
+            _inFlight[key] = started;
+            return started;
+        }
+    }
+
+    /// <summary>
+    /// Stores a window read at <paramref name="revision"/>; false (nothing stored) when the cache was invalidated since, or when the window belongs to another video than the cached one and
+    /// <paramref name="replaceOtherVideo"/> is false (a read-ahead must not throw away the windows of the video on screen).
+    /// </summary>
+    private bool TryStoreWindow(VideoId videoId, long revision, long windowIndex, Dictionary<long, IReadOnlyList<OverlayBox>> windowMap, bool replaceOtherVideo)
     {
         lock (_gate)
         {
@@ -294,6 +341,11 @@ public sealed class TrackOverlayCache
 
             if (_cachedVideoId != videoId || _cachedRevision != revision)
             {
+                if (!replaceOtherVideo && _cachedVideoId is not null && _cachedRevision == revision)
+                {
+                    return false;
+                }
+
                 _windows.Clear();
                 _lru.Clear();
                 _cachedVideoId = videoId;
@@ -316,11 +368,7 @@ public sealed class TrackOverlayCache
                 TouchLruLocked(windowIndex);
             }
 
-            if (markLoaded)
-            {
-                _lastLoadedWindowIndex = windowIndex;
-            }
-
+            _lastLoadedWindowIndex = windowIndex;
             return true;
         }
     }

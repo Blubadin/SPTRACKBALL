@@ -1,5 +1,14 @@
 # Handoffs — lane tag (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-10 — T18b-fix (เปลี่ยนภาษาจาก thread อื่นแล้วแตะปุ่ม/หน้าจอข้าม thread) — Sonnet 5.5
+
+- **Worktree / Branch:** `C:\SPTRACKBALL_WT\t18b-fix` / `task/t18b-fix-thread` (แตกจาก `main` @ `d3741c8`) · ไม่มี dependency ใหม่
+- **อาการ:** ใน Release สองเทสต์ (`..._either_language(Thai)` และ `Switching_the_language_on_another_thread...`) ล้มด้วย error ข้าม thread แล้วค้างภาษาไทยไว้ ทำให้เทสต์ข้อความอื่นล้มตาม · รันเดี่ยว ๆ และรันทั้งชุดบนแตกนี้ผ่าน (563/563) เพราะขึ้นกับว่า GC เก็บหน้าจอของเทสต์ก่อนหน้าไปหรือยัง (VM ถูกผูกกับ event static ของ `Loc` จึงยังฟังภาษาอยู่)
+- **สาเหตุจริง:** `LocalizedObject` เรียก `OnLanguageChanged` บน thread ที่เปลี่ยนภาษา → `VideoViewModel` ส่ง `PropertyChanged("")` → `ReviewTracksViewModel.OnVideoPropertyChanged` เรียก `RaiseCanExecuteChanged` ของคำสั่งที่ปุ่มบนหน้าผูกอยู่ (และ `VideoSurface.RedrawOverlays`) ซึ่งปุ่ม/ตัววาดไม่ยอมให้แตะจาก thread อื่น (WPF ย้าย `PropertyChanged` ไป UI thread ให้เอง แต่ย้าย `CanExecuteChanged` ไม่ให้)
+- **แก้ที่ต้นเหตุ (3 จุด):** (1) `LocalizedObject` จำ dispatcher ของ thread ที่สร้าง และส่ง `OnLanguageChanged` ไปรันบน dispatcher นั้นถ้าถูกเรียกจาก thread อื่น (2) `RelayCommand`/`AsyncRelayCommand.RaiseCanExecuteChanged` ส่งไปรันบน dispatcher ที่สร้างคำสั่ง (ถ้าสร้างบน thread ไม่มี dispatcher ก็รันที่ผู้เรียกเหมือนเดิม) (3) `VideoSurface` และ `MainWindow` ที่ฟัง `Loc.LanguageChanged` ตรง ๆ ส่งงานวาด/ตั้งภาษาไป dispatcher ของตัวเอง
+- **เทสต์:** `TrackEditPageTests.A_language_switch_from_another_thread_never_raises_CanExecuteChanged_off_the_dispatcher` (**แดงก่อนแก้ทุกครั้ง** ด้วย `InvalidOperationException` ที่ `AsyncRelayCommand.RaiseCanExecuteChanged` และหลังแก้ชั้นแรกแดงอีกที่ `VideoSurface.RedrawOverlays` จึงแก้ชั้นที่ 3) · `RelayCommandThreadTests` 2 เคส (ไม่ได้รันแดงก่อน: เขียนหลังแก้ NOT RUN red) · เทสต์ภาษาทั้งหมดคืนภาษาใน `finally` และ Theory เดิมย้ายการตั้งภาษาเข้าไปใน `try` เพื่อไม่ให้ค้างภาษาเมื่อมี subscriber โยน exception
+- **ผลรัน:** Desktop เต็มชุด Release รอบ 1 (ก่อนใส่ตัวแก้ ไม่ได้ล้ม) 563/563 · หลังแก้: รอบ 1 **566/566**, รอบ 2 (เครื่องโหลด 100% ใช้เวลา 14 นาที) 564/566 ล้ม 2 ตัวเป็นเทสต์เวลา: `AnalyzeViewModelTests.Three_thousand_events...50_ms` และ `GamepadLatencyTests...p95` · รันซ้ำสองตัวนี้เดี่ยว ๆ ขณะ CPU ยัง 100%: Gamepad ผ่าน, Analyze ยังล้ม (การ์ดขึ้นหลัง 1006 ms เทียบเกณฑ์ 500 ms) · **ไม่ได้พิสูจน์ว่า Analyze ล้มบน main ด้วยโหลดเท่ากัน** (NOT RUN) ต้องรันซ้ำตอนเครื่องว่าง · Debug `TrackEdit|RelayCommandThread|ReviewTracks` 61/61
+
 # Handoff — 2026-12-10 — T18b (แก้แทร็กด้วยมือ: รวม/แยก/ลบ/ตัวตน/กลุ่มสี CV, undo/redo แยก) — Sonnet 5.5
 
 - **Worktree / Branch:** `C:\SPTRACKBALL_WT\t18b` / `task/t18b-track-edit` (แตกจาก `main` @ `70ebd44`) · commit `ea51ecc` (Storage) + `f49f7c8` (Desktop) · ไม่มี dependency ใหม่ ไม่แก้ `docs/licenses.md` · **migration ใหม่ `0006_track_edit.sql`** (schema v6)

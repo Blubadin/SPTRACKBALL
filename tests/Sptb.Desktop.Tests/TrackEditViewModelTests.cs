@@ -247,9 +247,9 @@ public sealed class TrackEditViewModelTests : IDisposable
     public void No_refusal_of_the_store_shows_its_english_message_in_either_language(AppLanguage language)
     {
         var old = Loc.Instance.Language;
-        Loc.Instance.Language = language;
         try
         {
+            Loc.Instance.Language = language; // inside the try: a subscriber that throws must not leave the process in the other language
             string[] codes =
             [
                 StorageErrorCodes.TrackOverlap, StorageErrorCodes.TrackIdentityConflict, StorageErrorCodes.TrackDeleted, StorageErrorCodes.TrackSplitRange, StorageErrorCodes.TrackVideoMismatch,

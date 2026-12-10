@@ -2108,4 +2108,103 @@ public static class Strings
 
     /// <summary>Key of "some clicks are outside the field of view (about 160 degrees across) of the curved model".</summary>
     public const string CalibrateIssueOutsideFieldOfView = "Calibrate_Issue_OutsideFieldOfView";
+
+    /// <summary>Key of "Export data...".</summary>
+    public const string AnalyzeExportToggle = "Analyze_Export_Toggle";
+
+    /// <summary>Key of "Write the raw data of this match as CSV, Parquet and Sportscode files".</summary>
+    public const string AnalyzeExportToggleHelp = "Analyze_Export_Toggle_Help";
+
+    /// <summary>Key of "Export raw data".</summary>
+    public const string ExportTitle = "Export_Title";
+
+    /// <summary>Key of "Writes the tables of the active match, a data dictionary (Thai and ...".</summary>
+    public const string ExportIntro = "Export_Intro";
+
+    /// <summary>Key of "Folder to export into".</summary>
+    public const string ExportFolderLabel = "Export_Folder_Label";
+
+    /// <summary>Key of "Browse...".</summary>
+    public const string ExportBrowse = "Export_Browse";
+
+    /// <summary>Key of "Choose the folder to export into".</summary>
+    public const string ExportBrowseTitle = "Export_Browse_Title";
+
+    /// <summary>Key of "CSV tables".</summary>
+    public const string ExportCsv = "Export_Csv";
+
+    /// <summary>Key of "Parquet tables".</summary>
+    public const string ExportParquet = "Export_Parquet";
+
+    /// <summary>Key of "Sportscode XML".</summary>
+    public const string ExportSportscode = "Export_Sportscode";
+
+    /// <summary>Key of "Include deleted tracks (marked as deleted)".</summary>
+    public const string ExportDeletedTracks = "Export_DeletedTracks";
+
+    /// <summary>Key of "Export".</summary>
+    public const string ExportStart = "Export_Start";
+
+    /// <summary>Key of "Cancel".</summary>
+    public const string ExportCancel = "Export_Cancel";
+
+    /// <summary>Key of "Export progress".</summary>
+    public const string ExportBusyName = "Export_Busy_Name";
+
+    /// <summary>Key of "{0}: {1}%".</summary>
+    public const string ExportProgress = "Export_Progress";
+
+    /// <summary>Key of "Writing tables".</summary>
+    public const string ExportStageTables = "Export_Stage_Tables";
+
+    /// <summary>Key of "Writing the data dictionary".</summary>
+    public const string ExportStageDictionary = "Export_Stage_Dictionary";
+
+    /// <summary>Key of "Writing Sportscode XML".</summary>
+    public const string ExportStageSportscode = "Export_Stage_Sportscode";
+
+    /// <summary>Key of "Writing the manifest".</summary>
+    public const string ExportStageManifest = "Export_Stage_Manifest";
+
+    /// <summary>Key of "Finishing".</summary>
+    public const string ExportStageFinishing = "Export_Stage_Finishing";
+
+    /// <summary>Key of "Exported {0} files to {1}.".</summary>
+    public const string ExportDone = "Export_Done";
+
+    /// <summary>Key of "{0} events have no exact time and are not in the Sportscode file.".</summary>
+    public const string ExportSportscodeSkipped = "Export_Sportscode_Skipped";
+
+    /// <summary>Key of "Export cancelled. Nothing was written to the destination.".</summary>
+    public const string ExportCancelled = "Export_Cancelled";
+
+    /// <summary>Key of "Open a project first.".</summary>
+    public const string ExportNoProject = "Export_Error_NoProject";
+
+    /// <summary>Key of "This project has no match to export yet.".</summary>
+    public const string ExportNoMatch = "Export_Error_NoMatch";
+
+    /// <summary>Key of "Type or choose the full path of a folder (for example C:\Exports).".</summary>
+    public const string ExportFolderInvalid = "Export_Error_Folder";
+
+    /// <summary>Key of "Choose CSV, Parquet or both.".</summary>
+    public const string ExportNoFormat = "Export_Error_NoFormat";
+
+    /// <summary>Key of "The destination folder is not empty and is not an earlier export, s...".</summary>
+    public const string ExportDestinationNotEmpty = "Export_Error_DestinationNotEmpty";
+
+    /// <summary>Key of "The export failed and left nothing in the destination: {0}".</summary>
+    public const string ExportFailed = "Export_Error_Failed";
+
+    /// <summary>Key of "Close while exporting?".</summary>
+    public const string DataExportCloseTitle = "DataExport_Close_Title";
+
+    /// <summary>Key of "A data export is running. If you close now it is cancelled and noth...".</summary>
+    public const string DataExportCloseBody = "DataExport_Close_Body";
+
+    /// <summary>Key of "A data export and a CV run are going on. If you close now both are ...".</summary>
+    public const string DataExportCloseWithCvBody = "DataExport_CloseWithCv_Body";
+
+    /// <summary>Key of "Pitch positions still being calculated".</summary>
+    public const string ExportProjectionPending = "Export_Error_ProjectionPending";
 }

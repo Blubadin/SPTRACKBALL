@@ -83,4 +83,55 @@ public sealed class TrackEditPageTests
             window.Close();
         }
     });
+
+    [Fact]
+    public Task A_language_switch_from_another_thread_never_raises_CanExecuteChanged_off_the_dispatcher() => Sta.RunAsync(async () =>
+    {
+        _ = new ApplicationThemeService(Application.Current.Resources, ThemeKind.Dark);
+        using var player = new FakeVideoPlayer();
+        using var video = new VideoViewModel(player, new DispatcherUiDispatcher(Sta.Dispatcher));
+        using var vm = new ReviewTracksViewModel(video, null);
+        var page = new ReviewTracksPage { DataContext = vm, Width = 1200, Height = 900 };
+        var window = new Window
+        {
+            Content = page,
+            Width = 1200,
+            Height = 900,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -20000,
+            Top = -20000,
+            ShowActivated = false,
+            ShowInTaskbar = false,
+        };
+        var old = Localization.Loc.Instance.Language;
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            await Sta.DrainAsync();
+
+            // The buttons of the page are bound to the commands now. A switch of the language from a thread that is not the dispatcher (a test, a worker) used to reach them through
+            // VideoViewModel -> ReviewTracksViewModel -> RaiseCanExecuteChanged, and a button refuses to be asked from another thread.
+            var other = old == Localization.AppLanguage.Thai ? Localization.AppLanguage.English : Localization.AppLanguage.Thai;
+            var failure = await Task.Run(() =>
+            {
+                try
+                {
+                    Localization.Loc.Instance.Language = other;
+                    return null;
+                }
+                catch (InvalidOperationException error)
+                {
+                    return error;
+                }
+            });
+            Assert.Null(failure);
+            await Sta.DrainAsync();
+        }
+        finally
+        {
+            Localization.Loc.Instance.Language = old;
+            window.Close();
+        }
+    });
 }

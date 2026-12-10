@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using Sptb.Desktop.Analyze;
+using Sptb.Desktop.Export;
 using Sptb.Desktop.Input;
 using Sptb.Desktop.Localization;
 using Sptb.Desktop.Mvvm;
@@ -80,6 +81,7 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
     private readonly PresentPageViewModel _presentPage;
     private readonly CalibratePageViewModel _calibratePage;
     private readonly AnalyzeViewModel _analyzePage;
+    private readonly DataExportViewModel _dataExport;
     private readonly PitchProjectionService _projection;
     private readonly Dictionary<WorkspaceId, object> _pages;
     private WorkspaceId _current = WorkspaceId.Import;
@@ -106,7 +108,8 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
         _reviewPage.SetActive(false);
         _presentPage = new PresentPageViewModel(video, _project, import.Player);
         _calibratePage = new CalibratePageViewModel(video, _project) { ProjectionInputsChanged = _projection.RequestRecompute };
-        _analyzePage = new AnalyzeViewModel(_project) { JumpHandler = JumpToEventAsync, StageScheduler = AnalyzeViewModel.DispatcherScheduler(System.Windows.Threading.Dispatcher.CurrentDispatcher) };
+        _dataExport = new DataExportViewModel(_project) { ProjectionPending = () => _projection.HasPendingWork };
+        _analyzePage = new AnalyzeViewModel(_project) { Export = _dataExport, JumpHandler = JumpToEventAsync, StageScheduler = AnalyzeViewModel.DispatcherScheduler(System.Windows.Threading.Dispatcher.CurrentDispatcher) };
         Workspaces =
         [
             new(this, WorkspaceId.Import, Strings.NavPageImport, ""),
@@ -202,12 +205,22 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
     public Task<string?> PrepareTagForShutdownAsync() => _tagPage.PrepareForShutdownAsync();
 
     /// <summary>Gets a value indicating whether the Present page is writing MP4 clips (the window waits for the running clip to be cleaned up before it closes).</summary>
-    public bool IsExportRunning => _presentPage.IsExportRunning;
+    public bool IsClipExportRunning => _presentPage.IsExportRunning;
 
-    /// <summary>Cancels a running clip export on application shutdown and waits (at most <paramref name="timeout"/>) until the unfinished file is removed. Never throws.</summary>
+    /// <summary>Gets a value indicating whether the raw data export of the Analyze page (T23) is running (the window waits for its temporary folder to be removed before it closes).</summary>
+    public bool IsDataExportRunning => _dataExport.IsRunning;
+
+    /// <summary>Gets a value indicating whether any export (clips or raw data) is running: closing the window must ask first (F-32).</summary>
+    public bool IsExportRunning => IsClipExportRunning || IsDataExportRunning;
+
+    /// <summary>Cancels a running clip export and a running data export on application shutdown and waits (at most <paramref name="timeout"/> each) until the unfinished files are removed. Never throws.</summary>
     /// <param name="timeout">The longest wait.</param>
-    /// <returns>A task that ends when the export has stopped or the wait ran out.</returns>
-    public Task StopExportForShutdownAsync(TimeSpan timeout) => _presentPage.StopForShutdownAsync(timeout);
+    /// <returns>A task that ends when the exports have stopped or the wait ran out.</returns>
+    public async Task StopExportForShutdownAsync(TimeSpan timeout)
+    {
+        await _presentPage.StopForShutdownAsync(timeout).ConfigureAwait(true);
+        await _dataExport.StopForShutdownAsync(timeout).ConfigureAwait(true);
+    }
 
     /// <summary>Cancels and disposes any active CV run cleanly on application shutdown.</summary>
     public Task StopCvForShutdownAsync() => _reviewPage.StopForShutdownAsync();

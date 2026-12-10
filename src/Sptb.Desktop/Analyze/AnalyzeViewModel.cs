@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Windows.Threading;
 using Sptb.Analytics.Tagging;
+using Sptb.Desktop.Export;
 using Sptb.Desktop.Localization;
 using Sptb.Desktop.Mvvm;
 using Sptb.Desktop.Project;
@@ -88,6 +89,9 @@ public sealed class AnalyzeViewModel : LocalizedObject, IDisposable
 
     /// <summary>Gets or sets what opens the video of an event on the Tag page (the shell sets it). Returns false when the video cannot be opened.</summary>
     public Func<VideoId, long, Task<bool>>? JumpHandler { get; set; }
+
+    /// <summary>Gets or sets the raw data export panel of the page (T23); the shell makes it. Null: the Export button does nothing.</summary>
+    public DataExportViewModel? Export { get; set; }
 
     /// <summary>Gets a value indicating whether the page is shown (it reads the project again when it is shown).</summary>
     public bool IsActive { get; private set; }

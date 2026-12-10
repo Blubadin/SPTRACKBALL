@@ -1,0 +1,41 @@
+<UserControl x:Class="Sptb.Desktop.Export.DataExportPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:Sptb.Desktop.Localization">
+    <!-- Raw data export panel (T23). DataContext: DataExportViewModel. Shown inside the Analyze page. -->
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="Visible"/>
+    </UserControl.Resources>
+    <Border Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
+            CornerRadius="{DynamicResource Radius.Card}" Padding="12" Margin="0,0,0,12">
+        <StackPanel>
+            <TextBlock Text="{loc:Tr Export_Title}" Style="{StaticResource TextStyle.Body}" FontWeight="{DynamicResource Font.Weight.SemiBold}"
+                       FontSize="{DynamicResource Font.Size.Subtitle}" Margin="0,0,0,6"/>
+            <TextBlock Text="{loc:Tr Export_Intro}" Style="{StaticResource TextStyle.Secondary}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+            <TextBlock Text="{loc:Tr Export_Folder_Label}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,2"/>
+            <DockPanel Margin="0,0,0,8" LastChildFill="True">
+                <Button DockPanel.Dock="Right" AutomationProperties.AutomationId="Analyze.Export.Browse" Content="{loc:Tr Export_Browse}"
+                        Command="{Binding BrowseCommand}" Margin="6,0,0,0"/>
+                <TextBox AutomationProperties.AutomationId="Analyze.Export.Folder" AutomationProperties.Name="{loc:Tr Export_Folder_Label}"
+                         Text="{Binding ExportFolder, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsIdle}"/>
+            </DockPanel>
+            <WrapPanel Margin="0,0,0,6" IsEnabled="{Binding IsIdle}">
+                <CheckBox AutomationProperties.AutomationId="Analyze.Export.Csv" Content="{loc:Tr Export_Csv}" IsChecked="{Binding Csv, Mode=TwoWay}" Margin="0,0,16,4"/>
+                <CheckBox AutomationProperties.AutomationId="Analyze.Export.Parquet" Content="{loc:Tr Export_Parquet}" IsChecked="{Binding Parquet, Mode=TwoWay}" Margin="0,0,16,4"/>
+                <CheckBox AutomationProperties.AutomationId="Analyze.Export.Sportscode" Content="{loc:Tr Export_Sportscode}" IsChecked="{Binding Sportscode, Mode=TwoWay}" Margin="0,0,16,4"/>
+                <CheckBox AutomationProperties.AutomationId="Analyze.Export.DeletedTracks" Content="{loc:Tr Export_DeletedTracks}" IsChecked="{Binding IncludeDeletedTracks, Mode=TwoWay}" Margin="0,0,0,4"/>
+            </WrapPanel>
+            <WrapPanel Margin="0,0,0,6">
+                <Button AutomationProperties.AutomationId="Analyze.Export.Start" Style="{StaticResource Button.Primary}" Content="{loc:Tr Export_Start}"
+                        Command="{Binding StartCommand}" Margin="0,0,6,4"/>
+                <Button AutomationProperties.AutomationId="Analyze.Export.Cancel" Content="{loc:Tr Export_Cancel}" Command="{Binding CancelCommand}" Margin="0,0,0,4"/>
+            </WrapPanel>
+            <ProgressBar AutomationProperties.AutomationId="Analyze.Export.Progress" AutomationProperties.Name="{loc:Tr Export_Busy_Name}"
+                         Minimum="0" Maximum="100" Value="{Binding ProgressValue, Mode=OneWay}" Margin="0,0,0,4"/>
+            <TextBlock AutomationProperties.AutomationId="Analyze.Export.ProgressText" Text="{Binding ProgressText}" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,4"/>
+            <TextBlock AutomationProperties.AutomationId="Analyze.Export.Status" Text="{Binding StatusText}" Style="{StaticResource TextStyle.Body}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+            <TextBlock AutomationProperties.AutomationId="Analyze.Export.Error" Text="{Binding ErrorText}" Foreground="{DynamicResource Status.Error}" TextWrapping="Wrap"
+                       Margin="0,0,0,4" Visibility="{Binding HasError, Converter={StaticResource Visible}}"/>
+        </StackPanel>
+    </Border>
+</UserControl>

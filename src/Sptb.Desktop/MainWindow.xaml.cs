@@ -81,7 +81,8 @@ public partial class MainWindow : Window
         // One question for everything that closing would stop (a CV run, a clip export, or both). "No" keeps the window and lets the work go on.
         var stopCv = shell.IsCvRunActive;
         var stopExport = shell.IsExportRunning;
-        if ((stopCv || stopExport) && !AskBeforeClosing(stopCv, stopExport))
+        var dataExportOnly = shell.IsDataExportRunning && !shell.IsClipExportRunning;
+        if ((stopCv || stopExport) && !AskBeforeClosing(stopCv, stopExport, dataExportOnly))
         {
             e.Cancel = true;
             return;
@@ -104,9 +105,10 @@ public partial class MainWindow : Window
     /// and its unfinished clip deleted. Returns true when closing may go on. The answer to a dialog defaults to "No".
     /// </summary>
     /// <param name="stopCv">A CV run is active.</param>
-    /// <param name="stopExport">A clip export is running.</param>
+    /// <param name="stopExport">A clip export or a raw data export (T23) is running.</param>
+    /// <param name="dataExportOnly">The export that is running is the raw data export (no clip export): the question names it instead of the clip.</param>
     /// <returns>True for "yes, close".</returns>
-    public bool AskBeforeClosing(bool stopCv, bool stopExport)
+    public bool AskBeforeClosing(bool stopCv, bool stopExport, bool dataExportOnly = false)
     {
         var hook = stopCv ? ConfirmCloseWhileCvRunning ?? (stopExport ? ConfirmCloseWhileExporting : null) : ConfirmCloseWhileExporting;
         if (hook is not null)
@@ -116,6 +118,8 @@ public partial class MainWindow : Window
 
         var (title, body) = (stopCv, stopExport) switch
         {
+            (true, true) when dataExportOnly => (Strings.DataExportCloseTitle, Strings.DataExportCloseWithCvBody),
+            (false, true) when dataExportOnly => (Strings.DataExportCloseTitle, Strings.DataExportCloseBody),
             (true, true) => (Strings.CloseConfirmBothTitle, Strings.CloseConfirmBothBody),
             (true, false) => (Strings.ReviewCloseConfirmTitle, Strings.ReviewCloseConfirmBody),
             _ => (Strings.PresentCloseConfirmTitle, Strings.PresentCloseConfirmBody),

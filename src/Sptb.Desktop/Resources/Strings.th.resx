@@ -2522,4 +2522,103 @@
   <data name="Analyze_Kind_FreekickUnspecified" xml:space="preserve">
     <value>ฟรีคิก (ไม่ได้ระบุแบบ)</value>
   </data>
+  <data name="Analyze_Export_Toggle" xml:space="preserve">
+    <value>ส่งออกข้อมูล...</value>
+  </data>
+  <data name="Analyze_Export_Toggle_Help" xml:space="preserve">
+    <value>เขียนข้อมูลดิบของแมตช์นี้เป็นไฟล์ CSV, Parquet และ Sportscode</value>
+  </data>
+  <data name="Export_Title" xml:space="preserve">
+    <value>ส่งออกข้อมูลดิบ</value>
+  </data>
+  <data name="Export_Intro" xml:space="preserve">
+    <value>เขียนตารางของแมตช์ที่ใช้อยู่ พจนานุกรมข้อมูล (ไทยและอังกฤษ) ไฟล์ manifest ที่มีค่าแฮชของไฟล์ และ Sportscode XML ลงโฟลเดอร์ใหม่ ค่าที่ไม่รู้จะเว้นว่างและมีเหตุผลในคอลัมน์ข้างกัน ไม่มีการเดา</value>
+  </data>
+  <data name="Export_Folder_Label" xml:space="preserve">
+    <value>โฟลเดอร์ที่จะส่งออกไป</value>
+  </data>
+  <data name="Export_Browse" xml:space="preserve">
+    <value>เลือกโฟลเดอร์...</value>
+  </data>
+  <data name="Export_Browse_Title" xml:space="preserve">
+    <value>เลือกโฟลเดอร์ที่จะส่งออกไป</value>
+  </data>
+  <data name="Export_Csv" xml:space="preserve">
+    <value>ตาราง CSV</value>
+  </data>
+  <data name="Export_Parquet" xml:space="preserve">
+    <value>ตาราง Parquet</value>
+  </data>
+  <data name="Export_Sportscode" xml:space="preserve">
+    <value>ไฟล์ Sportscode XML</value>
+  </data>
+  <data name="Export_DeletedTracks" xml:space="preserve">
+    <value>รวมแทร็กที่ลบแล้ว (ทำเครื่องหมายว่าลบ)</value>
+  </data>
+  <data name="Export_Start" xml:space="preserve">
+    <value>ส่งออก</value>
+  </data>
+  <data name="Export_Cancel" xml:space="preserve">
+    <value>ยกเลิก</value>
+  </data>
+  <data name="Export_Busy_Name" xml:space="preserve">
+    <value>ความคืบหน้าการส่งออก</value>
+  </data>
+  <data name="Export_Progress" xml:space="preserve">
+    <value>{0}: เสร็จ {1}%</value>
+  </data>
+  <data name="Export_Stage_Tables" xml:space="preserve">
+    <value>กำลังเขียนตาราง</value>
+  </data>
+  <data name="Export_Stage_Dictionary" xml:space="preserve">
+    <value>กำลังเขียนพจนานุกรมข้อมูล</value>
+  </data>
+  <data name="Export_Stage_Sportscode" xml:space="preserve">
+    <value>กำลังเขียน Sportscode XML</value>
+  </data>
+  <data name="Export_Stage_Manifest" xml:space="preserve">
+    <value>กำลังเขียน manifest</value>
+  </data>
+  <data name="Export_Stage_Finishing" xml:space="preserve">
+    <value>กำลังปิดงาน</value>
+  </data>
+  <data name="Export_Done" xml:space="preserve">
+    <value>ส่งออก {0} ไฟล์ไปที่ {1} แล้ว</value>
+  </data>
+  <data name="Export_Sportscode_Skipped" xml:space="preserve">
+    <value>มี {0} เหตุการณ์ที่หาเวลาแม่นไม่ได้ จึงไม่อยู่ในไฟล์ Sportscode</value>
+  </data>
+  <data name="Export_Cancelled" xml:space="preserve">
+    <value>ยกเลิกการส่งออกแล้ว ไม่มีไฟล์ถูกเขียนไว้ที่ปลายทาง</value>
+  </data>
+  <data name="Export_Error_NoProject" xml:space="preserve">
+    <value>เปิดโปรเจกต์ก่อน</value>
+  </data>
+  <data name="Export_Error_NoMatch" xml:space="preserve">
+    <value>โปรเจกต์นี้ยังไม่มีแมตช์ให้ส่งออก</value>
+  </data>
+  <data name="Export_Error_Folder" xml:space="preserve">
+    <value>พิมพ์หรือเลือกพาธเต็มของโฟลเดอร์ (เช่น C:\Exports)</value>
+  </data>
+  <data name="Export_Error_NoFormat" xml:space="preserve">
+    <value>เลือก CSV, Parquet หรือทั้งสองอย่าง</value>
+  </data>
+  <data name="Export_Error_DestinationNotEmpty" xml:space="preserve">
+    <value>โฟลเดอร์ปลายทางไม่ว่างและไม่ใช่การส่งออกครั้งก่อน จึงไม่ได้เขียนอะไร {0}</value>
+  </data>
+  <data name="Export_Error_Failed" xml:space="preserve">
+    <value>ส่งออกไม่สำเร็จและไม่ได้ทิ้งไฟล์ไว้ที่ปลายทาง: {0}</value>
+  </data>
+  <data name="DataExport_Close_Title" xml:space="preserve">
+    <value>ปิดโปรแกรมขณะกำลังส่งออกข้อมูล?</value>
+  </data>
+  <data name="DataExport_Close_Body" xml:space="preserve">
+    <value>กำลังส่งออกข้อมูลอยู่ ถ้าปิดตอนนี้ การส่งออกจะถูกยกเลิกและไม่เหลือไฟล์ที่โฟลเดอร์ปลายทาง ต้องการปิดหรือไม่?</value>
+  </data>
+  <data name="DataExport_CloseWithCv_Body" xml:space="preserve">
+    <value>กำลังส่งออกข้อมูลและรัน CV อยู่ ถ้าปิดตอนนี้ทั้งสองงานจะถูกยกเลิก (การส่งออกจะไม่เหลือไฟล์ที่โฟลเดอร์ปลายทาง) ต้องการปิดหรือไม่?</value>
+  </data>
+  <data name="Export_Error_ProjectionPending" xml:space="preserve">
+    <value>ระบบยังคำนวณตำแหน่งบนสนามใหม่หลังแก้คาลิเบรตอยู่ รอจนสถานะบอกว่าเสร็จแล้วค่อยส่งออกอีกครั้ง ไม่เช่นนั้นตำแหน่งบนสนามในไฟล์จะเป็นค่าเก่า</value>
+  </data>
 </root>

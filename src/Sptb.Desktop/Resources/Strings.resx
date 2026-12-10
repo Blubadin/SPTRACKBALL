@@ -2522,4 +2522,103 @@
   <data name="Analyze_Kind_FreekickUnspecified" xml:space="preserve">
     <value>Free kick (kind not tagged)</value>
   </data>
+  <data name="Analyze_Export_Toggle" xml:space="preserve">
+    <value>Export data...</value>
+  </data>
+  <data name="Analyze_Export_Toggle_Help" xml:space="preserve">
+    <value>Write the raw data of this match as CSV, Parquet and Sportscode files</value>
+  </data>
+  <data name="Export_Title" xml:space="preserve">
+    <value>Export raw data</value>
+  </data>
+  <data name="Export_Intro" xml:space="preserve">
+    <value>Writes the tables of the active match, a data dictionary (Thai and English), a manifest with file hashes and a Sportscode XML into a new folder. A value that is not known stays empty and has a reason in the column next to it; nothing is guessed.</value>
+  </data>
+  <data name="Export_Folder_Label" xml:space="preserve">
+    <value>Folder to export into</value>
+  </data>
+  <data name="Export_Browse" xml:space="preserve">
+    <value>Browse...</value>
+  </data>
+  <data name="Export_Browse_Title" xml:space="preserve">
+    <value>Choose the folder to export into</value>
+  </data>
+  <data name="Export_Csv" xml:space="preserve">
+    <value>CSV tables</value>
+  </data>
+  <data name="Export_Parquet" xml:space="preserve">
+    <value>Parquet tables</value>
+  </data>
+  <data name="Export_Sportscode" xml:space="preserve">
+    <value>Sportscode XML</value>
+  </data>
+  <data name="Export_DeletedTracks" xml:space="preserve">
+    <value>Include deleted tracks (marked as deleted)</value>
+  </data>
+  <data name="Export_Start" xml:space="preserve">
+    <value>Export</value>
+  </data>
+  <data name="Export_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Export_Busy_Name" xml:space="preserve">
+    <value>Export progress</value>
+  </data>
+  <data name="Export_Progress" xml:space="preserve">
+    <value>{0}: {1}% done</value>
+  </data>
+  <data name="Export_Stage_Tables" xml:space="preserve">
+    <value>Writing tables</value>
+  </data>
+  <data name="Export_Stage_Dictionary" xml:space="preserve">
+    <value>Writing the data dictionary</value>
+  </data>
+  <data name="Export_Stage_Sportscode" xml:space="preserve">
+    <value>Writing Sportscode XML</value>
+  </data>
+  <data name="Export_Stage_Manifest" xml:space="preserve">
+    <value>Writing the manifest</value>
+  </data>
+  <data name="Export_Stage_Finishing" xml:space="preserve">
+    <value>Finishing</value>
+  </data>
+  <data name="Export_Done" xml:space="preserve">
+    <value>Exported {0} files to {1}.</value>
+  </data>
+  <data name="Export_Sportscode_Skipped" xml:space="preserve">
+    <value>{0} events have no exact time and are not in the Sportscode file.</value>
+  </data>
+  <data name="Export_Cancelled" xml:space="preserve">
+    <value>Export cancelled. Nothing was written to the destination.</value>
+  </data>
+  <data name="Export_Error_NoProject" xml:space="preserve">
+    <value>Open a project first.</value>
+  </data>
+  <data name="Export_Error_NoMatch" xml:space="preserve">
+    <value>This project has no match to export yet.</value>
+  </data>
+  <data name="Export_Error_Folder" xml:space="preserve">
+    <value>Type or choose the full path of a folder (for example C:\Exports).</value>
+  </data>
+  <data name="Export_Error_NoFormat" xml:space="preserve">
+    <value>Choose CSV, Parquet or both.</value>
+  </data>
+  <data name="Export_Error_DestinationNotEmpty" xml:space="preserve">
+    <value>The destination folder is not empty and is not an earlier export, so nothing was written. {0}</value>
+  </data>
+  <data name="Export_Error_Failed" xml:space="preserve">
+    <value>The export failed and left nothing in the destination: {0}</value>
+  </data>
+  <data name="DataExport_Close_Title" xml:space="preserve">
+    <value>Close while exporting?</value>
+  </data>
+  <data name="DataExport_Close_Body" xml:space="preserve">
+    <value>A data export is running. If you close now it is cancelled and nothing is left in the destination folder. Close anyway?</value>
+  </data>
+  <data name="DataExport_CloseWithCv_Body" xml:space="preserve">
+    <value>A data export and a CV run are going on. If you close now both are cancelled (the export leaves nothing in the destination folder). Close anyway?</value>
+  </data>
+  <data name="Export_Error_ProjectionPending" xml:space="preserve">
+    <value>The pitch positions are still being calculated after a calibration change. Wait until the status says it is done and export again, or the pitch positions in the files would be out of date.</value>
+  </data>
 </root>

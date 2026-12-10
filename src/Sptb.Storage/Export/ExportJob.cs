@@ -242,6 +242,8 @@ public sealed partial class ProjectStore
             CheckErrorM = r.Known("check_m", r.Dbl),
             IsValid = r.Bool("is_valid"),
             ConfirmedBy = r.Known("confirmed_by", r.Str),
+            ModelKind = r.Enum<CalibrationModelKind>("model_kind"),
+            ModelParams = System.Text.Json.JsonSerializer.Deserialize<double[]>(r.Str("model_params_json")) ?? [],
         };
 
         private long TotalRows() =>

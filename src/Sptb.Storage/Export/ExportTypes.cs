@@ -20,8 +20,17 @@ public static class ExportConstants
     /// <summary>Name of the Sportscode file when the export has one video with events.</summary>
     public const string SportscodeFileName = "sportscode.xml";
 
-    /// <summary>The value of the <c>model</c> column of <c>calibrations</c> for the calibration of T16 (a homography). T16p adds its own value later.</summary>
+    /// <summary>The value of the <c>model</c> column of <c>calibrations</c> for the calibration of T16 (a homography).</summary>
     public const string CalibrationModelHomography = "homography";
+
+    /// <summary>The value of the <c>model</c> column of <c>calibrations</c> for the curved-panorama calibration of T16p (a cylinder).</summary>
+    public const string CalibrationModelCylinder = "cylinder";
+
+    /// <summary>The value of the <c>matrix_maps</c> column when the nine matrix values map the picture point to the pitch (a homography).</summary>
+    public const string CalibrationMatrixImage = "image_to_pitch";
+
+    /// <summary>The value of the <c>matrix_maps</c> column when the nine matrix values map the straightened picture to the pitch (a cylinder).</summary>
+    public const string CalibrationMatrixStraightened = "straightened_image_to_pitch";
 }
 
 /// <summary>Error codes of the export (thrown inside a <see cref="StorageException"/>).</summary>

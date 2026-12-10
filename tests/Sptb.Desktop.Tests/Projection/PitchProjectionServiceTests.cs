@@ -191,6 +191,38 @@ public sealed class PitchProjectionServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task The_export_projection_current_fingerprint_equals_the_one_the_service_stores_for_a_cylinder_calibration_and_follows_its_parameters()
+    {
+        var project = NewProject(calibrate: false);
+        var service = NewService(() => project.Store);
+        var homography = ProjectionKit.Calibrate(project.VideoId, 0, 599);
+        var evaluation = CalibrationEvaluator.Evaluate(new CalibrationInput(homography.Pairs, Known.Of(ImageSide.Left), Known.Of(105.0), Known.Of(68.0), ProjectionKit.ImageWidth, ProjectionKit.ImageHeight, CalibrationModelKind.Cylinder));
+        Assert.True(evaluation.IsValid, string.Join(",", evaluation.Issues));
+        var cylinder = homography with
+        {
+            Homography = evaluation.HomographyValues, ModelKind = CalibrationModelKind.Cylinder, ModelParams = evaluation.ModelParameters,
+            ReprojectionErrorPx = evaluation.ReprojectionErrorPx, CheckErrorM = evaluation.CheckErrorM, IsValid = true,
+        };
+
+        project.Store.SaveCalibration(cylinder, ProjectionKit.Actor);
+        await RunToEndAsync(service);
+        var stored = project.Store.GetPitchProjection(project.VideoId)!.Fingerprint;
+        var current = Sptb.Desktop.Export.ProjectionCurrency.Fingerprints(project.Store)[project.VideoId.Hex];
+        Assert.Equal(stored, current); // the manifest says "projection current" for a cylinder calibration too
+
+        // a changed parameter changes the fingerprint the export computes, so a stale projection is seen as stale before the service has run again
+        project.Store.SaveCalibration(cylinder with { ModelParams = [cylinder.ModelParams[0] * 0.5, cylinder.ModelParams[1]] }, ProjectionKit.Actor);
+        var changed = Sptb.Desktop.Export.ProjectionCurrency.Fingerprints(project.Store)[project.VideoId.Hex];
+        Assert.NotEqual(stored, changed);
+        await RunToEndAsync(service);
+        Assert.Equal(changed, project.Store.GetPitchProjection(project.VideoId)!.Fingerprint);
+
+        // and the same nine values read as a homography are another fingerprint (the kind is in it)
+        project.Store.SaveCalibration(cylinder with { ModelKind = CalibrationModelKind.Homography, ModelParams = [] }, ProjectionKit.Actor);
+        Assert.NotEqual(changed, Sptb.Desktop.Export.ProjectionCurrency.Fingerprints(project.Store)[project.VideoId.Hex]);
+    }
+
+    [Fact]
     public async Task A_new_pitch_size_makes_the_old_calibration_unusable_at_once_even_though_its_row_still_says_valid()
     {
         var project = NewProject();

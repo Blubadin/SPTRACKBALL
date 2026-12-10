@@ -163,6 +163,12 @@ internal sealed record CvRunBuilder
     /// <summary>Tracks rows per part (cv-io-v1 writes several parts).</summary>
     public int RowsPerPart { get; init; } = 50;
 
+    /// <summary>The <c>models</c> list of the manifest (default: empty, as before).</summary>
+    public object[] Models { get; init; } = [];
+
+    /// <summary>The <c>runtime</c> object of the manifest (default: only the Python version, as before).</summary>
+    public Dictionary<string, object> Runtime { get; init; } = new() { ["python"] = "3.12.10" };
+
     /// <summary>Writes track x1 as float64 instead of float32 (contract violation).</summary>
     public bool WrongTypeX1 { get; init; }
 
@@ -212,8 +218,8 @@ internal sealed record CvRunBuilder
             ["frames_done"] = new Dictionary<string, long> { ["start"] = FramesStart, ["end"] = FramesEnd },
             ["parts"] = new Dictionary<string, object> { ["detections"] = Array.Empty<string>(), ["tracks"] = trackParts, ["teams"] = teamParts, ["ball"] = ballParts },
             ["config_effective"] = new Dictionary<string, object> { ["detector"] = "synthetic" },
-            ["models"] = Array.Empty<object>(),
-            ["runtime"] = new Dictionary<string, object> { ["python"] = "3.12.10" },
+            ["models"] = Models,
+            ["runtime"] = Runtime,
             ["timing"] = new Dictionary<string, object> { ["elapsed_s"] = 0, ["fps"] = 0 },
             ["created_at"] = "2026-12-02T00:00:00Z",
         };

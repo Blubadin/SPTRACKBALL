@@ -24,7 +24,7 @@ public sealed class ProjectStoreTests(Xunit.Abstractions.ITestOutputHelper outpu
         using (var store = ProjectStore.Create(path))
         {
             var info = store.GetProjectInfo();
-            Assert.Equal(4, info.SchemaVersion);
+            Assert.Equal(5, info.SchemaVersion);
             Assert.True(store.CheckIntegrity().IsOk);
             Assert.True(File.Exists(path + ".lock"));
             Assert.True(SqliteVersionPolicy.IsAcceptable(store.Runtime.Version, store.Runtime.SourceId, new HashSet<string>()));

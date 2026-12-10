@@ -1755,4 +1755,79 @@
   <data name="Close_ConfirmBoth_Title" xml:space="preserve">
     <value>มีงานกำลังทำอยู่</value>
   </data>
+  <data name="MiniMap_Title" xml:space="preserve">
+    <value>แผนที่สนาม (ตำแหน่งบนสนาม)</value>
+  </data>
+  <data name="MiniMap_Name" xml:space="preserve">
+    <value>แผนที่สนามของเฟรมนี้ ประตู G1 อยู่ทางซ้าย</value>
+  </data>
+  <data name="MiniMap_Status_NoVideo" xml:space="preserve">
+    <value>ยังไม่มีวิดีโอให้แสดงบนแผนที่</value>
+  </data>
+  <data name="MiniMap_Status_Loading" xml:space="preserve">
+    <value>กำลังอ่านตำแหน่งของเฟรมนี้...</value>
+  </data>
+  <data name="MiniMap_Status_Failed" xml:space="preserve">
+    <value>อ่านตำแหน่งของเฟรมนี้ไม่ได้ (ไม่ใช่ว่าไม่มีใครอยู่ในสนาม)</value>
+  </data>
+  <data name="MiniMap_Status_NoSize" xml:space="preserve">
+    <value>ยังไม่ได้ยืนยันขนาดสนามในหน้าคาลิเบรต จึงยังไม่ทราบตำแหน่งบนสนาม (UNKNOWN)</value>
+  </data>
+  <data name="MiniMap_Status_NoTracks" xml:space="preserve">
+    <value>เฟรมนี้ไม่มีแทร็กให้แสดง</value>
+  </data>
+  <data name="MiniMap_Status_AllUnknown" xml:space="preserve">
+    <value>เฟรมนี้มี {0} แทร็ก แต่ยังไม่ทราบตำแหน่งบนสนามเลย (ยังไม่มีคาลิเบรตที่ใช้ได้ในช่วงนี้)</value>
+  </data>
+  <data name="MiniMap_Status_Count" xml:space="preserve">
+    <value>แสดง {0} จุดบนสนาม · ไม่ทราบตำแหน่ง {1} แทร็ก</value>
+  </data>
+  <data name="MiniMap_Status_UnknownComputing" xml:space="preserve">
+    <value>{0} แทร็กยังไม่มีตำแหน่งบนสนาม · กำลังคำนวณ {1}%</value>
+  </data>
+  <data name="MiniMap_Selected_Position" xml:space="preserve">
+    <value>เลือก {0}: x = {1} ม. y = {2} ม.</value>
+  </data>
+  <data name="MiniMap_Selected_Unknown" xml:space="preserve">
+    <value>เลือก {0}: ไม่ทราบตำแหน่งบนสนาม</value>
+  </data>
+  <data name="MiniMap_Selected_Absent" xml:space="preserve">
+    <value>เลือก {0}: ไม่อยู่ในเฟรมนี้</value>
+  </data>
+  <data name="Projection_Title" xml:space="preserve">
+    <value>การคำนวณตำแหน่งบนสนาม</value>
+  </data>
+  <data name="Projection_Status_Idle" xml:space="preserve">
+    <value>ยังไม่ได้คำนวณตำแหน่งบนสนาม</value>
+  </data>
+  <data name="Projection_Status_Checking" xml:space="preserve">
+    <value>กำลังตรวจว่าต้องคำนวณตำแหน่งบนสนามใหม่หรือไม่...</value>
+  </data>
+  <data name="Projection_Status_Computing" xml:space="preserve">
+    <value>กำลังคำนวณตำแหน่งบนสนาม {0}%</value>
+  </data>
+  <data name="Projection_Status_UpToDate" xml:space="preserve">
+    <value>ตำแหน่งบนสนามเป็นปัจจุบันแล้ว</value>
+  </data>
+  <data name="Projection_Status_NoCalibration" xml:space="preserve">
+    <value>ยังไม่มีคาลิเบรตที่ใช้ได้ ตำแหน่งบนสนามจึงยังไม่ทราบ (UNKNOWN)</value>
+  </data>
+  <data name="Projection_Status_Cancelled" xml:space="preserve">
+    <value>หยุดการคำนวณแล้ว ตำแหน่งบางส่วนยังเป็นค่าเก่า กด "คำนวณใหม่" เพื่อทำต่อ</value>
+  </data>
+  <data name="Projection_Status_Failed" xml:space="preserve">
+    <value>คำนวณตำแหน่งบนสนามไม่สำเร็จ (อ่านหรือเขียนไฟล์โปรเจกต์ไม่ได้) กด "คำนวณใหม่" เพื่อลองอีกครั้ง</value>
+  </data>
+  <data name="Projection_Cancel" xml:space="preserve">
+    <value>หยุดคำนวณ</value>
+  </data>
+  <data name="Projection_Retry" xml:space="preserve">
+    <value>คำนวณใหม่</value>
+  </data>
+  <data name="Projection_Progress_Name" xml:space="preserve">
+    <value>ความคืบหน้าการคำนวณตำแหน่งบนสนาม</value>
+  </data>
+  <data name="MiniMap_Status_Hidden" xml:space="preserve">
+    <value>ปิดการแสดงแทร็กอยู่ (ติ๊กช่องเพื่อแสดงแทร็กและแผนที่)</value>
+  </data>
 </root>

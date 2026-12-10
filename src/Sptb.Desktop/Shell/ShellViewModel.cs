@@ -7,6 +7,7 @@ using Sptb.Desktop.Pages;
 using Sptb.Desktop.Present;
 using Sptb.Desktop.Project;
 using Sptb.Desktop.Resources;
+using Sptb.Desktop.Projection;
 using Sptb.Desktop.Review;
 using Sptb.Desktop.Theming;
 using Sptb.Desktop.Video;
@@ -76,6 +77,7 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
     private readonly ReviewTracksViewModel _reviewPage;
     private readonly PresentPageViewModel _presentPage;
     private readonly CalibratePageViewModel _calibratePage;
+    private readonly PitchProjectionService _projection;
     private readonly Dictionary<WorkspaceId, object> _pages;
     private WorkspaceId _current = WorkspaceId.Import;
 
@@ -87,7 +89,8 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
         bool simulatedPlayer,
         IKeyBindingsStore? keyBindings = null,
         ICvRunService? cvService = null,
-        string? cvRunsRoot = null)
+        string? cvRunsRoot = null,
+        PitchProjectionService? projection = null)
     {
         Video = video ?? throw new ArgumentNullException(nameof(video));
         ArgumentNullException.ThrowIfNull(import);
@@ -95,10 +98,11 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
         _theme = theme ?? throw new ArgumentNullException(nameof(theme));
         _simulatedPlayer = simulatedPlayer;
         _tagPage = new TagPageViewModel(video, _project, keyBindings: keyBindings);
-        _reviewPage = new ReviewTracksViewModel(video, _project, cvService, cvRunsRoot);
+        _projection = projection ?? new PitchProjectionService(() => _project?.Store, video.UiDispatcher);
+        _reviewPage = new ReviewTracksViewModel(video, _project, cvService, cvRunsRoot, projection: _projection);
         _reviewPage.SetActive(false);
         _presentPage = new PresentPageViewModel(video, _project, import.Player);
-        _calibratePage = new CalibratePageViewModel(video, _project);
+        _calibratePage = new CalibratePageViewModel(video, _project) { ProjectionInputsChanged = _projection.RequestRecompute };
         Workspaces =
         [
             new(this, WorkspaceId.Import, Strings.NavPageImport, ""),
@@ -129,6 +133,31 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
         if (_project is not null)
         {
             _project.PropertyChanged += (_, _) => OnPropertyChanged(nameof(ProjectText));
+            _project.PropertyChanged += OnProjectOpenChanged;
+        }
+    }
+
+    /// <summary>Gets the background calculation of pitch positions (T16m).</summary>
+    public PitchProjectionService Projection => _projection;
+
+    /// <summary>Gets whether the pitch position calculation is still running (the window must stop and wait for it before it closes).</summary>
+    public bool HasPendingProjectionWork => _projection.HasPendingWork;
+
+    /// <summary>Stops the pitch position calculation and waits (at most 10 s) until it has ended. Never throws.</summary>
+    public Task PrepareProjectionForShutdownAsync() => _projection.PrepareForShutdownAsync();
+
+    private void OnProjectOpenChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(ProjectViewModel.IsOpen) or "" or null)
+        {
+            if (_project is { IsOpen: true })
+            {
+                _projection.RequestRecompute(); // a project that was opened: make the positions current (a video whose inputs did not change is skipped)
+            }
+            else
+            {
+                _projection.Cancel(); // the project is closing: its store goes away
+            }
         }
     }
 
@@ -322,6 +351,7 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
     /// <inheritdoc/>
     public void Dispose()
     {
+        _projection.Dispose();
         _reviewPage.Dispose();
         _presentPage.Dispose();
         _calibratePage.Dispose();

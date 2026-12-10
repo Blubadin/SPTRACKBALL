@@ -325,6 +325,10 @@ public sealed partial class ProjectStore
             run, videoId.Hex, manifest.Json, manifest.Contract, Sql.Time(Now), actor, status.ToString(), framesDone.Start, framesDone.End,
             Sql.Value(mapping.TeamA), Sql.Unk(mapping.TeamA), Sql.Value(mapping.TeamB), Sql.Unk(mapping.TeamB));
 
+        // 0. The new points have no pitch position yet: a claim that the video's positions are complete (T16m) is void, and a calculation that began earlier may not make it again.
+        Interlocked.Increment(ref _trackDataRevision);
+        Sql.Exec(c, t, "delete from pitch_projection where video_id = $p0", videoId.Hex);
+
         // 1. Old CV tracks that no person touched are replaced (domain-v1 §6.1, §6.5). Pinned tracks and Human rows are never touched (§6.2).
         var oldTracks = Sql.Query(c, t, "select id from tracks where video_id = $p0 and is_pinned = 0 and cv_run_id is not null", videoId.Hex).Select(r => r.Str("id")).ToList();
         var removedWhole = new List<string>();

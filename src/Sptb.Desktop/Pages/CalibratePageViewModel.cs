@@ -196,6 +196,9 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
     private double _panY;
     private int _frameSliderChanging;
 
+    /// <summary>Gets or sets what is called after a calibration was saved or deleted or the pitch size was confirmed (T16m: the pitch positions of the track points are worked out again). Called on the UI thread; it must return at once.</summary>
+    internal Action? ProjectionInputsChanged { get; set; }
+
     /// <summary>Creates the page.</summary>
     /// <param name="video">The shared video area (its frame is the picture to click on).</param>
     /// <param name="project">The project the page reads and writes; null: the page only shows a message.</param>
@@ -464,6 +467,7 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
 
             after = VideoId.TryParse(videoHex, out var current) ? store.ListCalibrations(current) : [];
         }).ConfigureAwait(true);
+        ProjectionInputsChanged?.Invoke();
         _confirmedLength = size.Length;
         _confirmedWidth = size.Width;
         _sizeError = null;
@@ -1179,6 +1183,11 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
             after = store.ListCalibrations(videoId);
         }).ConfigureAwait(true);
 
+        if (clash is null)
+        {
+            ProjectionInputsChanged?.Invoke();
+        }
+
         if (clash is { } overlapping)
         {
             _spanError = () => Text.Format(Strings.CalibrateSpanOverlap, overlapping.Start.ToString(CultureInfo.InvariantCulture), overlapping.End.ToString(CultureInfo.InvariantCulture));
@@ -1214,6 +1223,7 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
             after = store.ListCalibrations(videoId);
         }).ConfigureAwait(true);
 
+        ProjectionInputsChanged?.Invoke();
         var wasEditing = _editingId == id;
         _status = () => Text[Strings.CalibrateDeleted];
         ShowSaved(after, null);

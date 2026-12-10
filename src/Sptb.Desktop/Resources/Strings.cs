@@ -1315,4 +1315,79 @@ public static class Strings
 
     /// <summary>Key of "Stopped: 3 clips in a row failed with the same error. {0} of {1} clips exported".</summary>
     public const string PresentExportRepeatedFailure = "Present_Export_RepeatedFailure";
+
+    /// <summary>Key of "Pitch map (positions on the pitch)".</summary>
+    public const string MiniMapTitle = "MiniMap_Title";
+
+    /// <summary>Key of "Pitch map of this frame, goal G1 on the left".</summary>
+    public const string MiniMapName = "MiniMap_Name";
+
+    /// <summary>Key of "No video to show on the map".</summary>
+    public const string MiniMapStatusNoVideo = "MiniMap_Status_NoVideo";
+
+    /// <summary>Key of "Reading the positions of this frame...".</summary>
+    public const string MiniMapStatusLoading = "MiniMap_Status_Loading";
+
+    /// <summary>Key of "Could not read the positions of this frame (this does not mean nobody is on the pitch)".</summary>
+    public const string MiniMapStatusFailed = "MiniMap_Status_Failed";
+
+    /// <summary>Key of "The pitch size is not confirmed on the Calibrate page, so positions on the pitch are UNKNOWN".</summary>
+    public const string MiniMapStatusNoSize = "MiniMap_Status_NoSize";
+
+    /// <summary>Key of "No tracks in this frame".</summary>
+    public const string MiniMapStatusNoTracks = "MiniMap_Status_NoTracks";
+
+    /// <summary>Key of "This frame has {0} tracks but none has a known position on the pitch (no usable calibration for this span)".</summary>
+    public const string MiniMapStatusAllUnknown = "MiniMap_Status_AllUnknown";
+
+    /// <summary>Key of "{0} dots on the pitch · {1} tracks with unknown position".</summary>
+    public const string MiniMapStatusCount = "MiniMap_Status_Count";
+
+    /// <summary>Key of "{0} tracks have no pitch position yet · calculating {1}%".</summary>
+    public const string MiniMapStatusUnknownComputing = "MiniMap_Status_UnknownComputing";
+
+    /// <summary>Key of "Selected {0}: x = {1} m, y = {2} m".</summary>
+    public const string MiniMapSelectedPosition = "MiniMap_Selected_Position";
+
+    /// <summary>Key of "Selected {0}: pitch position unknown".</summary>
+    public const string MiniMapSelectedUnknown = "MiniMap_Selected_Unknown";
+
+    /// <summary>Key of "Selected {0}: not in this frame".</summary>
+    public const string MiniMapSelectedAbsent = "MiniMap_Selected_Absent";
+
+    /// <summary>Key of "Pitch position calculation".</summary>
+    public const string ProjectionTitle = "Projection_Title";
+
+    /// <summary>Key of "Pitch positions not calculated yet".</summary>
+    public const string ProjectionStatusIdle = "Projection_Status_Idle";
+
+    /// <summary>Key of "Checking whether the pitch positions need calculating...".</summary>
+    public const string ProjectionStatusChecking = "Projection_Status_Checking";
+
+    /// <summary>Key of "Calculating pitch positions {0}%".</summary>
+    public const string ProjectionStatusComputing = "Projection_Status_Computing";
+
+    /// <summary>Key of "Pitch positions are up to date".</summary>
+    public const string ProjectionStatusUpToDate = "Projection_Status_UpToDate";
+
+    /// <summary>Key of "No usable calibration yet, so pitch positions are UNKNOWN".</summary>
+    public const string ProjectionStatusNoCalibration = "Projection_Status_NoCalibration";
+
+    /// <summary>Key of "Calculation stopped; some positions are still old. Press "Calculate again" to continue".</summary>
+    public const string ProjectionStatusCancelled = "Projection_Status_Cancelled";
+
+    /// <summary>Key of "Calculating the pitch positions failed (the project file could not be read or written). Press "Calculate again" to try again".</summary>
+    public const string ProjectionStatusFailed = "Projection_Status_Failed";
+
+    /// <summary>Key of "Stop calculating".</summary>
+    public const string ProjectionCancel = "Projection_Cancel";
+
+    /// <summary>Key of "Calculate again".</summary>
+    public const string ProjectionRetry = "Projection_Retry";
+
+    /// <summary>Key of "Pitch position calculation progress".</summary>
+    public const string ProjectionProgressName = "Projection_Progress_Name";
+
+    /// <summary>Key of "The track display is turned off".</summary>
+    public const string MiniMapStatusHidden = "MiniMap_Status_Hidden";
 }

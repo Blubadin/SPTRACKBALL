@@ -134,6 +134,8 @@ public sealed partial class ProjectStore
             RequireTrack(c, t, trackId);
             var id = Sql.Id(trackId);
             var before = PointSnapshot(c, t, id, frame);
+            Interlocked.Increment(ref _trackDataRevision); // a calculation of pitch positions that began before this point was edited cannot claim to be complete (T16m)
+            Sql.Exec(c, t, "delete from pitch_projection where video_id = (select video_id from tracks where id = $p0)", id); // the edited point has no position now: the video's positions are no longer complete
             Upsert(c, t, "track_points", ["track_id", "frame"], new Cols
             {
                 ["track_id"] = id,

@@ -17,8 +17,16 @@ internal sealed class SyntheticMatchProject : IDisposable
 
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "sptb-t18a-" + Guid.NewGuid().ToString("N"));
 
-    public SyntheticMatchProject(int trackCount = TrackCount, long frameCount = FrameCount)
+    private readonly double _footYOffset;
+
+    /// <param name="trackCount">Tracks.</param>
+    /// <param name="frameCount">Frames per track.</param>
+    /// <param name="imageWidth">Picture width of the bound video.</param>
+    /// <param name="imageHeight">Picture height of the bound video.</param>
+    /// <param name="footYOffset">Added to the picture row of every box (T16m: keeps the feet below the horizon of a synthetic camera).</param>
+    public SyntheticMatchProject(int trackCount = TrackCount, long frameCount = FrameCount, int imageWidth = 1920, int imageHeight = 1080, double footYOffset = 100)
     {
+        _footYOffset = footYOffset;
         TrackCountUsed = trackCount;
         FrameCountUsed = frameCount;
         Directory.CreateDirectory(_dir);
@@ -27,7 +35,7 @@ internal sealed class SyntheticMatchProject : IDisposable
         var timer = System.Diagnostics.Stopwatch.StartNew();
         using (var store = ProjectStore.Create(ProjectPath))
         {
-            var verified = ReviewTracksConfigAndCacheTests.MakeVerified(VideoId.Hex, frameCount, cfr: true, decoded: frameCount, width: 1920, height: 1080);
+            var verified = ReviewTracksConfigAndCacheTests.MakeVerified(VideoId.Hex, frameCount, cfr: true, decoded: frameCount, width: imageWidth, height: imageHeight);
             store.BindVideo(verified, @"C:\video\full-match.mp4", "test");
             store.SaveTeam(Team(TeamA, "Home Synthetic"), "test");
             store.SaveTeam(Team(TeamB, "Away Synthetic"), "test");
@@ -140,7 +148,7 @@ internal sealed class SyntheticMatchProject : IDisposable
                 for (long f = 0; f < frameCount; f++)
                 {
                     var x = 60.0 + (i * 80) + (20.0 * Math.Sin(f / 50.0));
-                    var y = 100.0 + ((i % 11) * 40) + (10.0 * Math.Cos(f / 70.0));
+                    var y = _footYOffset + ((i % 11) * 40) + (10.0 * Math.Cos(f / 70.0));
                     pFrame.Value = f;
                     pX1.Value = x;
                     pY1.Value = y;

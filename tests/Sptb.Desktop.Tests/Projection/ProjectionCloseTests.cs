@@ -80,9 +80,9 @@ public sealed class ProjectionCloseTests
             Assert.True(closed.Task.IsCompleted, "the window must close once the calculation has stopped");
             Assert.False(service.HasPendingWork);
             Assert.Null(synthetic.Store.GetPitchProjection(synthetic.VideoId)); // a video that was not finished has no claim, so the next open does it again
-            var revision = synthetic.Store.TrackDataRevision;
+            var revision = synthetic.Store.GetTrackDataRevision(synthetic.VideoId);
             await Task.Delay(150);
-            Assert.Equal(revision, synthetic.Store.TrackDataRevision);
+            Assert.Equal(revision, synthetic.Store.GetTrackDataRevision(synthetic.VideoId));
         }
         finally
         {

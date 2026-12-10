@@ -35,7 +35,8 @@ internal sealed class ProjectStoreTrackOverlaySource(ProjectStore store) : ITrac
 /// <param name="Role">Role of the track; UNKNOWN is drawn like "other".</param>
 /// <param name="Kit">Main kit colour of the track's team when the team is known and its colour is known; otherwise UNKNOWN (drawn neutral grey).</param>
 /// <param name="Pitch">The derived pitch position of the foot in this frame, or UNKNOWN with the reason (no calibration, ambiguous).</param>
-public sealed record MiniMapDot(Guid TrackId, string? Label, Known<TrackRole> Role, Known<Rgb> Kit, Known<PitchPoint> Pitch);
+/// <param name="InPitch">The stored answer "inside the lines" that goes with <paramref name="Pitch"/> (the map draws a point outside hollow from this, it does not work it out again).</param>
+public sealed record MiniMapDot(Guid TrackId, string? Label, Known<TrackRole> Role, Known<Rgb> Kit, Known<PitchPoint> Pitch, Known<bool> InPitch);
 
 /// <summary>What the mini map needs besides the dots: the pitch size the active match has confirmed (UNKNOWN until a person confirms it).</summary>
 /// <param name="PitchLength">Length in metres.</param>
@@ -511,7 +512,7 @@ public sealed class TrackOverlayCache
             var width = Math.Max(0, point.BBox.X2 - point.BBox.X1);
             var height = Math.Max(0, point.BBox.Y2 - point.BBox.Y1);
             list.Add(new OverlayBox(look.Kind, point.BBox.X1, point.BBox.Y1, width, height, look.Label));
-            dotsPerFrame[point.Frame].Add(new MiniMapDot(point.TrackId, look.Label, look.Role, look.Kit, point.Pitch));
+            dotsPerFrame[point.Frame].Add(new MiniMapDot(point.TrackId, look.Label, look.Role, look.Kit, point.Pitch, point.InPitch));
         }
 
         var boxes = new Dictionary<long, IReadOnlyList<OverlayBox>>(perFrame.Count);
@@ -569,8 +570,10 @@ public sealed class TrackOverlayCache
                 foreach (var track in tracks)
                 {
                     var label = track.CvTrackId is { } cvId ? "#" + cvId.ToString(CultureInfo.InvariantCulture) : null;
-                    var kit = track.TeamId.TryGetValue(out var teamId) && teams.TryGetValue(teamId, out var team) ? team.KitPrimary : Known.Unknown<Rgb>(UnknownReason.NotTagged);
-                    built[track.Id] = new TrackLook(ResolveTeamKind(track, runs, fallbackTeamA, fallbackTeamB), label, track.Role, kit);
+                    var kind = ResolveTeamKind(track, runs, fallbackTeamA, fallbackTeamB);
+                    // The dot has the colour of the team the box has been resolved to: a track whose box is drawn UNKNOWN (its team is neither in the CV run mapping nor home or away) is neutral on the map too.
+                    var kit = kind != OverlayKind.Unknown && track.TeamId.TryGetValue(out var teamId) && teams.TryGetValue(teamId, out var team) ? team.KitPrimary : Known.Unknown<Rgb>(UnknownReason.NotTagged);
+                    built[track.Id] = new TrackLook(kind, label, track.Role, kit);
                 }
             }
 

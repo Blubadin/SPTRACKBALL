@@ -4,6 +4,31 @@
 
 **พร้อมให้ Claude ตรวจ T16m** · ข้อ 1–9 ทำแล้ว (ข้อ 1 ดูผล verify ในตาราง) · ข้อ 10 NOT RUN (ต้องให้บลูคลิกจุดตรวจบนคลิปจริง และไม่ได้เปิดแอปจริงเพื่อทำ UIA) · ไม่ได้ประกาศว่างานผ่านแทนบลู · เทสต์ฝั่ง Desktop เขียนหลังโค้ด (ไม่ใช่ red-first) ดูหัวข้อความไม่แน่ใจ
 
+## แก้ตามรีวิว R1 (รอบ 2 บน task/t16m-pitch-minimap)
+
+**ผลทดสอบรอบนี้:** Analytics 115/115 · Storage 190/190 · Desktop (กรอง Projection/MiniMap/ReviewTracksViewModel/TextResource/AutomationIdPolicy/CalibratePage, ไม่รวม PerfTests) ผ่านหมด · **verify.ps1 เต็มรอบสุดท้าย** (log `C:\Users\sport\AppData\Local\Temp\sptb-verify-20261210-113655.log`, เครื่องโหลด CPU 55–85% จากงานอื่น ไม่ใช่ช่วงโหลดต่ำ): build 0 Warning 0 Error · Analytics 115, Foundation 3, Input 354, CvHost 70 (ข้าม 5), Storage 190, Media 101 (ข้าม 2) ผ่านหมด · Desktop 513/514 **FAIL 1 ข้อ: `TimelineRenderPerfTests` p95 = 28.6 ms (เกณฑ์ 16 ms)** เป็นเทสต์เวลาที่ไวต่อโหลดและรู้ว่าเสี่ยง · รันซ้ำเดี่ยวหนึ่งครั้ง (Release): PASS, p95 = 3.74 ms · จึง **verify.ps1 ยังไม่เขียวในรอบเดียวเต็ม** (รอบก่อนหน้าก่อนแก้รอบนี้ VERIFY PASSED) ขอให้ Claude รันซ้ำตอนเครื่องว่าง
+
+| ข้อ | การแก้ | เทสต์ที่พิสูจน์ |
+|---|---|---|
+| M1 claim ค้าง | revision เพิ่มหลัง commit (ภายในล็อกเขียน ผ่านพารามิเตอร์ `afterCommit` ของ `ProjectDatabase.Write`) แทนก่อน commit ทั้ง `SetTrackPoint` และนำเข้า CV | `A_revision_read_in_the_middle_of_a_person_edit…` และ `…cv_import…` (อ่านใน hook `BeforeCommit` แล้วพิสูจน์ว่า claim ถูกปฏิเสธ) **รันแล้วล้มก่อนแก้ ผ่านหลังแก้** |
+| M2 คำขอหาย | `InputsChanged` ไม่ล้าง `_requested` อีก ตรวจเฉพาะเมื่อมีคำขอใหม่ (ลำดับคำขอ `_requestSeq`) ถ้าวิดีโอปัจจุบันไม่เปลี่ยนก็ปล่อยให้ผ่านรอบจนจบแล้วรอบถัดไปตรวจ fingerprint ทุกวิดีโอ (ข้ามอันที่ตรง) | `A_calibration_of_another_video_saved_while_one_video_is_calculated…` (2 วิดีโอ, แก้คาลิเบรตของอีกวิดีโอกลางรัน → ค่าใหม่ถูกต้องและ claim ตรง fingerprint ปัจจุบัน) **ล้มก่อนแก้ (12,000 แถวผิด) ผ่านหลังแก้** · `SyntheticMatchProject.AddVideo` เพิ่มสำหรับเทสต์ |
+| M3 บริบทเก่า | `ReviewTracksViewModel.SetActive(true)` เรียก `OverlayCache.Invalidate()` (ทิ้ง looks + context + หน้าต่างทั้งหมด) | `After_the_pitch_size_is_confirmed_elsewhere_the_map_is_ready…` **ล้มก่อนแก้ ผ่านหลังแก้** |
+| S1 | `ShellViewModel.Select` เรียก `RequestRecompute()` เมื่อสลับไป Review หรือ Calibrate (ถูก: ข้ามวิดีโอที่ fingerprint ตรง) | `ProjectionTriggerTests` (Review/Calibrate เรียก, Import ไม่เรียก) |
+| S2 | revision แยกต่อวิดีโอ: `GetTrackDataRevision(VideoId)` (แทน `TrackDataRevision` เดิม) | `An_edit_or_an_import_of_one_video_never_refuses_the_claim_of_another_video` |
+| S3 | รายละเอียดความล้มเหลวเขียนลง `%LOCALAPPDATA%\SPTRACKBALL\logs\pitch-projection.log` (`ProjectionLog`, ไม่โยน exception, ตัดไฟล์เมื่อเกิน 512 KiB) ผ่านพารามิเตอร์ `log` ของ service | ข้อความล้มเหลวใน `A_failure_shows_the_failed_text…` มี `StorageException` |
+| S4 | `PitchProjectionService.Stop()` สำหรับปิดโปรเจกต์: ไม่ตั้งสถานะ "ผู้ใช้ยกเลิก" กลับเป็น Idle · Shell ใช้ `Stop()` แทน `Cancel()` | `Stopping_for_a_closing_project_ends_the_run_quietly…` |
+| N1 | วงกลมกลวงใช้ `InPitch` ที่เก็บไว้ (`MiniMapDot.InPitch`) ไม่คำนวณใหม่ | `The_hollow_mark_follows_the_InPitch_answer_that_is_stored…` |
+| N2 | ข้อความสถานะเมื่อไม่มีตำแหน่ง: ตามเหตุผลหลักจริง (ไม่มีคาลิเบรต / กำกวม / อื่น ๆ) และตามสถานะการคำนวณ (กำลังคำนวณ x% / หยุดไว้ / ล้มเหลว) · คีย์ใหม่ 4 ตัว TH+EN (`MiniMap_Status_AllAmbiguous/AllOther/UnknownCancelled/UnknownFailed`) | `When_no_track_has_a_position_the_status_names…`, `The_status_says_when_the_calculation_is_running_stopped_or_failed…` |
+| N3 | สีจุดใช้การแยกทีมแบบเดียวกับกล่อง (`ResolveTeamKind`): ถ้ากล่องเป็น UNKNOWN จุดเป็นเทา | `A_track_whose_team_the_boxes_cannot_resolve_gets_the_neutral_dot…` |
+| N4 | `NeutralGrey` ของมินิแมปใช้ค่าเดียวกับ `TimelineViewModel.NeutralRowGrey` (เปลี่ยน `private` เป็น `internal` ในไฟล์นั้น 1 บรรทัด นอกรายการไฟล์ที่แคปซูลอนุญาต ตามคำสั่ง coordinator) | `The_grey_of_an_unknown_team_colour_is_the_one_of_the_timeline_rows` |
+| N5 | แพ้การแข่งกับ invalidate: หน้าลองอ่านซ้ำเงียบ ๆ (6 ครั้ง) แล้วเว้นรอบละ 0.5 วินาที สูงสุด 3 รอบ จึงจะแสดง "อ่านไม่ได้" (เทสต์ T18a เดิมที่ต้องการ Failed เมื่อล้มต่อเนื่องยังผ่าน) | `A_read_that_lost_the_race_with_an_invalidation_again_and_again_is_tried_again_quietly…` |
+
+**ซื่อสัตย์เรื่อง red-first:** M1, M2, M3 รันล้มก่อนแก้จริง · S2 ล้มตั้งแต่คอมไพล์ (API ใหม่) · S1, S3, S4, N1–N5 เขียนเทสต์ก่อนโค้ด แต่ **ไม่ได้รันให้เห็นว่าล้มก่อน** (เขียนโค้ดต่อทันที) · มีเทสต์เดิมเปลี่ยน: `While_the_positions_are_being_calculated…` แทนด้วยเทสต์ `SetProjection`; `State_changes_reach_the_ui…` ปรับแล้วในรอบก่อน
+
+**ที่เปลี่ยนใน API:** `ProjectStore.TrackDataRevision` ถูกแทนด้วย `GetTrackDataRevision(VideoId)` · `ProjectDatabase.Write` มีพารามิเตอร์ `afterCommit` · `MiniMapDot` มี `InPitch` เป็นพารามิเตอร์สุดท้าย · `MiniMapViewModel.SetProjectionProgress` → `SetProjection(phase, percent)`
+
+**หมายเหตุ merge:** ตามคำสั่ง ไม่ได้ merge/rebase main (T20a เพิ่ม ProjectReference ใน `tests/Sptb.Storage.Tests` และไฟล์ lock) ตอน merge ต้องตรวจจุดชนใน `tests/Sptb.Storage.Tests/*.csproj` และ `packages.lock.json`
+
 ## ทำแล้ว
 - **คณิต (`src/Sptb.Analytics/Projection/TrackPitchProjector.cs`, pure ไม่มี dependency ใหม่):** รับคาลิเบรต + ขนาดสนามที่ยืนยัน → ประเมินซ้ำด้วย `CalibrationEvaluator` กับขนาดปัจจุบัน ใช้เฉพาะที่ valid และสร้างเมทริกซ์ด้วย `Homography.FromValues` เท่านั้น · `Project(frame, foot)` → `Pitch` (เมตร) + `InPitch` (0 ≤ X ≤ L, 0 ≤ Y ≤ W, บนเส้นนับว่าใน, พิกัดนอกสนามเก็บตามจริง) · ไม่มีคาลิเบรต/นอกช่วง/ขนาดสนาม UNKNOWN = `NoCalibration` · w ≤ 0, ไม่ใช่ตัวเลข, หรือช่วงคาลิเบรตที่ valid ซ้อนกัน = `Ambiguous` · fingerprint = SHA-256 ของ (id, ช่วงเฟรม, เมทริกซ์ ของคาลิเบรตที่ valid + ขนาดสนาม + `pitch-projection-v1`) คงที่ข้ามการรัน
 - **Storage:** migration `0005_pitch_projection.sql` (ตาราง `pitch_projection(video_id, fingerprint, row_count, completed_at)`, strict) · `UpdatePitchPositions` เขียนเฉพาะ 5 คอลัมน์ pitch/in_pitch ของ `track_points` โดยเช็กว่า `foot_x/foot_y` ยังเท่าเดิม (ถ้าคนแก้จุดระหว่างทางจะข้ามแถวนั้น) แบ่ง ≤ 50,000 แถวต่อ transaction · `CompletePitchProjection` เขียน fingerprint **หลังเขียนครบเท่านั้น** และปฏิเสธถ้าข้อมูลแทร็กเปลี่ยนระหว่างคำนวณ (`TrackDataRevision`) + audit 1 แถวต่อรอบ (`ComputePitchProjection`) · `SetTrackPoint` และ `WriteImport` (นำเข้า CV) ลบแถว `pitch_projection` ของวิดีโอและเพิ่ม revision

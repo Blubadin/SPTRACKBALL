@@ -725,6 +725,10 @@ public sealed class ReviewTracksViewModelTests : IDisposable
 
         public Known<PitchPoint> Frame0Position { get; set; } = Known.Of(new PitchPoint(10, 20));
 
+        public bool SizeConfirmed { get; set; } = true;
+
+        public Action? OnRangeRead { get; set; }
+
         public Track? Listed { get; init; }
 
         public int RangeCalls => Volatile.Read(ref _range);
@@ -744,13 +748,14 @@ public sealed class ReviewTracksViewModelTests : IDisposable
             new Domain.Match
             {
                 Id = Guid.NewGuid(), Title = "M", Date = Known.Unknown<DateOnly>(UnknownReason.NotTagged), Competition = Known.Unknown<string>(UnknownReason.NotTagged),
-                Venue = Known.Unknown<string>(UnknownReason.NotTagged), PitchLength = Known.Of(105.0), PitchWidth = Known.Of(68.0), HomeTeamId = homeTeamId, AwayTeamId = Guid.NewGuid(),
+                Venue = Known.Unknown<string>(UnknownReason.NotTagged), PitchLength = SizeConfirmed ? Known.Of(105.0) : Known.Unknown<double>(UnknownReason.NotTagged), PitchWidth = SizeConfirmed ? Known.Of(68.0) : Known.Unknown<double>(UnknownReason.NotTagged), HomeTeamId = homeTeamId, AwayTeamId = Guid.NewGuid(),
             },
         ];
 
         public IReadOnlyList<TrackPoint> ListTrackPointsInRange(VideoId videoId, long startFrame, long endFrame)
         {
             Interlocked.Increment(ref _range);
+            OnRangeRead?.Invoke();
             var points = new List<TrackPoint>();
             for (var frame = startFrame; frame <= Math.Min(endFrame, 59); frame++)
             {
@@ -831,6 +836,62 @@ public sealed class ReviewTracksViewModelTests : IDisposable
         Assert.DoesNotContain(statuses, t => t == Loc.Instance.Format(Strings.ReviewOverlayStatusLoading, "0"));
         Assert.Single(video.Overlays);
         Assert.Equal(2, source.RangeCalls); // the window was read again, once
+    });
+
+    [Fact]
+    public Task After_the_pitch_size_is_confirmed_elsewhere_the_map_is_ready_as_soon_as_the_page_is_shown_again() => Sta.RunAsync(async () =>
+    {
+        var (project, video, player, bound, _) = await SetupOpenProjectWithVideoAsync();
+        var info = await player.OpenAsync(bound.PathText, null, CancellationToken.None);
+        await video.OnOpenedAsync(info);
+        await Sta.DrainAsync();
+
+        using var vm = new ReviewTracksViewModel(video, project);
+        var trackId = Guid.NewGuid();
+        var source = new MapSource(trackId, Guid.NewGuid()) { Listed = MakeTrack(trackId, bound.VideoId, Guid.NewGuid(), 1, Known.Unknown<Guid>(UnknownReason.NotApplicable)), SizeConfirmed = false };
+        vm.OverlaySourceOverride = source;
+        vm.SetActive(false);
+        vm.SetActive(true);
+        await WaitUntilAsync(() => vm.MiniMap.State == MiniMapState.NoPitchSize, "the map without a confirmed size");
+
+        source.SizeConfirmed = true; // the person confirmed 105 x 68 on the Calibrate page and comes back
+        vm.SetActive(false);
+        vm.SetActive(true);
+
+        await WaitUntilAsync(() => vm.MiniMap.State == MiniMapState.Ready, "the map with the confirmed size");
+        Assert.Single(vm.MiniMap.Marks);
+    });
+
+    [Fact]
+    public Task A_read_that_lost_the_race_with_an_invalidation_again_and_again_is_tried_again_quietly_and_never_shown_as_failed() => Sta.RunAsync(async () =>
+    {
+        var (project, video, player, bound, _) = await SetupOpenProjectWithVideoAsync();
+        var info = await player.OpenAsync(bound.PathText, null, CancellationToken.None);
+        await video.OnOpenedAsync(info);
+        await Sta.DrainAsync();
+
+        using var vm = new ReviewTracksViewModel(video, project);
+        var trackId = Guid.NewGuid();
+        var source = new MapSource(trackId, Guid.NewGuid()) { Listed = MakeTrack(trackId, bound.VideoId, Guid.NewGuid(), 1, Known.Unknown<Guid>(UnknownReason.NotApplicable)) };
+        var lost = 0;
+        source.OnRangeRead = () =>
+        {
+            if (Interlocked.Increment(ref lost) <= 3)
+            {
+                vm.OverlayCache.Invalidate(); // the project changed under the read, three times in a row: the cache gives up after its three attempts
+            }
+        };
+        vm.OverlaySourceOverride = source;
+        var states = new List<MiniMapState>();
+        vm.MiniMap.PropertyChanged += (_, _) => states.Add(vm.MiniMap.State);
+        vm.SetActive(false);
+        vm.SetActive(true);
+
+        await WaitUntilAsync(() => vm.MiniMap.State == MiniMapState.Ready, "the map after the quiet retry");
+
+        Assert.DoesNotContain(MiniMapState.Failed, states);
+        Assert.Single(vm.MiniMap.Marks);
+        Assert.Single(video.Overlays);
     });
 
     [Fact]

@@ -1,9 +1,11 @@
 using Sptb.Analytics.Calibration;
 using Sptb.Desktop.Localization;
 using Sptb.Desktop.Pages;
+using Sptb.Desktop.Projection;
 using Sptb.Desktop.Resources;
 using Sptb.Desktop.Review;
 using Sptb.Domain;
+using Sptb.Desktop.Video;
 using Xunit;
 
 namespace Sptb.Desktop.Tests;
@@ -21,8 +23,9 @@ public sealed class MiniMapTests
         length is { } l ? Known.Of(l) : Known.Unknown<double>(UnknownReason.NotTagged),
         width is { } w ? Known.Of(w) : Known.Unknown<double>(UnknownReason.NotTagged));
 
-    private static MiniMapDot Dot(Known<PitchPoint> pitch, Known<Rgb>? kit = null, TrackRole role = TrackRole.Player) =>
-        new(Guid.NewGuid(), "#1", Known.Of(role), kit ?? Known.Of(new Rgb(200, 10, 10)), pitch);
+    private static MiniMapDot Dot(Known<PitchPoint> pitch, Known<Rgb>? kit = null, TrackRole role = TrackRole.Player, Known<bool>? inPitch = null) =>
+        new(Guid.NewGuid(), "#1", Known.Of(role), kit ?? Known.Of(new Rgb(200, 10, 10)), pitch,
+            inPitch ?? (pitch.TryGetValue(out var p) ? Known.Of(p.X >= 0 && p.X <= 105 && p.Y >= 0 && p.Y <= 68) : Known.Unknown<bool>(UnknownReason.NoCalibration)));
 
     private static Known<PitchPoint> At(double x, double y) => Known.Of(new PitchPoint(x, y));
 
@@ -72,10 +75,86 @@ public sealed class MiniMapTests
     }
 
     [Fact]
+    public void The_hollow_mark_follows_the_InPitch_answer_that_is_stored_not_a_new_calculation()
+    {
+        var vm = new MiniMapViewModel();
+
+        vm.ShowFrame(new FrameOverlay([], [Dot(At(10, 20), inPitch: Known.Of(false)), Dot(At(-3, 70), inPitch: Known.Of(true))], Size()));
+
+        Assert.False(vm.Marks[0].InPitch); // stored "outside": drawn hollow although the point lies inside the lines of this size
+        Assert.True(vm.Marks[1].InPitch);
+    }
+
+    [Fact]
+    public void The_grey_of_an_unknown_team_colour_is_the_one_of_the_timeline_rows()
+    {
+        Assert.Equal(Sptb.Desktop.Timeline.TimelineViewModel.NeutralRowGrey, MiniMapViewModel.NeutralGrey);
+    }
+
+    [Fact]
+    public void When_no_track_has_a_position_the_status_names_the_reason_that_is_really_the_main_one()
+    {
+        var vm = new MiniMapViewModel();
+        var ambiguous = Known.Unknown<PitchPoint>(UnknownReason.Ambiguous);
+        vm.ShowFrame(new FrameOverlay([], [Dot(ambiguous), Dot(ambiguous), Dot(NoPosition)], Size()));
+        var ambiguousText = WithLanguage(AppLanguage.English, () => vm.StatusText);
+        Assert.Contains("ambiguous", ambiguousText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("no usable calibration", ambiguousText, StringComparison.OrdinalIgnoreCase);
+
+        vm.ShowFrame(new FrameOverlay([], [Dot(NoPosition), Dot(NoPosition), Dot(ambiguous)], Size()));
+        Assert.Contains("no usable calibration", WithLanguage(AppLanguage.English, () => vm.StatusText), StringComparison.OrdinalIgnoreCase);
+
+        vm.ShowFrame(new FrameOverlay([], [Dot(Known.Unknown<PitchPoint>(UnknownReason.NotTagged))], Size()));
+        var other = WithLanguage(AppLanguage.English, () => vm.StatusText);
+        Assert.DoesNotContain("no usable calibration", other, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("ambiguous", other, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void The_status_says_when_the_calculation_is_running_stopped_or_failed_instead_of_blaming_the_calibration()
+    {
+        var vm = new MiniMapViewModel();
+        vm.ShowFrame(new FrameOverlay([], [Dot(NoPosition), Dot(NoPosition)], Size()));
+
+        vm.SetProjection(PitchProjectionPhase.Computing, 37);
+        Assert.Equal("2 tracks have no pitch position yet · calculating 37%", WithLanguage(AppLanguage.English, () => vm.StatusText));
+        Assert.Contains("37", WithLanguage(AppLanguage.Thai, () => vm.StatusText), StringComparison.Ordinal);
+
+        vm.SetProjection(PitchProjectionPhase.Cancelled, null);
+        Assert.Contains("stopped", WithLanguage(AppLanguage.English, () => vm.StatusText), StringComparison.OrdinalIgnoreCase);
+
+        vm.SetProjection(PitchProjectionPhase.Failed, null);
+        Assert.Contains("failed", WithLanguage(AppLanguage.English, () => vm.StatusText), StringComparison.OrdinalIgnoreCase);
+
+        vm.SetProjection(PitchProjectionPhase.UpToDate, null);
+        Assert.Contains("no usable calibration", WithLanguage(AppLanguage.English, () => vm.StatusText), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task A_track_whose_team_the_boxes_cannot_resolve_gets_the_neutral_dot_not_the_kit_of_its_team_id()
+    {
+        var stranger = Guid.NewGuid(); // a team that is neither in the CV run mapping nor home or away of the active match: its box is drawn UNKNOWN
+        var source = NewSource();
+        var strangerTrack = source.Tracks[0] with { Id = Unlisted, TeamId = Known.Of(stranger) };
+        var withStranger = new CountingSource
+        {
+            Tracks = [source.Tracks[0], strangerTrack],
+            Teams = [.. source.Teams, new Team { Id = stranger, Name = "S", ShortName = "STR", KitPrimary = Known.Of(new Rgb(1, 200, 1)), KitSecondary = Known.Unknown<Rgb>(UnknownReason.NotTagged), GoalkeeperKit = Known.Unknown<Rgb>(UnknownReason.NotTagged), IsSavedForReuse = false }],
+            Matches = source.Matches,
+        };
+
+        var frame = await new TrackOverlayCache().GetFrameAsync(withStranger, Video, 10);
+
+        Assert.Equal(Known.Of(new Rgb(200, 10, 10)), frame.Dots.Single(d => d.TrackId == HomeTrack).Kit);
+        Assert.False(frame.Dots.Single(d => d.TrackId == Unlisted).Kit.IsKnown);
+        Assert.Equal(OverlayKind.Unknown, frame.Boxes[frame.Dots.ToList().FindIndex(d => d.TrackId == Unlisted)].Kind);
+    }
+
+    [Fact]
     public void A_referee_is_a_diamond_another_role_a_square_and_a_player_or_unknown_role_a_circle()
     {
         var vm = new MiniMapViewModel();
-        var unknownRole = new MiniMapDot(Guid.NewGuid(), "?", Known.Unknown<TrackRole>(UnknownReason.NotTagged), Known.Of(new Rgb(1, 2, 3)), At(4, 4));
+        var unknownRole = new MiniMapDot(Guid.NewGuid(), "?", Known.Unknown<TrackRole>(UnknownReason.NotTagged), Known.Of(new Rgb(1, 2, 3)), At(4, 4), Known.Of(true));
 
         vm.ShowFrame(new FrameOverlay([], [Dot(At(1, 1)), Dot(At(2, 2), role: TrackRole.Goalkeeper), Dot(At(3, 3), role: TrackRole.Referee), Dot(At(5, 5), role: TrackRole.Other), unknownRole], Size()));
 
@@ -126,21 +205,6 @@ public sealed class MiniMapTests
         var mapper = new PitchDiagramMapper(105, 68, MiniMapViewModel.DiagramSide, 400, 260, MiniMapViewModel.DiagramMargin);
         var at = mapper.ToDiagram(new PitchPoint(10, 20));
         Assert.Equal(known.TrackId, vm.TrackAt(at.X, at.Y, 400, 260));
-    }
-
-    [Fact]
-    public void While_the_positions_are_being_calculated_the_status_line_says_how_many_tracks_wait_and_how_far_it_is()
-    {
-        var vm = new MiniMapViewModel();
-        vm.ShowFrame(new FrameOverlay([], [Dot(NoPosition), Dot(NoPosition)], Size()));
-
-        vm.SetProjectionProgress(37);
-
-        Assert.Equal("2 tracks have no pitch position yet · calculating 37%", WithLanguage(AppLanguage.English, () => vm.StatusText));
-        Assert.Contains("37", WithLanguage(AppLanguage.Thai, () => vm.StatusText), StringComparison.Ordinal);
-
-        vm.SetProjectionProgress(null);
-        Assert.DoesNotContain("calculating", WithLanguage(AppLanguage.English, () => vm.StatusText), StringComparison.Ordinal);
     }
 
     [Fact]

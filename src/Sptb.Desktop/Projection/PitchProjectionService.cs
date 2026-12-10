@@ -56,7 +56,7 @@ public sealed class PitchFramesWrittenEventArgs(VideoId videoId, long startFrame
 /// <item>One calculation at a time. <see cref="RequestRecompute"/> only sets a flag; the calculation compares the inputs (calibrations, pitch size, method version) with what each video was last
 /// computed for (a SHA-256 fingerprint kept in the project) and skips a video whose fingerprint is the same. The fingerprint is stored only after every row of the video was written, so a
 /// calculation that is cancelled or cut off by closing leaves none and the next one starts that video again and gets the same result.</item>
-/// <item>A person's edit or a CV import that happens while a video is being calculated (<see cref="ProjectStore.TrackDataRevision"/>) makes the calculation refuse to claim it is complete; it runs again.</item>
+/// <item>A person's edit or a CV import that happens while a video is being calculated (<see cref="ProjectStore.GetTrackDataRevision"/>) makes the calculation refuse to claim it is complete; it runs again.</item>
 /// </list>
 /// </summary>
 public sealed class PitchProjectionService : LocalizedObject, IDisposable
@@ -74,11 +74,14 @@ public sealed class PitchProjectionService : LocalizedObject, IDisposable
     private readonly IUiDispatcher? _ui;
     private readonly object _gate = new();
     private readonly string _actor;
+    private readonly Action<string> _log;
 
     private Task _loop = Task.CompletedTask;
     private CancellationTokenSource? _runCts;
     private bool _requested;
     private bool _userCancelled;
+    private bool _stoppedQuietly;
+    private long _requestSeq;
     private bool _shutdown;
     private bool _disposed;
     private bool _supersede;
@@ -97,11 +100,13 @@ public sealed class PitchProjectionService : LocalizedObject, IDisposable
     /// <param name="store">Gives the open project's store, or null when no project is open. It is called on pool threads.</param>
     /// <param name="ui">Queues property changes for the UI thread; null (tests) raises them where they happen.</param>
     /// <param name="actor">The name written in the audit trail.</param>
-    public PitchProjectionService(Func<ProjectStore?> store, IUiDispatcher? ui = null, string actor = Actor)
+    /// <param name="log">Where the details of a failure go (one line per failure); null writes to the application log file <see cref="ProjectionLog"/>.</param>
+    public PitchProjectionService(Func<ProjectStore?> store, IUiDispatcher? ui = null, string actor = Actor, Action<string>? log = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _ui = ui;
         _actor = actor;
+        _log = log ?? ProjectionLog.Write;
         CancelCommand = new RelayCommand(_ => Cancel(), _ => IsBusy);
         RetryCommand = new RelayCommand(_ => Retry(), _ => CanRetry);
         _status = () => Text[Strings.ProjectionStatusIdle];
@@ -169,7 +174,9 @@ public sealed class PitchProjectionService : LocalizedObject, IDisposable
             }
 
             _userCancelled = false;
+            _stoppedQuietly = false;
             _requested = true;
+            _requestSeq++;
             if (!_running)
             {
                 _running = true; // set here and cleared where the loop decides to stop, both under the lock: a request can never be left unanswered
@@ -186,6 +193,26 @@ public sealed class PitchProjectionService : LocalizedObject, IDisposable
             _userCancelled = true;
             _requested = false;
             _runCts?.Cancel();
+        }
+    }
+
+    /// <summary>
+    /// Stops the running calculation because the project is closing (not a person's wish): it ends within a second, no claim is made, nothing is queued, and the state goes back to idle instead of
+    /// "stopped" (a person did not stop anything, and the next project must not start in a stopped state).
+    /// </summary>
+    public void Stop()
+    {
+        lock (_gate)
+        {
+            _stoppedQuietly = true;
+            _requested = false;
+            _supersede = false;
+            _runCts?.Cancel();
+            if (!_running)
+            {
+                _percentShown = -1;
+                SetPhase(PitchProjectionPhase.Idle, 0, () => Text[Strings.ProjectionStatusIdle]);
+            }
         }
     }
 
@@ -210,7 +237,7 @@ public sealed class PitchProjectionService : LocalizedObject, IDisposable
             }
             catch (Exception error) when (error is not OutOfMemoryException)
             {
-                Debug.WriteLine("PitchProjectionService wait: " + error.Message);
+                Report("wait", error);
             }
 
             lock (_gate)
@@ -245,7 +272,7 @@ public sealed class PitchProjectionService : LocalizedObject, IDisposable
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            Debug.WriteLine("PitchProjectionService shutdown wait: " + error.Message);
+            Report("shutdown wait", error);
         }
     }
 
@@ -399,7 +426,7 @@ public sealed class PitchProjectionService : LocalizedObject, IDisposable
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            Debug.WriteLine("PitchProjectionService loop failed: " + error);
+            Report("loop failed", error);
             lock (_gate)
             {
                 if (!_shutdown && !_disposed)
@@ -484,7 +511,7 @@ public sealed class PitchProjectionService : LocalizedObject, IDisposable
                 return Outcome.Cancelled; // the project was closed under it: not a failure
             }
 
-            Debug.WriteLine("PitchProjectionService run failed: " + error);
+            Report("run failed", error);
             Interlocked.Increment(ref _failedWrites);
             return Outcome.Failed;
         }
@@ -492,13 +519,14 @@ public sealed class PitchProjectionService : LocalizedObject, IDisposable
 
     private bool ComputeVideo(ProjectStore store, StoredVideo video, TrackPitchProjector projector, Action<double> progress, CancellationToken token)
     {
-        var revision = store.TrackDataRevision;
+        var revision = store.GetTrackDataRevision(video.Id);
+        var seenRequest = RequestSequence();
         var rows = 0L;
         var frameCount = Math.Max(1, video.FrameCount);
         for (long start = 0; start < video.FrameCount; start += WindowFrames)
         {
             token.ThrowIfCancellationRequested();
-            if (InputsChanged(store, video, projector))
+            if (InputsChanged(store, video, projector, ref seenRequest))
             {
                 lock (_gate)
                 {
@@ -541,30 +569,34 @@ public sealed class PitchProjectionService : LocalizedObject, IDisposable
         return store.CompletePitchProjection(video.Id, projector.Fingerprint, rows, revision, _actor);
     }
 
-    /// <summary>Only looked at when somebody asked again while a video is being calculated: true when the inputs are not the ones this calculation uses.</summary>
-    private bool InputsChanged(ProjectStore store, StoredVideo video, TrackPitchProjector projector)
+    private long RequestSequence()
     {
         lock (_gate)
         {
-            if (!_requested)
-            {
-                return false;
-            }
+            return _requestSeq;
         }
-
-        var now = CreateProjector(store, video);
-        if (now.Fingerprint == projector.Fingerprint)
-        {
-            lock (_gate)
-            {
-                _requested = false; // asked for something that is the same: nothing to start again
-            }
-
-            return false;
-        }
-
-        return true;
     }
+
+    /// <summary>
+    /// Only looked at when somebody asked again while a video is being calculated: true when the inputs of THIS video are not the ones this calculation uses (then it stops and starts again). When they are the
+    /// same the request is kept (<c>_requested</c> stays set): the change may belong to another video, and the pass that follows this run settles it (a video whose inputs did not change is skipped there).
+    /// </summary>
+    private bool InputsChanged(ProjectStore store, StoredVideo video, TrackPitchProjector projector, ref long seenRequest)
+    {
+        lock (_gate)
+        {
+            if (!_requested || _requestSeq == seenRequest)
+            {
+                return false; // nobody asked since the last look: nothing to compare
+            }
+
+            seenRequest = _requestSeq;
+        }
+
+        return CreateProjector(store, video).Fingerprint != projector.Fingerprint;
+    }
+
+    private void Report(string what, Exception error) => _log("PitchProjectionService " + what + ": " + error.GetType().Name + ": " + error.Message + Environment.NewLine + error);
 
     private void ReportProgress(double fraction)
     {
@@ -588,6 +620,9 @@ public sealed class PitchProjectionService : LocalizedObject, IDisposable
                 break;
             case Outcome.NoCalibration:
                 SetPhase(PitchProjectionPhase.NoCalibration, 1, () => Text[Strings.ProjectionStatusNoCalibration]);
+                break;
+            case Outcome.Cancelled when _stoppedQuietly && !_userCancelled:
+                SetPhase(PitchProjectionPhase.Idle, 0, () => Text[Strings.ProjectionStatusIdle]);
                 break;
             case Outcome.Cancelled:
                 SetPhase(PitchProjectionPhase.Cancelled, _progress, () => Text[Strings.ProjectionStatusCancelled]);

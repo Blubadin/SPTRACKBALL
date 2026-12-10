@@ -513,6 +513,8 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
         _isActive = active;
         if (active)
         {
+            // The pitch size, the active match and the teams may have changed on another page while this one was away (Calibrate, Match Setup): what the cache holds of them is not trusted any more.
+            _overlayCache.Invalidate();
             _ = RefreshMatchContextSummaryAsync();
             if (_isOverlayVisible)
             {
@@ -1116,25 +1118,33 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
         FrameOverlay shown;
         try
         {
-            shown = await _overlayCache.GetFrameAsync(source, videoId, frame, readCts.Token).ConfigureAwait(true);
+            shown = await ReadFrameQuietlyAsync(source, videoId, frame, readCts.Token).ConfigureAwait(true);
         }
         catch (OperationCanceledException) when (readCts.IsCancellationRequested || serial != Interlocked.Read(ref _overlayRequestSerial))
         {
             return; // superseded, or the page was left or the boxes were hidden: whoever did that owns the state now
         }
+        catch (OperationCanceledException)
+        {
+            // The cache lost its race with changes of the project again and again. A storm of writes is not a failed read: what is drawn stays (the last good result, or the loading text) and another try is
+            // made a moment later (the writes also ask for a refresh of the shown frame when they finish). Only when that keeps happening round after round does the page say the frame could not be read.
+            if (++_lostReadRounds < MaxLostReadRounds)
+            {
+                _ = RetryOverlayReadLaterAsync(serial);
+                return;
+            }
+
+            MarkOverlayReadFailed(serial);
+            return;
+        }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             Debug.WriteLine("TrackOverlayCache read failed: " + error.Message);
-            if (!_disposed && serial == Interlocked.Read(ref _overlayRequestSerial))
-            {
-                _isLoadingOverlays = false;
-                _overlayReadFailed = true; // UNKNOWN: the frame's boxes could not be read, which is not the same as "no boxes"
-                MiniMap.ShowFailed();
-                OnPropertyChanged(nameof(OverlayStatusText));
-            }
-
+            MarkOverlayReadFailed(serial);
             return;
         }
+
+        _lostReadRounds = 0;
 
         // Only draw if this response still belongs to the latest request AND the presented frame has not moved (the user may have scrubbed on while it was read).
         if (_disposed
@@ -1150,6 +1160,55 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
         _isLoadingOverlays = false;
         ApplyOverlays(shown);
         StartPrefetchWhilePlaying(source, videoId, frame, info.FrameCount);
+    }
+
+    private const int QuietReadAttempts = 6;
+    private const int MaxLostReadRounds = 3;
+    private int _lostReadRounds;
+
+    private void MarkOverlayReadFailed(long serial)
+    {
+        _lostReadRounds = 0;
+        if (!_disposed && serial == Interlocked.Read(ref _overlayRequestSerial))
+        {
+            _isLoadingOverlays = false;
+            _overlayReadFailed = true; // UNKNOWN: the frame's boxes could not be read, which is not the same as "no boxes"
+            MiniMap.ShowFailed();
+            OnPropertyChanged(nameof(OverlayStatusText));
+        }
+    }
+
+    /// <summary>One frame from the cache; when the cache gives up after losing races with invalidations it is asked again a few times, with a short wait, before the caller treats it as a lost race.</summary>
+    private async Task<FrameOverlay> ReadFrameQuietlyAsync(ITrackOverlaySource source, VideoId videoId, long frame, CancellationToken token)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await _overlayCache.GetFrameAsync(source, videoId, frame, token).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested && attempt < QuietReadAttempts)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(30 * attempt), token).ConfigureAwait(true);
+            }
+        }
+    }
+
+    private async Task RetryOverlayReadLaterAsync(long serial)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(500)).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (!_disposed && !_shuttingDown && _isActive && _isOverlayVisible && serial == Interlocked.Read(ref _overlayRequestSerial))
+        {
+            await RefreshOverlaysForPresentedFrameAsync(quiet: true).ConfigureAwait(true);
+        }
     }
 
     private void ApplyOverlays(FrameOverlay frame)
@@ -1293,7 +1352,7 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
     {
         if (e.PropertyName is nameof(PitchProjectionService.IsBusy) or nameof(PitchProjectionService.ProgressPercent) or null or "")
         {
-            MiniMap.SetProjectionProgress(_projection.IsBusy ? (int)_projection.ProgressPercent : null);
+            MiniMap.SetProjection(_projection.Phase, _projection.IsBusy ? (int)_projection.ProgressPercent : null);
         }
     }
 

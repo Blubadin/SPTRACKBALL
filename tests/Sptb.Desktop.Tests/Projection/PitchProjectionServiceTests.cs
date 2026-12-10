@@ -43,9 +43,9 @@ public sealed class PitchProjectionServiceTests : IDisposable
         return project;
     }
 
-    private PitchProjectionService NewService(Func<ProjectStore?> store, IUiDispatcher? ui = null)
+    private PitchProjectionService NewService(Func<ProjectStore?> store, IUiDispatcher? ui = null, Action<string>? log = null)
     {
-        var service = new PitchProjectionService(store, ui);
+        var service = new PitchProjectionService(store, ui, log: log ?? (_ => { }));
         _disposables.Add(service);
         return service;
     }
@@ -101,7 +101,7 @@ public sealed class PitchProjectionServiceTests : IDisposable
         await RunToEndAsync(service);
         Assert.Equal(1, service.ComputedVideoCount);
         var audit = project.Store.ListAudit().Count;
-        var revision = project.Store.TrackDataRevision;
+        var revision = project.Store.GetTrackDataRevision(project.VideoId);
         var fingerprint = project.Store.GetPitchProjection(project.VideoId)!;
 
         await RunToEndAsync(service);
@@ -110,7 +110,7 @@ public sealed class PitchProjectionServiceTests : IDisposable
         Assert.Equal(1, service.ComputedVideoCount);
         Assert.Equal(2, service.SkippedVideoCount);
         Assert.Equal(audit, project.Store.ListAudit().Count);
-        Assert.Equal(revision, project.Store.TrackDataRevision);
+        Assert.Equal(revision, project.Store.GetTrackDataRevision(project.VideoId));
         Assert.Equal(fingerprint, project.Store.GetPitchProjection(project.VideoId)); // not even the completion time moved
     }
 
@@ -249,6 +249,31 @@ public sealed class PitchProjectionServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Stopping_for_a_closing_project_ends_the_run_quietly_it_is_not_shown_as_cancelled_by_a_person_and_a_later_request_runs_normally()
+    {
+        var project = NewProject(frames: 12_000);
+        var service = NewService(() => project.Store);
+        var writes = 0;
+        service.FramesWritten += (_, _) =>
+        {
+            if (Interlocked.Increment(ref writes) == 2)
+            {
+                service.Stop();
+            }
+        };
+        service.RequestRecompute();
+        await service.WaitIdleAsync().WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.Equal(PitchProjectionPhase.Idle, service.Phase); // not "Cancelled": nobody pressed stop
+        Assert.False(service.CanRetry);
+        Assert.Null(project.Store.GetPitchProjection(project.VideoId));
+
+        await RunToEndAsync(service); // the next project open asks again: no "stopped by a person" state is in the way
+        Assert.Equal(PitchProjectionPhase.UpToDate, service.Phase);
+        Assert.Equal(0, ProjectionKit.Mismatches(project.Store, project.VideoId, 0, 11_999));
+    }
+
+    [Fact]
     public async Task Closing_during_the_calculation_ends_it_without_an_exception_without_a_claim_and_the_next_open_finishes_it()
     {
         var project = NewProject(frames: 12_000);
@@ -271,9 +296,9 @@ public sealed class PitchProjectionServiceTests : IDisposable
 
         Assert.False(service.HasPendingWork);
         Assert.Null(project.Store.GetPitchProjection(project.VideoId));
-        var after = project.Store.TrackDataRevision;
+        var after = project.Store.GetTrackDataRevision(project.VideoId);
         await Task.Delay(200);
-        Assert.Equal(after, project.Store.TrackDataRevision);
+        Assert.Equal(after, project.Store.GetTrackDataRevision(project.VideoId));
         service.RequestRecompute(); // after closing nothing starts again
         Assert.False(service.HasPendingWork);
 
@@ -306,6 +331,40 @@ public sealed class PitchProjectionServiceTests : IDisposable
         Assert.True(ProjectionKit.Stored(project.Store, project.VideoId, 9000, 9000).Values.All(v => !v.Pitch.IsKnown));
         Assert.Equal(1, service.ComputedVideoCount); // the first, outdated calculation was dropped, not counted
         Assert.True(service.RunCount >= 2);
+    }
+
+    [Fact]
+    public async Task A_calibration_of_another_video_saved_while_one_video_is_calculated_is_not_lost_it_is_calculated_after_the_run_with_a_claim_that_matches_it()
+    {
+        var project = NewProject(frames: 12_000, calibratedTo: 5999);
+        var second = project.AddVideo('b', 4, 3000);
+        project.Store.SaveCalibration(ProjectionKit.Calibrate(second, 0, 999), ProjectionKit.Actor);
+        var service = NewService(() => project.Store);
+        var changed = 0;
+        service.FramesWritten += (_, e) =>
+        {
+            if (Interlocked.Increment(ref changed) == 1)
+            {
+                // The video being calculated is not the one whose calibration changes: the request must not be dropped because "the current video's inputs are the same".
+                var other = e.VideoId == project.VideoId ? second : project.VideoId;
+                var calibration = project.Store.ListCalibrations(other).Single();
+                project.Store.SaveCalibration(calibration with { ValidSpan = new FrameSpan(0, other == second ? 1999 : 8999) }, ProjectionKit.Actor);
+                service.RequestRecompute();
+            }
+        };
+
+        await RunToEndAsync(service);
+
+        Assert.Equal(PitchProjectionPhase.UpToDate, service.Phase);
+        Assert.Equal(0, ProjectionKit.Mismatches(project.Store, project.VideoId, 0, 11_999));
+        Assert.Equal(0, ProjectionKit.Mismatches(project.Store, second, 0, 2999));
+        foreach (var video in new[] { project.VideoId, second })
+        {
+            var claim = project.Store.GetPitchProjection(video);
+            Assert.NotNull(claim);
+            var projector = Sptb.Analytics.Projection.TrackPitchProjector.Create(project.Store.ListCalibrations(video), Known.Of(105.0), Known.Of(68.0), ProjectionKit.ImageWidth, ProjectionKit.ImageHeight);
+            Assert.Equal(projector.Fingerprint, claim!.Fingerprint); // a claim for the inputs of now, not for the ones the plan was made with
+        }
     }
 
     [Fact]
@@ -360,11 +419,14 @@ public sealed class PitchProjectionServiceTests : IDisposable
         var broken = ProjectStore.Create(brokenPath);
         broken.Dispose(); // a store whose file is closed: every call refuses
         ProjectStore? current = broken;
-        var service = NewService(() => current);
+        var logged = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var service = NewService(() => current, log: logged.Enqueue);
 
         await RunToEndAsync(service);
 
         Assert.Equal(PitchProjectionPhase.Failed, service.Phase);
+        var line = Assert.Single(logged); // the details of a failure go to the application log, not only to the debugger
+        Assert.Contains("StorageException", line, StringComparison.Ordinal);
         Assert.True(service.CanRetry);
         Assert.Equal(Loc.Instance[Strings.ProjectionStatusFailed], service.StatusText);
         Assert.True(service.RetryCommand.CanExecute(null));

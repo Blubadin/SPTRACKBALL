@@ -29,13 +29,18 @@ public sealed partial class ProjectStore
     /// <summary>The most rows written in one transaction by <see cref="UpdatePitchPositions"/>, so a long calculation never locks the file for long.</summary>
     public const int MaxPitchRowsPerTransaction = 50_000;
 
-    private long _trackDataRevision;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, long> _trackDataRevisions = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Counts the changes of track points that make a finished calculation out of date: a person's edit of a point and a CV import (this opened project only). A calculation reads it before it starts and
-    /// hands it back to <see cref="CompletePitchProjection"/>, which refuses the claim if it moved.
+    /// Counts, per video, the changes of track points that make a finished calculation out of date: a person's edit of a point and a CV import (this opened project only). A calculation reads it
+    /// before it reads any row and hands it back to <see cref="CompletePitchProjection"/>, which refuses the claim if it moved. It moves only after the change is committed (inside the write lock), because
+    /// reads are lock-free snapshots: a revision that moved before the commit would let a calculation that reads the old rows keep the new revision.
     /// </summary>
-    public long TrackDataRevision => Interlocked.Read(ref _trackDataRevision);
+    /// <param name="videoId">The video.</param>
+    /// <returns>The revision; edits of other videos never change it.</returns>
+    public long GetTrackDataRevision(VideoId videoId) => _trackDataRevisions.TryGetValue(videoId.Hex, out var revision) ? Interlocked.Read(ref revision) : 0;
+
+    private void BumpTrackDataRevision(string videoHex) => _trackDataRevisions.AddOrUpdate(videoHex, 1, (_, old) => old + 1);
 
     /// <summary>The "computed completely" claim of a video, or null when none (never computed, or a CV import since).</summary>
     public PitchProjectionState? GetPitchProjection(VideoId videoId) => _db.Read((c, t) =>
@@ -95,7 +100,7 @@ public sealed partial class ProjectStore
 
     /// <summary>
     /// Claims that every track point of the video was computed from the inputs with this <paramref name="fingerprint"/> (writes the <c>pitch_projection</c> row and one audit row), but only when
-    /// <see cref="TrackDataRevision"/> is still <paramref name="expectedTrackDataRevision"/> (nothing a person or an import changed since the calculation began). Returns false, and writes nothing, otherwise.
+    /// <see cref="GetTrackDataRevision"/> of the video is still <paramref name="expectedTrackDataRevision"/> (nothing a person or an import changed since the calculation began). Returns false, and writes nothing, otherwise.
     /// </summary>
     /// <param name="videoId">The video.</param>
     /// <param name="fingerprint">SHA-256 hex (64 digits) made by the app.</param>
@@ -110,7 +115,7 @@ public sealed partial class ProjectStore
             throw new StorageException(StorageErrorCodes.InvalidValue, "A fingerprint is 64 lower-case hex digits and a row count is not negative.");
         return _db.Write((c, t) =>
         {
-            if (TrackDataRevision != expectedTrackDataRevision) return false; // writes are serialised, so nothing can slip in between this check and the commit
+            if (GetTrackDataRevision(videoId) != expectedTrackDataRevision) return false; // writes are serialised, so nothing can slip in between this check and the commit
             var before = Sql.Query(c, t, "select fingerprint from pitch_projection where video_id = $p0", videoId.Hex).SingleOrDefault()?.Str("fingerprint");
             Upsert(c, t, "pitch_projection", ["video_id"], new Cols
             {

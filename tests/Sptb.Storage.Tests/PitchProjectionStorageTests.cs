@@ -177,7 +177,7 @@ public sealed class PitchProjectionStorageTests
         store.UpdatePitchPositions(Kit.VideoId, [.. points.Select(p => UpdateFor(p, 1, 2))]);
         Assert.Null(store.GetPitchProjection(Kit.VideoId)); // rows written, but no claim of completeness
 
-        var revision = store.TrackDataRevision;
+        var revision = store.GetTrackDataRevision(Kit.VideoId);
         Assert.True(store.CompletePitchProjection(Kit.VideoId, Fingerprint, points.Count, revision, "app:test"));
         var state = store.GetPitchProjection(Kit.VideoId)!;
         Assert.Equal(Fingerprint, state.Fingerprint);
@@ -185,11 +185,75 @@ public sealed class PitchProjectionStorageTests
 
         // A person edit after the revision was read: the claim is refused and nothing changes.
         var track = store.ListTracks(Kit.VideoId)[0];
-        var revisionBefore = store.TrackDataRevision;
+        var revisionBefore = store.GetTrackDataRevision(Kit.VideoId);
         store.SetTrackPoint(track.Id, 5, new ImageBox(1, 1, 2, 2), new ImagePoint(1, 2), Kit.Actor);
-        Assert.True(store.TrackDataRevision > revisionBefore);
+        Assert.True(store.GetTrackDataRevision(Kit.VideoId) > revisionBefore);
         Assert.False(store.CompletePitchProjection(Kit.VideoId, "b" + Fingerprint[1..], 1, revisionBefore, "app:test"));
         Assert.Null(store.GetPitchProjection(Kit.VideoId)); // the edit itself made the old claim void (the edited point has no position now) and the late claim was refused
+    }
+
+    [Fact]
+    public async Task A_revision_read_in_the_middle_of_a_person_edit_cannot_claim_completeness_after_the_edit_commits()
+    {
+        using var temp = new TempFolder();
+        using var store = await NewStoreAsync(temp);
+        var track = store.ListTracks(Kit.VideoId)[0];
+        long revisionMidWrite = -1;
+        store.Database.BeforeCommit = () => revisionMidWrite = store.GetTrackDataRevision(Kit.VideoId); // a calculation that starts now reads the old rows (lock-free snapshot) but sees this revision
+        store.SetTrackPoint(track.Id, 5, new ImageBox(1, 1, 2, 2), new ImagePoint(1, 2), Kit.Actor);
+        store.Database.BeforeCommit = null;
+
+        Assert.True(revisionMidWrite >= 0);
+        Assert.False(store.CompletePitchProjection(Kit.VideoId, Fingerprint, 1, revisionMidWrite, "app:test"));
+        Assert.Null(store.GetPitchProjection(Kit.VideoId));
+    }
+
+    [Fact]
+    public async Task A_revision_read_in_the_middle_of_a_cv_import_cannot_claim_completeness_after_the_import_commits()
+    {
+        using var temp = new TempFolder();
+        using var store = await NewStoreAsync(temp);
+        long revisionMidWrite = -1;
+        store.Database.BeforeCommit = () => revisionMidWrite = store.GetTrackDataRevision(Kit.VideoId);
+        var run = new CvRunBuilder
+        {
+            Tracks = [.. CvRunBuilder.Walk(1, 0, 59, 300, 300)],
+            Teams = [new TeamRow(1, "player", "a")],
+        };
+        await store.ImportCvRunAsync(Kit.Verified(), await run.WriteAsync(temp.File("run3")), Mapping, Kit.Actor);
+        store.Database.BeforeCommit = null;
+
+        Assert.True(revisionMidWrite >= 0);
+        Assert.False(store.CompletePitchProjection(Kit.VideoId, Fingerprint, 1, revisionMidWrite, "app:test"));
+        Assert.Null(store.GetPitchProjection(Kit.VideoId));
+    }
+
+    [Fact]
+    public async Task An_edit_or_an_import_of_one_video_never_refuses_the_claim_of_another_video()
+    {
+        using var temp = new TempFolder();
+        using var store = await NewStoreAsync(temp);
+        var other = VideoId.Parse(new string('d', 64));
+        store.BindVideo(Kit.Verified(id: other), @"C:\video\other.mp4", Kit.Actor);
+        var revisionA = store.GetTrackDataRevision(Kit.VideoId);
+        var revisionB = store.GetTrackDataRevision(other);
+
+        var run = new CvRunBuilder
+        {
+            VideoId = other.Hex,
+            Tracks = [.. CvRunBuilder.Walk(1, 0, 59, 300, 300)],
+            Teams = [new TeamRow(1, "player", "a")],
+        };
+        await store.ImportCvRunAsync(Kit.Verified(id: other), await run.WriteAsync(temp.File("run-other")), Mapping, Kit.Actor);
+
+        Assert.Equal(revisionA, store.GetTrackDataRevision(Kit.VideoId)); // video A is untouched
+        Assert.True(store.GetTrackDataRevision(other) > revisionB);
+        Assert.True(store.CompletePitchProjection(Kit.VideoId, Fingerprint, 240, revisionA, "app:test"));
+
+        var trackOfOther = store.ListTracks(other)[0];
+        store.SetTrackPoint(trackOfOther.Id, 5, new ImageBox(1, 1, 2, 2), new ImagePoint(1, 2), Kit.Actor);
+        Assert.Equal(revisionA, store.GetTrackDataRevision(Kit.VideoId));
+        Assert.NotNull(store.GetPitchProjection(Kit.VideoId)); // the claim of A stands
     }
 
     [Fact]
@@ -202,7 +266,7 @@ public sealed class PitchProjectionStorageTests
         store.UpdatePitchPositions(Kit.VideoId, [.. points.Select(p => UpdateFor(p, 1, 2))]);
         Assert.Equal(auditBefore, store.ListAudit().Count); // writing the rows is not audited row by row
 
-        Assert.True(store.CompletePitchProjection(Kit.VideoId, Fingerprint, points.Count, store.TrackDataRevision, "app:test"));
+        Assert.True(store.CompletePitchProjection(Kit.VideoId, Fingerprint, points.Count, store.GetTrackDataRevision(Kit.VideoId), "app:test"));
         var added = store.ListAudit().Skip(auditBefore).ToList();
         var entry = Assert.Single(added);
         Assert.Equal("ComputePitchProjection", entry.Command);
@@ -217,8 +281,8 @@ public sealed class PitchProjectionStorageTests
     {
         using var temp = new TempFolder();
         using var store = await NewStoreAsync(temp);
-        Assert.True(store.CompletePitchProjection(Kit.VideoId, Fingerprint, 240, store.TrackDataRevision, "app:test"));
-        var revision = store.TrackDataRevision;
+        Assert.True(store.CompletePitchProjection(Kit.VideoId, Fingerprint, 240, store.GetTrackDataRevision(Kit.VideoId), "app:test"));
+        var revision = store.GetTrackDataRevision(Kit.VideoId);
 
         var run = new CvRunBuilder
         {
@@ -228,7 +292,7 @@ public sealed class PitchProjectionStorageTests
         await store.ImportCvRunAsync(Kit.Verified(), await run.WriteAsync(temp.File("run2")), Mapping, Kit.Actor);
 
         Assert.Null(store.GetPitchProjection(Kit.VideoId)); // new rows have no position: "computed completely" is not true any more
-        Assert.True(store.TrackDataRevision > revision);
+        Assert.True(store.GetTrackDataRevision(Kit.VideoId) > revision);
         Assert.All(store.ListTrackPointsInRange(Kit.VideoId, 0, 59), p => Assert.Equal(Known.Unknown<PitchPoint>(UnknownReason.NoCalibration), p.Pitch));
     }
 
@@ -286,7 +350,7 @@ public sealed class PitchProjectionStorageTests
             Assert.Equal(4, migrated.ListTracks(Kit.VideoId).Count);
             Assert.Single(migrated.ListCalibrations(Kit.VideoId));
             Assert.Null(migrated.GetPitchProjection(Kit.VideoId)); // nothing computed yet: the app computes on the next open
-            Assert.True(migrated.CompletePitchProjection(Kit.VideoId, Fingerprint, 1, migrated.TrackDataRevision, "app:test"));
+            Assert.True(migrated.CompletePitchProjection(Kit.VideoId, Fingerprint, 1, migrated.GetTrackDataRevision(Kit.VideoId), "app:test"));
         }
 
         using var again = ProjectStore.Open(path);

@@ -1794,6 +1794,18 @@
   <data name="MiniMap_Selected_Absent" xml:space="preserve">
     <value>Selected {0}: not in this frame</value>
   </data>
+  <data name="MiniMap_Status_AllAmbiguous" xml:space="preserve">
+    <value>This frame has {0} tracks whose pitch position is ambiguous (a point at or behind the horizon of the camera, or calibrations that overlap)</value>
+  </data>
+  <data name="MiniMap_Status_AllOther" xml:space="preserve">
+    <value>{0} tracks of this frame have no known pitch position</value>
+  </data>
+  <data name="MiniMap_Status_UnknownCancelled" xml:space="preserve">
+    <value>{0} tracks have no pitch position · the calculation was stopped</value>
+  </data>
+  <data name="MiniMap_Status_UnknownFailed" xml:space="preserve">
+    <value>{0} tracks have no pitch position · the calculation failed</value>
+  </data>
   <data name="Projection_Title" xml:space="preserve">
     <value>Pitch position calculation</value>
   </data>

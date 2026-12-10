@@ -1,6 +1,7 @@
 using System.Globalization;
 using Sptb.Analytics.Calibration;
 using Sptb.Desktop.Localization;
+using Sptb.Desktop.Projection;
 using Sptb.Desktop.Resources;
 using Sptb.Desktop.Review;
 using Sptb.Domain;
@@ -65,7 +66,7 @@ public sealed class MiniMapViewModel : LocalizedObject
     public const ImageSide DiagramSide = ImageSide.Left;
 
     /// <summary>The grey of a dot whose team colour is not known (the same grey as the neutral rows of the timeline).</summary>
-    public static readonly Rgb NeutralGrey = new(140, 140, 140);
+    public static readonly Rgb NeutralGrey = Sptb.Desktop.Timeline.TimelineViewModel.NeutralRowGrey;
 
     /// <summary>Empty margin round the pitch in the drawing (the view and the click test use the same one).</summary>
     public const double DiagramMargin = 8;
@@ -80,7 +81,9 @@ public sealed class MiniMapViewModel : LocalizedObject
     private PitchModel? _model;
     private Dictionary<Guid, MiniMapDot> _dots = [];
     private Guid? _selected;
+    private PitchProjectionPhase _projectionPhase = PitchProjectionPhase.Idle;
     private int? _projectionPercent;
+    private UnknownReason? _mainUnknownReason;
 
     /// <summary>Gets the state.</summary>
     public MiniMapState State => _state;
@@ -133,8 +136,12 @@ public sealed class MiniMapViewModel : LocalizedObject
         MiniMapState.Failed => Text[Strings.MiniMapStatusFailed],
         MiniMapState.NoPitchSize => Text[Strings.MiniMapStatusNoSize],
         _ when _trackCount == 0 => Text[Strings.MiniMapStatusNoTracks],
-        _ when _projectionPercent is { } percent && _unknownCount > 0 => Text.Format(Strings.MiniMapStatusUnknownComputing, _unknownCount.ToString(CultureInfo.InvariantCulture), percent.ToString(CultureInfo.InvariantCulture)),
-        _ when _marks.Count == 0 => Text.Format(Strings.MiniMapStatusAllUnknown, _unknownCount.ToString(CultureInfo.InvariantCulture)),
+        _ when _unknownCount > 0 && _projectionPhase == PitchProjectionPhase.Computing => Text.Format(Strings.MiniMapStatusUnknownComputing, _unknownCount.ToString(CultureInfo.InvariantCulture), (_projectionPercent ?? 0).ToString(CultureInfo.InvariantCulture)),
+        _ when _unknownCount > 0 && _projectionPhase == PitchProjectionPhase.Cancelled => Text.Format(Strings.MiniMapStatusUnknownCancelled, _unknownCount.ToString(CultureInfo.InvariantCulture)),
+        _ when _unknownCount > 0 && _projectionPhase == PitchProjectionPhase.Failed => Text.Format(Strings.MiniMapStatusUnknownFailed, _unknownCount.ToString(CultureInfo.InvariantCulture)),
+        _ when _marks.Count == 0 && _mainUnknownReason == UnknownReason.Ambiguous => Text.Format(Strings.MiniMapStatusAllAmbiguous, _unknownCount.ToString(CultureInfo.InvariantCulture)),
+        _ when _marks.Count == 0 && _mainUnknownReason == UnknownReason.NoCalibration => Text.Format(Strings.MiniMapStatusAllUnknown, _unknownCount.ToString(CultureInfo.InvariantCulture)),
+        _ when _marks.Count == 0 => Text.Format(Strings.MiniMapStatusAllOther, _unknownCount.ToString(CultureInfo.InvariantCulture)),
         _ => Text.Format(Strings.MiniMapStatusCount, _marks.Count.ToString(CultureInfo.InvariantCulture), _unknownCount.ToString(CultureInfo.InvariantCulture)),
     };
 
@@ -154,15 +161,18 @@ public sealed class MiniMapViewModel : LocalizedObject
 
         var marks = new List<MiniMapMark>(overlay.Dots.Count);
         var unknown = 0;
+        var reasons = new Dictionary<UnknownReason, int>();
         foreach (var dot in overlay.Dots)
         {
             if (!dot.Pitch.TryGetValue(out var position) || !double.IsFinite(position.X) || !double.IsFinite(position.Y))
             {
                 unknown++;
+                var reason = dot.Pitch.Reason ?? UnknownReason.Ambiguous; // a known position that is not a finite number is as ambiguous as a point behind the camera
+                reasons[reason] = reasons.GetValueOrDefault(reason) + 1;
                 continue;
             }
 
-            var inside = position.X >= 0 && position.X <= model.Length && position.Y >= 0 && position.Y <= model.Width;
+            var inside = !dot.InPitch.TryGetValue(out var storedInside) || storedInside; // the stored answer; a position without one is not drawn hollow
             var shape = dot.Role.TryGetValue(out var role)
                 ? role switch
                 {
@@ -175,18 +185,21 @@ public sealed class MiniMapViewModel : LocalizedObject
         }
 
         _dots = overlay.Dots.GroupBy(d => d.TrackId).ToDictionary(g => g.Key, g => g.First());
+        _mainUnknownReason = reasons.Count == 0 ? null : reasons.OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key == UnknownReason.NoCalibration ? 0 : 1).First().Key;
         Set(MiniMapState.Ready, marks, unknown, overlay.Dots.Count, model);
     }
 
-    /// <summary>Tells the map how far the background calculation of pitch positions is (whole percent), or null when none is running; the status line says so while some tracks have no position yet.</summary>
-    /// <param name="percent">0 to 100, or null.</param>
-    public void SetProjectionProgress(int? percent)
+    /// <summary>Tells the map what the background calculation of pitch positions is doing, so the status line can say why tracks have no position yet (running, stopped, failed) instead of blaming the calibration.</summary>
+    /// <param name="phase">The phase of the calculation.</param>
+    /// <param name="percent">Whole percent 0 to 100 while it runs, otherwise null.</param>
+    public void SetProjection(PitchProjectionPhase phase, int? percent)
     {
-        if (_projectionPercent == percent)
+        if (_projectionPhase == phase && _projectionPercent == percent)
         {
             return;
         }
 
+        _projectionPhase = phase;
         _projectionPercent = percent;
         OnPropertyChanged(nameof(StatusText));
     }

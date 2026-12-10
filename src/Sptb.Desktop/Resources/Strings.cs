@@ -1355,6 +1355,18 @@ public static class Strings
     /// <summary>Key of "Selected {0}: not in this frame".</summary>
     public const string MiniMapSelectedAbsent = "MiniMap_Selected_Absent";
 
+    /// <summary>Key of "This frame has {0} tracks whose pitch position is ambiguous (a point at or behind the horizon of the camera, or calibrations that overlap)".</summary>
+    public const string MiniMapStatusAllAmbiguous = "MiniMap_Status_AllAmbiguous";
+
+    /// <summary>Key of "{0} tracks of this frame have no known pitch position".</summary>
+    public const string MiniMapStatusAllOther = "MiniMap_Status_AllOther";
+
+    /// <summary>Key of "{0} tracks have no pitch position · the calculation was stopped".</summary>
+    public const string MiniMapStatusUnknownCancelled = "MiniMap_Status_UnknownCancelled";
+
+    /// <summary>Key of "{0} tracks have no pitch position · the calculation failed".</summary>
+    public const string MiniMapStatusUnknownFailed = "MiniMap_Status_UnknownFailed";
+
     /// <summary>Key of "Pitch position calculation".</summary>
     public const string ProjectionTitle = "Projection_Title";
 

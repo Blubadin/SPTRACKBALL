@@ -156,7 +156,7 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
             }
             else
             {
-                _projection.Cancel(); // the project is closing: its store goes away
+                _projection.Stop(); // the project is closing: its store goes away
             }
         }
     }
@@ -316,6 +316,13 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
         {
             // T32 (S1-1): every time the Import page is shown, Match Setup lines up with the project's active match (Tag may have made the placeholder meanwhile).
             _ = matchSetup.RefreshAsync();
+        }
+
+        if (id is WorkspaceId.Review or WorkspaceId.Calibrate)
+        {
+            // Match Setup (Import page) can change the pitch size or the active match without telling anybody: when a page that shows pitch positions is opened the positions are checked again
+            // (cheap: a video whose inputs did not change is skipped by its fingerprint).
+            _projection.RequestRecompute();
         }
 
         _reviewPage.SetActive(id == WorkspaceId.Review);

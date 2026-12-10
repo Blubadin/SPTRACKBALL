@@ -97,9 +97,18 @@ public sealed record TrackStatsOptions
 
     /// <summary>
     /// Smoothing blurs both ends of an effort, so the time above the threshold is shorter than the effort. When true, the duration of a run is lengthened by
-    /// <c>window * clamp(2 * threshold / peak - 1, 0, 1)</c> (exact for a rectangular effort, an upper bound when speed rises gradually).
+    /// <c>window * clamp(2 * threshold / peak - 1, 0, 1)</c> (exact for a rectangular effort, an upper bound when speed rises gradually: a smooth ramp with 0.88 s above the threshold is still counted as a sprint, an overcount of at most window/2).
     /// </summary>
     public bool SprintBlurCompensation { get; init; } = true;
+
+    /// <summary>
+    /// The blur compensation is applied only to a run whose mean speed is at least this far above <see cref="SprintThresholdKmh"/> (km/h). A steady run just under the threshold
+    /// crosses it now and then because of noise; without this margin the compensation would turn those crossings into sprints. 0 = no margin.
+    /// </summary>
+    public double SprintCompensationMarginKmh { get; init; } = 2.5;
+
+    /// <summary>The blur compensation is applied only to a run that is itself at least this long (seconds, frames of the run times the frame time). 0 = no minimum.</summary>
+    public double SprintCompensationMinRunSeconds { get; init; } = 0.4;
 
     /// <summary>Count points that CV filled in across a gap (<c>Source = Interpolated</c>) as observed. False (default): they are left out of observed time, heatmap, distance and team shape, and counted in <c>DropCounts.Interpolated</c>.</summary>
     public bool UseInterpolatedPoints { get; init; }
@@ -151,6 +160,8 @@ public sealed record TrackStatsOptions
             new("min_sprint_seconds", D(MinSprintSeconds)),
             new("sprint_window_seconds", D(SprintWindowSeconds)),
             new("sprint_blur_compensation", SprintBlurCompensation ? "true" : "false"),
+            new("sprint_compensation_margin_kmh", D(SprintCompensationMarginKmh)),
+            new("sprint_compensation_min_run_seconds", D(SprintCompensationMinRunSeconds)),
             new("use_interpolated_points", UseInterpolatedPoints ? "true" : "false"),
             new("heatmap_cell_metres", D(HeatmapCellMetres)),
             new("heatmap_orientation", HeatmapOrientation.ToString()),
@@ -182,6 +193,8 @@ public sealed record TrackStatsOptions
         Check(double.IsFinite(SprintThresholdKmh) && SprintThresholdKmh > 0, "SprintThresholdKmh must be positive.");
         Check(double.IsFinite(MinSprintSeconds) && MinSprintSeconds >= 0, "MinSprintSeconds must not be negative.");
         Check(double.IsFinite(StationaryBelowKmh) && StationaryBelowKmh >= 0, "StationaryBelowKmh must not be negative.");
+        Check(double.IsFinite(SprintCompensationMarginKmh) && SprintCompensationMarginKmh >= 0, "SprintCompensationMarginKmh must not be negative.");
+        Check(double.IsFinite(SprintCompensationMinRunSeconds) && SprintCompensationMinRunSeconds >= 0, "SprintCompensationMinRunSeconds must not be negative.");
         Check(double.IsFinite(SprintWindowSeconds) && SprintWindowSeconds > 0, "SprintWindowSeconds must be positive.");
         Check(double.IsFinite(HeatmapCellMetres) && HeatmapCellMetres > 0, "HeatmapCellMetres must be positive.");
         Check(double.IsFinite(ShapeIntervalSeconds) && ShapeIntervalSeconds > 0, "ShapeIntervalSeconds must be positive.");

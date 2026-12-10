@@ -185,6 +185,8 @@ public sealed class TrackSpeedQualityTests(ITestOutputHelper output)
     // ---- S3: sprints on the default path ----
 
     [Theory]
+    [InlineData(1.0, 1)]
+    [InlineData(1.25, 1)]
     [InlineData(1.5, 1)]
     [InlineData(2.0, 1)]
     [InlineData(3.0, 1)]
@@ -232,6 +234,41 @@ public sealed class TrackSpeedQualityTests(ITestOutputHelper output)
         var p = Total(track, pts).Physical;
         output.WriteLine($"run 22 km/h, seed {seed}: sprints {p.Sprints.Value}, max {F(p.MaxSpeedKmh.Value)} km/h");
         Assert.Equal(0, p.Sprints.Value);
+    }
+
+    private static List<TrackPoint> SteadyCircle(Track track, double speed, int frames, int seed, double sigma) =>
+        Pieces(track, frames, frames, 0, Noisy(seed, sigma, i => (52 + 30 * Math.Cos(speed * i / Fps / 30), 34 + 30 * Math.Sin(speed * i / Fps / 30))));
+
+    [Theory]
+    [InlineData(0.1)]
+    [InlineData(0.3)]
+    public void A_steady_run_just_under_the_sprint_threshold_gives_no_sprint_over_many_seeds(double sigma)
+    {
+        // 6.95 m/s = 25.0 km/h, the threshold is 25.2 km/h: the blur compensation must not turn noise crossings into sprints
+        var track = MakeTrack(1);
+        var counts = Enumerable.Range(1, 10).Select(seed => Total(track, SteadyCircle(track, 6.95, 1500, seed, sigma)).Physical.Sprints.Value).ToList();
+        output.WriteLine($"steady 6.95 m/s, sigma {sigma}: sprints per seed {string.Join(",", counts)}");
+        Assert.All(counts, c => Assert.Equal(0, c));
+    }
+
+    [Fact]
+    public void The_margin_and_the_minimum_run_are_what_stops_those_false_sprints()
+    {
+        // the old behaviour (no margin, no minimum run) gives false sprints for the same data: this is the red check of the test above
+        var old = new TrackStatsOptions { SprintCompensationMarginKmh = 0, SprintCompensationMinRunSeconds = 0 };
+        var track = MakeTrack(1);
+        var total = Enumerable.Range(1, 10).Sum(seed => Total(track, SteadyCircle(track, 6.95, 1500, seed, 0.3), old).Physical.Sprints.Value);
+        output.WriteLine($"without the margin: {total} false sprints over 10 seeds");
+        Assert.True(total >= 3);
+    }
+
+    [Fact]
+    public void The_zone_result_tells_where_the_walk_zone_really_starts()
+    {
+        var track = MakeTrack(1);
+        var pts = Stand(track, 0, 100, 20, 34);
+        Assert.Equal(2.0, Total(track, pts).Physical.ZoneDeadbandKmh);
+        Assert.Equal(0, Total(track, pts, new TrackStatsOptions { StationaryBelowKmh = 0 }).Physical.ZoneDeadbandKmh);
     }
 
     [Fact]

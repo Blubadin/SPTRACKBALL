@@ -540,13 +540,22 @@ internal static class SeriesProcessor
         var runLast = 0;
         var runSeg = -1;
         var runPeak = 0.0;
+        var runSum = 0.0;
+        var runN = 0;
 
         void FinishRun()
         {
             if (runGroup is not null)
             {
-                var duration = (runLast - runFirst + 1) * fs;
-                if (opt.SprintBlurCompensation && sprintWindowSeconds > 0) duration += sprintWindowSeconds * Math.Clamp(2 * sprintMs / runPeak - 1, 0, 1);
+                var count = runLast - runFirst + 1;
+                var duration = count * fs;
+
+                // the blur compensation only for a run that is clearly above the threshold for a while: a steady run just below it crosses the threshold by noise alone
+                if (opt.SprintBlurCompensation && sprintWindowSeconds > 0 && duration >= opt.SprintCompensationMinRunSeconds - 1e-9 && runSum / runN * 3.6 >= opt.SprintThresholdKmh + opt.SprintCompensationMarginKmh)
+                {
+                    duration += sprintWindowSeconds * Math.Clamp(2 * sprintMs / runPeak - 1, 0, 1);
+                }
+
                 if (duration >= opt.MinSprintSeconds - 1e-9) runGroup.Sprints++;
             }
 
@@ -703,6 +712,8 @@ internal static class SeriesProcessor
                     if (runGroup is not null && ReferenceEquals(runGroup, g) && seg[off] == runSeg && off - runLast <= maxGap)
                     {
                         runLast = off;
+                        runSum += sprintSpeed;
+                        runN++;
                         if (sprintSpeed > runPeak) runPeak = sprintSpeed;
                     }
                     else
@@ -713,6 +724,8 @@ internal static class SeriesProcessor
                         runLast = off;
                         runSeg = seg[off];
                         runPeak = sprintSpeed;
+                        runSum = sprintSpeed;
+                        runN = 1;
                     }
                 }
                 else

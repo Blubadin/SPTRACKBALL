@@ -149,8 +149,11 @@ public sealed record PhysicalStats
     /// <summary>Mean speed = distance / step time, in km/h.</summary>
     public Known<double> MeanSpeedKmh { get; init; }
 
-    /// <summary>Largest step speed (the speed of the fitted curve averaged over the step), km/h, from samples with a full symmetric smoothing window only (UNKNOWN when there is none).</summary>
+    /// <summary>Largest step speed (the speed of the fitted curve averaged over the step), km/h, from samples with a full symmetric smoothing window only (UNKNOWN when there is none). The 1 s window averages the speed, so it under-reads efforts shorter than about a second (reported by the R1 review: a 0.6 s burst at 28.8 km/h reads about 22.7, 0.8 s about 27.1); the sprint count uses a shorter window for this reason.</summary>
     public Known<double> MaxSpeedKmh { get; init; }
+
+    /// <summary>Steps slower than this (km/h, the option <c>StationaryBelowKmh</c>) are not counted, so the first (walk) zone effectively starts here and not at its nominal lower bound. 0 when the deadband is off.</summary>
+    public double ZoneDeadbandKmh { get; init; }
 
     /// <summary>Distance per speed zone, in the order of the options (adds up to <see cref="TotalMetres"/>).</summary>
     public required IReadOnlyList<ZoneDistance> Zones { get; init; }

@@ -193,4 +193,71 @@ public sealed class TrackBiasMeasurements(ITestOutputHelper output)
 
         output.WriteLine("SPRINTS (8 m/s = 28.8 km/h burst between two standing periods): " + string.Join(" ; ", results));
     }
+
+    private static List<TrackPoint> BurstPoints(Track track, int burstFrames, int seed, double sigma)
+    {
+        var noise = new Gauss(seed);
+        return Points(track, 0, 75 + burstFrames + 75, i =>
+        {
+            var run = Math.Clamp(i - 75, 0, burstFrames);
+            return (20 + 8.0 * run / Fps + (sigma > 0 ? noise.Next(sigma) : 0), 34 + (sigma > 0 ? noise.Next(sigma) : 0));
+        });
+    }
+
+    /// <summary>Triangle speed profile 0 - peak - 0 whose time above 7 m/s is <paramref name="above"/> seconds.</summary>
+    private static List<TrackPoint> RampPoints(Track track, double above, double peak, int seed, double sigma)
+    {
+        var noise = new Gauss(seed);
+        var baseSeconds = above / (1 - 7.0 / peak);
+        var frames = (int)(baseSeconds * Fps) + 100;
+        var x = 10.0;
+        return Points(track, 0, frames, i =>
+        {
+            var t = (i - 50) / (double)Fps;
+            var v = t <= 0 || t >= baseSeconds ? 0 : peak * (1 - Math.Abs(2 * t / baseSeconds - 1));
+            x += v / Fps;
+            return (x + (sigma > 0 ? noise.Next(sigma) : 0), 34 + (sigma > 0 ? noise.Next(sigma) : 0));
+        });
+    }
+
+    [Fact]
+    public void Measure_false_and_true_sprints_for_the_blur_compensation_settings()
+    {
+        var configs = new (string Name, TrackStatsOptions Options)[]
+        {
+            ("compensation off", new TrackStatsOptions { SprintBlurCompensation = false }),
+            ("before (margin 0, min run 0)", new TrackStatsOptions { SprintCompensationMarginKmh = 0, SprintCompensationMinRunSeconds = 0 }),
+            ("default (margin 2.5 km/h, min run 0.4 s)", new TrackStatsOptions()),
+        };
+        const int seeds = 10;
+        foreach (var (name, options) in configs)
+        {
+            var track = MakeTrack(1);
+            var line = new List<string>();
+            foreach (var sigma in new[] { 0.1, 0.3 })
+            {
+                var circle = new List<int>();
+                for (var seed = 1; seed <= seeds; seed++)
+                {
+                    const double v = 6.95;
+                    var pts = Points(track, 0, 1500, Noisy(seed, sigma, i => (52 + 30 * Math.Cos(v * i / Fps / 30), 34 + 30 * Math.Sin(v * i / Fps / 30))) );
+                    circle.Add(Phys(track, pts, options).Sprints.Value);
+                }
+
+                line.Add($"circle 6.95 m/s sigma {sigma}: false sprints per seed [{string.Join(",", circle)}] total {circle.Sum()}");
+            }
+
+            foreach (var seconds in new[] { 1.0, 1.25, 1.5 })
+            {
+                var clean = Phys(track, BurstPoints(track, (int)Math.Round(seconds * Fps), 0, 0), options).Sprints.Value;
+                var hits = 0;
+                for (var seed = 1; seed <= seeds; seed++) hits += Phys(track, BurstPoints(track, (int)Math.Round(seconds * Fps), seed, 0.3), options).Sprints.Value >= 1 ? 1 : 0;
+                line.Add($"burst {seconds} s clean {clean}, noisy hits {hits}/{seeds}");
+            }
+
+            var ramp = Phys(track, RampPoints(track, 0.88, 9.0, 0, 0), options).Sprints.Value;
+            line.Add($"ramp 0.88 s above threshold clean {ramp}");
+            output.WriteLine("SPRINT SWEEP " + name + " | " + string.Join(" | ", line));
+        }
+    }
 }

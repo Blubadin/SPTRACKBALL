@@ -112,6 +112,7 @@ internal static class GroupBuilder
             NoSpeedSeconds = a.NoSpeedSeconds,
             MaxSpeedKmh = a.MaxSpeed >= 0 ? Known.Of(a.MaxSpeed * 3.6) : Known.Unknown<double>(reason),
             Zones = list,
+            ZoneDeadbandKmh = c.Options.StationaryBelowKmh,
             Sprints = a.SprintSamples > 0 ? Known.Of(a.Sprints) : Known.Unknown<int>(reason),
             Steps = a.Steps,
         };

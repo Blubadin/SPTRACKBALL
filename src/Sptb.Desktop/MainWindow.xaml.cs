@@ -246,7 +246,17 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnLanguageChanged(object? sender, EventArgs e) => ApplyLanguage();
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        if (Dispatcher.CheckAccess())
+        {
+            ApplyLanguage();
+        }
+        else
+        {
+            _ = Dispatcher.BeginInvoke(ApplyLanguage);
+        }
+    }
 
     private void ApplyLanguage()
     {

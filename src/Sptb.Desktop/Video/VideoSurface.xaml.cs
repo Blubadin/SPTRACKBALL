@@ -96,7 +96,17 @@ public partial class VideoSurface : UserControl
         RedrawOverlays();
     }
 
-    private void OnLanguageChanged(object? sender, EventArgs e) => RedrawOverlays();
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        if (Dispatcher.CheckAccess())
+        {
+            RedrawOverlays();
+        }
+        else
+        {
+            _ = Dispatcher.BeginInvoke(RedrawOverlays); // a switch made on another thread: the overlays belong to this thread
+        }
+    }
 
     private void OnVideoChanged(object? sender, PropertyChangedEventArgs e)
     {

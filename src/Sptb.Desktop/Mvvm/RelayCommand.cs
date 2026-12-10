@@ -1,14 +1,42 @@
 // Adapted from SportScout v2 src/SportScout.Presentation/Mvvm/RelayCommand.cs and AsyncRelayCommand.cs (read-only reference, C:\dev\SportScout);
 // namespace changed to Sptb.Desktop.Mvvm, parameterless variants.
 using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace Sptb.Desktop.Mvvm;
+
+/// <summary>
+/// Raises <c>CanExecuteChanged</c> on the thread that made the command. A bound button asks its command again from that handler and refuses to be touched from another thread, while the
+/// reasons to ask again (a language switch, a state change of a view model) can come from any thread. A command made on a thread without a dispatcher raises on the caller as before.
+/// </summary>
+internal static class CommandNotifier
+{
+    internal static Dispatcher? Owner() => Dispatcher.FromThread(Thread.CurrentThread);
+
+    internal static void Raise(Dispatcher? owner, ICommand source, EventHandler? handler)
+    {
+        if (handler is null)
+        {
+            return;
+        }
+
+        if (owner is null || owner.CheckAccess())
+        {
+            handler(source, EventArgs.Empty);
+        }
+        else if (!owner.HasShutdownStarted)
+        {
+            _ = owner.BeginInvoke(() => handler(source, EventArgs.Empty));
+        }
+    }
+}
 
 /// <summary>A synchronous command. An exception from the action is not caught: use it only for work that cannot fail beyond a bug.</summary>
 public sealed class RelayCommand : ICommand
 {
     private readonly Action<object?> _execute;
     private readonly Func<object?, bool>? _canExecute;
+    private readonly Dispatcher? _owner = CommandNotifier.Owner();
 
     /// <summary>Creates the command.</summary>
     public RelayCommand(Action<object?> execute, Func<object?, bool>? canExecute = null)
@@ -26,8 +54,8 @@ public sealed class RelayCommand : ICommand
     /// <inheritdoc/>
     public void Execute(object? parameter) => _execute(parameter);
 
-    /// <summary>Tells bound controls to ask <see cref="CanExecute"/> again.</summary>
-    public void RaiseCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
+    /// <summary>Tells bound controls to ask <see cref="CanExecute"/> again (on the thread that made the command, whatever thread this is called on).</summary>
+    public void RaiseCanExecuteChanged() => CommandNotifier.Raise(_owner, this, CanExecuteChanged);
 }
 
 /// <summary>
@@ -39,6 +67,7 @@ public sealed class AsyncRelayCommand : ICommand
     private readonly Func<Task> _execute;
     private readonly Action<Exception> _onError;
     private readonly Func<bool>? _canExecute;
+    private readonly Dispatcher? _owner = CommandNotifier.Owner();
     private Task? _running;
 
     /// <summary>Creates the command.</summary>
@@ -74,8 +103,8 @@ public sealed class AsyncRelayCommand : ICommand
         return _running;
     }
 
-    /// <summary>Tells bound controls to ask <see cref="CanExecute"/> again.</summary>
-    public void RaiseCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
+    /// <summary>Tells bound controls to ask <see cref="CanExecute"/> again (on the thread that made the command, whatever thread this is called on).</summary>
+    public void RaiseCanExecuteChanged() => CommandNotifier.Raise(_owner, this, CanExecuteChanged);
 
     private async Task RunAsync()
     {

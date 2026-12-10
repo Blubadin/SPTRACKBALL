@@ -93,6 +93,7 @@ public sealed class MiniMapView : FrameworkElement
 
         var outline = new Pen(Brushes.White, 1);
         var halo = new Pen(Res("Accent.Default", Brushes.DodgerBlue), 2.4);
+        var secondHalo = new Pen(Res("Text.Primary", Brushes.White), 2.0) { DashStyle = DashStyles.Dash }; // the second track of a merge: a dashed ring, so it differs from the selection by its line, not by colour alone
         foreach (var mark in _vm.Marks)
         {
             var d = mapper.ToDiagram(mark.Position);
@@ -104,6 +105,11 @@ public sealed class MiniMapView : FrameworkElement
             if (_vm.SelectedTrackId == mark.TrackId)
             {
                 drawingContext.DrawEllipse(null, halo, centre, DotRadius + 4, DotRadius + 4); // the selected track stands out by a ring, not by colour alone
+            }
+
+            if (_vm.SecondTrackId == mark.TrackId)
+            {
+                drawingContext.DrawEllipse(null, secondHalo, centre, DotRadius + 7, DotRadius + 7);
             }
 
             if (!mark.InPitch)
@@ -130,7 +136,15 @@ public sealed class MiniMapView : FrameworkElement
         }
 
         var at = e.GetPosition(this);
-        _vm.SelectAt(at.X, at.Y, ActualWidth, ActualHeight);
+        if ((Keyboard.Modifiers & ModifierKeys.Control) != 0)
+        {
+            _vm.SelectSecondAt(at.X, at.Y, ActualWidth, ActualHeight);
+        }
+        else
+        {
+            _vm.SelectAt(at.X, at.Y, ActualWidth, ActualHeight);
+        }
+
         e.Handled = true;
     }
 

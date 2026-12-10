@@ -1126,7 +1126,6 @@ public static class Strings
     public const string ReviewStCvStatus = "Review_St_CvStatus";
     public const string ReviewStCvPart = "Review_St_CvPart";
     public const string ReviewStVideoNotBound = "Review_St_VideoNotBound";
-    public const string ReviewNoteT18 = "Review_Note_T18";
     public const string ReviewCloseConfirmTitle = "Review_CloseConfirm_Title";
     public const string ReviewCloseConfirmBody = "Review_CloseConfirm_Body";
     public const string TagShutdownSaveFailedTitle = "Tag_Shutdown_SaveFailed_Title";
@@ -1402,4 +1401,319 @@ public static class Strings
 
     /// <summary>Key of "The track display is turned off".</summary>
     public const string MiniMapStatusHidden = "MiniMap_Status_Hidden";
+
+    // ---- T18b: editing tracks (one block; the Analyze work of T20b adds its own block elsewhere)
+
+    /// <summary>Key of "Selected track".</summary>
+    public const string TrackEditSectionSelected = "TrackEdit_Section_Selected";
+
+    /// <summary>Key of "Edit tracks".</summary>
+    public const string TrackEditSectionEdit = "TrackEdit_Section_Edit";
+
+    /// <summary>Key of "Needs review".</summary>
+    public const string TrackEditSectionReview = "TrackEdit_Section_Review";
+
+    /// <summary>Key of "CV colour groups".</summary>
+    public const string TrackEditSectionGroups = "TrackEdit_Section_Groups";
+
+    /// <summary>Key of "No track selected. Click a box on the video or a dot on the map.".</summary>
+    public const string TrackEditNone = "TrackEdit_None";
+
+    /// <summary>Key of "Track: {0}".</summary>
+    public const string TrackEditInfoId = "TrackEdit_Info_Id";
+
+    /// <summary>Key of "Frames: {0} to {1} ({2} points)".</summary>
+    public const string TrackEditInfoSpan = "TrackEdit_Info_Span";
+
+    /// <summary>Key of "Frames: none (the track has no points)".</summary>
+    public const string TrackEditInfoNoPoints = "TrackEdit_Info_NoPoints";
+
+    /// <summary>Key of "Role: {0}".</summary>
+    public const string TrackEditInfoRole = "TrackEdit_Info_Role";
+
+    /// <summary>Key of "Team: {0}".</summary>
+    public const string TrackEditInfoTeam = "TrackEdit_Info_Team";
+
+    /// <summary>Key of "Player: {0}".</summary>
+    public const string TrackEditInfoPlayer = "TrackEdit_Info_Player";
+
+    /// <summary>Key of "Identity set by: {0}".</summary>
+    public const string TrackEditInfoSource = "TrackEdit_Info_Source";
+
+    /// <summary>Key of "Needs review: {0}".</summary>
+    public const string TrackEditInfoReview = "TrackEdit_Info_Review";
+
+    /// <summary>Key of "yes".</summary>
+    public const string TrackEditYes = "TrackEdit_Yes";
+
+    /// <summary>Key of "no".</summary>
+    public const string TrackEditNo = "TrackEdit_No";
+
+    /// <summary>Key of "UNKNOWN".</summary>
+    public const string TrackEditUnknown = "TrackEdit_Unknown";
+
+    /// <summary>Key of "(deleted)".</summary>
+    public const string TrackEditDeletedMark = "TrackEdit_DeletedMark";
+
+    /// <summary>Key of "Player".</summary>
+    public const string TrackEditRolePlayer = "TrackEdit_Role_Player";
+
+    /// <summary>Key of "Goalkeeper".</summary>
+    public const string TrackEditRoleGoalkeeper = "TrackEdit_Role_Goalkeeper";
+
+    /// <summary>Key of "Referee".</summary>
+    public const string TrackEditRoleReferee = "TrackEdit_Role_Referee";
+
+    /// <summary>Key of "Other".</summary>
+    public const string TrackEditRoleOther = "TrackEdit_Role_Other";
+
+    /// <summary>Key of "Role not set".</summary>
+    public const string TrackEditRoleUnknownChoice = "TrackEdit_Role_UnknownChoice";
+
+    /// <summary>Key of "a person".</summary>
+    public const string TrackEditSourceHuman = "TrackEdit_Source_Human";
+
+    /// <summary>Key of "the CV".</summary>
+    public const string TrackEditSourceCv = "TrackEdit_Source_Cv";
+
+    /// <summary>Key of "interpolation".</summary>
+    public const string TrackEditSourceInterpolated = "TrackEdit_Source_Interpolated";
+
+    /// <summary>Key of "inference".</summary>
+    public const string TrackEditSourceInferred = "TrackEdit_Source_Inferred";
+
+    /// <summary>Key of "an import".</summary>
+    public const string TrackEditSourceImported = "TrackEdit_Source_Imported";
+
+    /// <summary>Key of "Home: {0}".</summary>
+    public const string TrackEditTeamHome = "TrackEdit_Team_Home";
+
+    /// <summary>Key of "Away: {0}".</summary>
+    public const string TrackEditTeamAway = "TrackEdit_Team_Away";
+
+    /// <summary>Key of "Team not set".</summary>
+    public const string TrackEditTeamUnknownChoice = "TrackEdit_Team_UnknownChoice";
+
+    /// <summary>Key of "Role".</summary>
+    public const string TrackEditLabelRole = "TrackEdit_Label_Role";
+
+    /// <summary>Key of "Team".</summary>
+    public const string TrackEditLabelTeam = "TrackEdit_Label_Team";
+
+    /// <summary>Key of "Shirt number".</summary>
+    public const string TrackEditLabelShirt = "TrackEdit_Label_Shirt";
+
+    /// <summary>Key of "Find player".</summary>
+    public const string TrackEditApplyShirt = "TrackEdit_ApplyShirt";
+
+    /// <summary>Key of "Merge the two tracks".</summary>
+    public const string TrackEditMerge = "TrackEdit_Merge";
+
+    /// <summary>Key of "Split at this frame".</summary>
+    public const string TrackEditSplit = "TrackEdit_Split";
+
+    /// <summary>Key of "Delete track".</summary>
+    public const string TrackEditDelete = "TrackEdit_Delete";
+
+    /// <summary>Key of "Undo".</summary>
+    public const string TrackEditUndo = "TrackEdit_Undo";
+
+    /// <summary>Key of "Redo".</summary>
+    public const string TrackEditRedo = "TrackEdit_Redo";
+
+    /// <summary>Key of "Use selected as 2nd track".</summary>
+    public const string TrackEditPickSecond = "TrackEdit_PickSecond";
+
+    /// <summary>Key of "Clear 2nd track".</summary>
+    public const string TrackEditClearSecond = "TrackEdit_ClearSecond";
+
+    /// <summary>Key of "2nd track (to merge with): none. Ctrl+click a box or a dot, or press the button.".</summary>
+    public const string TrackEditSecondNone = "TrackEdit_Second_None";
+
+    /// <summary>Key of "2nd track (to merge with): {0}".</summary>
+    public const string TrackEditSecondSet = "TrackEdit_Second_Set";
+
+    /// <summary>Key of "Ctrl+Z undoes and Ctrl+Y redoes track edits (tagging has its own undo). Every edit pins the tracks it touches, so a new CV run keeps it.".</summary>
+    public const string TrackEditKeysHint = "TrackEdit_KeysHint";
+
+    /// <summary>Key of "Merged: {0} points moved into track {1}.".</summary>
+    public const string TrackEditDoneMerge = "TrackEdit_Done_Merge";
+
+    /// <summary>Key of "Split: {0} points moved into the new track {1}.".</summary>
+    public const string TrackEditDoneSplit = "TrackEdit_Done_Split";
+
+    /// <summary>Key of "Track {0} deleted (Undo brings it back).".</summary>
+    public const string TrackEditDoneDelete = "TrackEdit_Done_Delete";
+
+    /// <summary>Key of "Track {0} updated.".</summary>
+    public const string TrackEditDoneIdentity = "TrackEdit_Done_Identity";
+
+    /// <summary>Key of "Player {0} set on track {1}.".</summary>
+    public const string TrackEditDonePlayer = "TrackEdit_Done_Player";
+
+    /// <summary>Key of "Undone.".</summary>
+    public const string TrackEditDoneUndo = "TrackEdit_Done_Undo";
+
+    /// <summary>Key of "Redone.".</summary>
+    public const string TrackEditDoneRedo = "TrackEdit_Done_Redo";
+
+    /// <summary>Key of "The review flag was cleared.".</summary>
+    public const string TrackEditDoneDismiss = "TrackEdit_Done_Dismiss";
+
+    /// <summary>Key of "Proposal accepted: the identity moved to the new track.".</summary>
+    public const string TrackEditDoneAccept = "TrackEdit_Done_Accept";
+
+    /// <summary>Key of "Proposal rejected.".</summary>
+    public const string TrackEditDoneReject = "TrackEdit_Done_Reject";
+
+    /// <summary>Key of "The colour groups were saved: {0} tracks changed team.".</summary>
+    public const string TrackEditDoneMapping = "TrackEdit_Done_Mapping";
+
+    /// <summary>Key of "These two tracks both have points in the same frames, so they cannot be merged. {0}".</summary>
+    public const string TrackEditErrOverlap = "TrackEdit_Err_Overlap";
+
+    /// <summary>Key of "People set different roles, teams or players on the two tracks. Make them agree first.".</summary>
+    public const string TrackEditErrConflict = "TrackEdit_Err_Conflict";
+
+    /// <summary>Key of "That track is deleted.".</summary>
+    public const string TrackEditErrDeleted = "TrackEdit_Err_Deleted";
+
+    /// <summary>Key of "A split needs points before this frame and from this frame on. Move the video to a frame inside the track.".</summary>
+    public const string TrackEditErrSplitRange = "TrackEdit_Err_SplitRange";
+
+    /// <summary>Key of "The two tracks belong to different videos.".</summary>
+    public const string TrackEditErrVideo = "TrackEdit_Err_Video";
+
+    /// <summary>Key of "That track no longer exists.".</summary>
+    public const string TrackEditErrNotFound = "TrackEdit_Err_NotFound";
+
+    /// <summary>Key of "That proposal was already decided.".</summary>
+    public const string TrackEditErrProposal = "TrackEdit_Err_Proposal";
+
+    /// <summary>Key of "Cannot undo or redo: the track was changed after that edit. Nothing was changed.".</summary>
+    public const string TrackEditErrUndoConflict = "TrackEdit_Err_UndoConflict";
+
+    /// <summary>Key of "There is nothing to undo or redo.".</summary>
+    public const string TrackEditErrNothing = "TrackEdit_Err_Nothing";
+
+
+    /// <summary>Key of "The edit failed and nothing was changed: {0}".</summary>
+    public const string TrackEditErrGeneric = "TrackEdit_Err_Generic";
+
+    /// <summary>Key of "Pick two different tracks.".</summary>
+    public const string TrackEditErrSameTrack = "TrackEdit_Err_SameTrack";
+
+    /// <summary>Key of "No video frame is shown.".</summary>
+    public const string TrackEditErrNoFrame = "TrackEdit_Err_NoFrame";
+
+    /// <summary>Key of "Type a whole number from 0 to 999.".</summary>
+    public const string TrackEditShirtInvalid = "TrackEdit_Shirt_Invalid";
+
+    /// <summary>Key of "The team of this track is UNKNOWN, so a shirt number cannot be looked up. Set the team first.".</summary>
+    public const string TrackEditShirtTeamUnknown = "TrackEdit_Shirt_TeamUnknown";
+
+    /// <summary>Key of "The team has no player with number {0}. No player was created; add the player in Match Setup.".</summary>
+    public const string TrackEditShirtNotFound = "TrackEdit_Shirt_NotFound";
+
+    /// <summary>Key of "The team has more than one player with number {0}. Nothing was chosen.".</summary>
+    public const string TrackEditShirtAmbiguous = "TrackEdit_Shirt_Ambiguous";
+
+    /// <summary>Key of "Nothing needs review.".</summary>
+    public const string TrackEditReviewEmpty = "TrackEdit_Review_Empty";
+
+    /// <summary>Key of "{0} to check".</summary>
+    public const string TrackEditReviewCount = "TrackEdit_Review_Count";
+
+    /// <summary>Key of "{0} is flagged for review (frames {1} to {2}).".</summary>
+    public const string TrackEditReviewFlagged = "TrackEdit_Review_Flagged";
+
+    /// <summary>Key of "{0}, which a person edited, may be {1} of the newer run (overlap {2} frames, IoU {3}).".</summary>
+    public const string TrackEditReviewProposal = "TrackEdit_Review_Proposal";
+
+    /// <summary>Key of "{0}, which a person deleted, may be {1} of the newer run (overlap {2} frames, IoU {3}). Accepting deletes {1} too.".</summary>
+    public const string TrackEditReviewProposalDeleted = "TrackEdit_Review_ProposalDeleted";
+
+    /// <summary>Key of "Go to frame".</summary>
+    public const string TrackEditReviewJump = "TrackEdit_Review_Jump";
+
+    /// <summary>Key of "Mark as checked".</summary>
+    public const string TrackEditReviewDismiss = "TrackEdit_Review_Dismiss";
+
+    /// <summary>Key of "Accept".</summary>
+    public const string TrackEditReviewAccept = "TrackEdit_Review_Accept";
+
+    /// <summary>Key of "Reject".</summary>
+    public const string TrackEditReviewReject = "TrackEdit_Review_Reject";
+
+    /// <summary>Key of "This video has no CV run yet.".</summary>
+    public const string TrackEditGroupsNoRun = "TrackEdit_Groups_NoRun";
+
+    /// <summary>Key of "This run was imported before colour groups were saved, so they are UNKNOWN. Run the CV again to get them.".</summary>
+    public const string TrackEditGroupsMissing = "TrackEdit_Groups_Missing";
+
+    /// <summary>Key of "Set up the match (home and away teams) first.".</summary>
+    public const string TrackEditGroupsNoMatch = "TrackEdit_Groups_NoMatch";
+
+    /// <summary>Key of "Group A: {0} tracks".</summary>
+    public const string TrackEditGroupsA = "TrackEdit_Groups_A";
+
+    /// <summary>Key of "Group B: {0} tracks".</summary>
+    public const string TrackEditGroupsB = "TrackEdit_Groups_B";
+
+    /// <summary>Key of "approximate shirt colour {0}".</summary>
+    public const string TrackEditGroupsColour = "TrackEdit_Groups_Colour";
+
+    /// <summary>Key of "shirt colour UNKNOWN".</summary>
+    public const string TrackEditGroupsColourUnknown = "TrackEdit_Groups_ColourUnknown";
+
+    /// <summary>Key of "Group A is".</summary>
+    public const string TrackEditGroupsTeamA = "TrackEdit_Groups_TeamA";
+
+    /// <summary>Key of "Group B is".</summary>
+    public const string TrackEditGroupsTeamB = "TrackEdit_Groups_TeamB";
+
+    /// <summary>Key of "Not set".</summary>
+    public const string TrackEditGroupsChoiceNone = "TrackEdit_Groups_ChoiceNone";
+
+    /// <summary>Key of "Save".</summary>
+    public const string TrackEditGroupsApply = "TrackEdit_Groups_Apply";
+
+    /// <summary>Key of "Swap A and B".</summary>
+    public const string TrackEditGroupsSwap = "TrackEdit_Groups_Swap";
+
+    /// <summary>Key of "Group A and group B cannot be the same team.".</summary>
+    public const string TrackEditGroupsSame = "TrackEdit_Groups_Same";
+
+    /// <summary>Key of "Choose a team for both groups.".</summary>
+    public const string TrackEditGroupsNeedBoth = "TrackEdit_Groups_NeedBoth";
+
+    /// <summary>Key of "Only tracks whose team came from the CV change. A team a person chose stays.".</summary>
+    public const string TrackEditGroupsHint = "TrackEdit_Groups_Hint";
+
+    /// <summary>Key of "Colour of group A".</summary>
+    public const string TrackEditSwatchA = "TrackEdit_Swatch_A";
+
+    /// <summary>Key of "Colour of group B".</summary>
+    public const string TrackEditSwatchB = "TrackEdit_Swatch_B";
+
+    /// <summary>Key of "Cannot accept: the old track holds boxes you drew in frames the new track also covers, and accepting would hide them. Nothing was changed. Reject the proposal instead.".</summary>
+    public const string TrackEditErrProposalHumanPoints = "TrackEdit_Err_ProposalHumanPoints";
+
+    /// <summary>Key of "A player can only be set when the team of the track is known. Set the team first.".</summary>
+    public const string TrackEditErrPlayerNeedsTeam = "TrackEdit_Err_PlayerNeedsTeam";
+
+    /// <summary>Key of "That player does not belong to the team of the track.".</summary>
+    public const string TrackEditErrPlayerTeam = "TrackEdit_Err_PlayerTeam";
+
+    /// <summary>Key of "That track is not waiting for review (it may have been checked already).".</summary>
+    public const string TrackEditErrNotFlagged = "TrackEdit_Err_NotFlagged";
+
+    /// <summary>Key of "The split could not give the new track an id because one with that id exists. Try again.".</summary>
+    public const string TrackEditErrNewIdInUse = "TrackEdit_Err_NewIdInUse";
+
+    /// <summary>Key of "They share frames {0} to {1}.".</summary>
+    public const string TrackEditErrOverlapFrames = "TrackEdit_Err_OverlapFrames";
+
+    /// <summary>Key of "{0}, which a person deleted, may be back: it fits several tracks of the newer run (it covered frames {1} to {2}).".</summary>
+    public const string TrackEditReviewFlaggedDeleted = "TrackEdit_Review_FlaggedDeleted";
 }

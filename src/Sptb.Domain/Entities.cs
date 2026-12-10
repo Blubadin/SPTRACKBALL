@@ -405,6 +405,22 @@ public enum TrackRole
     Other = 4,
 }
 
+/// <summary>The colour group the CV gave a track (cv-io-v1 <c>team</c>: a / b / none / unknown). Which team a group is stands in <see cref="CvRun.TeamA"/> / <see cref="CvRun.TeamB"/> (domain-v1.7).</summary>
+public enum CvTeamLabel
+{
+    /// <summary>Colour group a.</summary>
+    A = 1,
+
+    /// <summary>Colour group b.</summary>
+    B = 2,
+
+    /// <summary>The CV says the person belongs to neither team (referee, staff).</summary>
+    None = 3,
+
+    /// <summary>The CV could not tell the group (cv-io-v1 <c>unknown</c>); this is a CV answer, not a missing value.</summary>
+    Unclear = 4,
+}
+
 /// <summary>A track (domain-v1 §4). <c>TrackId ≠ PlayerId</c>.</summary>
 public sealed record Track
 {
@@ -449,6 +465,15 @@ public sealed record Track
 
     /// <summary>Confidence of the track.</summary>
     public required Known<double> Confidence { get; init; }
+
+    /// <summary>
+    /// Colour group the CV gave the track (domain-v1.7). A track imported before this field existed, or made by a person, has <c>Unknown(MissingData)</c>: the group is never guessed
+    /// from <see cref="TeamId"/>. Defaults to <c>Unknown(MissingData)</c> so that code that builds a track without it does not break.
+    /// </summary>
+    public Known<CvTeamLabel> CvTeamLabel { get; init; }
+
+    /// <summary>A person deleted the track (soft delete, domain-v1.7): it is not drawn, not on the mini map and not in statistics, and a CV import never brings it back silently.</summary>
+    public bool IsDeleted { get; init; }
 }
 
 /// <summary>One frame of a track (domain-v1 §4).</summary>

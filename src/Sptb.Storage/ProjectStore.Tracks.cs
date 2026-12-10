@@ -15,9 +15,12 @@ public sealed record TrackIdentityProposal(Guid PinnedTrackId, Guid NewTrackId, 
 /// <summary>Tracks, track points, ball points and the human edits that pin a track (domain-v1 §6.2).</summary>
 public sealed partial class ProjectStore
 {
-    /// <summary>Tracks of a video (pinned and current CV tracks).</summary>
-    public IReadOnlyList<Track> ListTracks(VideoId videoId) => _db.Read((c, t) =>
-        Sql.Query(c, t, "select * from tracks where video_id = $p0 order by cv_run_id, cv_track_id, id", videoId.Hex).Select(ToTrack).ToList());
+    /// <summary>Tracks of a video (pinned and current CV tracks) that a person has not deleted.</summary>
+    public IReadOnlyList<Track> ListTracks(VideoId videoId) => ListTracks(videoId, includeDeleted: false);
+
+    /// <summary>Tracks of a video; the ones a person deleted (domain-v1.7) only when <paramref name="includeDeleted"/> is true.</summary>
+    public IReadOnlyList<Track> ListTracks(VideoId videoId, bool includeDeleted) => _db.Read((c, t) =>
+        Sql.Query(c, t, "select * from tracks where video_id = $p0 and (is_deleted = 0 or $p1 = 1) order by cv_run_id, cv_track_id, id", videoId.Hex, includeDeleted ? 1L : 0L).Select(ToTrack).ToList());
 
     /// <summary>One track, or null.</summary>
     public Track? GetTrack(Guid trackId) => _db.Read((c, t) => ReadTrack(c, t, trackId));
@@ -31,7 +34,7 @@ public sealed partial class ProjectStore
     /// <c>(track_id, frame)</c>. No table scan; a test checks the plan with EXPLAIN QUERY PLAN (T18a, S2-3).
     /// </summary>
     internal const string TrackPointsInRangeSql =
-        "select p.* from tracks k join track_points p on p.track_id = k.id where k.video_id = $p0 and p.frame between $p1 and $p2 order by p.frame, p.track_id";
+        "select p.* from tracks k join track_points p on p.track_id = k.id where k.video_id = $p0 and k.is_deleted = 0 and p.frame between $p1 and $p2 order by p.frame, p.track_id";
 
     /// <summary>
     /// Points of every track of a video in the frames <paramref name="startFrame"/>..<paramref name="endFrame"/> (both included), ordered by frame and then by track id.
@@ -225,6 +228,26 @@ public sealed partial class ProjectStore
         IdentitySource = r.Enum<Source>("identity_source"),
         Source = r.Enum<Source>("source"),
         Confidence = r.Known("confidence", r.Dbl),
+        CvTeamLabel = r.StrOrNull("cv_team_label") is { } label ? Known.Of(CvLabelFrom(label)) : Known.Unknown<CvTeamLabel>(UnknownReason.MissingData),
+        IsDeleted = r.Bool("is_deleted"),
+    };
+
+    internal static string CvLabelToDb(CvTeamLabel label) => label switch
+    {
+        CvTeamLabel.A => "a",
+        CvTeamLabel.B => "b",
+        CvTeamLabel.None => "none",
+        CvTeamLabel.Unclear => "unknown",
+        _ => throw new ArgumentOutOfRangeException(nameof(label)),
+    };
+
+    private static CvTeamLabel CvLabelFrom(string text) => text switch
+    {
+        "a" => CvTeamLabel.A,
+        "b" => CvTeamLabel.B,
+        "none" => CvTeamLabel.None,
+        "unknown" => CvTeamLabel.Unclear,
+        _ => throw new StorageException(StorageErrorCodes.Corrupt, "Column cv_team_label holds no valid value."),
     };
 
     private static TrackPoint ToTrackPoint(Row r) => new()

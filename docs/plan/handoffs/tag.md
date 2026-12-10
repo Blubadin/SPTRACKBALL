@@ -1,5 +1,85 @@
 # Handoffs — lane tag (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-10 — T18b (แก้แทร็กด้วยมือ: รวม/แยก/ลบ/ตัวตน/กลุ่มสี CV, undo/redo แยก) — Sonnet 5.5
+
+- **Worktree / Branch:** `C:\SPTRACKBALL_WT\t18b` / `task/t18b-track-edit` (แตกจาก `main` @ `70ebd44`) · commit `ea51ecc` (Storage) + `f49f7c8` (Desktop) · ไม่มี dependency ใหม่ ไม่แก้ `docs/licenses.md` · **migration ใหม่ `0006_track_edit.sql`** (schema v6)
+
+## ทำแล้ว
+- **Domain (contract v1.7):** `enum CvTeamLabel {A,B,None,Unclear}`; `Track.CvTeamLabel` (`Known`, ค่าเริ่ม UNKNOWN/MissingData) และ `Track.IsDeleted`
+- **Storage (`ProjectStore.TrackEdits.cs`, `TrackEditTypes.cs`):** คำสั่ง 7 ตัว ทุกตัวเป็น 1 transaction + 1 audit (`entity_kind='Track'`, before/after เป็น row-set delta): `MergeTracks`, `SplitTrack`, `DeleteTrack` (soft delete), `EditTrackIdentity`, `ResolveIdentityProposal` (accept/reject), `DismissTrackReview`, `SetCvRunTeamMapping` · `UndoTrackEdit`/`RedoTrackEdit` (ประวัติแยกจากการแท็ก: `UndoRedo` ของ Events/Playlists กรอง `entity_kind <> 'Track'`) · ถ้าแถวปัจจุบันไม่ตรงสถานะที่คาด → `UndoConflict` ไม่แก้อะไร · CommandId ซ้ำ = ไม่ทำซ้ำ · ทุกการแก้ปักหมุด (pin) แทร็กที่เกี่ยวข้อง · รวมแทร็กที่เฟรมซ้อนกันหรือคนตั้งตัวตนขัดกัน = ปฏิเสธ ไม่แก้ข้อมูล (`TrackOverlap`, `TrackIdentityConflict`) · Human ชนะ Cv; Human สองฝั่งที่ต่างกัน = ปฏิเสธ · คำสั่งที่เปลี่ยนตำแหน่งลบแถว `pitch_projection` ใน transaction เดียวกันและ bump revision หลัง commit (T16m) · event ที่อ้างตำแหน่งของแทร็กถูกย้าย/ทำให้ไม่ถูกต้องตามแทร็ก (เพิ่มเกินตัวอักษรของแคปซูล ดูคำถาม)
+- **Query ใหม่:** `CanUndoTrackEdit/CanRedoTrackEdit`, `GetTrackOverlap`, `ListTrackSpans`, `GetTrackSpan(trackId)`, `ResolveShirtNumber(trackId, number)` (Found / TeamUnknown / NotFound / Ambiguous — ไม่สร้างผู้เล่น ไม่เดา), `ListAllIdentityProposals`, `ListTracks(videoId, includeDeleted)`
+- **CV import:** เขียน `cv_team_label` · แถว `Source=Human` ไม่ถูกแตะ · แทร็กที่ลบแล้วไม่โผล่กลับ (ไม่ถูก flag/เสนอใหม่) · import ปิดประวัติ undo ของแทร็ก (ทำเครื่องหมาย Discarded)
+- **Desktop (หน้า Review Tracks):** เลือกแทร็กด้วยคลิกกรอบบนวิดีโอ (กรอบที่เล็กสุดที่ครอบจุดชนะ) หรือจุดบน mini map; Ctrl+คลิก = แทร็กที่สอง (วงประ) · การ์ด "แทร็กที่เลือก/แก้ไข": ข้อมูลแทร็ก, รวม (เก็บตัวที่เริ่มก่อน), แยกที่เฟรมที่แสดง, ลบ, บทบาท, ทีม (Home/Away จาก `ActiveMatchResolver`), ช่องเบอร์เสื้อ + ปุ่มค้นหา (แจ้ง notice เมื่อไม่พบ/ไม่ทราบทีม/เบอร์ซ้ำ ไม่สร้างผู้เล่น), Undo/Redo (+ Ctrl+Z / Ctrl+Y ที่หน้านี้ ข้ามเมื่อโฟกัสใน TextBox) · การ์ด "รอตรวจสอบ": แทร็กที่ถูก flag (ไปที่เฟรม / ตรวจแล้ว) และข้อเสนอย้ายตัวตน (ยอมรับ / ปฏิเสธ / ไปที่เฟรม) · การ์ด "กลุ่มสีเสื้อจาก CV": จำนวนแทร็กและสีเฉลี่ยโดยประมาณของกลุ่ม A/B, เลือกทีมของแต่ละกลุ่ม, บันทึก, สลับ A↔B (ต้องเลือกครบ ห้ามซ้ำทีม; ทีมที่คนตั้งเองไม่เปลี่ยน; รัน CV เก่าที่ไม่มีป้ายกลุ่ม = UNKNOWN พร้อมคำแนะนำให้รันใหม่)
+- ทุกคำสั่งรันนอก UI thread ทีละคำสั่ง จากนั้นล้างแคชกรอบ + `RequestRecompute()` ของ pitch + อ่านเฟรมที่แสดงใหม่ · ปิดโปรแกรม: `HasPendingTrackEditWork` / `PrepareTrackEditForShutdownAsync` ต่อเข้า `OnClosing` เดิม (ไม่เรียก `Close()` ใน `OnClosing`) · คีย์ข้อความ TH+EN ใหม่ 98 คีย์ (กลุ่มเดียวกลางไฟล์ `Strings*`) ลบคีย์ `Review_Note_T18` · AutomationIds ใหม่ใน `Shell/AutomationIds.TrackEdit.cs` (ไฟล์ partial ใหม่) + ลงทะเบียน 5 binding-built id ใน `AutomationIdPolicyTests`
+
+## แก้ตามรีวิว R1 (10 ธ.ค. 2026, commit `45d23b5`)
+- **M1 (คนที่ลบกลับมาเงียบ ๆ หลัง import ครั้งที่ 3):** `MatchPinnedTracks` ตัดแทร็กที่ถูก "แทนที่" ด้วยข้อเสนอที่ยอมรับแล้ว (`track_identity_proposals.status='Accepted'` ของ `pinned_track_id`) ออกจากการจับคู่ จึงไม่แย่งแทร็กใหม่กับแทร็กที่รับตัวตนต่อ · เทสต์ **3 imports** 2 ข้อ (กรณีตั้งชื่อ และกรณีลบ ทั้งคู่ให้แทร็กเก่ามีกรอบของคน): **แดงก่อน** (`Assert.Single ... no matching item` ที่ proposal ของ import 3) แล้วผ่าน
+- **ตัดสินใจตามที่สั่ง:** รับข้อเสนอแล้วแทร็กเก่ามี `Source=Human` ในเฟรมที่แทร็กใหม่ครอบคลุมด้วย → **ปฏิเสธ** ด้วยโค้ดใหม่ `ST-PROPOSAL-HUMAN-POINTS` ไม่แก้ข้อมูล (ข้อเสนอยังเปิด ปฏิเสธได้) · UI แสดงข้อความ TH+EN `TrackEdit_Err_ProposalHumanPoints` · เทสต์แดงก่อน (`No exception was thrown`) · **รอบลูถามบลู:** จะเสนอปุ่ม "ย้ายกรอบของฉันไปแทร็กใหม่" หรือไม่
+- **S1 (แทร็กที่ลบแล้วไม่มีคู่ชัดเจน):** import ตั้ง `needs_review` ให้แทร็กที่ลบแล้ว (pinned) เมื่อมีผู้สมัครแต่ไม่ใช่คู่เดียว (เช่น 1 แทร็กเดิมตรงกับ 2 แทร็กใหม่) · แสดงในรายการรอตรวจเป็น "{0} ที่คนลบไว้ อาจกลับมา …" (`TrackEdit_Review_FlaggedDeleted`) มีปุ่มไปที่เฟรม/ตรวจแล้ว · **ข้อที่ตีความเอง:** แทร็กที่ลบแล้วและ**ไม่มีผู้สมัครเลย** (การรันใหม่ไม่เห็นคนนั้นอีก) ไม่ถูก flag (ไม่มีอะไรกลับมา) เพื่อไม่ให้ขึ้นเตือนทุก import — ถ้าต้องการ flag ทุกกรณีให้บอก (แก้บรรทัดเดียวใน `MatchPinnedTracks`) · เทสต์แดงก่อนทั้ง Storage และ Desktop (`Expected 2 Actual 1` ของรายการ)
+- **S2:** รวมแทร็กใน UI เก็บแทร็กที่ **มีจุดมากกว่า** (เท่ากันเก็บตัวที่เริ่มก่อน แล้วตัวที่เลือกก่อน) ย้ายจุดน้อยกว่า · เทสต์แดงก่อน (`Actual: null`) · ทางนี้ทำให้ "รวมแทร็ก 81k เข้ากับแทร็กสั้น" ย้ายแค่จุดสั้น (9,000)
+- **S3:** เทสต์ migration ใหม่ `A_real_v5_project_...` สร้างไฟล์ v5 **จริง** (`SchemaPlan = SchemaSteps.Embedded.Take(5)`) มี event 2, playlist, undo ที่ค้าง `Undone`, และแถว audit ของคำสั่งแทร็กรุ่นเก่า (`SetTrackIdentity`/`SetTrackPoint` kind `Event`; โค้ดรุ่นนี้รันบนไฟล์ v5 ไม่ได้ จึงเขียนแถวด้วย SQL ตรงตามรูปเดิม) แล้วเปิดด้วยแผนปกติ: ทุกคอลัมน์ทุกแถวของ `audit_entries` เท่าเดิม, `sqlite_sequence` เท่าเดิม, `foreign_key_check` ว่าง, redo ของ playlist เดิมได้, คำสั่งแทร็กใหม่ต่อ seq ถัดไป · **ไม่ได้แดงก่อน** (ผ่านทันที: เป็นเทสต์ยืนยันพฤติกรรมเดิมของ migration)
+- **S4:** ข้อความ English จาก `StorageException.Message` ไม่ขึ้นใน UI อีก: เพิ่มโค้ดแยก `TrackMergeSame`, `TrackPlayerNeedsTeam`, `TrackPlayerTeamMismatch`, `TrackNotFlagged`, `TrackNewIdInUse`, `GroupsSameTeam`, `ProposalHumanPoints` (แต่ละตัวมีคีย์ TH+EN) · ข้อความเฟรมที่ซ้อนกันสร้างจาก `GetTrackOverlap` (คีย์ `TrackEdit_Err_OverlapFrames`) · โค้ดที่ไม่รู้จักแสดงเฉพาะโค้ด `ST-...` ไม่แสดงข้อความดิบ (ลบบรรทัด error detail ของแผงแก้ไข และ id `Review.Edit.ErrorDetail`; ข้อความดิบไปที่ `Debug.WriteLine`) · เทสต์ทั้ง 2 ภาษา: แดงก่อนแล้วผ่าน
+- **Nits:** `TrackEditViewModel.Dispose()` ไม่ `Wait` บน UI thread แล้ว (พึ่ง `PrepareTrackEditForShutdownAsync`) · `Undo/Redo` ของการแท็กกรอง `entity_kind <> 'Track'` ทั้งตอนอ่านกลุ่ม ตอนอ่านรายการ และตอนเปลี่ยนสถานะ → UndoGroupId ร่วมกันไม่ทำให้ `Corrupt` (เทสต์แดงก่อน: `ST-CORRUPT ... unknown entity kind`) · คำสั่งแทร็กที่ CommandId ซ้ำคืน `UndoGroupId` ที่เก็บไว้ครั้งแรก (เทสต์แดงก่อน)
+- **ข้อ 7 (ออกแบบเทสต์ใหม่):** แยกเป็น `TrackEditPerfTests` ใน collection `Perf` (ปิด parallelization; trait `Category=Perf`) · merge 9,000 จุด และ split กลางแทร็ก assert **median ของ 3 รอบ ≤ 1,000 ms** (undo ด้วย) · การย้ายเต็ม 81,000 จุดรายงานเป็นตัวเลขเท่านั้น ไม่มีเพดาน
+- **ต้องรู้ตอนรีวิว (พฤติกรรมที่เพิ่มเกินแคปซูล เก็บไว้ตามสั่ง):** merge/split **ย้ายเป้าหมายของ event** ที่ชี้แทร็ก (`location_track_id`) ไปแทร็กใหม่/ที่เก็บไว้ ทุก `location_source` → การ Undo ของ**การแท็ก**กับ event ที่ถูกย้ายแบบนี้จะได้ `UndoConflict` (แถวไม่ตรงสถานะที่คาด) ส่วน **ลบ**แทร็กทำให้เฉพาะตำแหน่งแบบ `Inferred` เป็น `Unknown(MissingData)` และเข้าคิว T19 (ตำแหน่งที่คนจิ้มเองคงเดิม)
+
+## แก้ตาม verify รอบ R1 (10 ธ.ค. 2026)
+- **บั๊กจริง (ไม่ใช่โหลด):** `No_refusal_of_the_store_shows_its_english_message_in_either_language(Thai)` โยน `NotSupportedException` เพราะ `TrackEditViewModel.OnLanguageChanged` เรียก `RebuildReviewRows()` ซึ่งทำ `ReviewItems.Clear()/Add` บน thread ที่เปลี่ยนภาษา (ไม่ใช่ thread ของ UI) ขณะที่ CollectionView ของ list นั้นถูกสร้างบน thread อื่นแล้ว · ในแอปจริง `Loc.Language` ถูกตั้งจาก UI thread จึงไม่เจอ แต่ `LocalizedObject` ไม่ถอน subscription และเรียก `OnLanguageChanged` บน thread ใดก็ได้
+- **แก้ที่ต้นเหตุ:** การเปลี่ยนภาษา**ไม่สร้างแถวใหม่แล้ว** · `TrackReviewItem.Text` เป็นค่าที่คำนวณตอนอ่าน (รับ `Func<string>`) และ `OnLanguageChanged` เรียก `RaiseText()` ของแต่ละแถว + `OnPropertyChanged` ของ `ReviewCountText/ReviewEmptyText` (WPF ส่ง PropertyChanged ไป UI thread เอง) · collection ถูกแก้โดย `RebuildReviewRows()` ใน `ApplySnapshot` เท่านั้น ซึ่งรันต่อจาก `await ... ConfigureAwait(true)` บน UI thread · `OnLanguageChanged` ไม่ทำอะไรถ้า `_disposed`
+- **เทสต์ใหม่ (red-first):** `Switching_the_language_on_another_thread_never_changes_a_list_a_window_is_bound_to` สร้าง `CollectionViewSource.GetDefaultView(ReviewItems)` บน STA แล้วสลับภาษาจาก pool thread · **แดงก่อนแก้** (stash โค้ดแก้ แล้วรัน: `Failed 1, Passed 19`, `NotSupportedException` ตรงกับที่ verify เจอ) · หลังแก้ผ่าน
+- **ผลรัน (Debug, Desktop, ตัวกรอง `TrackEdit|ReviewTracks|AutomationIdPolicy|TextResource`):** 91/91 ผ่าน · `TrackEditViewModelTests` ทั้งคลาส 20/20
+- **split ช้า (1101 ms ภายใต้โหลด):** ดูแล้ว**ไม่มีทางลัดถูก ๆ** · split ที่กลางแทร็กคือช่วงเฟรมต่อเนื่องช่วงเดียว จึงเป็น `UPDATE` คำสั่งเดียวอยู่แล้ว (การรวมเป็น `WHERE frame >= f` ไม่ได้อะไร) · `track_points` เป็น `WITHOUT ROWID` มี PK `(track_id, frame)` และ**ไม่มี index รอง**ให้ทิ้ง · ต้นทุนคือการเขียน PK ใหม่ 40,500 แถว (~12 µs/แถว) จึงไม่แก้โค้ด และ**ไม่ผ่อนเกณฑ์ 1000 ms** · วัดซ้ำ Release ที่ CPU ~41-57%: merge 111 ms, split 485 ms (485, 484, 528), full move 855 ms · ตอนโหลดสูง (CPU 82-91%) วัดได้ split 626 ms; ค่า 1101 ms ที่ verify เจอเกิดตอนโหลดหนักกว่านั้น (T20b + รีวิวเวอร์รันพร้อมกัน) · ถ้า verify ล้มที่ข้อนี้อีก ให้รัน `--filter TrackEditPerfTests` เดี่ยว ๆ
+
+## แดงก่อน (red-first)
+- Storage `TrackEditTests` รันก่อนเขียนโค้ดบน**ตัว stub ที่โยน `NotImplementedException`**: `Failed: 37, Passed: 1, Total: 38` (ความแดงมาจาก stub ไม่ใช่ logic จริง) แล้วเขียนจนผ่าน · เทสต์ Desktop (`TrackEditViewModelTests`, `TrackEditPageTests`) **ไม่ได้แดงก่อน** (เขียนหลังโค้ด)
+
+## ไฟล์ที่เปลี่ยน
+`git diff --stat main...HEAD`: 32 ไฟล์, +4997 / −60
+- Domain: `src/Sptb.Domain/Entities.cs` (**นอกรายการไฟล์ที่อนุญาต** แต่ contract v1.7 ต้องมี field นี้)
+- Storage: `ProjectStore.TrackEdits.cs` (ใหม่เต็ม), `TrackEditTypes.cs`, `StorageErrors.cs`, `ProjectStore.CvImport.cs`, `ProjectStore.Tracks.cs`, `ProjectStore.Events.cs`, `ProjectStore.Playlists.cs`, `Schema/Migrations/0006_track_edit.sql`
+- Desktop: `Pages/ReviewTracksEdit.cs`, `ReviewTracksEdit.Review.cs`, `ReviewTracksEdit.Groups.cs` (ใหม่), `Pages/ReviewTracksPage.xaml(.cs)`, `Pages/ReviewTracksViewModel.cs`, `Pages/MiniMapView.cs`, `Pages/MiniMapViewModel.cs`, `Resources/Strings.cs/.resx/.th.resx`, `Shell/AutomationIds.TrackEdit.cs` (ใหม่), `Shell/ShellViewModel.cs` + `MainWindow.xaml.cs` (**ไม่อยู่ในรายการอนุญาต** แต่ต้องใช้ต่อ flow ปิดโปรแกรม)
+- Tests: `Sptb.Storage.Tests/TrackEditTests.cs` (ใหม่ 38 เคส), `Sptb.Desktop.Tests/TrackEditViewModelTests.cs` (14), `TrackEditPageTests.cs` (1), `AutomationIdPolicyTests.cs`; ปรับเทสต์เดิมให้ใช้ schema v6: `ProjectStoreTests`, `KitPrimaryUnknownTests`, `PitchProjectionStorageTests`, `PlaylistTests`, `MigrationAndOpenTests` (step ทดสอบ migration ย้ายเป็นรุ่น 7)
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| `scripts/verify.ps1` (ครั้งเดียวตอนจบ) | 16 logical cores, เครื่องใช้ร่วมกับ T20b | **Build Debug + Release: 0 warnings, 0 errors** · ทดสอบ: Foundation 3/3, Analytics 265/265, Input 354/354, CvHost 70 (ข้าม 5), Media 101 (ข้าม 2) ผ่านหมด · **Storage 231/232, Desktop 528/529: ล้มข้างละ 1 ข้อ ตามแถวล่าง → verify exit 1** |
+| ล้มใน verify: `TimelineRenderPerfTests...p95_within_16_ms` | ขณะ verify (โหลดสูง) | p95 22.8 ms (เป้า 16) · เป็นเทสต์ที่รู้ว่าโหลดทำให้ล้ม · **รันซ้ำเดี่ยวใน Release (CPU ~64%): PASS** |
+| ล้มใน verify: `TrackEditTests.Merging_or_splitting_a_track_of_81000_points...` | ขณะ verify (โหลดสูง) | split กลางแทร็ก 1349 ms (เกินเพดาน 1000), worst case 1768 ms · **รันซ้ำเดี่ยวใน Release (CPU 45–60%): PASS** ตัวเลขด้านล่าง |
+| `dotnet test Sptb.Storage.Tests` (Debug) | CPU ~70–100% จาก T20b | 232/232 PASS (รอบก่อน verify) |
+| `dotnet test Sptb.Desktop.Tests --filter TrackEdit*` ×3 ครั้ง | — | 14/14 PASS ทุกรอบ; `TrackEditPageTests` 1/1 PASS; `AutomationIdPolicyTests`/`TextResourceTests`/`ThemeTests` PASS |
+| UIA บนแอปจริง (ข้อ 10) | — | **NOT RUN** — ไม่มีชุดทดสอบ UIA นอกโปรเซสในรีโป และการขับแอปจริงต้องมีวิดีโอ+เดสก์ท็อปที่ผูกมือ; ที่รันจริงคือ `TrackEditPageTests`: โหลดหน้า Review จริง (XAML+resource+binding) ใน STA แล้วเช็ก 16 control ผ่าน `UIElementAutomationPeer` ว่า AutomationId ถูกต้องและมี Name |
+
+เวลา 81,000 จุด (Release, รันเดี่ยว, CPU 45–60% มี T20b รันอยู่): merge 9,000 จุดเข้าแทร็ก 81k **215 ms** (undo 111 ms) · split กลางแทร็ก (ย้าย 40,500 จุด) **467 ms** (undo 381 ms) · worst case ย้ายทั้ง 81,000 จุด **786 ms** (undo 745 ms) · ตอนรัน verify ที่โหลดสูง: split กลาง 1349 ms, worst 1768 ms (undo 895/1447 ms) · ใน Debug ก่อนหน้า worst case 1.27–1.47 s · ต้นทุนหลักคือ SQLite เขียน PK `(track_id, frame)` ของตาราง `WITHOUT ROWID` ใหม่ (~15–25 µs/แถว วัดด้วย Python ล้วนก็ 1.3–1.9 s สำหรับ UPDATE 81k แถวภายใต้โหลดเดียวกัน) UI ไม่ค้างเพราะรันนอก UI thread
+
+## เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 verify ผ่านไม่มี warning | **FAIL ตามจริงในรอบ verify** (build 0 warning แต่ 2 เทสต์ล้ม) — ทั้งสองผ่านเมื่อรันเดี่ยว | ดูตารางทดสอบ; เทสต์เวลา 81k ของฉันล้มเมื่อโหลดสูง (ควรพิจารณาเพดานตอนรีวิว) |
+| 2 red-first Storage ทุกคำสั่ง (ปฏิเสธไม่แก้ข้อมูล, CommandId ซ้ำ, audit ก่อน/หลัง) | ผ่าน (แดงจาก stub) | `TrackEditTests` 38 เคส; แดง 37/38 บน stub |
+| 3 Human ชนะ CV / ลบแล้วไม่โผล่ / ไม่แตะ Source=Human | ผ่าน | เทสต์ survive-reimport, deleted-no-silent-return, undo-history-ends-at-import |
+| 4 mapping a/b และสลับกลับ | ผ่าน | เทสต์ mapping swap/restore + label NULL เดิม; UI: ปุ่มสลับ A↔B |
+| 5 undo ทุกคำสั่ง dump DB เหมือนก่อน, redo ได้ผลเดิม | ผ่าน | theory 8 คำสั่ง, multi-step, undo conflict |
+| 6 minimap/พิกัดสนามทันสมัยหลัง merge/split/delete | ผ่าน | Desktop: `Edits_withdraw_the_pitch_claim_and_bump_the_revision` (claim ถูกถอน, revision เพิ่ม); หน้าเรียก Invalidate + RequestRecompute หลังทุกคำสั่ง |
+| 7 merge/split แทร็ก 81,000 จุด ≤ 1 วินาที, UI ไม่ค้าง | **ผ่านบางส่วน** | merge 215 ms, split กลาง 467 ms รันเดี่ยว; **worst case ย้ายทั้ง 81k = 786 ms (Release เดี่ยว) แต่ 1.3–1.8 s เมื่อโหลดสูง/Debug**; ภายใต้โหลดของ verify split กลาง 1349 ms เกิน 1 s |
+| 8 เบอร์เสื้อ → ผู้เล่น; ไม่พบ/ไม่ทราบทีม = notice ไม่สร้าง/ไม่เดา | ผ่าน | Storage + Desktop (3 เคส: ทีม UNKNOWN, ไม่มีเบอร์, พบ) ยืนยันว่า `ListPlayers` ไม่เพิ่ม |
+| 9 migration รุ่นก่อนเปิดได้ ข้อมูลครบ foreign_key_check ว่าง; TH+EN + AutomationId ครบ | ผ่าน | เทสต์ v5→v6; `TextResourceTests`, `AutomationIdPolicyTests` PASS |
+| 10 UIA บนแอปจริง | **NOT RUN** (เหตุผลข้างบน); มีเทสต์ UIA peer ในโปรเซสแทน | `TrackEditPageTests` |
+
+## Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี
+
+## คำถามถึง Claude/บลู
+- ข้อ 7: ถ้าต้องการให้ผ่านแบบไม่ขึ้นกับโหลด ทางเลือก (ก) ผ่อนเพดานเทสต์ worst case/ใต้โหลด ผล: ยอมรับว่า SQLite ย้าย 81k แถวใช้ ~0.8–1.8 s (ข) เปลี่ยน schema ให้ `track_points` ไม่ย้ายแถวตอน merge/split (เช่นเพิ่มชั้น segment) ผล: เร็วทันที แต่ migration ใหญ่และแก้ทุก query ของ T16m/T18a · ฉันแนะนำ (ก) ก่อน
+- การย้าย/ทำให้ไม่ถูกต้องของตำแหน่งที่ event อ้าง (event location retarget/invalidate) เป็นของที่เพิ่มเกินตัวอักษรของแคปซูล — ถ้าไม่ต้องการให้ตัดออกได้
+- เมื่อ accept ข้อเสนอ แทร็กเก่าถูกซ่อน (unpin ถ้าไม่มีจุด Human)
+- `SetTrackIdentity` เดิมยังอยู่ (ไม่ undo ได้) ไม่ได้ลบ
+
+## งานถัดไปที่ทำได้
+1. ให้ reviewer ใหม่ตรวจ diff เทียบแคปซูล T18b; ทดลองถอด guard ใน `RunEditAsync` (ลำดับ select → notice)
+2. T20b merge: ชนกันที่ `Strings*.resx` (บล็อกกลางไฟล์หลัง `MiniMap_Status_Hidden`), `AutomationIdPolicyTests` (`ReviewedBindings`), `ShellViewModel`/`MainWindow.xaml.cs` (บรรทัดที่เพิ่ม HasPendingTrackEditWork)
+3. ลอง UIA บนแอปจริงกับโปรเจกต์ที่มีวิดีโอ
+
 ## Handoff — 2026-12-10 — T18a (หน้าตรวจแทร็กเร็วและไม่ค้างกับแมตช์เต็ม: S2-2, S2-3) — Sonnet 5.5
 
 - **Worktree / Branch:** `C:\SPTRACKBALL_WT\t18a` / `task/t18a-review-perf` (แตกจาก `main` @ `4b0ea0d`) · ไม่มี dependency ใหม่ ไม่แก้ `docs/licenses.md` · **ไม่มี migration ใหม่** (ดูข้อ 1 ด้านล่าง)

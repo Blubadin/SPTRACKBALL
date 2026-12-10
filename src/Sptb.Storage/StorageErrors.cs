@@ -115,6 +115,45 @@ public static class StorageErrorCodes
     /// <summary>Nothing to undo / redo.</summary>
     public const string NothingToUndo = "ST-NOTHING-TO-UNDO";
 
+    /// <summary>Merge refused: the two tracks both have a point in the same frame (a person's merge never chooses one point over another).</summary>
+    public const string TrackOverlap = "ST-TRACK-OVERLAP";
+
+    /// <summary>Merge refused: role, team or player that a person set on the two tracks are not the same.</summary>
+    public const string TrackIdentityConflict = "ST-TRACK-IDENTITY-CONFLICT";
+
+    /// <summary>The track is deleted (undo the delete first), or a proposal points at a deleted track.</summary>
+    public const string TrackDeleted = "ST-TRACK-DELETED";
+
+    /// <summary>Split refused: the frame does not leave at least one point on each side.</summary>
+    public const string TrackSplitRange = "ST-TRACK-SPLIT-RANGE";
+
+    /// <summary>Merge refused: the tracks are of different videos.</summary>
+    public const string TrackVideoMismatch = "ST-TRACK-VIDEO-MISMATCH";
+
+    /// <summary>The identity proposal does not exist (any more) or was already decided.</summary>
+    public const string ProposalNotFound = "ST-PROPOSAL-NOT-FOUND";
+
+    /// <summary>Merge refused: a track cannot be merged with itself.</summary>
+    public const string TrackMergeSame = "ST-TRACK-MERGE-SAME";
+
+    /// <summary>Identity edit refused: a player can only be set when the team is known.</summary>
+    public const string TrackPlayerNeedsTeam = "ST-TRACK-PLAYER-NEEDS-TEAM";
+
+    /// <summary>Identity edit refused: the player does not exist or belongs to another team than the track's team.</summary>
+    public const string TrackPlayerTeamMismatch = "ST-TRACK-PLAYER-TEAM";
+
+    /// <summary>Dismiss refused: the track is not flagged for review.</summary>
+    public const string TrackNotFlagged = "ST-TRACK-NOT-FLAGGED";
+
+    /// <summary>Split refused: a track with the id given for the new track already exists.</summary>
+    public const string TrackNewIdInUse = "ST-TRACK-NEW-ID-IN-USE";
+
+    /// <summary>Colour group mapping refused: group a and group b cannot be the same team.</summary>
+    public const string GroupsSameTeam = "ST-GROUPS-SAME-TEAM";
+
+    /// <summary>Accepting a proposal refused: the old track holds a person's boxes in frames the new track also covers, so moving the identity would hide them (nothing was changed).</summary>
+    public const string ProposalHumanPoints = "ST-PROPOSAL-HUMAN-POINTS";
+
     /// <summary>CV result folder or manifest missing or unreadable.</summary>
     public const string CvManifestUnreadable = "ST-CV-MANIFEST";
 

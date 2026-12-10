@@ -3,7 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="clr-namespace:Sptb.Desktop.Localization"
              xmlns:pages="clr-namespace:Sptb.Desktop.Pages"
-             xmlns:video="clr-namespace:Sptb.Desktop.Video">
+             xmlns:video="clr-namespace:Sptb.Desktop.Video"
+             PreviewKeyDown="OnPreviewKeyDown">
     <!-- Review Tracks page (T15-UI): shared video surface with team-coloured track overlays + CV runner controls. DataContext: ReviewTracksViewModel. -->
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="Visible"/>
@@ -14,9 +15,10 @@
             <ColumnDefinition Width="380"/>
         </Grid.ColumnDefinitions>
 
-        <video:VideoSurface Grid.Column="0"
+        <video:VideoSurface x:Name="Surface" Grid.Column="0"
                             AutomationProperties.AutomationId="{Binding DataContext.SurfaceAutomationId, ElementName=Root}"
-                            DataContext="{Binding Video}"/>
+                            DataContext="{Binding Video}"
+                            PreviewMouseLeftButtonDown="OnVideoMouseLeftButtonDown"/>
 
         <Border Grid.Column="1" Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1,0,0,0">
             <ScrollViewer AutomationProperties.AutomationId="Review.Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -63,6 +65,152 @@
                                         Visibility="{Binding Projection.CanRetry, Converter={StaticResource Visible}}"
                                         Margin="0,0,8,4"/>
                             </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Selected track and editing (T18b): one command = one transaction, Undo/Redo are for track edits only. DataContext: TrackEditViewModel. -->
+                    <Border Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
+                            CornerRadius="{DynamicResource Radius.Card}" Padding="12" Margin="0,0,0,12" DataContext="{Binding Edit}">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Tr TrackEdit_Section_Selected}" FontWeight="{DynamicResource Font.Weight.SemiBold}" Margin="0,0,0,8"/>
+                            <TextBlock AutomationProperties.AutomationId="Review.Edit.None"
+                                       Text="{Binding NoneText}" TextWrapping="Wrap" Style="{StaticResource TextStyle.Secondary}"
+                                       Visibility="{Binding HasNoSelection, Converter={StaticResource Visible}}" Margin="0,0,0,8"/>
+                            <StackPanel Visibility="{Binding HasInfo, Converter={StaticResource Visible}}" Margin="0,0,0,8">
+                                <TextBlock AutomationProperties.AutomationId="Review.Edit.Info.Id" Text="{Binding InfoIdText}" TextWrapping="Wrap" FontWeight="{DynamicResource Font.Weight.SemiBold}" Margin="0,0,0,2"/>
+                                <TextBlock AutomationProperties.AutomationId="Review.Edit.Info.Span" Text="{Binding InfoSpanText}" TextWrapping="Wrap" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,2"/>
+                                <TextBlock AutomationProperties.AutomationId="Review.Edit.Info.Role" Text="{Binding InfoRoleText}" TextWrapping="Wrap" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,2"/>
+                                <TextBlock AutomationProperties.AutomationId="Review.Edit.Info.Team" Text="{Binding InfoTeamText}" TextWrapping="Wrap" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,2"/>
+                                <TextBlock AutomationProperties.AutomationId="Review.Edit.Info.Player" Text="{Binding InfoPlayerText}" TextWrapping="Wrap" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,2"/>
+                                <TextBlock AutomationProperties.AutomationId="Review.Edit.Info.Source" Text="{Binding InfoSourceText}" TextWrapping="Wrap" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,2"/>
+                                <TextBlock AutomationProperties.AutomationId="Review.Edit.Info.Review" Text="{Binding InfoReviewText}" TextWrapping="Wrap" Style="{StaticResource TextStyle.Secondary}"/>
+                            </StackPanel>
+
+                            <TextBlock Text="{loc:Tr TrackEdit_Section_Edit}" FontWeight="{DynamicResource Font.Weight.SemiBold}" Margin="0,4,0,8"/>
+                            <TextBlock AutomationProperties.AutomationId="Review.Edit.Second" Text="{Binding SecondText}" TextWrapping="Wrap" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,6"/>
+                            <WrapPanel Margin="0,0,0,6">
+                                <Button AutomationProperties.AutomationId="Review.Edit.PickSecond" Content="{loc:Tr TrackEdit_PickSecond}" Command="{Binding PickSecondCommand}" Margin="0,0,8,4"/>
+                                <Button AutomationProperties.AutomationId="Review.Edit.ClearSecond" Content="{loc:Tr TrackEdit_ClearSecond}" Command="{Binding ClearSecondCommand}" Margin="0,0,8,4"/>
+                            </WrapPanel>
+                            <WrapPanel Margin="0,0,0,8">
+                                <Button AutomationProperties.AutomationId="Review.Edit.Merge" Content="{loc:Tr TrackEdit_Merge}" Command="{Binding MergeCommand}" Margin="0,0,8,4"/>
+                                <Button AutomationProperties.AutomationId="Review.Edit.Split" Content="{loc:Tr TrackEdit_Split}" Command="{Binding SplitCommand}" Margin="0,0,8,4"/>
+                                <Button AutomationProperties.AutomationId="Review.Edit.Delete" Content="{loc:Tr TrackEdit_Delete}" Command="{Binding DeleteCommand}" Margin="0,0,8,4"/>
+                            </WrapPanel>
+
+                            <TextBlock Text="{loc:Tr TrackEdit_Label_Role}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,4"/>
+                            <ComboBox AutomationProperties.AutomationId="Review.Edit.Role"
+                                      AutomationProperties.Name="{loc:Tr TrackEdit_Label_Role}"
+                                      ItemsSource="{Binding RoleChoices}" SelectedItem="{Binding SelectedRole, Mode=TwoWay}" DisplayMemberPath="Label"
+                                      IsEnabled="{Binding CanEditIdentity}" Margin="0,0,0,8"/>
+                            <TextBlock Text="{loc:Tr TrackEdit_Label_Team}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,4"/>
+                            <ComboBox AutomationProperties.AutomationId="Review.Edit.Team"
+                                      AutomationProperties.Name="{loc:Tr TrackEdit_Label_Team}"
+                                      ItemsSource="{Binding TeamChoices}" SelectedItem="{Binding SelectedTeam, Mode=TwoWay}" DisplayMemberPath="Label"
+                                      IsEnabled="{Binding CanEditIdentity}" Margin="0,0,0,8"/>
+                            <TextBlock Text="{loc:Tr TrackEdit_Label_Shirt}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,4"/>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="80"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox Grid.Column="0" AutomationProperties.AutomationId="Review.Edit.Shirt"
+                                         AutomationProperties.Name="{loc:Tr TrackEdit_Label_Shirt}"
+                                         Text="{Binding ShirtText, UpdateSourceTrigger=PropertyChanged}" MaxLength="3" IsEnabled="{Binding CanEditIdentity}">
+                                    <TextBox.InputBindings>
+                                        <KeyBinding Key="Return" Command="{Binding ApplyShirtCommand}"/>
+                                    </TextBox.InputBindings>
+                                </TextBox>
+                                <Button Grid.Column="1" AutomationProperties.AutomationId="Review.Edit.ShirtApply" Content="{loc:Tr TrackEdit_ApplyShirt}"
+                                        Command="{Binding ApplyShirtCommand}" HorizontalAlignment="Left" Margin="8,0,0,0"/>
+                            </Grid>
+
+                            <WrapPanel Margin="0,0,0,6">
+                                <Button AutomationProperties.AutomationId="Review.Edit.Undo" Content="{loc:Tr TrackEdit_Undo}" Command="{Binding UndoCommand}" Margin="0,0,8,4"/>
+                                <Button AutomationProperties.AutomationId="Review.Edit.Redo" Content="{loc:Tr TrackEdit_Redo}" Command="{Binding RedoCommand}" Margin="0,0,8,4"/>
+                            </WrapPanel>
+                            <TextBlock Text="{Binding KeysHintText}" TextWrapping="Wrap" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,6"/>
+
+                            <Border Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
+                                    CornerRadius="{DynamicResource Radius.Card}" Padding="10,8" Margin="0,0,0,4"
+                                    Visibility="{Binding HasNotice, Converter={StaticResource Visible}}">
+                                <TextBlock AutomationProperties.AutomationId="Review.Edit.Notice" Text="{Binding NoticeText}" TextWrapping="Wrap"
+                                           Style="{StaticResource TextStyle.Body}" FontSize="{DynamicResource Font.Size.Dense}"/>
+                            </Border>
+                            <Border Background="{DynamicResource Status.Error.Surface}" BorderBrush="{DynamicResource Status.Error}" BorderThickness="1"
+                                    CornerRadius="{DynamicResource Radius.Card}" Padding="10,8" Margin="0,0,0,4"
+                                    Visibility="{Binding HasError, Converter={StaticResource Visible}}">
+                                <StackPanel>
+                                    <TextBlock AutomationProperties.AutomationId="Review.Edit.Error" Text="{Binding ErrorText}" TextWrapping="Wrap"
+                                               Style="{StaticResource TextStyle.Body}" FontSize="{DynamicResource Font.Size.Dense}"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Needs review (T18b): tracks flagged by the CV import and proposals to move a person's edit onto a new CV track. -->
+                    <Border Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
+                            CornerRadius="{DynamicResource Radius.Card}" Padding="12" Margin="0,0,0,12" DataContext="{Binding Edit}">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Tr TrackEdit_Section_Review}" FontWeight="{DynamicResource Font.Weight.SemiBold}" Margin="0,0,0,4"/>
+                            <TextBlock AutomationProperties.AutomationId="Review.Edit.Review.Count" Text="{Binding ReviewCountText}" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,8"/>
+                            <TextBlock AutomationProperties.AutomationId="Review.Edit.Review.Empty" Text="{Binding ReviewEmptyText}" TextWrapping="Wrap" Style="{StaticResource TextStyle.Secondary}"
+                                       Visibility="{Binding HasNoReviewItems, Converter={StaticResource Visible}}"/>
+                            <ItemsControl AutomationProperties.AutomationId="Review.Edit.Review.List" AutomationProperties.Name="{loc:Tr TrackEdit_Section_Review}"
+                                          ItemsSource="{Binding ReviewItems}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,0,0,10">
+                                            <TextBlock AutomationProperties.AutomationId="{Binding TextId}" Text="{Binding Text}" TextWrapping="Wrap" Style="{StaticResource TextStyle.Body}"
+                                                       FontSize="{DynamicResource Font.Size.Dense}" Margin="0,0,0,4"/>
+                                            <WrapPanel>
+                                                <Button AutomationProperties.AutomationId="{Binding JumpId}" Content="{loc:Tr TrackEdit_Review_Jump}" Command="{Binding JumpCommand}" Margin="0,0,8,4"/>
+                                                <Button AutomationProperties.AutomationId="{Binding DismissId}" Content="{loc:Tr TrackEdit_Review_Dismiss}" Command="{Binding DismissCommand}"
+                                                        Visibility="{Binding IsFlag, Converter={StaticResource Visible}}" Margin="0,0,8,4"/>
+                                                <Button AutomationProperties.AutomationId="{Binding AcceptId}" Content="{loc:Tr TrackEdit_Review_Accept}" Command="{Binding AcceptCommand}"
+                                                        Visibility="{Binding IsProposal, Converter={StaticResource Visible}}" Margin="0,0,8,4"/>
+                                                <Button AutomationProperties.AutomationId="{Binding RejectId}" Content="{loc:Tr TrackEdit_Review_Reject}" Command="{Binding RejectCommand}"
+                                                        Visibility="{Binding IsProposal, Converter={StaticResource Visible}}" Margin="0,0,8,4"/>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- CV colour groups (T18b): which team each shirt-colour group of the newest run is. -->
+                    <Border Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
+                            CornerRadius="{DynamicResource Radius.Card}" Padding="12" Margin="0,0,0,12" DataContext="{Binding Edit}">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Tr TrackEdit_Section_Groups}" FontWeight="{DynamicResource Font.Weight.SemiBold}" Margin="0,0,0,8"/>
+                            <TextBlock AutomationProperties.AutomationId="Review.Groups.Status" Text="{Binding GroupsStatusText}" TextWrapping="Wrap" Style="{StaticResource TextStyle.Secondary}"
+                                       Visibility="{Binding HasGroupsStatus, Converter={StaticResource Visible}}" Margin="0,0,0,8"/>
+                            <StackPanel Visibility="{Binding HasGroups, Converter={StaticResource Visible}}">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                    <Border AutomationProperties.AutomationId="Review.Groups.SwatchA" AutomationProperties.Name="{loc:Tr TrackEdit_Swatch_A}"
+                                            Background="{Binding SwatchA}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1" Width="18" Height="18" Margin="0,0,8,0"/>
+                                    <TextBlock AutomationProperties.AutomationId="Review.Groups.TextA" Text="{Binding GroupATextLine}" TextWrapping="Wrap" Style="{StaticResource TextStyle.Secondary}" MaxWidth="290"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <Border AutomationProperties.AutomationId="Review.Groups.SwatchB" AutomationProperties.Name="{loc:Tr TrackEdit_Swatch_B}"
+                                            Background="{Binding SwatchB}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1" Width="18" Height="18" Margin="0,0,8,0"/>
+                                    <TextBlock AutomationProperties.AutomationId="Review.Groups.TextB" Text="{Binding GroupBTextLine}" TextWrapping="Wrap" Style="{StaticResource TextStyle.Secondary}" MaxWidth="290"/>
+                                </StackPanel>
+                                <TextBlock Text="{loc:Tr TrackEdit_Groups_TeamA}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,4"/>
+                                <ComboBox AutomationProperties.AutomationId="Review.Groups.TeamA" AutomationProperties.Name="{loc:Tr TrackEdit_Groups_TeamA}"
+                                          ItemsSource="{Binding GroupTeamChoices}" SelectedItem="{Binding SelectedGroupATeam, Mode=TwoWay}" DisplayMemberPath="Label"
+                                          IsEnabled="{Binding CanChooseGroups}" Margin="0,0,0,8"/>
+                                <TextBlock Text="{loc:Tr TrackEdit_Groups_TeamB}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,4"/>
+                                <ComboBox AutomationProperties.AutomationId="Review.Groups.TeamB" AutomationProperties.Name="{loc:Tr TrackEdit_Groups_TeamB}"
+                                          ItemsSource="{Binding GroupTeamChoices}" SelectedItem="{Binding SelectedGroupBTeam, Mode=TwoWay}" DisplayMemberPath="Label"
+                                          IsEnabled="{Binding CanChooseGroups}" Margin="0,0,0,8"/>
+                                <WrapPanel Margin="0,0,0,6">
+                                    <Button AutomationProperties.AutomationId="Review.Groups.Apply" Content="{loc:Tr TrackEdit_Groups_Apply}" Command="{Binding ApplyGroupsCommand}" Margin="0,0,8,4"/>
+                                    <Button AutomationProperties.AutomationId="Review.Groups.Swap" Content="{loc:Tr TrackEdit_Groups_Swap}" Command="{Binding SwapGroupsCommand}" Margin="0,0,8,4"/>
+                                </WrapPanel>
+                                <TextBlock AutomationProperties.AutomationId="Review.Groups.Hint" Text="{Binding GroupsHintText}" TextWrapping="Wrap" Style="{StaticResource TextStyle.Secondary}"/>
+                            </StackPanel>
                         </StackPanel>
                     </Border>
 
@@ -230,7 +378,6 @@
                             HorizontalAlignment="Left"
                             Margin="0,0,0,12"/>
 
-                    <TextBlock Text="{loc:Tr Review_Note_T18}" Style="{StaticResource TextStyle.Secondary}"/>
                 </StackPanel>
             </ScrollViewer>
         </Border>

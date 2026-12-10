@@ -81,6 +81,7 @@ public sealed class MiniMapViewModel : LocalizedObject
     private PitchModel? _model;
     private Dictionary<Guid, MiniMapDot> _dots = [];
     private Guid? _selected;
+    private Guid? _second;
     private PitchProjectionPhase _projectionPhase = PitchProjectionPhase.Idle;
     private int? _projectionPercent;
     private UnknownReason? _mainUnknownReason;
@@ -102,6 +103,9 @@ public sealed class MiniMapViewModel : LocalizedObject
 
     /// <summary>Gets the track the person selected on the map, or null. It stays selected while the frame changes.</summary>
     public Guid? SelectedTrackId => _selected;
+
+    /// <summary>Gets the second track the person marked (Ctrl+click) as the partner of a merge (T18b), or null.</summary>
+    public Guid? SecondTrackId => _second;
 
     /// <summary>Gets a value indicating whether a track is selected.</summary>
     public bool HasSelection => _selected is not null;
@@ -245,6 +249,26 @@ public sealed class MiniMapViewModel : LocalizedObject
     /// <param name="width">Width of the drawing area.</param>
     /// <param name="height">Height of the drawing area.</param>
     public void SelectAt(double x, double y, double width, double height) => SelectTrack(TrackAt(x, y, width, height));
+
+    /// <summary>A Ctrl+click on the map (T18b): the track under the point becomes the second track of a merge; a click on empty ground clears it.</summary>
+    /// <param name="x">Horizontal place in the drawing.</param>
+    /// <param name="y">Vertical place in the drawing.</param>
+    /// <param name="width">Width of the drawing area.</param>
+    /// <param name="height">Height of the drawing area.</param>
+    public void SelectSecondAt(double x, double y, double width, double height) => SelectSecond(TrackAt(x, y, width, height));
+
+    /// <summary>Marks a track (or none) as the second track of a merge (T18b). Like the selection it is kept while the frame changes.</summary>
+    /// <param name="trackId">The track, or null.</param>
+    public void SelectSecond(Guid? trackId)
+    {
+        if (_second == trackId)
+        {
+            return;
+        }
+
+        _second = trackId;
+        OnPropertyChanged(string.Empty);
+    }
 
     /// <summary>Selects a track (or none). The selection is kept when the frame changes and when the map is cleared, so it follows the track through the match.</summary>
     /// <param name="trackId">The track, or null.</param>

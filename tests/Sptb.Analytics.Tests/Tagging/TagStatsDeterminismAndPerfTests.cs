@@ -106,7 +106,9 @@ public sealed class TagStatsDeterminismAndPerfTests(ITestOutputHelper output)
             times.Add(sw.Elapsed.TotalMilliseconds);
         }
 
-        output.WriteLine("3000 events, Compute + ByPeriod + 3x ByTeam, ms per run: " + string.Join(", ", times.Select(t => t.ToString("F1", System.Globalization.CultureInfo.InvariantCulture))));
-        Assert.True(times.Min() <= 200, $"best of 7 runs took {times.Min():F1} ms");
+        var sorted = times.Order().ToList();
+        string F(double v) => v.ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
+        output.WriteLine($"3000 events, Compute + ByPeriod + 3x ByTeam, 7 runs: min {F(sorted[0])} ms, median {F(sorted[3])} ms, max {F(sorted[^1])} ms; all runs: " + string.Join(", ", times.Select(F)));
+        Assert.True(sorted[0] <= 200, $"best of 7 runs took {F(sorted[0])} ms (median {F(sorted[3])}, max {F(sorted[^1])})");
     }
 }

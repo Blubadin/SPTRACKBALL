@@ -1,5 +1,33 @@
 # Handoffs — lane ana (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-10 — T20a รอบแก้ตามรีวิว (5 ข้อ) — Claude Sonnet 5.5 (subagent)
+
+## ทำแล้ว
+1. **การส่ง:** ผลที่รู้แต่ไม่ใช่ `success` และไม่ใช่ความล้มเหลว (`fail`, `offside` นับเป็นล้มเหลวตาม SPADL) ไม่นับเป็นส่งพลาดอีกต่อไป เพิ่มถัง `PassStats.Other` · `Total = Successful + NotSuccessful + Other + OutcomeUnknown` · `SuccessRate` ยังเป็น Successful/(Successful+NotSuccessful) · แผนที่ส่ง `Success` ของผลกลุ่ม Other = `Unknown(Ambiguous)` (เดิมเป็น false)
+2. **ช่องว่างเทสต์:** synthetic match เพิ่ม 6 event (60 `freekick_crossed`, 61 foul ผล `success`, 65 pass ผล `offside`, 62 shot ผล `fail`, 63 shot ผล `owngoal`, 64 pass ผล `yellow_card`) รวม 63 event; ยืนยันค่าบวกที่นับมือ: `Fouls.OtherOutcome` = 1, `Shots.NoGoalUnspecified` = 1, `Shots.Other` = 1, `Passes.Other` = 1, `Passes.NotSuccessful` รวม 4 (มี offside), `freekick_crossed` เป็นทั้งการส่งและลูกตั้งเตะ · ครึ่ง 44/16/3 ทีม 39/21/3
+3. **perf:** เทสต์ยังเช็ก best-of-7 ≤ 200 ms แต่พิมพ์ min/median/max · รอบนี้ **วัดขณะเครื่องโหลดหนัก** (CPU ~96%, มีโปรเซส dotnet/testhost/MSBuild ประมาณ 53 ตัวจากงานอื่น): min 71.5 / median 91.9 / max 105.7 ms (รอบแรกตอนเครื่องว่างกว่า 27.9-45.4 ms) · ไม่ได้ทำ optional เรื่องลดการสร้าง dictionary ใน `Summarize` (ยังไม่จำเป็น)
+4. **AttackNormalizer / ShotGeometry:** เมื่อขนาดสนามไม่รู้ จะส่งเหตุผลของขนาดสนามเอง (ความยาวก่อน ถ้าความยาวรู้แล้วใช้ของความกว้าง) แทน NotTagged · ทิศไม่รู้ยังเป็น NotTagged
+5. **xG guard:** ค่าจากโมเดลที่นอก [0,1], NaN หรือ infinity → `Unknown(Ambiguous)` · ค่า Unknown จากโมเดลคงเหตุผลเดิม · ทดสอบด้วยโมเดลปลอม
+
+## ไฟล์ที่เปลี่ยน (รอบนี้)
+- src/Sptb.Analytics/Tagging/{AttackNormalizer,StatsBlock,TagStatsCalculator}.cs
+- tests/Sptb.Analytics.Tests/Tagging/{SyntheticMatch,TagStatsSyntheticMatchTests,TagStatsUnknownTests,AttackNormalizerTests,TagStatsDeterminismAndPerfTests}.cs
+- docs/plan/handoffs/ana.md
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| red-first: เขียนเทสต์/ตัวเลขใหม่ก่อน + stub `PassStats.Other` | เครื่องบลู | FAIL ตามคาด 12 เทสต์ ก่อนแก้โค้ด |
+| `dotnet test tests/Sptb.Analytics.Tests` (หลังแก้) | เครื่องบลู | PASS 236 |
+| `dotnet test tests/Sptb.Storage.Tests --filter SpadlMapDrift` | เครื่องบลู | PASS 4 |
+| perf 3,000 event (7 รอบ ขณะโหลด ~96%) | เครื่องบลู | min 71.5 / median 91.9 / max 105.7 ms (เกณฑ์ 200 ms) |
+| `scripts/verify.ps1` | – | NOT RUN รอบนี้ (Claude รันเอง ตามคำสั่ง) · รอบก่อนหน้า 2 ครั้งล้มที่เทสต์ Desktop ที่แกว่งตามโหลดคนละตัว ดูหัวข้อถัดลงไป |
+
+## คำถามถึง Claude/บลู
+- ไม่มีใหม่ (สัญญา body part descriptor ใน domain-v1 ยังเปิดอยู่ตามหัวข้อถัดลงไป)
+
+---
+
 # Handoff — 2026-12-10 — T20a รอบแก้ตามคำตัดสินของ Claude (4 ข้อ) — Claude Sonnet 5.5 (subagent)
 
 ## ทำแล้ว

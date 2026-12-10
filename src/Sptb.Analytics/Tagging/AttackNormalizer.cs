@@ -15,15 +15,22 @@ public static class AttackNormalizer
     /// <param name="direction">The direction of the team that made the event in that period.</param>
     /// <param name="pitchLength">Pitch length L in metres.</param>
     /// <param name="pitchWidth">Pitch width W in metres.</param>
-    /// <returns>The turned point: unknown with the reason of <paramref name="raw"/> when it is unknown, else UNKNOWN(NotTagged) for an unknown direction or (TowardG1 only) unknown pitch size.</returns>
+    /// <returns>The turned point: unknown with the reason of <paramref name="raw"/> when it is unknown, UNKNOWN(NotTagged) for an unknown direction, or (TowardG1 only) UNKNOWN with the reason of the unknown pitch size.</returns>
     public static Known<PitchPoint> Normalize(Known<PitchPoint> raw, Known<PlayDirection> direction, Known<double> pitchLength, Known<double> pitchWidth)
     {
         if (!raw.TryGetValue(out var p)) return Known.Unknown<PitchPoint>(raw.Reason!.Value);
         if (!direction.TryGetValue(out var d)) return Known.Unknown<PitchPoint>(UnknownReason.NotTagged);
         if (d == PlayDirection.TowardG2) return raw;
-        if (!pitchLength.TryGetValue(out var l) || !pitchWidth.TryGetValue(out var w)) return Known.Unknown<PitchPoint>(UnknownReason.NotTagged);
+        if (!pitchLength.TryGetValue(out var l) || !pitchWidth.TryGetValue(out var w)) return Known.Unknown<PitchPoint>(PitchSizeReason(pitchLength, pitchWidth));
         return Known.Of(new PitchPoint(l - p.X, w - p.Y));
     }
+
+    /// <summary>The reason to report when the pitch size is not known: that of the length if it is unknown, else that of the width (never called when both are known).</summary>
+    /// <param name="pitchLength">Pitch length L.</param>
+    /// <param name="pitchWidth">Pitch width W.</param>
+    /// <returns>The reason of the first unknown value.</returns>
+    internal static UnknownReason PitchSizeReason(Known<double> pitchLength, Known<double> pitchWidth) =>
+        pitchLength.Reason ?? pitchWidth.Reason ?? UnknownReason.MissingData;
 
     /// <summary>Returns the raw point together with its turned point.</summary>
     /// <param name="raw">The stored point.</param>
@@ -72,7 +79,12 @@ public static class ShotGeometry
     public static (Known<double> DistanceMetres, Known<double> AngleRadians) Measure(Known<PitchPoint> attackPoint, Known<double> pitchLength, Known<double> pitchWidth)
     {
         if (!attackPoint.TryGetValue(out var p)) return (Known.Unknown<double>(attackPoint.Reason!.Value), Known.Unknown<double>(attackPoint.Reason!.Value));
-        if (!pitchLength.TryGetValue(out var l) || !pitchWidth.TryGetValue(out var w)) return (Known.Unknown<double>(UnknownReason.NotTagged), Known.Unknown<double>(UnknownReason.NotTagged));
+        if (!pitchLength.TryGetValue(out var l) || !pitchWidth.TryGetValue(out var w))
+        {
+            var reason = AttackNormalizer.PitchSizeReason(pitchLength, pitchWidth);
+            return (Known.Unknown<double>(reason), Known.Unknown<double>(reason));
+        }
+
         return (Known.Of(DistanceToGoal(p, l, w)), Known.Of(GoalAngle(p, l, w)));
     }
 

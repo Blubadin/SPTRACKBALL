@@ -52,6 +52,22 @@ public sealed class AttackNormalizerTests
     }
 
     [Fact]
+    public void Toward_g1_with_unknown_pitch_size_passes_on_the_reason_of_the_pitch_size()
+    {
+        var p = P(30, 20);
+        Assert.Equal(UnknownReason.NoCalibration, AttackNormalizer.Normalize(p, K(PlayDirection.TowardG1), U<double>(UnknownReason.NoCalibration), K(68.0)).Reason);
+        Assert.Equal(UnknownReason.Ambiguous, AttackNormalizer.Normalize(p, K(PlayDirection.TowardG1), K(105.0), U<double>(UnknownReason.Ambiguous)).Reason);
+        // when both are unknown the length is named first
+        Assert.Equal(UnknownReason.NoCalibration, AttackNormalizer.Normalize(p, K(PlayDirection.TowardG1), U<double>(UnknownReason.NoCalibration), U<double>(UnknownReason.Ambiguous)).Reason);
+        // an unknown direction is still NotTagged, whatever the pitch says
+        Assert.Equal(UnknownReason.NotTagged, AttackNormalizer.Normalize(p, U<PlayDirection>(), U<double>(UnknownReason.NoCalibration), K(68.0)).Reason);
+        // measuring a turned point with an unknown pitch size also names the pitch reason
+        var (d, a) = ShotGeometry.Measure(P(90, 30), U<double>(UnknownReason.NoCalibration), K(68.0));
+        Assert.Equal(UnknownReason.NoCalibration, d.Reason);
+        Assert.Equal(UnknownReason.NoCalibration, a.Reason);
+    }
+
+    [Fact]
     public void Unknown_point_stays_unknown_with_its_own_reason()
     {
         var n = AttackNormalizer.Normalize(U<PitchPoint>(UnknownReason.NotObserved), K(PlayDirection.TowardG1), K(105.0), K(68.0));

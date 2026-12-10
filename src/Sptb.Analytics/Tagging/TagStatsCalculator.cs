@@ -162,7 +162,7 @@ public static class TagStatsCalculator
                 DistanceMetres = distance,
                 AngleRadians = angle,
                 BodyPart = body,
-                Xg = xg.Estimate(new XgFeatures(distance, angle, body, info.Type == "shot_penalty", info.Type == "shot_freekick")),
+                Xg = GuardXg(xg.Estimate(new XgFeatures(distance, angle, body, info.Type == "shot_penalty", info.Type == "shot_freekick"))),
             };
         }
 
@@ -179,12 +179,22 @@ public static class TagStatsCalculator
                 SpadlType = info.Type,
                 Start = loc,
                 End = end,
-                Success = e.Outcome.TryGetValue(out var o) ? Known.Of(string.Equals(o, "success", StringComparison.Ordinal)) : Known.Unknown<bool>(e.Outcome.Reason!.Value),
+                Success = OutcomeText.ClassifyPass(e.Outcome) switch
+                {
+                    PassOutcomeClass.Success => Known.Of(true),
+                    PassOutcomeClass.Failed => Known.Of(false),
+                    PassOutcomeClass.Other => Known.Unknown<bool>(UnknownReason.Ambiguous),
+                    _ => Known.Unknown<bool>(e.Outcome.Reason!.Value),
+                },
             };
         }
 
         return (row, shot, pass);
     }
+
+    /// <summary>A model may only return a probability: a number outside [0, 1], NaN or infinity becomes <c>Unknown(Ambiguous)</c>; an unknown value keeps its own reason.</summary>
+    private static Known<double> GuardXg(Known<double> value) =>
+        value.TryGetValue(out var v) && (double.IsNaN(v) || v < 0 || v > 1) ? Known.Unknown<double>(UnknownReason.Ambiguous) : value;
 
     /// <summary>
     /// The body part is read only from the descriptor names foot, head and other (spec section 2; the Research buttons list them in <c>CodeButton.Descriptors</c>).

@@ -23,12 +23,12 @@ public sealed class TagStatsSyntheticMatchTests
     [Fact]
     public void Totals_and_diagnostics()
     {
-        Assert.Equal(57, S().EventCount);
-        Assert.Equal(59, Result.Diagnostics.EventsGiven);
+        Assert.Equal(63, S().EventCount);
+        Assert.Equal(65, Result.Diagnostics.EventsGiven);
         Assert.Equal(1, Result.Diagnostics.ExcludedDeleted);
         Assert.Equal(1, Result.Diagnostics.ExcludedOtherMatch);
-        Assert.Equal(57, Result.Diagnostics.EventsCounted);
-        Assert.Equal(57, Result.Rows.Count);
+        Assert.Equal(63, Result.Diagnostics.EventsCounted);
+        Assert.Equal(63, Result.Rows.Count);
         Assert.Equal(0, Result.Diagnostics.PlayerNotInRoster);
         Assert.Equal(0, Result.Diagnostics.PlayerTeamMismatch);
     }
@@ -37,14 +37,18 @@ public sealed class TagStatsSyntheticMatchTests
     public void Whole_match_shots_passes_and_fouls()
     {
         var b = S();
-        Assert.Equal(16, b.Shots.Total);
+        Assert.Equal(18, b.Shots.Total);
         Assert.Equal(5, b.Shots.Goals);
-        Assert.Equal(12, b.Passes.Successful);
-        Assert.Equal(3, b.Passes.NotSuccessful);
+        Assert.Equal(1, b.Shots.NoGoalUnspecified);
+        Assert.Equal(1, b.Shots.Other);
+        Assert.Equal(13, b.Passes.Successful);
+        Assert.Equal(4, b.Passes.NotSuccessful);
+        Assert.Equal(1, b.Passes.Other);
         Assert.Equal(1, b.Passes.OutcomeUnknown);
-        Assert.Equal(16, b.Passes.Total);
-        Assert.Equal(12.0 / 15.0, b.Passes.SuccessRate.Value, 12);
-        Assert.Equal(6, b.Fouls.Total);
+        Assert.Equal(19, b.Passes.Total);
+        Assert.Equal(13.0 / 17.0, b.Passes.SuccessRate.Value, 12);
+        Assert.Equal(7, b.Fouls.Total);
+        Assert.Equal(1, b.Fouls.OtherOutcome);
         Assert.Equal(2, b.Fouls.Yellow);
         Assert.Equal(2, b.Fouls.Red);
         Assert.Equal(1, b.Fouls.NoCard);
@@ -52,22 +56,22 @@ public sealed class TagStatsSyntheticMatchTests
     }
 
     [Fact]
-    public void Halves_split_41_13_and_3_unknown()
+    public void Halves_split_44_16_and_3_unknown()
     {
-        Assert.Equal(41, S(Half(1)).EventCount);
-        Assert.Equal(13, S(Half(2)).EventCount);
+        Assert.Equal(44, S(Half(1)).EventCount);
+        Assert.Equal(16, S(Half(2)).EventCount);
         Assert.Equal(3, S(Selector.UnknownOnly<int>()).EventCount);
         var groups = Result.ByPeriod();
         Assert.Equal([1, 2], groups.Take(2).Select(g => g.PeriodIndex.Value));
         Assert.False(groups[2].PeriodIndex.IsKnown);
-        Assert.Equal([41, 13, 3], groups.Select(g => g.Stats.EventCount));
+        Assert.Equal([44, 16, 3], groups.Select(g => g.Stats.EventCount));
     }
 
     [Fact]
-    public void Teams_split_35_19_and_3_unknown_team()
+    public void Teams_split_39_21_and_3_unknown_team()
     {
-        Assert.Equal(35, S(team: Is(Home)).EventCount);
-        Assert.Equal(19, S(team: Is(Away)).EventCount);
+        Assert.Equal(39, S(team: Is(Home)).EventCount);
+        Assert.Equal(21, S(team: Is(Away)).EventCount);
         Assert.Equal(3, S(team: Selector.UnknownOnly<Guid>()).EventCount);
         var groups = Result.ByTeam(default);
         Assert.Equal(3, groups.Count);
@@ -75,14 +79,14 @@ public sealed class TagStatsSyntheticMatchTests
         Assert.Equal("Home", groups[0].Name.Value);
         Assert.Equal(Away, groups[1].TeamId.Value);
         Assert.False(groups[2].TeamId.IsKnown);
-        Assert.Equal(57, groups.Sum(g => g.Stats.EventCount));
+        Assert.Equal(63, groups.Sum(g => g.Stats.EventCount));
     }
 
     [Fact]
     public void Home_first_half_counts()
     {
         var b = S(Half(1), Is(Home));
-        Assert.Equal(25, b.EventCount);
+        Assert.Equal(28, b.EventCount);
         Assert.Equal(7, b.Shots.Total);
         Assert.Equal(2, b.Shots.Goals);
         Assert.Equal(1, b.Shots.OnTarget);
@@ -93,14 +97,17 @@ public sealed class TagStatsSyntheticMatchTests
         Assert.Equal(0, b.Shots.NoGoalUnspecified);
         Assert.Equal(0, b.Shots.Other);
         Assert.Equal(4, b.Shots.OnTargetTotal);
-        Assert.Equal(6, b.Passes.Total);
-        Assert.Equal(4, b.Passes.Successful);
-        Assert.Equal(1, b.Passes.NotSuccessful);
+        Assert.Equal(8, b.Passes.Total);
+        Assert.Equal(5, b.Passes.Successful);
+        Assert.Equal(2, b.Passes.NotSuccessful);
+        Assert.Equal(0, b.Passes.Other);
         Assert.Equal(1, b.Passes.OutcomeUnknown);
-        Assert.Equal(0.8, b.Passes.SuccessRate.Value, 12);
-        Assert.Equal(2, b.Fouls.Total);
+        Assert.Equal(5.0 / 7.0, b.Passes.SuccessRate.Value, 12);
+        Assert.Equal(3, b.Fouls.Total);
         Assert.Equal(1, b.Fouls.Yellow);
         Assert.Equal(1, b.Fouls.NoCard);
+        Assert.Equal(1, b.Fouls.OtherOutcome);
+        Assert.Equal(1, b.SetPieces["freekick_crossed"]);
         Assert.Equal(1, b.SetPieces["throw_in"]);
         Assert.Equal(1, b.SetPieces["goalkick"]);
         Assert.Equal(1, b.SetPieces["corner_crossed"]);
@@ -110,16 +117,17 @@ public sealed class TagStatsSyntheticMatchTests
         Assert.Equal(0, b.SetPieces["freekick_unspecified"]);
         Assert.Equal(10, b.SetPieces.Count);
         Assert.Equal(7, Cat(b, ActionCategory.Shot));
-        Assert.Equal(5, Cat(b, ActionCategory.Pass));
-        Assert.Equal(4, Cat(b, ActionCategory.SetPiece));
-        Assert.Equal(2, Cat(b, ActionCategory.Foul));
+        Assert.Equal(6, Cat(b, ActionCategory.Pass));
+        Assert.Equal(5, Cat(b, ActionCategory.SetPiece));
+        Assert.Equal(3, Cat(b, ActionCategory.Foul));
         Assert.Equal(1, Cat(b, ActionCategory.Tackle));
         Assert.Equal(1, Cat(b, ActionCategory.Interception));
         Assert.Equal(1, Cat(b, ActionCategory.Keeper));
         Assert.Equal(1, Cat(b, ActionCategory.Dribble));
         Assert.Equal(0, Cat(b, ActionCategory.Clearance));
         Assert.Equal(0, Cat(b, ActionCategory.BadTouch));
-        Assert.Equal(4, b.ByType["pass"]);
+        Assert.Equal(5, b.ByType["pass"]);
+        Assert.Equal(3, b.ByType["foul"]);
         Assert.Equal(1, b.ByType["cross"]);
         Assert.Equal(6, b.ByType["shot"]);
         Assert.Equal(1, b.ByType["shot_penalty"]);
@@ -136,25 +144,29 @@ public sealed class TagStatsSyntheticMatchTests
     public void Home_first_half_per_player_with_a_no_player_group()
     {
         var home = Result.ByTeam(Half(1))[0];
-        Assert.Equal(25, home.Stats.EventCount);
+        Assert.Equal(28, home.Stats.EventCount);
         Assert.Equal(["Hanna", "Hugo"], home.Players.Take(2).Select(p => p.DisplayName.Value));
         var h1 = home.Players[0].Stats;
         var h2 = home.Players[1].Stats;
         var none = home.Players[2];
         Assert.False(none.PlayerId.IsKnown);
         Assert.Equal(3, home.Players.Count);
-        Assert.Equal(13, h1.EventCount);
+        Assert.Equal(16, h1.EventCount);
         Assert.Equal(8, h2.EventCount);
         Assert.Equal(4, none.Stats.EventCount);
-        Assert.Equal(25, home.Players.Sum(p => p.Stats.EventCount));
+        Assert.Equal(28, home.Players.Sum(p => p.Stats.EventCount));
 
         Assert.Equal(4, h1.Shots.Total);
         Assert.Equal(2, h1.Shots.Goals);
         Assert.Equal(1, h1.Shots.OnTarget);
         Assert.Equal(1, h1.Shots.OutcomeUnknown);
-        Assert.Equal(4, h1.Passes.Total);
-        Assert.Equal(1.0, h1.Passes.SuccessRate.Value, 12);
+        Assert.Equal(6, h1.Passes.Total);
+        Assert.Equal(5, h1.Passes.Successful);
+        Assert.Equal(1, h1.Passes.NotSuccessful);
+        Assert.Equal(5.0 / 6.0, h1.Passes.SuccessRate.Value, 12);
         Assert.Equal(1, h1.Fouls.Yellow);
+        Assert.Equal(1, h1.Fouls.OtherOutcome);
+        Assert.Equal(1, h1.SetPieces["freekick_crossed"]);
         Assert.Equal(1, h1.UnmappedByType["weird_type"]);
         Assert.Equal(1, h1.ButtonMissingByCode["GHOST"]);
 
@@ -207,10 +219,11 @@ public sealed class TagStatsSyntheticMatchTests
     public void Second_half_counts()
     {
         var home = S(Half(2), Is(Home));
-        Assert.Equal(8, home.EventCount);
-        Assert.Equal(2, home.Shots.Total);
+        Assert.Equal(9, home.EventCount);
+        Assert.Equal(3, home.Shots.Total);
         Assert.Equal(1, home.Shots.Blocked);
         Assert.Equal(1, home.Shots.Goals);
+        Assert.Equal(1, home.Shots.Other);
         Assert.Equal(3, home.Passes.Total);
         Assert.Equal(2, home.Passes.Successful);
         Assert.Equal(1, home.Passes.NotSuccessful);
@@ -220,9 +233,15 @@ public sealed class TagStatsSyntheticMatchTests
         Assert.Equal(1, Cat(home, ActionCategory.Keeper));
 
         var away = S(Half(2), Is(Away));
-        Assert.Equal(4, away.EventCount);
+        Assert.Equal(6, away.EventCount);
+        Assert.Equal(2, away.Shots.Total);
         Assert.Equal(1, away.Shots.OnTarget);
+        Assert.Equal(1, away.Shots.NoGoalUnspecified);
+        Assert.Equal(2, away.Passes.Total);
         Assert.Equal(1, away.Passes.Successful);
+        Assert.Equal(0, away.Passes.NotSuccessful);
+        Assert.Equal(1, away.Passes.Other);
+        Assert.Equal(1.0, away.Passes.SuccessRate.Value, 12);
         Assert.Equal(1, away.SetPieces["throw_in"]);
         Assert.Equal(1, Cat(away, ActionCategory.Keeper));
     }
@@ -249,15 +268,15 @@ public sealed class TagStatsSyntheticMatchTests
     [Fact]
     public void A_filter_on_a_named_player_never_picks_up_the_no_player_group()
     {
-        Assert.Equal(13, S(Half(1), Is(Home), Is(H1)).EventCount);
+        Assert.Equal(16, S(Half(1), Is(Home), Is(H1)).EventCount);
         Assert.Equal(4, S(Half(1), Is(Home), Selector.UnknownOnly<Guid>()).EventCount);
     }
 
     [Fact]
     public void Every_regrouping_adds_up_to_the_total()
     {
-        Assert.Equal(57, Result.ByPeriod().Sum(g => g.Stats.EventCount));
-        Assert.Equal(57, Result.ByTeam(default).Sum(g => g.Stats.EventCount));
+        Assert.Equal(63, Result.ByPeriod().Sum(g => g.Stats.EventCount));
+        Assert.Equal(63, Result.ByTeam(default).Sum(g => g.Stats.EventCount));
         foreach (var half in new[] { Half(1), Half(2), Selector.UnknownOnly<int>() })
         {
             var teams = Result.ByTeam(half);
@@ -337,7 +356,7 @@ public sealed class TagStatsSyntheticMatchTests
     [Fact]
     public void Shot_map_has_one_entry_per_shot_with_raw_and_turned_positions()
     {
-        Assert.Equal(16, Result.Shots.Count);
+        Assert.Equal(18, Result.Shots.Count);
         Assert.Equal(S().Shots.Total, Result.Shots.Count);
 
         var pen = Result.Shots.Single(s => s.EventId == G(1007));
@@ -394,20 +413,20 @@ public sealed class TagStatsSyntheticMatchTests
         var seen = new List<XgFeatures>();
         var model = new RecordingModel(seen);
         var result = TagStatsCalculator.Compute(SyntheticMatch.Input(), model);
-        Assert.Equal(16, seen.Count);
-        Assert.Equal(16, result.Shots.Count(s => s.Xg.IsKnown && s.Xg.Value == 0.5));
+        Assert.Equal(18, seen.Count);
+        Assert.Equal(18, result.Shots.Count(s => s.Xg.IsKnown && s.Xg.Value == 0.5));
         Assert.Equal(2, seen.Count(f => f.IsPenalty));
         Assert.Single(seen, f => f.IsDirectFreeKick);
         Assert.Equal(11.0, seen.Single(f => f.IsPenalty && f.DistanceMetres.IsKnown).DistanceMetres.Value, 9);
-        Assert.Equal(13, seen.Count(f => f.DistanceMetres.IsKnown));
+        Assert.Equal(15, seen.Count(f => f.DistanceMetres.IsKnown));
     }
 
     [Fact]
     public void Pass_map_has_one_entry_per_pass_and_the_network_is_unknown_not_tagged()
     {
-        Assert.Equal(16, Result.Passes.Count);
+        Assert.Equal(19, Result.Passes.Count);
         Assert.Equal(S().Passes.Total, Result.Passes.Count);
-        Assert.Equal(16, Result.PassNetwork.PassCount);
+        Assert.Equal(19, Result.PassNetwork.PassCount);
         Assert.False(Result.PassNetwork.Edges.IsKnown);
         Assert.Equal(UnknownReason.NotTagged, Result.PassNetwork.Edges.Reason);
 
@@ -423,6 +442,12 @@ public sealed class TagStatsSyntheticMatchTests
         Assert.Equal("corner_crossed", Result.Passes.Single(x => x.EventId == G(1013)).SpadlType);
         Assert.Equal("freekick_short", Result.Passes.Single(x => x.EventId == G(1030)).SpadlType);
         Assert.Equal("cross", Result.Passes.Single(x => x.EventId == G(1012)).SpadlType);
+        Assert.Equal("freekick_crossed", Result.Passes.Single(x => x.EventId == G(1060)).SpadlType);
+        Assert.True(Result.Passes.Single(x => x.EventId == G(1060)).Success.Value);
+        Assert.False(Result.Passes.Single(x => x.EventId == G(1065)).Success.Value);
+        var other = Result.Passes.Single(x => x.EventId == G(1064)).Success;
+        Assert.False(other.IsKnown);
+        Assert.Equal(UnknownReason.Ambiguous, other.Reason);
         Assert.DoesNotContain(Result.Passes, x => x.EventId == G(1014));
         Assert.DoesNotContain(Result.Passes, x => x.EventId == G(1022));
         Assert.DoesNotContain(Result.Passes, x => x.EventId == G(1059));

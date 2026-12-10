@@ -212,6 +212,91 @@ public sealed class TagStatsUnknownTests
         Assert.Equal(expected, TagStatsCalculator.Compute(Input([e])).Shots.Single().OutcomeClass);
     }
 
+    [Theory]
+    [InlineData("success", 1, 0, 0, 0)]
+    [InlineData("fail", 0, 1, 0, 0)]
+    [InlineData("offside", 0, 1, 0, 0)]
+    [InlineData("yellow_card", 0, 0, 1, 0)]
+    [InlineData("red_card", 0, 0, 1, 0)]
+    [InlineData("goal", 0, 0, 1, 0)]
+    [InlineData("something_new", 0, 0, 1, 0)]
+    [InlineData(null, 0, 0, 0, 1)]
+    public void A_pass_outcome_is_success_failed_other_or_unknown_and_other_is_not_a_failed_pass(string? outcome, int ok, int failed, int other, int unknown)
+    {
+        var e = Ev(1, V1, 300, "pass", K(Home), U<Guid>(), outcome is null ? U<string>() : K(outcome));
+        var passes = TagStatsCalculator.Compute(Input([e])).Summarize(TagStatsFilter.All).Passes;
+        Assert.Equal((ok, failed, other, unknown), (passes.Successful, passes.NotSuccessful, passes.Other, passes.OutcomeUnknown));
+        Assert.Equal(1, passes.Total);
+    }
+
+    [Fact]
+    public void The_success_rate_ignores_other_and_unknown_outcomes()
+    {
+        var events = new[]
+        {
+            Ev(1, V1, 300, "pass", K(Home), U<Guid>(), K("success")),
+            Ev(2, V1, 325, "pass", K(Home), U<Guid>(), K("fail")),
+            Ev(3, V1, 350, "pass", K(Home), U<Guid>(), K("yellow_card")),
+            Ev(4, V1, 375, "pass", K(Home), U<Guid>(), U<string>()),
+        };
+        var passes = TagStatsCalculator.Compute(Input(events)).Summarize(TagStatsFilter.All).Passes;
+        Assert.Equal(0.5, passes.SuccessRate.Value, 12);
+        Assert.Equal(4, passes.Total);
+    }
+
+    [Fact]
+    public void An_unknown_pitch_size_passes_on_its_own_reason()
+    {
+        var events = new[] { Ev(1, V1, 300, "shot", K(Away), U<Guid>(), K("goal"), P(10, 30)) };
+        var shot = TagStatsCalculator.Compute(Input(events, length: U<double>(UnknownReason.NoCalibration))).Shots.Single();
+        Assert.Equal(UnknownReason.NoCalibration, shot.Location.AttackLeftToRight.Reason);
+        Assert.Equal(UnknownReason.NoCalibration, shot.DistanceMetres.Reason);
+        Assert.Equal(UnknownReason.NoCalibration, shot.AngleRadians.Reason);
+        var width = TagStatsCalculator.Compute(Input(events, width: U<double>(UnknownReason.Ambiguous))).Shots.Single();
+        Assert.Equal(UnknownReason.Ambiguous, width.DistanceMetres.Reason);
+    }
+
+    private sealed class SequenceModel(params double[] values) : IXgModel
+    {
+        private int _next;
+
+        public string Name => "sequence";
+
+        public Known<double> Estimate(XgFeatures features) => Known.Of(values[_next++]);
+    }
+
+    [Fact]
+    public void An_xg_value_outside_0_to_1_or_not_a_number_becomes_unknown_ambiguous()
+    {
+        double[] values = [0.0, 0.25, 1.0, 1.5, -0.1, double.NaN, double.PositiveInfinity, double.NegativeInfinity];
+        var events = values.Select((_, i) => Ev(i + 1, V1, 300 + 25 * i, "shot", K(Home), U<Guid>(), K("goal"), P(90, 30))).ToList();
+        var shots = TagStatsCalculator.Compute(Input(events), new SequenceModel(values)).Shots;
+        Assert.Equal(values.Length, shots.Count);
+        Assert.Equal(0.0, shots[0].Xg.Value);
+        Assert.Equal(0.25, shots[1].Xg.Value);
+        Assert.Equal(1.0, shots[2].Xg.Value);
+        for (var i = 3; i < values.Length; i++)
+        {
+            Assert.False(shots[i].Xg.IsKnown);
+            Assert.Equal(UnknownReason.Ambiguous, shots[i].Xg.Reason);
+        }
+    }
+
+    [Fact]
+    public void An_unknown_value_from_a_model_is_kept_with_its_own_reason()
+    {
+        var model = new UnknownModel();
+        var shot = TagStatsCalculator.Compute(Input([Ev(1, V1, 300, "shot", K(Home), U<Guid>(), K("goal"), P(90, 30))]), model).Shots.Single();
+        Assert.Equal(UnknownReason.LowConfidence, shot.Xg.Reason);
+    }
+
+    private sealed class UnknownModel : IXgModel
+    {
+        public string Name => "unknown";
+
+        public Known<double> Estimate(XgFeatures features) => Known.Unknown<double>(UnknownReason.LowConfidence);
+    }
+
     [Fact]
     public void A_pass_rate_with_no_known_outcome_is_unknown_not_zero()
     {
@@ -298,7 +383,7 @@ public sealed class TagStatsUnknownTests
         Assert.Equal(all.Shots.Total, result.Shots.Count);
         Assert.Equal(all.Passes.Total, result.Passes.Count);
         Assert.Equal(all.Shots.Total, all.Shots.Goals + all.Shots.OnTarget + all.Shots.Saved + all.Shots.OffTarget + all.Shots.Blocked + all.Shots.NoGoalUnspecified + all.Shots.Other + all.Shots.OutcomeUnknown);
-        Assert.Equal(all.Passes.Total, all.Passes.Successful + all.Passes.NotSuccessful + all.Passes.OutcomeUnknown);
+        Assert.Equal(all.Passes.Total, all.Passes.Successful + all.Passes.NotSuccessful + all.Passes.Other + all.Passes.OutcomeUnknown);
         Assert.Equal(all.Fouls.Total, all.Fouls.NoCard + all.Fouls.Yellow + all.Fouls.Red + all.Fouls.OtherOutcome + all.Fouls.OutcomeUnknown);
         Assert.Equal(all.Shots.Total, all.ByType["shot"] + all.ByType["shot_penalty"] + all.ByType["shot_freekick"]);
         foreach (var kv in all.SetPieces) Assert.Equal(all.ByType[kv.Key], kv.Value);

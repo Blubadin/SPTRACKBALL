@@ -67,6 +67,15 @@ internal static class SyntheticMatch
             Ev(36, V1, F1(36), "dribble", a, a2, noOutcome),
             Ev(59, V1, F1(37), "FREE_KICK", a, a1, noOutcome, P(40, 20)),
 
+            // ---- review additions: a crossed free kick (a pass and a set piece), a pass that was offside (counts as failed), a foul with a SPADL result,
+            //      shots with "fail" and "owngoal", and a pass whose tagged outcome is neither success nor a failure ----
+            Ev(60, V1, F1(38), "freekick_crossed", h, h1, O("success"), P(55, 10), P(90, 34)),
+            Ev(61, V1, F1(39), "foul", h, h1, O("success"), P(45, 45)),
+            Ev(65, V1, F1(40), "pass", h, h1, O("offside"), P(70, 30), P(85, 30)),
+            Ev(62, V2, F2(52), "shot", a, a1, O("fail"), P(80, 30)),
+            Ev(63, V2, F2(53), "shot", h, h2, O("owngoal"), P(15, 30)),
+            Ev(64, V2, F2(54), "pass", a, a2, O("yellow_card"), P(40, 30), P(50, 30)),
+
             // ---- half 2 (events 37..48) ----
             Ev(37, V2, F2(37), "shot", h, h1, O("blocked"), P(20, 30)),
             Ev(38, V2, F2(38), "shot", h, h2, O("goal"), P(10, 34)),
@@ -98,7 +107,7 @@ internal static class SyntheticMatch
         return e;
     }
 
-    public const int Counted = 57;
+    public const int Counted = 63;
 
     public static TagStatsInput Input() => TagFixtures.Input(Events());
 }

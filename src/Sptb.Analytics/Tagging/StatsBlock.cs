@@ -65,7 +65,10 @@ public sealed record ShotStats
     public int OnTargetTotal => Goals + OnTarget + Saved;
 }
 
-/// <summary>Pass counts. The success rate uses only passes whose outcome is known; <see cref="OutcomeUnknown"/> is reported next to it.</summary>
+/// <summary>
+/// Pass counts: <see cref="Total"/> = <see cref="Successful"/> + <see cref="NotSuccessful"/> + <see cref="Other"/> + <see cref="OutcomeUnknown"/>. The success rate uses only
+/// successful and failed passes; the passes of the other two buckets are reported next to it.
+/// </summary>
 public sealed record PassStats
 {
     /// <summary>All passes (pass, cross, and set pieces that are passes).</summary>
@@ -74,8 +77,11 @@ public sealed record PassStats
     /// <summary>Outcome success.</summary>
     public required int Successful { get; init; }
 
-    /// <summary>Outcome tagged and not success.</summary>
+    /// <summary>Outcome fail or offside (offside counts as a failure, per SPADL).</summary>
     public required int NotSuccessful { get; init; }
+
+    /// <summary>Outcome tagged but neither success nor a failure (for example a SPADL card result or text this version does not know). Not a failed pass, and left out of the success rate.</summary>
+    public required int Other { get; init; }
 
     /// <summary>Outcome not tagged.</summary>
     public required int OutcomeUnknown { get; init; }
@@ -161,6 +167,7 @@ internal sealed class StatsAccumulator
     public readonly Dictionary<ShotOutcomeClass, int> ShotClasses = Enum.GetValues<ShotOutcomeClass>().ToDictionary(c => c, _ => 0);
     public int PassOk;
     public int PassNot;
+    public int PassOther;
     public int PassUnknown;
     public int FoulNoCard;
     public int FoulYellow;
@@ -177,9 +184,13 @@ internal sealed class StatsAccumulator
         if (info.IsShot) ShotClasses[OutcomeText.ClassifyShot(outcome)]++;
         if (info.IsPass)
         {
-            if (!outcome.TryGetValue(out var o)) PassUnknown++;
-            else if (string.Equals(o, "success", StringComparison.Ordinal)) PassOk++;
-            else PassNot++;
+            switch (OutcomeText.ClassifyPass(outcome))
+            {
+                case PassOutcomeClass.Success: PassOk++; break;
+                case PassOutcomeClass.Failed: PassNot++; break;
+                case PassOutcomeClass.Other: PassOther++; break;
+                default: PassUnknown++; break;
+            }
         }
 
         if (info.Category == ActionCategory.Foul) AddFoul(outcome);
@@ -215,6 +226,7 @@ internal sealed class StatsAccumulator
         foreach (var kv in other.ButtonMissing) Bump(ButtonMissing, kv.Key, kv.Value);
         PassOk += other.PassOk;
         PassNot += other.PassNot;
+        PassOther += other.PassOther;
         PassUnknown += other.PassUnknown;
         FoulNoCard += other.FoulNoCard;
         FoulYellow += other.FoulYellow;
@@ -248,7 +260,7 @@ internal sealed class StatsAccumulator
                 Other = ShotClasses[ShotOutcomeClass.Other],
                 OutcomeUnknown = ShotClasses[ShotOutcomeClass.OutcomeUnknown],
             },
-            Passes = new PassStats { Total = PassOk + PassNot + PassUnknown, Successful = PassOk, NotSuccessful = PassNot, OutcomeUnknown = PassUnknown },
+            Passes = new PassStats { Total = PassOk + PassNot + PassOther + PassUnknown, Successful = PassOk, NotSuccessful = PassNot, Other = PassOther, OutcomeUnknown = PassUnknown },
             Fouls = new FoulStats { Total = fouls, NoCard = FoulNoCard, Yellow = FoulYellow, Red = FoulRed, OtherOutcome = FoulOther, OutcomeUnknown = FoulUnknown },
         };
     }
@@ -269,8 +281,28 @@ internal sealed class StatsAccumulator
         new(new SortedDictionary<TKey, int>(d, typeof(TKey) == typeof(string) ? (IComparer<TKey>)(object)StringComparer.Ordinal : Comparer<TKey>.Default));
 }
 
+internal enum PassOutcomeClass
+{
+    Success,
+    Failed,
+    Other,
+    Unknown,
+}
+
 internal static class OutcomeText
 {
+    /// <summary>success is a completed pass; fail and offside are failed passes (SPADL); any other tagged text is neither, so it is not counted as a failure.</summary>
+    public static PassOutcomeClass ClassifyPass(Known<string> outcome)
+    {
+        if (!outcome.TryGetValue(out var o)) return PassOutcomeClass.Unknown;
+        return o switch
+        {
+            "success" => PassOutcomeClass.Success,
+            "fail" or "offside" => PassOutcomeClass.Failed,
+            _ => PassOutcomeClass.Other,
+        };
+    }
+
     public static ShotOutcomeClass ClassifyShot(Known<string> outcome)
     {
         if (!outcome.TryGetValue(out var o)) return ShotOutcomeClass.OutcomeUnknown;

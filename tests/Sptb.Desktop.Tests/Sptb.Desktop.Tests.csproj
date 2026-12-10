@@ -20,4 +20,9 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Sptb.Desktop\Sptb.Desktop.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- T20b: the T20a synthetic match (a fixed answer for every card number) is shared, not copied. -->
+    <Compile Include="..\Sptb.Analytics.Tests\Tagging\TagFixtures.cs" Link="Analyze\Shared\TagFixtures.cs" />
+    <Compile Include="..\Sptb.Analytics.Tests\Tagging\SyntheticMatch.cs" Link="Analyze\Shared\SyntheticMatch.cs" />
+  </ItemGroup>
 </Project>

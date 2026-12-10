@@ -78,7 +78,7 @@ public sealed class ShellTests
             Assert.Contains(typeof(ImportPageViewModel), seen);
             Assert.Contains(typeof(TagPageViewModel), seen);
             Assert.Contains(typeof(ReviewTracksViewModel), seen);
-            Assert.Contains(typeof(PlaceholderPageViewModel), seen);
+            Assert.Contains(typeof(Sptb.Desktop.Analyze.AnalyzeViewModel), seen);
 
             // Clicking an item in the page bar (IsChecked -> IsActive) selects it too.
             shell.Workspaces[3].IsActive = true;

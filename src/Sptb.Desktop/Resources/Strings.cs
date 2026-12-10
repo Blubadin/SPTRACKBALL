@@ -468,9 +468,6 @@ public static class Strings
     /// <summary>Key of "Could not read the calibrations: {0}".</summary>
     public const string CalibrateLoadFailed = "Calibrate_LoadFailed";
 
-    /// <summary>Key of "Tasks T20–T22 and T27 fill this page: overview, shot map, passing network, heatmaps, team shape and physical data.".</summary>
-    public const string PageAnalyzeBody = "Page_Analyze_Body";
-
     /// <summary>Key of "Not built yet".</summary>
     public const string PagePending = "Page_Pending";
 
@@ -1402,4 +1399,373 @@ public static class Strings
 
     /// <summary>Key of "The track display is turned off".</summary>
     public const string MiniMapStatusHidden = "MiniMap_Status_Hidden";
+
+    /// <summary>Key of "Match statistics".</summary>
+    public const string AnalyzeTitle = "Analyze_Title";
+
+    /// <summary>Key of "Calculate again".</summary>
+    public const string AnalyzeRefresh = "Analyze_Refresh";
+
+    /// <summary>Key of "Read the tags again and recalculate the numbers".</summary>
+    public const string AnalyzeRefreshHelp = "Analyze_Refresh_Help";
+
+    /// <summary>Key of "Show everything".</summary>
+    public const string AnalyzeClearFilters = "Analyze_ClearFilters";
+
+    /// <summary>Key of "Half".</summary>
+    public const string AnalyzeFilterPeriod = "Analyze_Filter_Period";
+
+    /// <summary>Key of "Team".</summary>
+    public const string AnalyzeFilterTeam = "Analyze_Filter_Team";
+
+    /// <summary>Key of "Player".</summary>
+    public const string AnalyzeFilterPlayer = "Analyze_Filter_Player";
+
+    /// <summary>Key of "Calculating the statistics".</summary>
+    public const string AnalyzeBusyName = "Analyze_Busy_Name";
+
+    /// <summary>Key of "Open or create a project on the Import page to see its statistics.".</summary>
+    public const string AnalyzeNoProject = "Analyze_NoProject";
+
+    /// <summary>Key of "This project has no match yet. Set one up on the Import page or tag an event.".</summary>
+    public const string AnalyzeNoMatch = "Analyze_NoMatch";
+
+    /// <summary>Key of "No events are tagged in this match yet.".</summary>
+    public const string AnalyzeNoEvents = "Analyze_NoEvents";
+
+    /// <summary>Key of "The statistics could not be calculated (the project could not be read).".</summary>
+    public const string AnalyzeFailed = "Analyze_Failed";
+
+    /// <summary>Key of "The video of this event could not be opened (its file is missing or it is not in this project).".</summary>
+    public const string AnalyzeJumpFailed = "Analyze_Jump_Failed";
+
+    /// <summary>Key of "{0} vs {1}".</summary>
+    public const string AnalyzeMatchText = "Analyze_Match_Text";
+
+    /// <summary>Key of "{0} events counted".</summary>
+    public const string AnalyzeStatusCounted = "Analyze_Status_Counted";
+
+    /// <summary>Key of "Left out of the count: {0} deleted, {1} of another match".</summary>
+    public const string AnalyzeStatusLeftOut = "Analyze_Status_LeftOut";
+
+    /// <summary>Key of "Counted as tagged: {0} players not in the roster, {1} players of the other team".</summary>
+    public const string AnalyzeStatusRoster = "Analyze_Status_Roster";
+
+    /// <summary>Key of "Pitch {0} x {1} m".</summary>
+    public const string AnalyzePitchSize = "Analyze_Pitch_Size";
+
+    /// <summary>Key of "Pitch size is UNKNOWN: 105 x 68 m is used only to draw the maps".</summary>
+    public const string AnalyzePitchAssumed = "Analyze_Pitch_Assumed";
+
+    /// <summary>Key of "UNKNOWN".</summary>
+    public const string AnalyzeUnknown = "Analyze_Unknown";
+
+    /// <summary>Key of "Overview by team".</summary>
+    public const string AnalyzeCardsTitle = "Analyze_Cards_Title";
+
+    /// <summary>Key of "Team UNKNOWN".</summary>
+    public const string AnalyzeCardUnknownTeam = "Analyze_Card_UnknownTeam";
+
+    /// <summary>Key of "Team not in the roster".</summary>
+    public const string AnalyzeCardTeamMissing = "Analyze_Card_TeamMissing";
+
+    /// <summary>Key of "Events".</summary>
+    public const string AnalyzeLineEvents = "Analyze_Line_Events";
+
+    /// <summary>Key of "Shots".</summary>
+    public const string AnalyzeLineShotsTotal = "Analyze_Line_ShotsTotal";
+
+    /// <summary>Key of "Shots on target (goals, saved, on target)".</summary>
+    public const string AnalyzeLineShotsOnTarget = "Analyze_Line_ShotsOnTarget";
+
+    /// <summary>Key of "Goals".</summary>
+    public const string AnalyzeLineShotsGoals = "Analyze_Line_ShotsGoals";
+
+    /// <summary>Key of "Shots, other known result".</summary>
+    public const string AnalyzeLineShotsOtherResult = "Analyze_Line_ShotsOtherResult";
+
+    /// <summary>Key of "Shots, result UNKNOWN".</summary>
+    public const string AnalyzeLineShotsUnknown = "Analyze_Line_ShotsUnknown";
+
+    /// <summary>Key of "xG (expected goals)".</summary>
+    public const string AnalyzeLineXg = "Analyze_Line_Xg";
+
+    /// <summary>Key of "Passes".</summary>
+    public const string AnalyzeLinePassesTotal = "Analyze_Line_PassesTotal";
+
+    /// <summary>Key of "Passes completed".</summary>
+    public const string AnalyzeLinePassesSuccessful = "Analyze_Line_PassesSuccessful";
+
+    /// <summary>Key of "Pass completion (known results only)".</summary>
+    public const string AnalyzeLinePassesRate = "Analyze_Line_PassesRate";
+
+    /// <summary>Key of "Passes, other result".</summary>
+    public const string AnalyzeLinePassesOther = "Analyze_Line_PassesOther";
+
+    /// <summary>Key of "Passes, result UNKNOWN".</summary>
+    public const string AnalyzeLinePassesUnknown = "Analyze_Line_PassesUnknown";
+
+    /// <summary>Key of "Fouls".</summary>
+    public const string AnalyzeLineFoulsTotal = "Analyze_Line_FoulsTotal";
+
+    /// <summary>Key of "Yellow cards".</summary>
+    public const string AnalyzeLineFoulsYellow = "Analyze_Line_FoulsYellow";
+
+    /// <summary>Key of "Red cards".</summary>
+    public const string AnalyzeLineFoulsRed = "Analyze_Line_FoulsRed";
+
+    /// <summary>Key of "Fouls, other result".</summary>
+    public const string AnalyzeLineFoulsOther = "Analyze_Line_FoulsOther";
+
+    /// <summary>Key of "Fouls, card UNKNOWN".</summary>
+    public const string AnalyzeLineFoulsUnknown = "Analyze_Line_FoulsUnknown";
+
+    /// <summary>Key of "Set pieces".</summary>
+    public const string AnalyzeLineSetPieces = "Analyze_Line_SetPieces";
+
+    /// <summary>Key of "Other events (no statistic)".</summary>
+    public const string AnalyzeLineEventsOther = "Analyze_Line_EventsOther";
+
+    /// <summary>Key of "No player named".</summary>
+    public const string AnalyzeLineNoPlayer = "Analyze_Line_NoPlayer";
+
+    /// <summary>Key of "Missing information in the events shown".</summary>
+    public const string AnalyzeCompleteTitle = "Analyze_Complete_Title";
+
+    /// <summary>Key of "Events {0}: team UNKNOWN {1}, player UNKNOWN {2}, result UNKNOWN {3}, location UNKNOWN {4}, half UNKNOWN {5}".</summary>
+    public const string AnalyzeCompleteLine = "Analyze_Complete_Line";
+
+    /// <summary>Key of "Shot map (attacking left to right)".</summary>
+    public const string AnalyzeShotMapTitle = "Analyze_ShotMap_Title";
+
+    /// <summary>Key of "Shot map".</summary>
+    public const string AnalyzeShotMapName = "Analyze_ShotMap_Name";
+
+    /// <summary>Key of "{0} shots, {1} drawn".</summary>
+    public const string AnalyzeShotMapCounts = "Analyze_ShotMap_Counts";
+
+    /// <summary>Key of "Not drawn: no location {0}; location known but attacking direction UNKNOWN {1}".</summary>
+    public const string AnalyzeShotMapNotDrawn = "Analyze_ShotMap_NotDrawn";
+
+    /// <summary>Key of "Star: goal. Triangle: on target or saved. Square: blocked. Circle: off target. Diamond: other, no goal with on-target not known, or result UNKNOWN.".</summary>
+    public const string AnalyzeShotMapLegend = "Analyze_ShotMap_Legend";
+
+    /// <summary>Key of "xG (expected goals): {0}".</summary>
+    public const string AnalyzeShotMapXg = "Analyze_ShotMap_Xg";
+
+    /// <summary>Key of "There is no xG model yet (decision F-38), so no number is shown instead of a guess.".</summary>
+    public const string AnalyzeXgWhy = "Analyze_Xg_Why";
+
+    /// <summary>Key of "Pass map (attacking left to right)".</summary>
+    public const string AnalyzePassMapTitle = "Analyze_PassMap_Title";
+
+    /// <summary>Key of "Pass map".</summary>
+    public const string AnalyzePassMapName = "Analyze_PassMap_Name";
+
+    /// <summary>Key of "{0} passes, {1} drawn ({2} without an end point, shown as dots)".</summary>
+    public const string AnalyzePassMapCounts = "Analyze_PassMap_Counts";
+
+    /// <summary>Key of "Not drawn: start location or attacking direction UNKNOWN {0}".</summary>
+    public const string AnalyzePassMapNotDrawn = "Analyze_PassMap_NotDrawn";
+
+    /// <summary>Key of "Solid arrow: completed. Dashed arrow: failed. Dotted arrow: other result. Thin arrow: result UNKNOWN. A dot alone: end UNKNOWN.".</summary>
+    public const string AnalyzePassMapLegend = "Analyze_PassMap_Legend";
+
+    /// <summary>Key of "Pass network: no receiver data yet ({0} passes). The receiver is never guessed from the next event.".</summary>
+    public const string AnalyzePassNetworkNone = "Analyze_PassNetwork_None";
+
+    /// <summary>Key of "Pass network: receivers are tagged ({0} passes)".</summary>
+    public const string AnalyzePassNetworkKnown = "Analyze_PassNetwork_Known";
+
+    /// <summary>Key of "Completed".</summary>
+    public const string AnalyzePassSuccess = "Analyze_Pass_Success";
+
+    /// <summary>Key of "Failed".</summary>
+    public const string AnalyzePassFailed = "Analyze_Pass_Failed";
+
+    /// <summary>Key of "Other result".</summary>
+    public const string AnalyzePassOther = "Analyze_Pass_Other";
+
+    /// <summary>Key of "Set pieces by kind and team".</summary>
+    public const string AnalyzeSetPiecesTitle = "Analyze_SetPieces_Title";
+
+    /// <summary>Key of "Total".</summary>
+    public const string AnalyzeSetPiecesTotal = "Analyze_SetPieces_Total";
+
+    /// <summary>Key of "Events".</summary>
+    public const string AnalyzeEventsTitle = "Analyze_Events_Title";
+
+    /// <summary>Key of "{0} events".</summary>
+    public const string AnalyzeEventsCount = "Analyze_Events_Count";
+
+    /// <summary>Key of "Double-click a row, or select it and press Enter, to open it in the video".</summary>
+    public const string AnalyzeEventsHint = "Analyze_Events_Hint";
+
+    /// <summary>Key of "Open in video".</summary>
+    public const string AnalyzeEventsOpen = "Analyze_Events_Open";
+
+    /// <summary>Key of "Half".</summary>
+    public const string AnalyzeColHalf = "Analyze_Col_Half";
+
+    /// <summary>Key of "Time".</summary>
+    public const string AnalyzeColClock = "Analyze_Col_Clock";
+
+    /// <summary>Key of "Frame".</summary>
+    public const string AnalyzeColFrame = "Analyze_Col_Frame";
+
+    /// <summary>Key of "Team".</summary>
+    public const string AnalyzeColTeam = "Analyze_Col_Team";
+
+    /// <summary>Key of "Player".</summary>
+    public const string AnalyzeColPlayer = "Analyze_Col_Player";
+
+    /// <summary>Key of "Event".</summary>
+    public const string AnalyzeColLabel = "Analyze_Col_Label";
+
+    /// <summary>Key of "Counted as".</summary>
+    public const string AnalyzeColKind = "Analyze_Col_Kind";
+
+    /// <summary>Key of "Result".</summary>
+    public const string AnalyzeColOutcome = "Analyze_Col_Outcome";
+
+    /// <summary>Key of "Location".</summary>
+    public const string AnalyzeColLocation = "Analyze_Col_Location";
+
+    /// <summary>Key of "End".</summary>
+    public const string AnalyzeColEnd = "Analyze_Col_End";
+
+    /// <summary>Key of "Source".</summary>
+    public const string AnalyzeColSource = "Analyze_Col_Source";
+
+    /// <summary>Key of "Time quality".</summary>
+    public const string AnalyzeColQuality = "Analyze_Col_Quality";
+
+    /// <summary>Key of "UNKNOWN (attacking direction not set)".</summary>
+    public const string AnalyzeLocNoDirection = "Analyze_Loc_NoDirection";
+
+    /// <summary>Key of "Half {0}".</summary>
+    public const string AnalyzeHalfShort = "Analyze_Half_Short";
+
+    /// <summary>Key of "{0}, frame {1}".</summary>
+    public const string AnalyzeTipTime = "Analyze_Tip_Time";
+
+    /// <summary>Key of "xG {0}".</summary>
+    public const string AnalyzeTipXg = "Analyze_Tip_Xg";
+
+    /// <summary>Key of "Person".</summary>
+    public const string AnalyzeSourceHuman = "Analyze_Source_Human";
+
+    /// <summary>Key of "CV".</summary>
+    public const string AnalyzeSourceCv = "Analyze_Source_Cv";
+
+    /// <summary>Key of "Filled across a gap".</summary>
+    public const string AnalyzeSourceInterpolated = "Analyze_Source_Interpolated";
+
+    /// <summary>Key of "Derived from other data".</summary>
+    public const string AnalyzeSourceInferred = "Analyze_Source_Inferred";
+
+    /// <summary>Key of "Imported".</summary>
+    public const string AnalyzeSourceImported = "Analyze_Source_Imported";
+
+    /// <summary>Key of "Frame verified".</summary>
+    public const string AnalyzeQualityVerified = "Analyze_Quality_Verified";
+
+    /// <summary>Key of "Tagged from video".</summary>
+    public const string AnalyzeQualityTagged = "Analyze_Quality_Tagged";
+
+    /// <summary>Key of "All halves ({0})".</summary>
+    public const string AnalyzeOptionAllPeriods = "Analyze_Option_AllPeriods";
+
+    /// <summary>Key of "Half {0} ({1})".</summary>
+    public const string AnalyzeOptionPeriod = "Analyze_Option_Period";
+
+    /// <summary>Key of "Half UNKNOWN ({0})".</summary>
+    public const string AnalyzeOptionPeriodUnknown = "Analyze_Option_PeriodUnknown";
+
+    /// <summary>Key of "All teams ({0})".</summary>
+    public const string AnalyzeOptionAllTeams = "Analyze_Option_AllTeams";
+
+    /// <summary>Key of "Team UNKNOWN ({0})".</summary>
+    public const string AnalyzeOptionTeamUnknown = "Analyze_Option_TeamUnknown";
+
+    /// <summary>Key of "All players ({0})".</summary>
+    public const string AnalyzeOptionAllPlayers = "Analyze_Option_AllPlayers";
+
+    /// <summary>Key of "No player named ({0})".</summary>
+    public const string AnalyzeOptionNoPlayer = "Analyze_Option_NoPlayer";
+
+    /// <summary>Key of "Player not in the roster {0}".</summary>
+    public const string AnalyzeOptionPlayerUnlisted = "Analyze_Option_PlayerUnlisted";
+
+    /// <summary>Key of "Pass".</summary>
+    public const string AnalyzeKindPass = "Analyze_Kind_Pass";
+
+    /// <summary>Key of "Cross".</summary>
+    public const string AnalyzeKindCross = "Analyze_Kind_Cross";
+
+    /// <summary>Key of "Throw-in".</summary>
+    public const string AnalyzeKindThrowIn = "Analyze_Kind_ThrowIn";
+
+    /// <summary>Key of "Free kick, crossed".</summary>
+    public const string AnalyzeKindFreekickCrossed = "Analyze_Kind_FreekickCrossed";
+
+    /// <summary>Key of "Free kick, short".</summary>
+    public const string AnalyzeKindFreekickShort = "Analyze_Kind_FreekickShort";
+
+    /// <summary>Key of "Corner, crossed".</summary>
+    public const string AnalyzeKindCornerCrossed = "Analyze_Kind_CornerCrossed";
+
+    /// <summary>Key of "Corner, short".</summary>
+    public const string AnalyzeKindCornerShort = "Analyze_Kind_CornerShort";
+
+    /// <summary>Key of "Take-on".</summary>
+    public const string AnalyzeKindTakeOn = "Analyze_Kind_TakeOn";
+
+    /// <summary>Key of "Foul".</summary>
+    public const string AnalyzeKindFoul = "Analyze_Kind_Foul";
+
+    /// <summary>Key of "Tackle".</summary>
+    public const string AnalyzeKindTackle = "Analyze_Kind_Tackle";
+
+    /// <summary>Key of "Interception".</summary>
+    public const string AnalyzeKindInterception = "Analyze_Kind_Interception";
+
+    /// <summary>Key of "Shot".</summary>
+    public const string AnalyzeKindShot = "Analyze_Kind_Shot";
+
+    /// <summary>Key of "Penalty shot".</summary>
+    public const string AnalyzeKindShotPenalty = "Analyze_Kind_ShotPenalty";
+
+    /// <summary>Key of "Free-kick shot".</summary>
+    public const string AnalyzeKindShotFreekick = "Analyze_Kind_ShotFreekick";
+
+    /// <summary>Key of "Keeper save".</summary>
+    public const string AnalyzeKindKeeperSave = "Analyze_Kind_KeeperSave";
+
+    /// <summary>Key of "Keeper claim".</summary>
+    public const string AnalyzeKindKeeperClaim = "Analyze_Kind_KeeperClaim";
+
+    /// <summary>Key of "Keeper punch".</summary>
+    public const string AnalyzeKindKeeperPunch = "Analyze_Kind_KeeperPunch";
+
+    /// <summary>Key of "Keeper pick-up".</summary>
+    public const string AnalyzeKindKeeperPickUp = "Analyze_Kind_KeeperPickUp";
+
+    /// <summary>Key of "Clearance".</summary>
+    public const string AnalyzeKindClearance = "Analyze_Kind_Clearance";
+
+    /// <summary>Key of "Bad touch".</summary>
+    public const string AnalyzeKindBadTouch = "Analyze_Kind_BadTouch";
+
+    /// <summary>Key of "Dribble".</summary>
+    public const string AnalyzeKindDribble = "Analyze_Kind_Dribble";
+
+    /// <summary>Key of "Goal kick".</summary>
+    public const string AnalyzeKindGoalkick = "Analyze_Kind_Goalkick";
+
+    /// <summary>Key of "Corner (kind not tagged)".</summary>
+    public const string AnalyzeKindCornerUnspecified = "Analyze_Kind_CornerUnspecified";
+
+    /// <summary>Key of "Free kick (kind not tagged)".</summary>
+    public const string AnalyzeKindFreekickUnspecified = "Analyze_Kind_FreekickUnspecified";
 }

@@ -444,9 +444,6 @@
   <data name="Calibrate_LoadFailed" xml:space="preserve">
     <value>Could not read the calibrations: {0}</value>
   </data>
-  <data name="Page_Analyze_Body" xml:space="preserve">
-    <value>Tasks T20–T22 and T27 fill this page: overview, shot map, passing network, heatmaps, team shape and physical data.</value>
-  </data>
   <data name="Page_Pending" xml:space="preserve">
     <value>Not built yet</value>
   </data>
@@ -1841,5 +1838,375 @@
   </data>
   <data name="MiniMap_Status_Hidden" xml:space="preserve">
     <value>The track display is turned off (tick the box to show tracks and the map)</value>
+  </data>
+  <!-- Analyze page (T20b) -->
+  <data name="Analyze_Title" xml:space="preserve">
+    <value>Match statistics</value>
+  </data>
+  <data name="Analyze_Refresh" xml:space="preserve">
+    <value>Calculate again</value>
+  </data>
+  <data name="Analyze_Refresh_Help" xml:space="preserve">
+    <value>Read the tags again and recalculate the numbers</value>
+  </data>
+  <data name="Analyze_ClearFilters" xml:space="preserve">
+    <value>Show everything</value>
+  </data>
+  <data name="Analyze_Filter_Period" xml:space="preserve">
+    <value>Half</value>
+  </data>
+  <data name="Analyze_Filter_Team" xml:space="preserve">
+    <value>Team</value>
+  </data>
+  <data name="Analyze_Filter_Player" xml:space="preserve">
+    <value>Player</value>
+  </data>
+  <data name="Analyze_Busy_Name" xml:space="preserve">
+    <value>Calculating the statistics</value>
+  </data>
+  <data name="Analyze_NoProject" xml:space="preserve">
+    <value>Open or create a project on the Import page to see its statistics.</value>
+  </data>
+  <data name="Analyze_NoMatch" xml:space="preserve">
+    <value>This project has no match yet. Set one up on the Import page or tag an event.</value>
+  </data>
+  <data name="Analyze_NoEvents" xml:space="preserve">
+    <value>No events are tagged in this match yet.</value>
+  </data>
+  <data name="Analyze_Failed" xml:space="preserve">
+    <value>The statistics could not be calculated (the project could not be read).</value>
+  </data>
+  <data name="Analyze_Jump_Failed" xml:space="preserve">
+    <value>The video of this event could not be opened (its file is missing or it is not in this project).</value>
+  </data>
+  <data name="Analyze_Match_Text" xml:space="preserve">
+    <value>{0} vs {1}</value>
+  </data>
+  <data name="Analyze_Status_Counted" xml:space="preserve">
+    <value>{0} events counted</value>
+  </data>
+  <data name="Analyze_Status_LeftOut" xml:space="preserve">
+    <value>Left out of the count: {0} deleted, {1} of another match</value>
+  </data>
+  <data name="Analyze_Status_Roster" xml:space="preserve">
+    <value>Counted as tagged: {0} players not in the roster, {1} players of the other team</value>
+  </data>
+  <data name="Analyze_Pitch_Size" xml:space="preserve">
+    <value>Pitch {0} x {1} m</value>
+  </data>
+  <data name="Analyze_Pitch_Assumed" xml:space="preserve">
+    <value>Pitch size is UNKNOWN: 105 x 68 m is used only to draw the maps</value>
+  </data>
+  <data name="Analyze_Unknown" xml:space="preserve">
+    <value>UNKNOWN</value>
+  </data>
+  <data name="Analyze_Cards_Title" xml:space="preserve">
+    <value>Overview by team</value>
+  </data>
+  <data name="Analyze_Card_UnknownTeam" xml:space="preserve">
+    <value>Team UNKNOWN</value>
+  </data>
+  <data name="Analyze_Card_TeamMissing" xml:space="preserve">
+    <value>Team not in the roster</value>
+  </data>
+  <data name="Analyze_Line_Events" xml:space="preserve">
+    <value>Events</value>
+  </data>
+  <data name="Analyze_Line_ShotsTotal" xml:space="preserve">
+    <value>Shots</value>
+  </data>
+  <data name="Analyze_Line_ShotsOnTarget" xml:space="preserve">
+    <value>Shots on target (goals, saved, on target)</value>
+  </data>
+  <data name="Analyze_Line_ShotsGoals" xml:space="preserve">
+    <value>Goals</value>
+  </data>
+  <data name="Analyze_Line_ShotsOtherResult" xml:space="preserve">
+    <value>Shots, other known result</value>
+  </data>
+  <data name="Analyze_Line_ShotsUnknown" xml:space="preserve">
+    <value>Shots, result UNKNOWN</value>
+  </data>
+  <data name="Analyze_Line_Xg" xml:space="preserve">
+    <value>xG (expected goals)</value>
+  </data>
+  <data name="Analyze_Line_PassesTotal" xml:space="preserve">
+    <value>Passes</value>
+  </data>
+  <data name="Analyze_Line_PassesSuccessful" xml:space="preserve">
+    <value>Passes completed</value>
+  </data>
+  <data name="Analyze_Line_PassesRate" xml:space="preserve">
+    <value>Pass completion (known results only)</value>
+  </data>
+  <data name="Analyze_Line_PassesOther" xml:space="preserve">
+    <value>Passes, other result</value>
+  </data>
+  <data name="Analyze_Line_PassesUnknown" xml:space="preserve">
+    <value>Passes, result UNKNOWN</value>
+  </data>
+  <data name="Analyze_Line_FoulsTotal" xml:space="preserve">
+    <value>Fouls</value>
+  </data>
+  <data name="Analyze_Line_FoulsYellow" xml:space="preserve">
+    <value>Yellow cards</value>
+  </data>
+  <data name="Analyze_Line_FoulsRed" xml:space="preserve">
+    <value>Red cards</value>
+  </data>
+  <data name="Analyze_Line_FoulsOther" xml:space="preserve">
+    <value>Fouls, other result</value>
+  </data>
+  <data name="Analyze_Line_FoulsUnknown" xml:space="preserve">
+    <value>Fouls, card UNKNOWN</value>
+  </data>
+  <data name="Analyze_Line_SetPieces" xml:space="preserve">
+    <value>Set pieces</value>
+  </data>
+  <data name="Analyze_Line_EventsOther" xml:space="preserve">
+    <value>Other events (no statistic)</value>
+  </data>
+  <data name="Analyze_Line_NoPlayer" xml:space="preserve">
+    <value>No player named</value>
+  </data>
+  <data name="Analyze_Complete_Title" xml:space="preserve">
+    <value>Missing information in the events shown</value>
+  </data>
+  <data name="Analyze_Complete_Line" xml:space="preserve">
+    <value>Events {0}: team UNKNOWN {1}, player UNKNOWN {2}, result UNKNOWN {3}, location UNKNOWN {4}, half UNKNOWN {5}</value>
+  </data>
+  <data name="Analyze_ShotMap_Title" xml:space="preserve">
+    <value>Shot map (attacking left to right)</value>
+  </data>
+  <data name="Analyze_ShotMap_Name" xml:space="preserve">
+    <value>Shot map</value>
+  </data>
+  <data name="Analyze_ShotMap_Counts" xml:space="preserve">
+    <value>{0} shots, {1} drawn</value>
+  </data>
+  <data name="Analyze_ShotMap_NotDrawn" xml:space="preserve">
+    <value>Not drawn: no location {0}; location known but attacking direction UNKNOWN {1}</value>
+  </data>
+  <data name="Analyze_ShotMap_Legend" xml:space="preserve">
+    <value>Star: goal. Triangle: on target or saved. Square: blocked. Circle: off target. Diamond: other, no goal with on-target not known, or result UNKNOWN.</value>
+  </data>
+  <data name="Analyze_ShotMap_Xg" xml:space="preserve">
+    <value>xG (expected goals): {0}</value>
+  </data>
+  <data name="Analyze_Xg_Why" xml:space="preserve">
+    <value>There is no xG model yet (decision F-38), so no number is shown instead of a guess.</value>
+  </data>
+  <data name="Analyze_PassMap_Title" xml:space="preserve">
+    <value>Pass map (attacking left to right)</value>
+  </data>
+  <data name="Analyze_PassMap_Name" xml:space="preserve">
+    <value>Pass map</value>
+  </data>
+  <data name="Analyze_PassMap_Counts" xml:space="preserve">
+    <value>{0} passes, {1} drawn ({2} without an end point, shown as dots)</value>
+  </data>
+  <data name="Analyze_PassMap_NotDrawn" xml:space="preserve">
+    <value>Not drawn: start location or attacking direction UNKNOWN {0}</value>
+  </data>
+  <data name="Analyze_PassMap_Legend" xml:space="preserve">
+    <value>Solid arrow: completed. Dashed arrow: failed. Dotted arrow: other result. Thin arrow: result UNKNOWN. A dot alone: end UNKNOWN.</value>
+  </data>
+  <data name="Analyze_PassNetwork_None" xml:space="preserve">
+    <value>Pass network: no receiver data yet ({0} passes). The receiver is never guessed from the next event.</value>
+  </data>
+  <data name="Analyze_PassNetwork_Known" xml:space="preserve">
+    <value>Pass network: receivers are tagged ({0} passes)</value>
+  </data>
+  <data name="Analyze_Pass_Success" xml:space="preserve">
+    <value>Completed</value>
+  </data>
+  <data name="Analyze_Pass_Failed" xml:space="preserve">
+    <value>Failed</value>
+  </data>
+  <data name="Analyze_Pass_Other" xml:space="preserve">
+    <value>Other result</value>
+  </data>
+  <data name="Analyze_SetPieces_Title" xml:space="preserve">
+    <value>Set pieces by kind and team</value>
+  </data>
+  <data name="Analyze_SetPieces_Total" xml:space="preserve">
+    <value>Total</value>
+  </data>
+  <data name="Analyze_Events_Title" xml:space="preserve">
+    <value>Events</value>
+  </data>
+  <data name="Analyze_Events_Count" xml:space="preserve">
+    <value>{0} events</value>
+  </data>
+  <data name="Analyze_Events_Hint" xml:space="preserve">
+    <value>Double-click a row, or select it and press Enter, to open it in the video</value>
+  </data>
+  <data name="Analyze_Events_Open" xml:space="preserve">
+    <value>Open in video</value>
+  </data>
+  <data name="Analyze_Col_Half" xml:space="preserve">
+    <value>Half</value>
+  </data>
+  <data name="Analyze_Col_Clock" xml:space="preserve">
+    <value>Time</value>
+  </data>
+  <data name="Analyze_Col_Frame" xml:space="preserve">
+    <value>Frame</value>
+  </data>
+  <data name="Analyze_Col_Team" xml:space="preserve">
+    <value>Team</value>
+  </data>
+  <data name="Analyze_Col_Player" xml:space="preserve">
+    <value>Player</value>
+  </data>
+  <data name="Analyze_Col_Label" xml:space="preserve">
+    <value>Event</value>
+  </data>
+  <data name="Analyze_Col_Kind" xml:space="preserve">
+    <value>Counted as</value>
+  </data>
+  <data name="Analyze_Col_Outcome" xml:space="preserve">
+    <value>Result</value>
+  </data>
+  <data name="Analyze_Col_Location" xml:space="preserve">
+    <value>Location</value>
+  </data>
+  <data name="Analyze_Col_End" xml:space="preserve">
+    <value>End</value>
+  </data>
+  <data name="Analyze_Col_Source" xml:space="preserve">
+    <value>Source</value>
+  </data>
+  <data name="Analyze_Col_Quality" xml:space="preserve">
+    <value>Time quality</value>
+  </data>
+  <data name="Analyze_Loc_NoDirection" xml:space="preserve">
+    <value>UNKNOWN (attacking direction not set)</value>
+  </data>
+  <data name="Analyze_Half_Short" xml:space="preserve">
+    <value>Half {0}</value>
+  </data>
+  <data name="Analyze_Tip_Time" xml:space="preserve">
+    <value>{0}, frame {1}</value>
+  </data>
+  <data name="Analyze_Tip_Xg" xml:space="preserve">
+    <value>xG {0}</value>
+  </data>
+  <data name="Analyze_Source_Human" xml:space="preserve">
+    <value>Person</value>
+  </data>
+  <data name="Analyze_Source_Cv" xml:space="preserve">
+    <value>CV</value>
+  </data>
+  <data name="Analyze_Source_Interpolated" xml:space="preserve">
+    <value>Filled across a gap</value>
+  </data>
+  <data name="Analyze_Source_Inferred" xml:space="preserve">
+    <value>Derived from other data</value>
+  </data>
+  <data name="Analyze_Source_Imported" xml:space="preserve">
+    <value>Imported</value>
+  </data>
+  <data name="Analyze_Quality_Verified" xml:space="preserve">
+    <value>Frame verified</value>
+  </data>
+  <data name="Analyze_Quality_Tagged" xml:space="preserve">
+    <value>Tagged from video</value>
+  </data>
+  <data name="Analyze_Option_AllPeriods" xml:space="preserve">
+    <value>All halves ({0})</value>
+  </data>
+  <data name="Analyze_Option_Period" xml:space="preserve">
+    <value>Half {0} ({1})</value>
+  </data>
+  <data name="Analyze_Option_PeriodUnknown" xml:space="preserve">
+    <value>Half UNKNOWN ({0})</value>
+  </data>
+  <data name="Analyze_Option_AllTeams" xml:space="preserve">
+    <value>All teams ({0})</value>
+  </data>
+  <data name="Analyze_Option_TeamUnknown" xml:space="preserve">
+    <value>Team UNKNOWN ({0})</value>
+  </data>
+  <data name="Analyze_Option_AllPlayers" xml:space="preserve">
+    <value>All players ({0})</value>
+  </data>
+  <data name="Analyze_Option_NoPlayer" xml:space="preserve">
+    <value>No player named ({0})</value>
+  </data>
+  <data name="Analyze_Option_PlayerUnlisted" xml:space="preserve">
+    <value>Player not in the roster {0}</value>
+  </data>
+  <data name="Analyze_Kind_Pass" xml:space="preserve">
+    <value>Pass</value>
+  </data>
+  <data name="Analyze_Kind_Cross" xml:space="preserve">
+    <value>Cross</value>
+  </data>
+  <data name="Analyze_Kind_ThrowIn" xml:space="preserve">
+    <value>Throw-in</value>
+  </data>
+  <data name="Analyze_Kind_FreekickCrossed" xml:space="preserve">
+    <value>Free kick, crossed</value>
+  </data>
+  <data name="Analyze_Kind_FreekickShort" xml:space="preserve">
+    <value>Free kick, short</value>
+  </data>
+  <data name="Analyze_Kind_CornerCrossed" xml:space="preserve">
+    <value>Corner, crossed</value>
+  </data>
+  <data name="Analyze_Kind_CornerShort" xml:space="preserve">
+    <value>Corner, short</value>
+  </data>
+  <data name="Analyze_Kind_TakeOn" xml:space="preserve">
+    <value>Take-on</value>
+  </data>
+  <data name="Analyze_Kind_Foul" xml:space="preserve">
+    <value>Foul</value>
+  </data>
+  <data name="Analyze_Kind_Tackle" xml:space="preserve">
+    <value>Tackle</value>
+  </data>
+  <data name="Analyze_Kind_Interception" xml:space="preserve">
+    <value>Interception</value>
+  </data>
+  <data name="Analyze_Kind_Shot" xml:space="preserve">
+    <value>Shot</value>
+  </data>
+  <data name="Analyze_Kind_ShotPenalty" xml:space="preserve">
+    <value>Penalty shot</value>
+  </data>
+  <data name="Analyze_Kind_ShotFreekick" xml:space="preserve">
+    <value>Free-kick shot</value>
+  </data>
+  <data name="Analyze_Kind_KeeperSave" xml:space="preserve">
+    <value>Keeper save</value>
+  </data>
+  <data name="Analyze_Kind_KeeperClaim" xml:space="preserve">
+    <value>Keeper claim</value>
+  </data>
+  <data name="Analyze_Kind_KeeperPunch" xml:space="preserve">
+    <value>Keeper punch</value>
+  </data>
+  <data name="Analyze_Kind_KeeperPickUp" xml:space="preserve">
+    <value>Keeper pick-up</value>
+  </data>
+  <data name="Analyze_Kind_Clearance" xml:space="preserve">
+    <value>Clearance</value>
+  </data>
+  <data name="Analyze_Kind_BadTouch" xml:space="preserve">
+    <value>Bad touch</value>
+  </data>
+  <data name="Analyze_Kind_Dribble" xml:space="preserve">
+    <value>Dribble</value>
+  </data>
+  <data name="Analyze_Kind_Goalkick" xml:space="preserve">
+    <value>Goal kick</value>
+  </data>
+  <data name="Analyze_Kind_CornerUnspecified" xml:space="preserve">
+    <value>Corner (kind not tagged)</value>
+  </data>
+  <data name="Analyze_Kind_FreekickUnspecified" xml:space="preserve">
+    <value>Free kick (kind not tagged)</value>
   </data>
 </root>

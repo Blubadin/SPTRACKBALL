@@ -115,6 +115,24 @@ public static class StorageErrorCodes
     /// <summary>Nothing to undo / redo.</summary>
     public const string NothingToUndo = "ST-NOTHING-TO-UNDO";
 
+    /// <summary>Merge refused: the two tracks both have a point in the same frame (a person's merge never chooses one point over another).</summary>
+    public const string TrackOverlap = "ST-TRACK-OVERLAP";
+
+    /// <summary>Merge refused: role, team or player that a person set on the two tracks are not the same.</summary>
+    public const string TrackIdentityConflict = "ST-TRACK-IDENTITY-CONFLICT";
+
+    /// <summary>The track is deleted (undo the delete first), or a proposal points at a deleted track.</summary>
+    public const string TrackDeleted = "ST-TRACK-DELETED";
+
+    /// <summary>Split refused: the frame does not leave at least one point on each side.</summary>
+    public const string TrackSplitRange = "ST-TRACK-SPLIT-RANGE";
+
+    /// <summary>Merge refused: the tracks are of different videos.</summary>
+    public const string TrackVideoMismatch = "ST-TRACK-VIDEO-MISMATCH";
+
+    /// <summary>The identity proposal does not exist (any more) or was already decided.</summary>
+    public const string ProposalNotFound = "ST-PROPOSAL-NOT-FOUND";
+
     /// <summary>CV result folder or manifest missing or unreadable.</summary>
     public const string CvManifestUnreadable = "ST-CV-MANIFEST";
 

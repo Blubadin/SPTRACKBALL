@@ -253,8 +253,8 @@ public sealed partial class ProjectStore
             }
 
             var group = (undo
-                            ? Sql.Scalar(c, t, "select undo_group_id from audit_entries where undo_state = 'Done' order by seq desc limit 1")
-                            : Sql.Scalar(c, t, "select undo_group_id from audit_entries where undo_state = 'Undone' order by undone_by_seq desc, seq desc limit 1")) as string
+                            ? Sql.Scalar(c, t, "select undo_group_id from audit_entries where undo_state = 'Done' and entity_kind <> 'Track' order by seq desc limit 1")
+                            : Sql.Scalar(c, t, "select undo_group_id from audit_entries where undo_state = 'Undone' and entity_kind <> 'Track' order by undone_by_seq desc, seq desc limit 1")) as string
                         ?? throw new StorageException(StorageErrorCodes.NothingToUndo, undo ? "There is nothing to undo." : "There is nothing to redo.");
             var entries = Sql.Query(c, t,
                 undo
@@ -349,7 +349,7 @@ public sealed partial class ProjectStore
             apply(c, t);
             var after = Snapshot(c, t, EventsTable, "id", id);
             // A new undoable command clears the redo stack.
-            Sql.Exec(c, t, "update audit_entries set undo_state = 'Discarded' where undo_state = 'Undone'");
+            Sql.Exec(c, t, "update audit_entries set undo_state = 'Discarded' where undo_state = 'Undone' and entity_kind <> 'Track'");
             Audit(c, t, command.Actor, name, command.CommandId, command.UndoGroupId, id, before, after, "Done");
             return CommandOutcome.Applied;
         });

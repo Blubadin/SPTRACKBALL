@@ -221,7 +221,7 @@ public sealed partial class ProjectStore
             apply(c, t);
             var after = PlaylistSnapshot(c, t, id);
             // A new undoable command clears the redo stack.
-            Sql.Exec(c, t, "update audit_entries set undo_state = 'Discarded' where undo_state = 'Undone'");
+            Sql.Exec(c, t, "update audit_entries set undo_state = 'Discarded' where undo_state = 'Undone' and entity_kind <> 'Track'");
             Audit(c, t, command.Actor, name, command.CommandId, command.UndoGroupId, id, before, after, "Done", AuditKindPlaylist);
             return CommandOutcome.Applied;
         });

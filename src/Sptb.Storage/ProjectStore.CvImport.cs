@@ -325,6 +325,9 @@ public sealed partial class ProjectStore
             run, videoId.Hex, manifest.Json, manifest.Contract, Sql.Time(Now), actor, status.ToString(), framesDone.Start, framesDone.End,
             Sql.Value(mapping.TeamA), Sql.Unk(mapping.TeamA), Sql.Value(mapping.TeamB), Sql.Unk(mapping.TeamB));
 
+        // A person's track edits (T18b) were made on the tracks as they are now; this import replaces tracks, so undo/redo of those edits could not restore them. Their history ends here.
+        Sql.Exec(c, t, "update audit_entries set undo_state = 'Discarded' where entity_kind = 'Track' and undo_state in ('Done', 'Undone')");
+
         // 0. The new points have no pitch position yet: a claim that the video's positions are complete (T16m) is void (and the revision moves after the commit, so a calculation that began earlier may not make it again).
         Sql.Exec(c, t, "delete from pitch_projection where video_id = $p0", videoId.Hex);
 
@@ -340,7 +343,7 @@ public sealed partial class ProjectStore
             touched.Add(id);
             if (Sql.ScalarLong(c, t, "select count(*) from track_points where track_id = $p0", id) == 0)
             {
-                Sql.Exec(c, t, "delete from track_identity_proposals where new_track_id = $p0", id);
+                Sql.Exec(c, t, "delete from track_identity_proposals where new_track_id = $p0 or pinned_track_id = $p0", id); // a track that a person replaced by an accepted proposal can be a pinned side of an old one (T18b)
                 removedWhole.Add(id);
             }
         }
@@ -376,9 +379,9 @@ public sealed partial class ProjectStore
         long points = 0;
         using (var insertTrack = Sql.Command(c, t,
                    "insert into tracks(id, video_id, cv_run_id, cv_track_id, is_pinned, needs_review, role, role_unk, team_id, team_id_unk, team_confidence, team_confidence_unk, "
-                   + "kit_l, kit_a, kit_b, kit_unk, player_id, player_id_unk, identity_source, source, confidence, confidence_unk) "
-                   + "values ($p0, $p1, $p2, $p3, 0, 0, $p4, $p5, $p6, $p7, $p8, $p9, $p10, $p11, $p12, $p13, null, 'NotTagged', 'Cv', 'Cv', null, 'NotApplicable')",
-                   new object?[14]))
+                   + "kit_l, kit_a, kit_b, kit_unk, player_id, player_id_unk, identity_source, source, confidence, confidence_unk, cv_team_label) "
+                   + "values ($p0, $p1, $p2, $p3, 0, 0, $p4, $p5, $p6, $p7, $p8, $p9, $p10, $p11, $p12, $p13, null, 'NotTagged', 'Cv', 'Cv', null, 'NotApplicable', $p14)",
+                   new object?[15]))
         using (var insertPoint = Sql.Command(c, t,
                    "insert into track_points(track_id, frame, x1, y1, x2, y2, foot_x, foot_y, pitch_x, pitch_y, pitch_unk, in_pitch, in_pitch_unk, source, confidence, confidence_unk) "
                    + "values ($p0, $p1, $p2, $p3, $p4, $p5, $p6, $p7, null, null, 'NoCalibration', $p8, $p9, $p10, $p11, null)",
@@ -389,7 +392,7 @@ public sealed partial class ProjectStore
                 var team = TeamFor(track.TeamLabel, mapping);
                 Bind(insertTrack, Sql.Id(track.Id), videoId.Hex, run, track.CvTrackId, Sql.Value(track.Role), Sql.Unk(track.Role), Sql.Value(team), Sql.Unk(team),
                     Sql.Value(track.TeamConfidence), Sql.Unk(track.TeamConfidence), Sql.Value(track.Kit, k => k.L), Sql.Value(track.Kit, k => k.A), Sql.Value(track.Kit, k => k.B),
-                    Sql.Unk(track.Kit));
+                    Sql.Unk(track.Kit), track.TeamLabel);
                 insertTrack.ExecuteNonQuery();
                 foreach (var p in track.Points)
                 {
@@ -464,7 +467,11 @@ public sealed partial class ProjectStore
 
     private static (int Proposals, int Flagged, int Pinned) MatchPinnedTracks(SqliteConnection c, SqliteTransaction t, VideoId videoId, Guid runId, List<NewTrack> newTracks)
     {
-        var pinned = Sql.Query(c, t, "select id from tracks where video_id = $p0 and is_pinned = 1 order by id", videoId.Hex).Select(r => r.Str("id")).ToList();
+        // A pinned track without points (one that was merged into another, T18b) has nothing to match: it is neither proposed nor flagged.
+        var pinned = Sql.Query(c, t,
+                "select id from tracks k where video_id = $p0 and is_pinned = 1 and exists (select 1 from track_points p where p.track_id = k.id) order by id", videoId.Hex)
+            .Select(r => r.Str("id")).ToList();
+        var deletedPinned = Sql.Query(c, t, "select id from tracks where video_id = $p0 and is_pinned = 1 and is_deleted = 1", videoId.Hex).Select(r => r.Str("id")).ToHashSet(StringComparer.Ordinal);
         if (pinned.Count == 0) return (0, 0, 0);
 
         var byFrame = new Dictionary<long, List<(int Track, ImageBox Box)>>();
@@ -514,7 +521,7 @@ public sealed partial class ProjectStore
                 Sql.Exec(c, t, "update tracks set needs_review = 0 where id = $p0", id);
                 proposals++;
             }
-            else
+            else if (!deletedPinned.Contains(id))
             {
                 Sql.Exec(c, t, "update tracks set needs_review = 1 where id = $p0", id);
                 flagged++;

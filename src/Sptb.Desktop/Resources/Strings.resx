@@ -1536,9 +1536,6 @@
   <data name="Review_St_VideoNotBound" xml:space="preserve">
     <value>The selected video is not bound to the open project (ST-VIDEO-NOT-BOUND).</value>
   </data>
-  <data name="Review_Note_T18" xml:space="preserve">
-    <value>Manual track ID/team editing and ball path are added in T18.</value>
-  </data>
   <data name="Review_CloseConfirm_Title" xml:space="preserve">
     <value>CV Analysis Running</value>
   </data>
@@ -1841,5 +1838,300 @@
   </data>
   <data name="MiniMap_Status_Hidden" xml:space="preserve">
     <value>The track display is turned off (tick the box to show tracks and the map)</value>
+  </data>
+  <!-- T18b: editing tracks (one block) -->
+  <data name="TrackEdit_Section_Selected" xml:space="preserve">
+    <value>Selected track</value>
+  </data>
+  <data name="TrackEdit_Section_Edit" xml:space="preserve">
+    <value>Edit tracks</value>
+  </data>
+  <data name="TrackEdit_Section_Review" xml:space="preserve">
+    <value>Needs review</value>
+  </data>
+  <data name="TrackEdit_Section_Groups" xml:space="preserve">
+    <value>CV colour groups</value>
+  </data>
+  <data name="TrackEdit_None" xml:space="preserve">
+    <value>No track selected. Click a box on the video or a dot on the map.</value>
+  </data>
+  <data name="TrackEdit_Info_Id" xml:space="preserve">
+    <value>Track: {0}</value>
+  </data>
+  <data name="TrackEdit_Info_Span" xml:space="preserve">
+    <value>Frames: {0} to {1} ({2} points)</value>
+  </data>
+  <data name="TrackEdit_Info_NoPoints" xml:space="preserve">
+    <value>Frames: none (the track has no points)</value>
+  </data>
+  <data name="TrackEdit_Info_Role" xml:space="preserve">
+    <value>Role: {0}</value>
+  </data>
+  <data name="TrackEdit_Info_Team" xml:space="preserve">
+    <value>Team: {0}</value>
+  </data>
+  <data name="TrackEdit_Info_Player" xml:space="preserve">
+    <value>Player: {0}</value>
+  </data>
+  <data name="TrackEdit_Info_Source" xml:space="preserve">
+    <value>Identity set by: {0}</value>
+  </data>
+  <data name="TrackEdit_Info_Review" xml:space="preserve">
+    <value>Needs review: {0}</value>
+  </data>
+  <data name="TrackEdit_Yes" xml:space="preserve">
+    <value>yes</value>
+  </data>
+  <data name="TrackEdit_No" xml:space="preserve">
+    <value>no</value>
+  </data>
+  <data name="TrackEdit_Unknown" xml:space="preserve">
+    <value>UNKNOWN</value>
+  </data>
+  <data name="TrackEdit_DeletedMark" xml:space="preserve">
+    <value>(deleted)</value>
+  </data>
+  <data name="TrackEdit_Role_Player" xml:space="preserve">
+    <value>Player</value>
+  </data>
+  <data name="TrackEdit_Role_Goalkeeper" xml:space="preserve">
+    <value>Goalkeeper</value>
+  </data>
+  <data name="TrackEdit_Role_Referee" xml:space="preserve">
+    <value>Referee</value>
+  </data>
+  <data name="TrackEdit_Role_Other" xml:space="preserve">
+    <value>Other</value>
+  </data>
+  <data name="TrackEdit_Role_UnknownChoice" xml:space="preserve">
+    <value>Role not set</value>
+  </data>
+  <data name="TrackEdit_Source_Human" xml:space="preserve">
+    <value>a person</value>
+  </data>
+  <data name="TrackEdit_Source_Cv" xml:space="preserve">
+    <value>the CV</value>
+  </data>
+  <data name="TrackEdit_Source_Interpolated" xml:space="preserve">
+    <value>interpolation</value>
+  </data>
+  <data name="TrackEdit_Source_Inferred" xml:space="preserve">
+    <value>inference</value>
+  </data>
+  <data name="TrackEdit_Source_Imported" xml:space="preserve">
+    <value>an import</value>
+  </data>
+  <data name="TrackEdit_Team_Home" xml:space="preserve">
+    <value>Home: {0}</value>
+  </data>
+  <data name="TrackEdit_Team_Away" xml:space="preserve">
+    <value>Away: {0}</value>
+  </data>
+  <data name="TrackEdit_Team_UnknownChoice" xml:space="preserve">
+    <value>Team not set</value>
+  </data>
+  <data name="TrackEdit_Label_Role" xml:space="preserve">
+    <value>Role</value>
+  </data>
+  <data name="TrackEdit_Label_Team" xml:space="preserve">
+    <value>Team</value>
+  </data>
+  <data name="TrackEdit_Label_Shirt" xml:space="preserve">
+    <value>Shirt number</value>
+  </data>
+  <data name="TrackEdit_ApplyShirt" xml:space="preserve">
+    <value>Find player</value>
+  </data>
+  <data name="TrackEdit_Merge" xml:space="preserve">
+    <value>Merge the two tracks</value>
+  </data>
+  <data name="TrackEdit_Split" xml:space="preserve">
+    <value>Split at this frame</value>
+  </data>
+  <data name="TrackEdit_Delete" xml:space="preserve">
+    <value>Delete track</value>
+  </data>
+  <data name="TrackEdit_Undo" xml:space="preserve">
+    <value>Undo</value>
+  </data>
+  <data name="TrackEdit_Redo" xml:space="preserve">
+    <value>Redo</value>
+  </data>
+  <data name="TrackEdit_PickSecond" xml:space="preserve">
+    <value>Use selected as 2nd track</value>
+  </data>
+  <data name="TrackEdit_ClearSecond" xml:space="preserve">
+    <value>Clear 2nd track</value>
+  </data>
+  <data name="TrackEdit_Second_None" xml:space="preserve">
+    <value>2nd track (to merge with): none. Ctrl+click a box or a dot, or press the button.</value>
+  </data>
+  <data name="TrackEdit_Second_Set" xml:space="preserve">
+    <value>2nd track (to merge with): {0}</value>
+  </data>
+  <data name="TrackEdit_KeysHint" xml:space="preserve">
+    <value>Ctrl+Z undoes and Ctrl+Y redoes track edits (tagging has its own undo). Every edit pins the tracks it touches, so a new CV run keeps it.</value>
+  </data>
+  <data name="TrackEdit_Done_Merge" xml:space="preserve">
+    <value>Merged: {0} points moved into track {1}.</value>
+  </data>
+  <data name="TrackEdit_Done_Split" xml:space="preserve">
+    <value>Split: {0} points moved into the new track {1}.</value>
+  </data>
+  <data name="TrackEdit_Done_Delete" xml:space="preserve">
+    <value>Track {0} deleted (Undo brings it back).</value>
+  </data>
+  <data name="TrackEdit_Done_Identity" xml:space="preserve">
+    <value>Track {0} updated.</value>
+  </data>
+  <data name="TrackEdit_Done_Player" xml:space="preserve">
+    <value>Player {0} set on track {1}.</value>
+  </data>
+  <data name="TrackEdit_Done_Undo" xml:space="preserve">
+    <value>Undone.</value>
+  </data>
+  <data name="TrackEdit_Done_Redo" xml:space="preserve">
+    <value>Redone.</value>
+  </data>
+  <data name="TrackEdit_Done_Dismiss" xml:space="preserve">
+    <value>The review flag was cleared.</value>
+  </data>
+  <data name="TrackEdit_Done_Accept" xml:space="preserve">
+    <value>Proposal accepted: the identity moved to the new track.</value>
+  </data>
+  <data name="TrackEdit_Done_Reject" xml:space="preserve">
+    <value>Proposal rejected.</value>
+  </data>
+  <data name="TrackEdit_Done_Mapping" xml:space="preserve">
+    <value>The colour groups were saved: {0} tracks changed team.</value>
+  </data>
+  <data name="TrackEdit_Err_Overlap" xml:space="preserve">
+    <value>These two tracks both have points in the same frames, so they cannot be merged. {0}</value>
+  </data>
+  <data name="TrackEdit_Err_Conflict" xml:space="preserve">
+    <value>People set different roles, teams or players on the two tracks. Make them agree first.</value>
+  </data>
+  <data name="TrackEdit_Err_Deleted" xml:space="preserve">
+    <value>That track is deleted.</value>
+  </data>
+  <data name="TrackEdit_Err_SplitRange" xml:space="preserve">
+    <value>A split needs points before this frame and from this frame on. Move the video to a frame inside the track.</value>
+  </data>
+  <data name="TrackEdit_Err_Video" xml:space="preserve">
+    <value>The two tracks belong to different videos.</value>
+  </data>
+  <data name="TrackEdit_Err_NotFound" xml:space="preserve">
+    <value>That track no longer exists.</value>
+  </data>
+  <data name="TrackEdit_Err_Proposal" xml:space="preserve">
+    <value>That proposal was already decided.</value>
+  </data>
+  <data name="TrackEdit_Err_UndoConflict" xml:space="preserve">
+    <value>Cannot undo or redo: the track was changed after that edit. Nothing was changed.</value>
+  </data>
+  <data name="TrackEdit_Err_Nothing" xml:space="preserve">
+    <value>There is nothing to undo or redo.</value>
+  </data>
+  <data name="TrackEdit_Err_Invalid" xml:space="preserve">
+    <value>The edit was refused: {0}</value>
+  </data>
+  <data name="TrackEdit_Err_Generic" xml:space="preserve">
+    <value>The edit failed and nothing was changed: {0}</value>
+  </data>
+  <data name="TrackEdit_Err_SameTrack" xml:space="preserve">
+    <value>Pick two different tracks.</value>
+  </data>
+  <data name="TrackEdit_Err_NoFrame" xml:space="preserve">
+    <value>No video frame is shown.</value>
+  </data>
+  <data name="TrackEdit_Shirt_Invalid" xml:space="preserve">
+    <value>Type a whole number from 0 to 999.</value>
+  </data>
+  <data name="TrackEdit_Shirt_TeamUnknown" xml:space="preserve">
+    <value>The team of this track is UNKNOWN, so a shirt number cannot be looked up. Set the team first.</value>
+  </data>
+  <data name="TrackEdit_Shirt_NotFound" xml:space="preserve">
+    <value>The team has no player with number {0}. No player was created; add the player in Match Setup.</value>
+  </data>
+  <data name="TrackEdit_Shirt_Ambiguous" xml:space="preserve">
+    <value>The team has more than one player with number {0}. Nothing was chosen.</value>
+  </data>
+  <data name="TrackEdit_Review_Empty" xml:space="preserve">
+    <value>Nothing needs review.</value>
+  </data>
+  <data name="TrackEdit_Review_Count" xml:space="preserve">
+    <value>{0} to check</value>
+  </data>
+  <data name="TrackEdit_Review_Flagged" xml:space="preserve">
+    <value>{0} is flagged for review (frames {1} to {2}).</value>
+  </data>
+  <data name="TrackEdit_Review_Proposal" xml:space="preserve">
+    <value>{0}, which a person edited, may be {1} of the newer run (overlap {2} frames, IoU {3}).</value>
+  </data>
+  <data name="TrackEdit_Review_ProposalDeleted" xml:space="preserve">
+    <value>{0}, which a person deleted, may be {1} of the newer run (overlap {2} frames, IoU {3}). Accepting deletes {1} too.</value>
+  </data>
+  <data name="TrackEdit_Review_Jump" xml:space="preserve">
+    <value>Go to frame</value>
+  </data>
+  <data name="TrackEdit_Review_Dismiss" xml:space="preserve">
+    <value>Mark as checked</value>
+  </data>
+  <data name="TrackEdit_Review_Accept" xml:space="preserve">
+    <value>Accept</value>
+  </data>
+  <data name="TrackEdit_Review_Reject" xml:space="preserve">
+    <value>Reject</value>
+  </data>
+  <data name="TrackEdit_Groups_NoRun" xml:space="preserve">
+    <value>This video has no CV run yet.</value>
+  </data>
+  <data name="TrackEdit_Groups_Missing" xml:space="preserve">
+    <value>This run was imported before colour groups were saved, so they are UNKNOWN. Run the CV again to get them.</value>
+  </data>
+  <data name="TrackEdit_Groups_NoMatch" xml:space="preserve">
+    <value>Set up the match (home and away teams) first.</value>
+  </data>
+  <data name="TrackEdit_Groups_A" xml:space="preserve">
+    <value>Group A: {0} tracks</value>
+  </data>
+  <data name="TrackEdit_Groups_B" xml:space="preserve">
+    <value>Group B: {0} tracks</value>
+  </data>
+  <data name="TrackEdit_Groups_Colour" xml:space="preserve">
+    <value>approximate shirt colour {0}</value>
+  </data>
+  <data name="TrackEdit_Groups_ColourUnknown" xml:space="preserve">
+    <value>shirt colour UNKNOWN</value>
+  </data>
+  <data name="TrackEdit_Groups_TeamA" xml:space="preserve">
+    <value>Group A is</value>
+  </data>
+  <data name="TrackEdit_Groups_TeamB" xml:space="preserve">
+    <value>Group B is</value>
+  </data>
+  <data name="TrackEdit_Groups_ChoiceNone" xml:space="preserve">
+    <value>Not set</value>
+  </data>
+  <data name="TrackEdit_Groups_Apply" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="TrackEdit_Groups_Swap" xml:space="preserve">
+    <value>Swap A and B</value>
+  </data>
+  <data name="TrackEdit_Groups_Same" xml:space="preserve">
+    <value>Group A and group B cannot be the same team.</value>
+  </data>
+  <data name="TrackEdit_Groups_NeedBoth" xml:space="preserve">
+    <value>Choose a team for both groups.</value>
+  </data>
+  <data name="TrackEdit_Groups_Hint" xml:space="preserve">
+    <value>Only tracks whose team came from the CV change. A team a person chose stays.</value>
+  </data>
+  <data name="TrackEdit_Swatch_A" xml:space="preserve">
+    <value>Colour of group A</value>
+  </data>
+  <data name="TrackEdit_Swatch_B" xml:space="preserve">
+    <value>Colour of group B</value>
   </data>
 </root>

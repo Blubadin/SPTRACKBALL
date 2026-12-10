@@ -1536,9 +1536,6 @@
   <data name="Review_St_VideoNotBound" xml:space="preserve">
     <value>วิดีโอที่เลือกไม่ได้ผูกอยู่กับโปรเจกต์ที่เปิด (ST-VIDEO-NOT-BOUND)</value>
   </data>
-  <data name="Review_Note_T18" xml:space="preserve">
-    <value>การแก้เลขแทร็ก/ทีมด้วยมือและเส้นบอลจะเพิ่มใน T18</value>
-  </data>
   <data name="Review_CloseConfirm_Title" xml:space="preserve">
     <value>กำลังรันการวิเคราะห์ CV</value>
   </data>
@@ -1841,5 +1838,300 @@
   </data>
   <data name="MiniMap_Status_Hidden" xml:space="preserve">
     <value>ปิดการแสดงแทร็กอยู่ (ติ๊กช่องเพื่อแสดงแทร็กและแผนที่)</value>
+  </data>
+  <!-- T18b: editing tracks (one block) -->
+  <data name="TrackEdit_Section_Selected" xml:space="preserve">
+    <value>แทร็กที่เลือก</value>
+  </data>
+  <data name="TrackEdit_Section_Edit" xml:space="preserve">
+    <value>แก้ไขแทร็ก</value>
+  </data>
+  <data name="TrackEdit_Section_Review" xml:space="preserve">
+    <value>รอตรวจสอบ</value>
+  </data>
+  <data name="TrackEdit_Section_Groups" xml:space="preserve">
+    <value>กลุ่มสีเสื้อจาก CV</value>
+  </data>
+  <data name="TrackEdit_None" xml:space="preserve">
+    <value>ยังไม่ได้เลือกแทร็ก คลิกกรอบบนวิดีโอหรือจุดบนแผนที่</value>
+  </data>
+  <data name="TrackEdit_Info_Id" xml:space="preserve">
+    <value>แทร็ก: {0}</value>
+  </data>
+  <data name="TrackEdit_Info_Span" xml:space="preserve">
+    <value>เฟรม: {0} ถึง {1} ({2} จุด)</value>
+  </data>
+  <data name="TrackEdit_Info_NoPoints" xml:space="preserve">
+    <value>เฟรม: ไม่มี (แทร็กไม่มีจุด)</value>
+  </data>
+  <data name="TrackEdit_Info_Role" xml:space="preserve">
+    <value>บทบาท: {0}</value>
+  </data>
+  <data name="TrackEdit_Info_Team" xml:space="preserve">
+    <value>ทีม: {0}</value>
+  </data>
+  <data name="TrackEdit_Info_Player" xml:space="preserve">
+    <value>ผู้เล่น: {0}</value>
+  </data>
+  <data name="TrackEdit_Info_Source" xml:space="preserve">
+    <value>ตัวตนกำหนดโดย: {0}</value>
+  </data>
+  <data name="TrackEdit_Info_Review" xml:space="preserve">
+    <value>รอตรวจสอบ: {0}</value>
+  </data>
+  <data name="TrackEdit_Yes" xml:space="preserve">
+    <value>ใช่</value>
+  </data>
+  <data name="TrackEdit_No" xml:space="preserve">
+    <value>ไม่ใช่</value>
+  </data>
+  <data name="TrackEdit_Unknown" xml:space="preserve">
+    <value>ไม่ทราบ (UNKNOWN)</value>
+  </data>
+  <data name="TrackEdit_DeletedMark" xml:space="preserve">
+    <value>(ลบแล้ว)</value>
+  </data>
+  <data name="TrackEdit_Role_Player" xml:space="preserve">
+    <value>ผู้เล่น</value>
+  </data>
+  <data name="TrackEdit_Role_Goalkeeper" xml:space="preserve">
+    <value>ผู้รักษาประตู</value>
+  </data>
+  <data name="TrackEdit_Role_Referee" xml:space="preserve">
+    <value>ผู้ตัดสิน</value>
+  </data>
+  <data name="TrackEdit_Role_Other" xml:space="preserve">
+    <value>อื่น ๆ</value>
+  </data>
+  <data name="TrackEdit_Role_UnknownChoice" xml:space="preserve">
+    <value>ยังไม่กำหนดบทบาท</value>
+  </data>
+  <data name="TrackEdit_Source_Human" xml:space="preserve">
+    <value>คน</value>
+  </data>
+  <data name="TrackEdit_Source_Cv" xml:space="preserve">
+    <value>ระบบ CV</value>
+  </data>
+  <data name="TrackEdit_Source_Interpolated" xml:space="preserve">
+    <value>การประมาณค่า</value>
+  </data>
+  <data name="TrackEdit_Source_Inferred" xml:space="preserve">
+    <value>การอนุมาน</value>
+  </data>
+  <data name="TrackEdit_Source_Imported" xml:space="preserve">
+    <value>การนำเข้า</value>
+  </data>
+  <data name="TrackEdit_Team_Home" xml:space="preserve">
+    <value>เจ้าบ้าน: {0}</value>
+  </data>
+  <data name="TrackEdit_Team_Away" xml:space="preserve">
+    <value>ทีมเยือน: {0}</value>
+  </data>
+  <data name="TrackEdit_Team_UnknownChoice" xml:space="preserve">
+    <value>ยังไม่กำหนดทีม</value>
+  </data>
+  <data name="TrackEdit_Label_Role" xml:space="preserve">
+    <value>บทบาท</value>
+  </data>
+  <data name="TrackEdit_Label_Team" xml:space="preserve">
+    <value>ทีม</value>
+  </data>
+  <data name="TrackEdit_Label_Shirt" xml:space="preserve">
+    <value>เบอร์เสื้อ</value>
+  </data>
+  <data name="TrackEdit_ApplyShirt" xml:space="preserve">
+    <value>ค้นหาผู้เล่น</value>
+  </data>
+  <data name="TrackEdit_Merge" xml:space="preserve">
+    <value>รวมสองแทร็ก</value>
+  </data>
+  <data name="TrackEdit_Split" xml:space="preserve">
+    <value>แยกแทร็กที่เฟรมนี้</value>
+  </data>
+  <data name="TrackEdit_Delete" xml:space="preserve">
+    <value>ลบแทร็ก</value>
+  </data>
+  <data name="TrackEdit_Undo" xml:space="preserve">
+    <value>เลิกทำ</value>
+  </data>
+  <data name="TrackEdit_Redo" xml:space="preserve">
+    <value>ทำซ้ำ</value>
+  </data>
+  <data name="TrackEdit_PickSecond" xml:space="preserve">
+    <value>ใช้แทร็กที่เลือกเป็นแทร็กที่สอง</value>
+  </data>
+  <data name="TrackEdit_ClearSecond" xml:space="preserve">
+    <value>ล้างแทร็กที่สอง</value>
+  </data>
+  <data name="TrackEdit_Second_None" xml:space="preserve">
+    <value>แทร็กที่สอง (ที่จะรวมด้วย): ยังไม่เลือก กด Ctrl+คลิกที่กรอบหรือจุด หรือกดปุ่ม</value>
+  </data>
+  <data name="TrackEdit_Second_Set" xml:space="preserve">
+    <value>แทร็กที่สอง (ที่จะรวมด้วย): {0}</value>
+  </data>
+  <data name="TrackEdit_KeysHint" xml:space="preserve">
+    <value>Ctrl+Z เลิกทำและ Ctrl+Y ทำซ้ำการแก้แทร็ก (การแท็กมีเลิกทำของตัวเอง) ทุกการแก้จะปักหมุดแทร็กที่เกี่ยวข้อง การรัน CV ใหม่จึงไม่ทับ</value>
+  </data>
+  <data name="TrackEdit_Done_Merge" xml:space="preserve">
+    <value>รวมแล้ว: ย้าย {0} จุดไปยังแทร็ก {1}</value>
+  </data>
+  <data name="TrackEdit_Done_Split" xml:space="preserve">
+    <value>แยกแล้ว: ย้าย {0} จุดไปยังแทร็กใหม่ {1}</value>
+  </data>
+  <data name="TrackEdit_Done_Delete" xml:space="preserve">
+    <value>ลบแทร็ก {0} แล้ว (เลิกทำเพื่อนำกลับมา)</value>
+  </data>
+  <data name="TrackEdit_Done_Identity" xml:space="preserve">
+    <value>อัปเดตแทร็ก {0} แล้ว</value>
+  </data>
+  <data name="TrackEdit_Done_Player" xml:space="preserve">
+    <value>ตั้งผู้เล่น {0} ให้แทร็ก {1} แล้ว</value>
+  </data>
+  <data name="TrackEdit_Done_Undo" xml:space="preserve">
+    <value>เลิกทำแล้ว</value>
+  </data>
+  <data name="TrackEdit_Done_Redo" xml:space="preserve">
+    <value>ทำซ้ำแล้ว</value>
+  </data>
+  <data name="TrackEdit_Done_Dismiss" xml:space="preserve">
+    <value>ล้างสถานะรอตรวจสอบแล้ว</value>
+  </data>
+  <data name="TrackEdit_Done_Accept" xml:space="preserve">
+    <value>ยอมรับข้อเสนอแล้ว: ย้ายตัวตนไปยังแทร็กใหม่</value>
+  </data>
+  <data name="TrackEdit_Done_Reject" xml:space="preserve">
+    <value>ปฏิเสธข้อเสนอแล้ว</value>
+  </data>
+  <data name="TrackEdit_Done_Mapping" xml:space="preserve">
+    <value>บันทึกกลุ่มสีแล้ว: {0} แทร็กเปลี่ยนทีม</value>
+  </data>
+  <data name="TrackEdit_Err_Overlap" xml:space="preserve">
+    <value>สองแทร็กนี้มีจุดในเฟรมเดียวกัน จึงรวมกันไม่ได้ {0}</value>
+  </data>
+  <data name="TrackEdit_Err_Conflict" xml:space="preserve">
+    <value>มีคนตั้งบทบาท ทีม หรือผู้เล่นของสองแทร็กไม่ตรงกัน ทำให้ตรงกันก่อน</value>
+  </data>
+  <data name="TrackEdit_Err_Deleted" xml:space="preserve">
+    <value>แทร็กนั้นถูกลบแล้ว</value>
+  </data>
+  <data name="TrackEdit_Err_SplitRange" xml:space="preserve">
+    <value>การแยกต้องมีจุดทั้งก่อนเฟรมนี้และตั้งแต่เฟรมนี้ ขยับวิดีโอไปยังเฟรมที่อยู่ในแทร็ก</value>
+  </data>
+  <data name="TrackEdit_Err_Video" xml:space="preserve">
+    <value>สองแทร็กอยู่คนละวิดีโอ</value>
+  </data>
+  <data name="TrackEdit_Err_NotFound" xml:space="preserve">
+    <value>ไม่พบแทร็กนั้นแล้ว</value>
+  </data>
+  <data name="TrackEdit_Err_Proposal" xml:space="preserve">
+    <value>ข้อเสนอนี้ตัดสินไปแล้ว</value>
+  </data>
+  <data name="TrackEdit_Err_UndoConflict" xml:space="preserve">
+    <value>เลิกทำหรือทำซ้ำไม่ได้: แทร็กถูกเปลี่ยนหลังการแก้ครั้งนั้น ไม่มีอะไรเปลี่ยนแปลง</value>
+  </data>
+  <data name="TrackEdit_Err_Nothing" xml:space="preserve">
+    <value>ไม่มีอะไรให้เลิกทำหรือทำซ้ำ</value>
+  </data>
+  <data name="TrackEdit_Err_Invalid" xml:space="preserve">
+    <value>ระบบปฏิเสธการแก้ไข: {0}</value>
+  </data>
+  <data name="TrackEdit_Err_Generic" xml:space="preserve">
+    <value>แก้ไขไม่สำเร็จและไม่มีอะไรเปลี่ยนแปลง: {0}</value>
+  </data>
+  <data name="TrackEdit_Err_SameTrack" xml:space="preserve">
+    <value>เลือกแทร็กที่ไม่ใช่อันเดียวกันสองอัน</value>
+  </data>
+  <data name="TrackEdit_Err_NoFrame" xml:space="preserve">
+    <value>ยังไม่มีเฟรมวิดีโอที่แสดงอยู่</value>
+  </data>
+  <data name="TrackEdit_Shirt_Invalid" xml:space="preserve">
+    <value>พิมพ์จำนวนเต็ม 0 ถึง 999</value>
+  </data>
+  <data name="TrackEdit_Shirt_TeamUnknown" xml:space="preserve">
+    <value>ทีมของแทร็กนี้ยังไม่ทราบ (UNKNOWN) จึงค้นหาเบอร์เสื้อไม่ได้ ตั้งทีมก่อน</value>
+  </data>
+  <data name="TrackEdit_Shirt_NotFound" xml:space="preserve">
+    <value>ทีมนี้ไม่มีผู้เล่นเบอร์ {0} ระบบไม่ได้สร้างผู้เล่นให้ เพิ่มผู้เล่นในหน้าตั้งค่าแมตช์</value>
+  </data>
+  <data name="TrackEdit_Shirt_Ambiguous" xml:space="preserve">
+    <value>ทีมนี้มีผู้เล่นเบอร์ {0} มากกว่าหนึ่งคน ระบบไม่ได้เลือกให้</value>
+  </data>
+  <data name="TrackEdit_Review_Empty" xml:space="preserve">
+    <value>ไม่มีรายการรอตรวจสอบ</value>
+  </data>
+  <data name="TrackEdit_Review_Count" xml:space="preserve">
+    <value>รอตรวจ {0} รายการ</value>
+  </data>
+  <data name="TrackEdit_Review_Flagged" xml:space="preserve">
+    <value>{0} ถูกทำเครื่องหมายให้ตรวจ (เฟรม {1} ถึง {2})</value>
+  </data>
+  <data name="TrackEdit_Review_Proposal" xml:space="preserve">
+    <value>{0} ที่คนแก้ไว้ อาจเป็น {1} ในการรันใหม่ (ซ้อนกัน {2} เฟรม IoU {3})</value>
+  </data>
+  <data name="TrackEdit_Review_ProposalDeleted" xml:space="preserve">
+    <value>{0} ที่คนลบไว้ อาจเป็น {1} ในการรันใหม่ (ซ้อนกัน {2} เฟรม IoU {3}) ถ้ายอมรับ {1} จะถูกลบด้วย</value>
+  </data>
+  <data name="TrackEdit_Review_Jump" xml:space="preserve">
+    <value>ไปที่เฟรม</value>
+  </data>
+  <data name="TrackEdit_Review_Dismiss" xml:space="preserve">
+    <value>ตรวจแล้ว</value>
+  </data>
+  <data name="TrackEdit_Review_Accept" xml:space="preserve">
+    <value>ยอมรับ</value>
+  </data>
+  <data name="TrackEdit_Review_Reject" xml:space="preserve">
+    <value>ปฏิเสธ</value>
+  </data>
+  <data name="TrackEdit_Groups_NoRun" xml:space="preserve">
+    <value>วิดีโอนี้ยังไม่มีผลรัน CV</value>
+  </data>
+  <data name="TrackEdit_Groups_Missing" xml:space="preserve">
+    <value>การรันนี้นำเข้าก่อนที่ระบบจะเก็บกลุ่มสี จึงยังไม่ทราบ (UNKNOWN) รัน CV ใหม่เพื่อให้ได้กลุ่มสี</value>
+  </data>
+  <data name="TrackEdit_Groups_NoMatch" xml:space="preserve">
+    <value>ตั้งค่าแมตช์ (ทีมเจ้าบ้านและทีมเยือน) ก่อน</value>
+  </data>
+  <data name="TrackEdit_Groups_A" xml:space="preserve">
+    <value>กลุ่ม A: {0} แทร็ก</value>
+  </data>
+  <data name="TrackEdit_Groups_B" xml:space="preserve">
+    <value>กลุ่ม B: {0} แทร็ก</value>
+  </data>
+  <data name="TrackEdit_Groups_Colour" xml:space="preserve">
+    <value>สีเสื้อโดยประมาณ {0}</value>
+  </data>
+  <data name="TrackEdit_Groups_ColourUnknown" xml:space="preserve">
+    <value>ไม่ทราบสีเสื้อ (UNKNOWN)</value>
+  </data>
+  <data name="TrackEdit_Groups_TeamA" xml:space="preserve">
+    <value>กลุ่ม A คือ</value>
+  </data>
+  <data name="TrackEdit_Groups_TeamB" xml:space="preserve">
+    <value>กลุ่ม B คือ</value>
+  </data>
+  <data name="TrackEdit_Groups_ChoiceNone" xml:space="preserve">
+    <value>ยังไม่ตั้ง</value>
+  </data>
+  <data name="TrackEdit_Groups_Apply" xml:space="preserve">
+    <value>บันทึก</value>
+  </data>
+  <data name="TrackEdit_Groups_Swap" xml:space="preserve">
+    <value>สลับ A กับ B</value>
+  </data>
+  <data name="TrackEdit_Groups_Same" xml:space="preserve">
+    <value>กลุ่ม A และกลุ่ม B เป็นทีมเดียวกันไม่ได้</value>
+  </data>
+  <data name="TrackEdit_Groups_NeedBoth" xml:space="preserve">
+    <value>เลือกทีมให้ครบทั้งสองกลุ่ม</value>
+  </data>
+  <data name="TrackEdit_Groups_Hint" xml:space="preserve">
+    <value>เฉพาะแทร็กที่ทีมมาจาก CV เท่านั้นที่เปลี่ยน ทีมที่คนเลือกไว้จะไม่เปลี่ยน</value>
+  </data>
+  <data name="TrackEdit_Swatch_A" xml:space="preserve">
+    <value>สีของกลุ่ม A</value>
+  </data>
+  <data name="TrackEdit_Swatch_B" xml:space="preserve">
+    <value>สีของกลุ่ม B</value>
   </data>
 </root>

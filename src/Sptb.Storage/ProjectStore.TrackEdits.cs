@@ -313,6 +313,15 @@ public sealed partial class ProjectStore
                 "select k.id as id, min(p.frame) as lo, max(p.frame) as hi, count(*) as n from tracks k join track_points p on p.track_id = k.id where k.video_id = $p0 group by k.id", videoId.Hex)
             .ToDictionary(r => r.Guid("id"), r => new TrackSpanInfo(r.Long("lo"), r.Long("hi"), r.Long("n"))));
 
+    /// <summary>First frame, last frame and number of points of one track (a cheap primary-key range read, unlike <see cref="ListTrackSpans"/> which reads a whole video); null when the track has no points or does not exist.</summary>
+    /// <param name="trackId">The track.</param>
+    /// <returns>The span, or null.</returns>
+    public TrackSpanInfo? GetTrackSpan(Guid trackId) => _db.Read((c, t) =>
+    {
+        var row = Sql.Query(c, t, "select min(frame) as lo, max(frame) as hi, count(*) as n from track_points where track_id = $p0", Sql.Id(trackId)).Single();
+        return row["lo"] is null ? null : new TrackSpanInfo(row.Long("lo"), row.Long("hi"), row.Long("n"));
+    });
+
     /// <summary>Open identity proposals of a video, including those whose pinned track a person deleted (a deleted track that a newer run found again is a question for a person, never an automatic return).</summary>
     /// <param name="videoId">The video.</param>
     /// <returns>The proposals.</returns>

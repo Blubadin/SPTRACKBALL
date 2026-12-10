@@ -87,7 +87,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (!stopCv && !stopExport && !shell.HasPendingTagWork && !shell.HasPendingCalibrateWork && !shell.HasPendingProjectionWork)
+        if (!stopCv && !stopExport && !shell.HasPendingTagWork && !shell.HasPendingCalibrateWork && !shell.HasPendingProjectionWork && !shell.HasPendingTrackEditWork)
         {
             return;
         }
@@ -144,6 +144,7 @@ public partial class MainWindow : Window
             saveFailure = await shell.PrepareTagForShutdownAsync().ConfigureAwait(true);
             await shell.PrepareCalibrateForShutdownAsync().ConfigureAwait(true);
             await shell.PrepareProjectionForShutdownAsync().ConfigureAwait(true);
+            await shell.PrepareTrackEditForShutdownAsync().ConfigureAwait(true);
         }
         finally
         {

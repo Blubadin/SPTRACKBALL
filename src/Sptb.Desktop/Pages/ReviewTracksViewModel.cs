@@ -132,6 +132,7 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
     private string? _lastLogPath;
     private string? _matchTeamSummary;
     private int _currentOverlayCount;
+    private FrameOverlay? _currentOverlay; // the boxes and dots on screen: a click on the video picks the track whose box holds it (T18b)
     private long _overlayRequestSerial;
     private bool _isLoadingOverlays;
     private bool _overlayReadFailed;
@@ -178,6 +179,14 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
         }
 
         _video.PropertyChanged += OnVideoPropertyChanged;
+
+        Edit = new TrackEditViewModel(
+            MiniMap,
+            () => _project?.Store,
+            () => _video.Info is { } info && VideoId.TryParse(info.VideoId, out var id) ? id : null,
+            () => _video.PresentedFrame,
+            AfterTrackEditAsync,
+            frame => _video.GoToFrameAsync(frame));
 
         SyncBoundVideos();
         _ = RefreshMatchContextSummaryAsync();
@@ -331,6 +340,7 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
                     _overlayReadFailed = false;
                     _video.ClearTrackOverlays();
                     MiniMap.ShowHidden();
+                    _currentOverlay = null;
                     _currentOverlayCount = 0;
                     OnPropertyChanged(nameof(OverlayStatusText));
                 }
@@ -478,9 +488,6 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
     /// <summary>Gets the actual device reported by <c>started</c> (diagnostics).</summary>
     public string? LastActiveDevice => _lastActiveDevice;
 
-    /// <summary>Gets the T18 note text.</summary>
-    public string NoteT18Text => Text[Strings.ReviewNoteT18];
-
     /// <summary>Gets the Run CV command.</summary>
     public AsyncRelayCommand RunCommand { get; }
 
@@ -495,6 +502,33 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
 
     /// <summary>Gets the Open log file command.</summary>
     public RelayCommand OpenLogCommand { get; }
+
+    /// <summary>Gets the track editor of the page (T18b): selected track, merge / split / delete, identity, undo and redo, the review list and the CV colour groups.</summary>
+    public TrackEditViewModel Edit { get; }
+
+    /// <summary>Gets whether a track edit is running (closing the program waits for it).</summary>
+    public bool HasPendingTrackEditWork => Edit.HasPendingWork;
+
+    /// <summary>Waits for the track edit that is running and refuses new ones (the program is closing).</summary>
+    /// <returns>A task that ends when no track edit is running (or after 10 s).</returns>
+    public Task PrepareTrackEditForShutdownAsync() => Edit.PrepareForShutdownAsync();
+
+    /// <summary>A click on the video (T18b): selects the track whose box holds the point, or with <paramref name="second"/> marks it as the second track of a merge.</summary>
+    /// <param name="x">Horizontal place in source pixels.</param>
+    /// <param name="y">Vertical place in source pixels.</param>
+    /// <param name="second">True for a Ctrl+click.</param>
+    public void SelectTrackAtSource(double x, double y, bool second) => Edit.SelectAtSource(_currentOverlay, x, y, second);
+
+    /// <summary>After a track edit: the frames the page holds are forgotten, the pitch positions are worked out again and the frame on screen is read again.</summary>
+    private async Task AfterTrackEditAsync()
+    {
+        _overlayCache.Invalidate();
+        _projection.RequestRecompute();
+        if (_isActive && _isOverlayVisible && !_disposed && !_shuttingDown)
+        {
+            await RefreshOverlaysForPresentedFrameAsync(quiet: true).ConfigureAwait(true);
+        }
+    }
 
     /// <summary>Exposes the track overlay cache for tests.</summary>
     internal TrackOverlayCache OverlayCache => _overlayCache;
@@ -516,6 +550,7 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
             // The pitch size, the active match and the teams may have changed on another page while this one was away (Calibrate, Match Setup): what the cache holds of them is not trusted any more.
             _overlayCache.Invalidate();
             _ = RefreshMatchContextSummaryAsync();
+            _ = Edit.RefreshAsync();
             if (_isOverlayVisible)
             {
                 _ = RefreshOverlaysForPresentedFrameAsync();
@@ -535,6 +570,7 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
     public async Task StopForShutdownAsync()
     {
         _shuttingDown = true;
+        await Edit.PrepareForShutdownAsync().ConfigureAwait(true);
         CancelOverlayReads();
         await WaitForPrefetchAsync().ConfigureAwait(true);
         _verifyCts?.Cancel();
@@ -568,6 +604,7 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
         }
 
         _video.PropertyChanged -= OnVideoPropertyChanged;
+        Edit.Dispose();
         _projection.FramesWritten -= OnPitchFramesWritten;
         _projection.PropertyChanged -= OnProjectionPropertyChanged;
         if (_ownsProjection)
@@ -893,6 +930,7 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
             {
                 _overlayCache.Invalidate();
                 _projection.RequestRecompute(); // the new points have no pitch position yet
+                _ = Edit.RefreshAsync(); // a CV import ends the undo history of track edits and brings new proposals and colour groups
                 if (_isActive && _isOverlayVisible)
                 {
                     await RefreshOverlaysForPresentedFrameAsync().ConfigureAwait(true);
@@ -1216,6 +1254,7 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
         _isLoadingOverlays = false;
         _video.SetTrackOverlays(frame.Boxes);
         MiniMap.ShowFrame(frame);
+        _currentOverlay = frame;
         _currentOverlayCount = frame.Boxes.Count;
         OnPropertyChanged(nameof(OverlayStatusText));
     }
@@ -1233,6 +1272,7 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
             MiniMap.ShowHidden();
         }
 
+        _currentOverlay = null;
         _currentOverlayCount = 0;
         OnPropertyChanged(nameof(OverlayStatusText));
     }
@@ -1366,12 +1406,17 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
                 _overlayCache.Invalidate();
                 _video.ClearTrackOverlays();
                 MiniMap.ShowNoVideo();
+                _currentOverlay = null;
                 _currentOverlayCount = 0;
+                MiniMap.SelectTrack(null);
+                MiniMap.SelectSecond(null);
             }
             else
             {
                 _ = RefreshMatchContextSummaryAsync();
             }
+
+            _ = Edit.RefreshAsync();
 
             SyncBoundVideos();
             RaiseAllState();
@@ -1391,9 +1436,12 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
             OnPropertyChanged(nameof(IsSelectedVideoOpenInPlayer));
             OnPropertyChanged(nameof(CanOpenSelectedVideo));
             OpenSelectedVideoCommand.RaiseCanExecuteChanged();
+            Edit.NotifyFrameChanged();
             if (e.PropertyName is nameof(VideoViewModel.Info) or "" or null)
             {
                 AutoSelectOpenVideo();
+                MiniMap.SelectSecond(null);
+                _ = Edit.RefreshAsync();
             }
 
             if (_isActive && _isOverlayVisible)

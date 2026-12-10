@@ -146,6 +146,12 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
     /// <summary>Stops the pitch position calculation and waits (at most 10 s) until it has ended. Never throws.</summary>
     public Task PrepareProjectionForShutdownAsync() => _projection.PrepareForShutdownAsync();
 
+    /// <summary>Gets whether a track edit (T18b) is running; it is one transaction, so closing waits for it instead of cutting it off.</summary>
+    public bool HasPendingTrackEditWork => _reviewPage.HasPendingTrackEditWork;
+
+    /// <summary>Waits (at most 10 s) for the track edit that is running and refuses new ones. Never throws.</summary>
+    public Task PrepareTrackEditForShutdownAsync() => _reviewPage.PrepareTrackEditForShutdownAsync();
+
     private void OnProjectOpenChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(ProjectViewModel.IsOpen) or "" or null)

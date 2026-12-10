@@ -23,12 +23,12 @@ public sealed class TagStatsSyntheticMatchTests
     [Fact]
     public void Totals_and_diagnostics()
     {
-        Assert.Equal(56, S().EventCount);
-        Assert.Equal(58, Result.Diagnostics.EventsGiven);
+        Assert.Equal(57, S().EventCount);
+        Assert.Equal(59, Result.Diagnostics.EventsGiven);
         Assert.Equal(1, Result.Diagnostics.ExcludedDeleted);
         Assert.Equal(1, Result.Diagnostics.ExcludedOtherMatch);
-        Assert.Equal(56, Result.Diagnostics.EventsCounted);
-        Assert.Equal(56, Result.Rows.Count);
+        Assert.Equal(57, Result.Diagnostics.EventsCounted);
+        Assert.Equal(57, Result.Rows.Count);
         Assert.Equal(0, Result.Diagnostics.PlayerNotInRoster);
         Assert.Equal(0, Result.Diagnostics.PlayerTeamMismatch);
     }
@@ -52,22 +52,22 @@ public sealed class TagStatsSyntheticMatchTests
     }
 
     [Fact]
-    public void Halves_split_40_13_and_3_unknown()
+    public void Halves_split_41_13_and_3_unknown()
     {
-        Assert.Equal(40, S(Half(1)).EventCount);
+        Assert.Equal(41, S(Half(1)).EventCount);
         Assert.Equal(13, S(Half(2)).EventCount);
         Assert.Equal(3, S(Selector.UnknownOnly<int>()).EventCount);
         var groups = Result.ByPeriod();
         Assert.Equal([1, 2], groups.Take(2).Select(g => g.PeriodIndex.Value));
         Assert.False(groups[2].PeriodIndex.IsKnown);
-        Assert.Equal([40, 13, 3], groups.Select(g => g.Stats.EventCount));
+        Assert.Equal([41, 13, 3], groups.Select(g => g.Stats.EventCount));
     }
 
     [Fact]
-    public void Teams_split_35_18_and_3_unknown_team()
+    public void Teams_split_35_19_and_3_unknown_team()
     {
         Assert.Equal(35, S(team: Is(Home)).EventCount);
-        Assert.Equal(18, S(team: Is(Away)).EventCount);
+        Assert.Equal(19, S(team: Is(Away)).EventCount);
         Assert.Equal(3, S(team: Selector.UnknownOnly<Guid>()).EventCount);
         var groups = Result.ByTeam(default);
         Assert.Equal(3, groups.Count);
@@ -75,7 +75,7 @@ public sealed class TagStatsSyntheticMatchTests
         Assert.Equal("Home", groups[0].Name.Value);
         Assert.Equal(Away, groups[1].TeamId.Value);
         Assert.False(groups[2].TeamId.IsKnown);
-        Assert.Equal(56, groups.Sum(g => g.Stats.EventCount));
+        Assert.Equal(57, groups.Sum(g => g.Stats.EventCount));
     }
 
     [Fact]
@@ -106,10 +106,12 @@ public sealed class TagStatsSyntheticMatchTests
         Assert.Equal(1, b.SetPieces["corner_crossed"]);
         Assert.Equal(1, b.SetPieces["shot_penalty"]);
         Assert.Equal(0, b.SetPieces["freekick_short"]);
-        Assert.Equal(8, b.SetPieces.Count);
+        Assert.Equal(1, b.SetPieces["corner_unspecified"]);
+        Assert.Equal(0, b.SetPieces["freekick_unspecified"]);
+        Assert.Equal(10, b.SetPieces.Count);
         Assert.Equal(7, Cat(b, ActionCategory.Shot));
         Assert.Equal(5, Cat(b, ActionCategory.Pass));
-        Assert.Equal(3, Cat(b, ActionCategory.SetPiece));
+        Assert.Equal(4, Cat(b, ActionCategory.SetPiece));
         Assert.Equal(2, Cat(b, ActionCategory.Foul));
         Assert.Equal(1, Cat(b, ActionCategory.Tackle));
         Assert.Equal(1, Cat(b, ActionCategory.Interception));
@@ -121,10 +123,11 @@ public sealed class TagStatsSyntheticMatchTests
         Assert.Equal(1, b.ByType["cross"]);
         Assert.Equal(6, b.ByType["shot"]);
         Assert.Equal(1, b.ByType["shot_penalty"]);
-        Assert.Equal(22, b.ByType.Count);
-        Assert.Equal(1, b.GeneralByCode["CORNER"]);
+        Assert.Equal(1, b.ByType["corner_unspecified"]);
+        Assert.Equal(24, b.ByType.Count);
+        Assert.False(b.GeneralByCode.ContainsKey("CORNER"));
         Assert.Equal(1, b.GeneralByCode["ATTACK"]);
-        Assert.Equal(2, b.GeneralByCode.Count);
+        Assert.Single(b.GeneralByCode);
         Assert.Equal(1, b.UnmappedByType["weird_type"]);
         Assert.Equal(1, b.ButtonMissingByCode["GHOST"]);
     }
@@ -162,7 +165,8 @@ public sealed class TagStatsSyntheticMatchTests
         Assert.Equal(0, h2.Passes.Successful);
         Assert.Equal(1, h2.Passes.NotSuccessful);
         Assert.Equal(0.0, h2.Passes.SuccessRate.Value, 12);
-        Assert.Equal(1, h2.GeneralByCode["CORNER"]);
+        Assert.Equal(1, h2.SetPieces["corner_unspecified"]);
+        Assert.Empty(h2.GeneralByCode);
 
         Assert.Equal(1, none.Stats.Shots.Blocked);
         Assert.Equal(1, none.Stats.SetPieces["goalkick"]);
@@ -173,7 +177,7 @@ public sealed class TagStatsSyntheticMatchTests
     public void Away_first_half_counts()
     {
         var b = S(Half(1), Is(Away));
-        Assert.Equal(13, b.EventCount);
+        Assert.Equal(14, b.EventCount);
         Assert.Equal(3, b.Shots.Total);
         Assert.Equal(1, b.Shots.Goals);
         Assert.Equal(1, b.Shots.Saved);
@@ -185,9 +189,10 @@ public sealed class TagStatsSyntheticMatchTests
         Assert.Equal(1, b.Fouls.Red);
         Assert.Equal(1, b.SetPieces["freekick_short"]);
         Assert.Equal(1, b.SetPieces["shot_freekick"]);
+        Assert.Equal(1, b.SetPieces["freekick_unspecified"]);
         Assert.Equal(3, Cat(b, ActionCategory.Shot));
         Assert.Equal(3, Cat(b, ActionCategory.Pass));
-        Assert.Equal(1, Cat(b, ActionCategory.SetPiece));
+        Assert.Equal(2, Cat(b, ActionCategory.SetPiece));
         Assert.Equal(1, Cat(b, ActionCategory.Clearance));
         Assert.Equal(1, Cat(b, ActionCategory.BadTouch));
         Assert.Equal(1, Cat(b, ActionCategory.Keeper));
@@ -195,7 +200,7 @@ public sealed class TagStatsSyntheticMatchTests
 
         var away = Result.ByTeam(Half(1))[1];
         Assert.Equal(["Anna", "Axel"], away.Players.Take(2).Select(p => p.DisplayName.Value));
-        Assert.Equal([6, 6, 1], away.Players.Select(p => p.Stats.EventCount));
+        Assert.Equal([7, 6, 1], away.Players.Select(p => p.Stats.EventCount));
     }
 
     [Fact]
@@ -251,8 +256,8 @@ public sealed class TagStatsSyntheticMatchTests
     [Fact]
     public void Every_regrouping_adds_up_to_the_total()
     {
-        Assert.Equal(56, Result.ByPeriod().Sum(g => g.Stats.EventCount));
-        Assert.Equal(56, Result.ByTeam(default).Sum(g => g.Stats.EventCount));
+        Assert.Equal(57, Result.ByPeriod().Sum(g => g.Stats.EventCount));
+        Assert.Equal(57, Result.ByTeam(default).Sum(g => g.Stats.EventCount));
         foreach (var half in new[] { Half(1), Half(2), Selector.UnknownOnly<int>() })
         {
             var teams = Result.ByTeam(half);
@@ -299,8 +304,15 @@ public sealed class TagStatsSyntheticMatchTests
         Assert.Equal(SyntheticMatch.F1(30), attack.EndFrame);
 
         var corner = rows.Single(r => r.EventId == G(1022));
-        Assert.Equal(UnknownReason.NotApplicable, corner.SpadlType.Reason);
-        Assert.Equal(EventClassification.General, corner.Classification);
+        Assert.Equal(UnknownReason.Ambiguous, corner.SpadlType.Reason);
+        Assert.Equal(EventClassification.Mapped, corner.Classification);
+        Assert.Equal(ActionCategory.SetPiece, corner.Category);
+        Assert.Equal("corner_unspecified", corner.ActionKind.Value);
+        var freeKick = rows.Single(r => r.EventId == G(1059));
+        Assert.Equal(EventClassification.Mapped, freeKick.Classification);
+        Assert.Equal("freekick_unspecified", freeKick.ActionKind.Value);
+        Assert.Equal("pass", pass.ActionKind.Value);
+        Assert.False(attack.ActionKind.IsKnown);
 
         var weird = rows.Single(r => r.EventId == G(1055));
         Assert.Equal(EventClassification.UnmappedSpadl, weird.Classification);
@@ -412,6 +424,9 @@ public sealed class TagStatsSyntheticMatchTests
         Assert.Equal("freekick_short", Result.Passes.Single(x => x.EventId == G(1030)).SpadlType);
         Assert.Equal("cross", Result.Passes.Single(x => x.EventId == G(1012)).SpadlType);
         Assert.DoesNotContain(Result.Passes, x => x.EventId == G(1014));
+        Assert.DoesNotContain(Result.Passes, x => x.EventId == G(1022));
+        Assert.DoesNotContain(Result.Passes, x => x.EventId == G(1059));
+        Assert.DoesNotContain(Result.Shots, x => x.EventId == G(1022) || x.EventId == G(1059));
     }
 
     private sealed class RecordingModel(List<XgFeatures> seen) : IXgModel

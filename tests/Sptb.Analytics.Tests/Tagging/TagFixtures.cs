@@ -60,11 +60,12 @@ internal static class TagFixtures
         PadBinding = null,
     };
 
-    /// <summary>One button per mapped SPADL type (Code = type), plus CORNER (ambiguous SPADL), ATTACK (none) and WEIRD (a type that is not in the map).</summary>
+    /// <summary>One button per mapped SPADL type (Code = type), plus CORNER and FREE_KICK (ambiguous SPADL), ATTACK (none) and WEIRD (a type that is not in the map).</summary>
     public static List<CodeButton> Buttons()
     {
         var list = SpadlTypeMap.All.Select(i => Button(i.Type, K(i.Type))).ToList();
         list.Add(Button("CORNER", U<string>(UnknownReason.Ambiguous)));
+        list.Add(Button("FREE_KICK", U<string>(UnknownReason.Ambiguous)));
         list.Add(Button("ATTACK", U<string>(UnknownReason.NotApplicable)));
         list.Add(Button("WEIRD", K("weird_type")));
         return list;

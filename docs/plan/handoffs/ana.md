@@ -1,5 +1,47 @@
 # Handoffs — lane ana (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-10 — T20a รอบแก้ตามคำตัดสินของ Claude (4 ข้อ) — Claude Sonnet 5.5 (subagent)
+
+## ทำแล้ว
+1. `success` ของการยิง = ประตู: คงเดิม เพิ่มคอมเมนต์อ้างอิงธรรมเนียม SPADL ใน `OutcomeText.ClassifyShot`
+2. body part: ตรวจแล้ว **ไม่มีโค้ดส่วนไหนเขียน body part ลง `Event.Descriptors`** (หน้าแท็กเขียน dictionary ว่าง; Storage แค่เก็บ/อ่าน JSON; `CodeButton.Descriptors` ของ Research เป็นแค่รายชื่อ foot/head/other) จึงคงตัวอ่านเดิม: อ่านจากชื่อคีย์ `foot`/`head`/`other` ไม่มี = `Unknown(NotTagged)` สองตัวพร้อมกัน = `Unknown(Ambiguous)` · **สัญญาที่ต้องเพิ่มใน domain-v1 (เปิดอยู่):** รูปแบบคีย์/ค่าของ descriptor ใน `Event.Descriptors` (ตอนนี้สมมติว่า "ชื่อ descriptor เป็นคีย์ ค่าอะไรก็ได้")
+3. ปุ่ม CORNER / FREE_KICK ที่ SpadlType = `Unknown(Ambiguous)`: นับเป็นลูกตั้งเตะชนิด `corner_unspecified` / `freekick_unspecified` (เลือกจาก Code เฉพาะเมื่อเหตุผลคือ Ambiguous เท่านั้น; `NotApplicable` หรือปุ่มที่มี SPADL จริงไม่เข้ากฎนี้) ไม่นับเป็นการส่ง/การยิง · อยู่ใน `ByCategory[SetPiece]`, `ByType` (24 ชนิด), `SetPieces` (10 ชนิด) · `EventRow.SpadlType` ยังแสดงค่าที่เก็บจริง (`Unknown(Ambiguous)`) และเพิ่ม `EventRow.ActionKind` บอกชนิดที่นับ · `SpadlTypeMap.All` ยังเป็น 22 ชนิด SPADL (เพิ่ม `UnspecifiedSetPieces`, `TryGetUnspecifiedSetPiece`) · หมายเหตุ: Analytics ไม่อ้าง Storage จึงไม่ได้เช็กว่าปุ่มเป็นของเทมเพลตในตัวจริง ๆ (สำเนา Custom ของเทมเพลตในตัวที่คง Code เดิมก็ถูกนับแบบเดียวกัน)
+4. drift test ใหม่ `tests/Sptb.Storage.Tests/SpadlMapDriftTests.cs` อ่าน `BuiltInTemplates.Definitions` จริงทั้ง 3 ระดับ: ทุก SpadlType ต้องมีแถวใน `SpadlTypeMap`, ปุ่ม Ambiguous ต้องมี Code ที่แมปได้, ที่เหลือต้องเป็น `NotApplicable`, และ SPADL รวม 3 ระดับ = 22 ชนิดของตาราง · เพิ่ม ProjectReference ไป Sptb.Analytics 1 บรรทัดใน `Sptb.Storage.Tests.csproj` (ไม่มีแพ็กเกจใหม่) และ `packages.lock.json` ของโปรเจกต์นั้นอัปเดตเองเพิ่มรายการ project 1 รายการ
+- synthetic match: เพิ่มปุ่ม FREE_KICK และ event 59 (ทีมเยือน ครึ่งแรก) → นับ 57 event; ครึ่ง 41/13/3, ทีม 35/19/3; CORNER (event 22) ย้ายจาก "ทั่วไป" ไปเป็น `corner_unspecified`
+
+## ไฟล์ที่เปลี่ยน (รอบนี้)
+- src/Sptb.Analytics/Tagging/{SpadlTypeMap,StatsBlock,TagStatsCalculator,TagStatsOutputs}.cs
+- tests/Sptb.Analytics.Tests/Tagging/{TagFixtures,SyntheticMatch,SpadlTypeMapTests,TagStatsSyntheticMatchTests,TagStatsUnknownTests}.cs
+- tests/Sptb.Storage.Tests/{SpadlMapDriftTests.cs (ใหม่),Sptb.Storage.Tests.csproj,packages.lock.json}
+- docs/plan/handoffs/ana.md
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| red-first ข้อ 3: แก้เทสต์/ตัวเลขที่คาดก่อน แล้วใส่ stub API ว่าง ๆ | เครื่องบลู | FAIL ตามคาด 8 เทสต์ (ก่อนเขียนโค้ดจริง) |
+| หลังเขียนโค้ดข้อ 3: `dotnet test tests/Sptb.Analytics.Tests --filter Tagging` | เครื่องบลู | PASS 137 |
+| `dotnet test tests/Sptb.Storage.Tests --filter SpadlMapDrift` | เครื่องบลู | PASS 4 |
+| `scripts/verify.ps1` รอบที่ 1 (หลังแก้) | เครื่องบลู | FAIL 1 เทสต์ที่แกว่งตามโหลด: `Desktop.Tests.VideoViewModelTests.Presented_frame_changes_only_after_the_ui_thread_paints` (Expected 0 Actual 57); build 0 คำเตือน 0 ข้อผิดพลาด; Analytics 223, Storage 181, Media 101 ผ่าน |
+| `scripts/verify.ps1` รอบที่ 2 | เครื่องบลู | FAIL 1 เทสต์ที่แกว่งตามโหลด คนละตัว: `Desktop.Tests.ReviewTracksFullMatchPerfTests.A_cache_miss_on_a_full_match_has_p95_within_150_ms` (p95 250.7 ms เกณฑ์ 150) ตัวอื่นผ่านหมด (Desktop 466/467) · เครื่องมีงานอื่นรันคู่ |
+| รันเทสต์ 2 ตัวข้างบนแยกเดี่ยว | เครื่องบลู | PASS ทั้งคู่ (2 passed) · ทั้งสองไม่เกี่ยวกับโค้ด Tagging (Desktop ไม่ได้อ้าง) · ดังนั้น verify ยัง **ไม่เคยเขียวทั้งชุดในรอบแก้นี้** รายงานตามจริง |
+| red-first ของงานรอบแรก (ก่อนรอบแก้นี้) | – | **ไม่ได้ทำตามลำดับ**: เขียนโค้ดก่อนแล้วเขียนเทสต์ตามหลัง ใช้ mutation check 5 แบบแทน (ล้มตามคาด 5/5/1/1/3 เทสต์) · เฉพาะข้อ 3 ของรอบแก้นี้ที่ทำ red-first จริง |
+| ประสิทธิภาพ 3,000 event (รอบแรก) | เครื่องบลู | 27.9-45.4 ms ต่อรอบ (เกณฑ์ 200 ms) วัดซ้ำใน verify รอบนี้ผ่านเกณฑ์เดิม |
+
+## เกณฑ์ผ่านในแคปซูล
+ไม่เปลี่ยนจากรอบแรกยกเว้นข้อ 6: ตอนนี้ตรวจกับ `BuiltInTemplates` จริงด้วย drift test (เดิมใช้ fixture ที่ก็อปรายการ)
+
+## Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี
+
+## คำถามถึง Claude/บลู
+1. สัญญา descriptor body part ใน domain-v1 (ดูข้อ 2 ด้านบน) ยังเปิดอยู่
+2. event ที่ผู้เล่นอยู่คนละทีมกับ event หรือไม่อยู่ใน roster ยังนับตามค่าที่แท็กและแจ้งใน `Diagnostics` ไม่แก้ให้
+
+## งานถัดไปที่ทำได้
+1. T20b หน้า Analyze · 2. T23 ส่งออกใช้ `Rows`/`Shots`/`Passes`/`ActionKind` · 3. โมเดล xG ที่ไลเซนส์ผ่าน
+
+---
+
 # Handoff — 2026-12-10 — T20a (ตัวคำนวณสถิติจากแท็ก ไม่มี UI) — Claude Sonnet 5.5 (subagent)
 
 ## ทำแล้ว

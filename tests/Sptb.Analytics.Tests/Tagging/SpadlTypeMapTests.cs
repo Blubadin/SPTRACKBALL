@@ -48,8 +48,29 @@ public sealed class SpadlTypeMapTests
         Assert.Equal(new[] { "shot", "shot_freekick", "shot_penalty" }, SpadlTypeMap.All.Where(i => i.IsShot).Select(i => i.Type));
         Assert.Equal(new[] { "corner_crossed", "corner_short", "cross", "freekick_crossed", "freekick_short", "pass" }, SpadlTypeMap.All.Where(i => i.IsPass).Select(i => i.Type));
         Assert.Equal(
-            new[] { "corner_crossed", "corner_short", "freekick_crossed", "freekick_short", "goalkick", "shot_freekick", "shot_penalty", "throw_in" },
+            new[] { "corner_crossed", "corner_short", "corner_unspecified", "freekick_crossed", "freekick_short", "freekick_unspecified", "goalkick", "shot_freekick", "shot_penalty", "throw_in" },
             SpadlTypeMap.SetPieceTypes);
+    }
+
+    [Fact]
+    public void The_two_unspecified_set_piece_kinds_are_set_pieces_only_and_are_picked_by_code()
+    {
+        Assert.Equal(new[] { "corner_unspecified", "freekick_unspecified" }, SpadlTypeMap.UnspecifiedSetPieces.Select(i => i.Type));
+        Assert.All(SpadlTypeMap.UnspecifiedSetPieces, i =>
+        {
+            Assert.Equal(ActionCategory.SetPiece, i.Category);
+            Assert.True(i.IsSetPiece);
+            Assert.False(i.IsShot);
+            Assert.False(i.IsPass);
+        });
+        Assert.True(SpadlTypeMap.TryGetUnspecifiedSetPiece("CORNER", out var corner));
+        Assert.Equal("corner_unspecified", corner.Type);
+        Assert.True(SpadlTypeMap.TryGetUnspecifiedSetPiece("FREE_KICK", out var fk));
+        Assert.Equal("freekick_unspecified", fk.Type);
+        Assert.False(SpadlTypeMap.TryGetUnspecifiedSetPiece("corner", out _));
+        Assert.False(SpadlTypeMap.TryGetUnspecifiedSetPiece("THROW_IN", out _));
+        // They are not SPADL types, so the 22-type map does not list them.
+        Assert.False(SpadlTypeMap.TryGet("corner_unspecified", out _));
     }
 
     [Fact]

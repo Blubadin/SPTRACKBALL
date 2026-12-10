@@ -145,6 +145,55 @@ public sealed class TagStatsUnknownTests
         Assert.Empty(result.Shots);
     }
 
+    [Fact]
+    public void Corner_and_free_kick_buttons_with_an_ambiguous_spadl_type_count_as_unspecified_set_pieces_and_nothing_else()
+    {
+        var events = new[]
+        {
+            Ev(1, V1, 300, "CORNER", K(Home), U<Guid>(), U<string>(), P(105, 0)),
+            Ev(2, V1, 325, "FREE_KICK", K(Home), U<Guid>(), K("success"), P(60, 30)),
+            Ev(3, V1, 350, "CORNER", K(Away), U<Guid>(), K("goal"), P(0, 0)),
+        };
+        var result = TagStatsCalculator.Compute(Input(events));
+        var all = result.Summarize(TagStatsFilter.All);
+        Assert.Equal(2, all.SetPieces["corner_unspecified"]);
+        Assert.Equal(1, all.SetPieces["freekick_unspecified"]);
+        Assert.Equal(3, all.ByCategory[ActionCategory.SetPiece]);
+        Assert.Empty(all.GeneralByCode);
+        Assert.Equal(0, all.Shots.Total);
+        Assert.Equal(0, all.Passes.Total);
+        Assert.Empty(result.Shots);
+        Assert.Empty(result.Passes);
+        Assert.Equal(1, result.Summarize(new TagStatsFilter(default, Selector.Is(Home), default)).SetPieces["corner_unspecified"]);
+    }
+
+    [Fact]
+    public void The_unspecified_set_piece_rule_needs_an_ambiguous_spadl_type_not_just_the_code()
+    {
+        // Same code, but the button says "not applicable": a general event. Same code, but the button has a real SPADL type: that type wins.
+        var general = new List<CodeButton> { Button("CORNER", U<string>(UnknownReason.NotApplicable)), Button("FREE_KICK", K("pass")) };
+        var events = new[]
+        {
+            Ev(1, V1, 300, "CORNER", K(Home), U<Guid>(), U<string>()),
+            Ev(2, V1, 325, "FREE_KICK", K(Home), U<Guid>(), K("success")),
+        };
+        var all = TagStatsCalculator.Compute(Input(events, buttons: general)).Summarize(TagStatsFilter.All);
+        Assert.Equal(0, all.SetPieces["corner_unspecified"]);
+        Assert.Equal(0, all.SetPieces["freekick_unspecified"]);
+        Assert.Equal(1, all.GeneralByCode["CORNER"]);
+        Assert.Equal(1, all.ByType["pass"]);
+        Assert.Equal(1, all.Passes.Successful);
+    }
+
+    [Fact]
+    public void An_ambiguous_button_with_another_code_stays_a_general_event()
+    {
+        var buttons = new List<CodeButton> { Button("SOMETHING", U<string>(UnknownReason.Ambiguous)) };
+        var all = TagStatsCalculator.Compute(Input([Ev(1, V1, 300, "SOMETHING", K(Home), U<Guid>(), U<string>())], buttons: buttons)).Summarize(TagStatsFilter.All);
+        Assert.Equal(1, all.GeneralByCode["SOMETHING"]);
+        Assert.Equal(0, all.SetPieces.Values.Sum());
+    }
+
     [Theory]
     [InlineData("goal", ShotOutcomeClass.Goal)]
     [InlineData("success", ShotOutcomeClass.Goal)]

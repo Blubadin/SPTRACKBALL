@@ -79,8 +79,40 @@ public static class SpadlTypeMap
     /// <summary>Every mapped type, in a fixed order.</summary>
     public static IReadOnlyList<SpadlTypeInfo> All { get; } = Array.AsReadOnly(Rows.OrderBy(r => r.Type, StringComparer.Ordinal).ToArray());
 
-    /// <summary>The set-piece types in a fixed (ordinal) order.</summary>
-    public static IReadOnlyList<string> SetPieceTypes { get; } = Array.AsReadOnly(Rows.Where(r => r.IsSetPiece).Select(r => r.Type).Order(StringComparer.Ordinal).ToArray());
+    /// <summary>
+    /// Set pieces of buttons that cannot say which SPADL action they are (the built-in CORNER and FREE_KICK of Basic and Standard: crossed or short is not tagged,
+    /// so their SPADL type is <c>Unknown(Ambiguous)</c>). They are counted as set pieces only, never as passes or shots. They are not SPADL types, so <see cref="All"/> does not list them.
+    /// </summary>
+    public static IReadOnlyList<SpadlTypeInfo> UnspecifiedSetPieces { get; } = Array.AsReadOnly(
+    [
+        new SpadlTypeInfo("corner_unspecified", ActionCategory.SetPiece, false, false, true),
+        new SpadlTypeInfo("freekick_unspecified", ActionCategory.SetPiece, false, false, true),
+    ]);
+
+    /// <summary>Every kind the counts list: the 22 SPADL types and the unspecified set pieces, in ordinal order.</summary>
+    internal static IReadOnlyList<SpadlTypeInfo> Kinds { get; } = Array.AsReadOnly(Rows.Concat(UnspecifiedSetPieces).OrderBy(r => r.Type, StringComparer.Ordinal).ToArray());
+
+    /// <summary>
+    /// Picks the unspecified set piece of a button by its Code. Only for a button whose SPADL type is <c>Unknown(Ambiguous)</c> (the caller checks that); the codes are
+    /// those of the built-in buttons: CORNER and FREE_KICK (ordinal, case-sensitive). A custom copy of a built-in template keeps those codes and is treated the same.
+    /// </summary>
+    /// <param name="code">The Code of the button.</param>
+    /// <param name="info">The row when found.</param>
+    /// <returns>True when the code is CORNER or FREE_KICK.</returns>
+    public static bool TryGetUnspecifiedSetPiece(string code, out SpadlTypeInfo info)
+    {
+        var type = code switch
+        {
+            "CORNER" => "corner_unspecified",
+            "FREE_KICK" => "freekick_unspecified",
+            _ => null,
+        };
+        info = type is null ? null! : UnspecifiedSetPieces.Single(r => r.Type == type);
+        return type is not null;
+    }
+
+    /// <summary>The set-piece types (SPADL ones and the unspecified ones) in a fixed (ordinal) order.</summary>
+    public static IReadOnlyList<string> SetPieceTypes { get; } = Array.AsReadOnly(Kinds.Where(r => r.IsSetPiece).Select(r => r.Type).ToArray());
 
     /// <summary>Looks up a SPADL type (ordinal, case-sensitive).</summary>
     /// <param name="type">The type text of a button.</param>

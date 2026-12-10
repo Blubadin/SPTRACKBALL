@@ -91,7 +91,14 @@ public static class TagStatsCalculator
     private static (EventClassification Classification, SpadlTypeInfo? Info, string? Spadl) Classify(CodeButton? button)
     {
         if (button is null) return (EventClassification.ButtonMissing, null, null);
-        if (!button.SpadlType.TryGetValue(out var spadl)) return (EventClassification.General, null, null);
+        if (!button.SpadlType.TryGetValue(out var spadl))
+        {
+            // Only a button that says "ambiguous" (the built-in CORNER and FREE_KICK) is picked by Code; "not applicable" and others stay general events.
+            return button.SpadlType.Reason == UnknownReason.Ambiguous && SpadlTypeMap.TryGetUnspecifiedSetPiece(button.Code, out var set)
+                ? (EventClassification.Mapped, set, null)
+                : (EventClassification.General, null, null);
+        }
+
         return SpadlTypeMap.TryGet(spadl, out var info) ? (EventClassification.Mapped, info, spadl) : (EventClassification.UnmappedSpadl, null, spadl);
     }
 
@@ -122,9 +129,10 @@ public static class TagStatsCalculator
             Code = e.Code,
             LabelTh = button is null ? Known.Unknown<string>(UnknownReason.MissingData) : Known.Of(button.LabelTh),
             LabelEn = button is null ? Known.Unknown<string>(UnknownReason.MissingData) : Known.Of(button.LabelEn),
-            SpadlType = spadl is null ? Known.Unknown<string>(button is null ? UnknownReason.MissingData : UnknownReason.NotApplicable) : Known.Of(spadl),
+            SpadlType = button is null ? Known.Unknown<string>(UnknownReason.MissingData) : button.SpadlType,
             Classification = classification,
             Category = info?.Category,
+            ActionKind = info is not null ? Known.Of(info.Type) : Known.Unknown<string>(button is null ? UnknownReason.MissingData : UnknownReason.NotApplicable),
             Outcome = e.Outcome,
             Location = loc,
             EndLocation = end,
@@ -178,7 +186,11 @@ public static class TagStatsCalculator
         return (row, shot, pass);
     }
 
-    /// <summary>The body part is read only from the descriptor names foot, head and other (spec section 2); two of them together are ambiguous.</summary>
+    /// <summary>
+    /// The body part is read only from the descriptor names foot, head and other (spec section 2; the Research buttons list them in <c>CodeButton.Descriptors</c>).
+    /// No code path writes them into <c>Event.Descriptors</c> yet (the tag page stores an empty map), so this key format is an assumption: absent = UNKNOWN(NotTagged),
+    /// two of them together = UNKNOWN(Ambiguous). It must be fixed in the domain contract.
+    /// </summary>
     private static Known<string> BodyPart(Event e)
     {
         var present = BodyPartKeys.Where(e.Descriptors.ContainsKey).ToList();

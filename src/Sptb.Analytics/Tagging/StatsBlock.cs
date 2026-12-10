@@ -121,7 +121,7 @@ public sealed record StatsBlock
     /// <summary>Events per exclusive category (every category is listed, zeros included).</summary>
     public required IReadOnlyDictionary<ActionCategory, int> ByCategory { get; init; }
 
-    /// <summary>Events per mapped SPADL type (every mapped type is listed, zeros included).</summary>
+    /// <summary>Events per kind: the 22 SPADL types plus corner_unspecified and freekick_unspecified (every kind is listed, zeros included).</summary>
     public required IReadOnlyDictionary<string, int> ByType { get; init; }
 
     /// <summary>Events of buttons without a SPADL type, counted by the code of the button (ordinal order).</summary>
@@ -133,7 +133,7 @@ public sealed record StatsBlock
     /// <summary>Events whose button was not found in the template version the event names, counted by event code.</summary>
     public required IReadOnlyDictionary<string, int> ButtonMissingByCode { get; init; }
 
-    /// <summary>Set pieces per type (throw_in, freekick_*, corner_*, goalkick, shot_penalty, shot_freekick); all types listed.</summary>
+    /// <summary>Set pieces per type (throw_in, freekick_*, corner_*, goalkick, shot_penalty, shot_freekick, plus corner_unspecified and freekick_unspecified for buttons that do not say which kind); all types listed.</summary>
     public required IReadOnlyDictionary<string, int> SetPieces { get; init; }
 
     /// <summary>Shots.</summary>
@@ -153,7 +153,7 @@ internal sealed class StatsAccumulator
     public int Events;
 
     public readonly Dictionary<ActionCategory, int> Category = Categories.ToDictionary(c => c, _ => 0);
-    public readonly Dictionary<string, int> ByType = SpadlTypeMap.All.ToDictionary(r => r.Type, _ => 0, StringComparer.Ordinal);
+    public readonly Dictionary<string, int> ByType = SpadlTypeMap.Kinds.ToDictionary(r => r.Type, _ => 0, StringComparer.Ordinal);
     public readonly Dictionary<string, int> General = new(StringComparer.Ordinal);
     public readonly Dictionary<string, int> Unmapped = new(StringComparer.Ordinal);
     public readonly Dictionary<string, int> ButtonMissing = new(StringComparer.Ordinal);
@@ -276,6 +276,7 @@ internal static class OutcomeText
         if (!outcome.TryGetValue(out var o)) return ShotOutcomeClass.OutcomeUnknown;
         return o switch
         {
+            // SPADL convention: a shot whose result is "success" is a goal (fail = no goal). The Research template uses the SPADL results.
             "goal" or "success" => ShotOutcomeClass.Goal,
             "on_target" => ShotOutcomeClass.OnTarget,
             "saved" => ShotOutcomeClass.Saved,

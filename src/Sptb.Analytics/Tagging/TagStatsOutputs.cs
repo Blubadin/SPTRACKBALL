@@ -5,7 +5,7 @@ namespace Sptb.Analytics.Tagging;
 /// <summary>How the program classified an event.</summary>
 public enum EventClassification
 {
-    /// <summary>The button has a SPADL type that is in <see cref="SpadlTypeMap"/>.</summary>
+    /// <summary>The button has a SPADL type that is in <see cref="SpadlTypeMap"/>, or is a built-in CORNER / FREE_KICK button counted as an unspecified set piece.</summary>
     Mapped = 1,
 
     /// <summary>The button has no SPADL type; the event is a general event counted by Code.</summary>
@@ -63,7 +63,7 @@ public sealed record EventRow
     /// <summary>English label, UNKNOWN(MissingData) when the button was not found.</summary>
     public required Known<string> LabelEn { get; init; }
 
-    /// <summary>SPADL type of the button, UNKNOWN when it has none or the button was not found.</summary>
+    /// <summary>SPADL type of the button as stored (UNKNOWN with its own reason when it has none, UNKNOWN(MissingData) when the button was not found).</summary>
     public required Known<string> SpadlType { get; init; }
 
     /// <summary>How the event was classified.</summary>
@@ -71,6 +71,9 @@ public sealed record EventRow
 
     /// <summary>Exclusive category when <see cref="Classification"/> is Mapped, else null.</summary>
     public required ActionCategory? Category { get; init; }
+
+    /// <summary>The kind the event was counted as: the SPADL type, or corner_unspecified / freekick_unspecified; UNKNOWN for general events, unmapped types and missing buttons.</summary>
+    public required Known<string> ActionKind { get; init; }
 
     /// <summary>The outcome, or UNKNOWN.</summary>
     public required Known<string> Outcome { get; init; }

@@ -15,6 +15,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Sptb.Domain\Sptb.Domain.csproj" />
     <ProjectReference Include="..\..\src\Sptb.Storage\Sptb.Storage.csproj" />
+    <ProjectReference Include="..\..\src\Sptb.Analytics\Sptb.Analytics.csproj" />
     <ProjectReference Include="FaultHelper\Sptb.Storage.FaultHelper.csproj" />
   </ItemGroup>
 </Project>

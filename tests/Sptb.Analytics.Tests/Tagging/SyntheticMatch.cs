@@ -51,7 +51,7 @@ internal static class SyntheticMatch
             Ev(55, V1, F1(55), "WEIRD", h, h1, noOutcome),
             Ev(56, V1, F1(56), "GHOST", h, h1, noOutcome),
 
-            // ---- half 1, away (events 24..36) ----
+            // ---- half 1, away (events 24..36 and 59) ----
             Ev(24, V1, F1(24), "shot", a, a1, O("goal"), P(10, 34)),
             Ev(25, V1, F1(25), "shot", a, a1, O("saved"), P(20, 50)),
             Ev(26, V1, F1(26), "shot_freekick", a, a2, O("off_target"), P(25, 34)),
@@ -65,6 +65,7 @@ internal static class SyntheticMatch
             Ev(34, V1, F1(34), "bad_touch", a, a2, noOutcome),
             Ev(35, V1, F1(35), "keeper_claim", a, none, noOutcome),
             Ev(36, V1, F1(36), "dribble", a, a2, noOutcome),
+            Ev(59, V1, F1(37), "FREE_KICK", a, a1, noOutcome, P(40, 20)),
 
             // ---- half 2 (events 37..48) ----
             Ev(37, V2, F2(37), "shot", h, h1, O("blocked"), P(20, 30)),
@@ -97,7 +98,7 @@ internal static class SyntheticMatch
         return e;
     }
 
-    public const int Counted = 56;
+    public const int Counted = 57;
 
     public static TagStatsInput Input() => TagFixtures.Input(Events());
 }

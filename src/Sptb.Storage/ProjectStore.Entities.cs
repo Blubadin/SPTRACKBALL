@@ -548,6 +548,13 @@ public sealed partial class ProjectStore
     {
         ArgumentNullException.ThrowIfNull(calibration);
         if (calibration.Homography.Count != 9) throw new StorageException(StorageErrorCodes.InvalidValue, "A homography has 9 values (3×3, row-major).");
+        if (calibration.ModelKind == CalibrationModelKind.Homography ? calibration.ModelParams.Count != 0
+            : calibration.ModelKind == CalibrationModelKind.Cylinder ? !(calibration.ModelParams.Count == 2 || (!calibration.IsValid && calibration.ModelParams.Count == 0)) || calibration.ModelParams.Any(v => !double.IsFinite(v))
+            : true)
+        {
+            throw new StorageException(StorageErrorCodes.InvalidValue, "A homography has no model parameters; a cylinder has exactly two finite ones (focal length, axis row), or none when the calibration is not valid.");
+        }
+
         SaveRow("calibrations", "id", Sql.Id(calibration.Id), "SaveCalibration", actor, new Cols
         {
             ["id"] = Sql.Id(calibration.Id),
@@ -558,6 +565,8 @@ public sealed partial class ProjectStore
             ["g1_side_unk"] = Sql.Unk(calibration.G1Side),
             ["pairs_json"] = Json(calibration.Pairs.Select(p => p.IsCheck ? new[] { p.Image.X, p.Image.Y, p.Pitch.X, p.Pitch.Y, 1.0 } : new[] { p.Image.X, p.Image.Y, p.Pitch.X, p.Pitch.Y }).ToArray()),
             ["homography_json"] = Json(calibration.Homography),
+            ["model_kind"] = calibration.ModelKind.ToString(),
+            ["model_params_json"] = Json(calibration.ModelParams),
             ["reproj_px"] = Sql.Value(calibration.ReprojectionErrorPx),
             ["reproj_px_unk"] = Sql.Unk(calibration.ReprojectionErrorPx),
             ["check_m"] = Sql.Value(calibration.CheckErrorM),
@@ -594,6 +603,8 @@ public sealed partial class ProjectStore
             Pairs = (JsonSerializer.Deserialize<double[][]>(r.Str("pairs_json")) ?? [])
                 .Select(p => new CalibrationPair(new ImagePoint(p[0], p[1]), new PitchPoint(p[2], p[3]), p.Length > 4 && p[4] != 0)).ToList(),
             Homography = JsonSerializer.Deserialize<double[]>(r.Str("homography_json")) ?? [],
+            ModelKind = r.Enum<CalibrationModelKind>("model_kind"),
+            ModelParams = JsonSerializer.Deserialize<double[]>(r.Str("model_params_json")) ?? [],
             ReprojectionErrorPx = r.Known("reproj_px", r.Dbl),
             CheckErrorM = r.Known("check_m", r.Dbl),
             IsValid = r.Bool("is_valid"),

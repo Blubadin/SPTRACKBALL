@@ -460,7 +460,7 @@ public sealed class PlaylistTests
         {
             raw.Open();
             using var command = raw.CreateCommand();
-            command.CommandText = "drop table if exists pitch_projection; alter table tracks drop column is_deleted; alter table tracks drop column cv_team_label; drop table if exists code_button_versions; drop table if exists code_template_versions; drop index if exists code_buttons_by_position; alter table code_buttons drop column position; drop table playlist_items; drop table playlists; alter table audit_entries drop column entity_kind; pragma user_version = 1;";
+            command.CommandText = "alter table calibrations drop column model_kind; alter table calibrations drop column model_params_json; drop table if exists pitch_projection; alter table tracks drop column is_deleted; alter table tracks drop column cv_team_label; drop table if exists code_button_versions; drop table if exists code_template_versions; drop index if exists code_buttons_by_position; alter table code_buttons drop column position; drop table playlist_items; drop table playlists; alter table audit_entries drop column entity_kind; pragma user_version = 1;";
             command.ExecuteNonQuery();
             command.CommandText = "select count(*) from pragma_table_info('audit_entries') where name = 'entity_kind'";
             Assert.Equal(0L, command.ExecuteScalar());

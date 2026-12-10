@@ -2522,4 +2522,19 @@
   <data name="Analyze_Kind_FreekickUnspecified" xml:space="preserve">
     <value>ฟรีคิก (ไม่ได้ระบุแบบ)</value>
   </data>
+  <data name="Calibrate_Section_Model" xml:space="preserve">
+    <value>แบบจำลองกล้อง</value>
+  </data>
+  <data name="Calibrate_Model_Homography" xml:space="preserve">
+    <value>ภาพตรง (homography)</value>
+  </data>
+  <data name="Calibrate_Model_Cylinder" xml:space="preserve">
+    <value>ภาพพาโนรามาโค้ง (ทรงกระบอก)</value>
+  </data>
+  <data name="Calibrate_Model_Hint" xml:space="preserve">
+    <value>แบบโค้งใช้กับภาพที่ต่อจากหลายกล้องซึ่งเส้นตรงจะโค้ง ต้องใช้จุดสำเร็จรูปอย่างน้อย 8 จุดที่กระจายทั่วทั้งภาพ เส้นที่วาดทับภาพจะตามแบบจำลองที่เลือก</value>
+  </data>
+  <data name="Calibrate_Issue_NotConverged" xml:space="preserve">
+    <value>จับคู่แบบโค้งกับจุดเหล่านี้ไม่ได้ (การคำนวณไม่นิ่ง) ตรวจจุดที่คลิก หรือใช้แบบภาพตรง</value>
+  </data>
 </root>

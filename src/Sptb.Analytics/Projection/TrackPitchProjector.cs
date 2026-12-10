@@ -98,7 +98,13 @@ public sealed class TrackPitchProjector
         foreach (var use in usable)
         {
             text.Append("calibration=").Append(use.Id.ToString("D")).Append('|').Append(use.Span.Start.ToString(CultureInfo.InvariantCulture)).Append('-').Append(use.Span.End.ToString(CultureInfo.InvariantCulture)).Append('|');
-            text.Append(string.Join(',', use.Homography.Values.Select(Number))).Append('\n');
+            if (use.Kind != CalibrationModelKind.Homography)
+            {
+                // a model other than the homography adds its kind and numbers; a homography row keeps the line it always had, so the stored claims of old projects stay true
+                text.Append("kind=").Append(use.Kind).Append('|').Append(string.Join(',', use.Parameters.Select(Number))).Append('|');
+            }
+
+            text.Append(string.Join(',', use.Values.Select(Number))).Append('\n');
         }
 
         return new TrackPitchProjector([.. usable], sizeKnown ? length : 0, sizeKnown ? width : 0, text.ToString());
@@ -134,7 +140,7 @@ public sealed class TrackPitchProjector
             return new PitchProjection(NoPitch, NoInPitch);
         }
 
-        if (!double.IsFinite(foot.X) || !double.IsFinite(foot.Y) || !(calibration.Homography.W(foot.X, foot.Y) > 0) || calibration.Homography.Apply(foot.X, foot.Y) is not { } mapped)
+        if (calibration.Map.ImageToPitch(foot.X, foot.Y) is not { } mapped)
         {
             return new PitchProjection(AmbiguousPitch, AmbiguousInPitch);
         }
@@ -145,16 +151,42 @@ public sealed class TrackPitchProjector
 
     private static Usable? TryUse(Domain.Calibration calibration, Known<double> length, Known<double> width, double imageWidthPx, double imageHeightPx)
     {
-        if (!calibration.IsValid || calibration.Homography is null || Homography.FromValues(calibration.Homography) is not { } matrix)
+        if (!calibration.IsValid || calibration.Homography is null)
         {
             return null;
         }
 
-        var evaluation = CalibrationEvaluator.Evaluate(new CalibrationInput(calibration.Pairs, calibration.G1Side, length, width, imageWidthPx, imageHeightPx));
-        return evaluation.IsValid ? new Usable(calibration.Id, calibration.ValidSpan, matrix) : null;
+        ICalibrationMap map;
+        IReadOnlyList<double> parameters = [];
+        if (calibration.ModelKind == CalibrationModelKind.Homography)
+        {
+            if (Homography.FromValues(calibration.Homography) is not { } matrix)
+            {
+                return null;
+            }
+
+            map = new HomographyMap(matrix);
+        }
+        else if (calibration.ModelKind == CalibrationModelKind.Cylinder)
+        {
+            if (CylinderModel.FromStored(calibration.Homography, calibration.ModelParams, imageWidthPx) is not { } cylinder)
+            {
+                return null;
+            }
+
+            map = cylinder;
+            parameters = [.. calibration.ModelParams];
+        }
+        else
+        {
+            return null; // a kind this version does not know is never used
+        }
+
+        var evaluation = CalibrationEvaluator.Evaluate(new CalibrationInput(calibration.Pairs, calibration.G1Side, length, width, imageWidthPx, imageHeightPx, calibration.ModelKind));
+        return evaluation.IsValid ? new Usable(calibration.Id, calibration.ValidSpan, map, calibration.ModelKind, parameters, [.. calibration.Homography]) : null;
     }
 
     private static string Number(double value) => value.ToString("R", CultureInfo.InvariantCulture);
 
-    private readonly record struct Usable(Guid Id, FrameSpan Span, Homography Homography);
+    private readonly record struct Usable(Guid Id, FrameSpan Span, ICalibrationMap Map, CalibrationModelKind Kind, IReadOnlyList<double> Parameters, IReadOnlyList<double> Values);
 }

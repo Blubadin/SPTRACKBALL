@@ -181,6 +181,7 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
     private double? _confirmedWidth;
     private Func<string>? _sizeError;
     private ImageSide? _g1Side;
+    private CalibrationModelKind _modelKind = CalibrationModelKind.Homography;
     private ImagePoint? _pending;
     private CalibrationEvaluation? _evaluation;
     private IReadOnlyList<IReadOnlyList<ImagePoint>> _overlay = [];
@@ -555,6 +556,58 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
         OnPropertyChanged(nameof(DiagramText));
     }
 
+    // ------------------------------------------------------------------ camera model (T16p)
+
+    /// <summary>Gets the model the calibration on screen is fitted with: the straight-picture homography (default) or the curved-panorama cylinder.</summary>
+    public CalibrationModelKind ModelKind => _modelKind;
+
+    /// <summary>Gets or sets whether the straight-picture model (homography) is chosen.</summary>
+    public bool IsModelHomography
+    {
+        get => _modelKind == CalibrationModelKind.Homography;
+        set
+        {
+            if (value)
+            {
+                SetModelKind(CalibrationModelKind.Homography);
+            }
+        }
+    }
+
+    /// <summary>Gets or sets whether the curved-panorama model (cylinder) is chosen.</summary>
+    public bool IsModelCylinder
+    {
+        get => _modelKind == CalibrationModelKind.Cylinder;
+        set
+        {
+            if (value)
+            {
+                SetModelKind(CalibrationModelKind.Cylinder);
+            }
+        }
+    }
+
+    /// <summary>Chooses the model the pairs are fitted with. The pairs stay; the result, the errors and the lines drawn over the picture are worked out again with the new model.</summary>
+    /// <param name="kind">The model.</param>
+    public void SetModelKind(CalibrationModelKind kind)
+    {
+        if (_modelKind == kind)
+        {
+            return;
+        }
+
+        _modelKind = kind;
+        Recompute();
+        RaiseModelState();
+    }
+
+    private void RaiseModelState()
+    {
+        OnPropertyChanged(nameof(ModelKind));
+        OnPropertyChanged(nameof(IsModelHomography));
+        OnPropertyChanged(nameof(IsModelCylinder));
+    }
+
     // ------------------------------------------------------------------ pairs
 
     /// <summary>Gets the ready-made pitch points (always the same 27, in a fixed order).</summary>
@@ -875,6 +928,7 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
         CalibrationIssue.PairsNotOnPitchModel => Strings.CalibrateIssueNotOnModel,
         CalibrationIssue.ReprojectionTooLarge => Strings.CalibrateIssueReproj,
         CalibrationIssue.MirroredPairs => Strings.CalibrateIssueMirrored,
+        CalibrationIssue.ModelNotConverged => Strings.CalibrateIssueNotConverged,
         _ => Strings.CalibrateIssueCheck,
     }];
 
@@ -905,9 +959,12 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
                 confirmed ? Known.Of(model.Length) : Known.Unknown<double>(UnknownReason.NotTagged),
                 confirmed ? Known.Of(model.Width) : Known.Unknown<double>(UnknownReason.NotTagged),
                 w,
-                h);
+                h,
+                _modelKind);
             _evaluation = CalibrationEvaluator.Evaluate(input);
-            _overlay = _evaluation.Homography is { } homography ? CalibrationOverlay.ProjectLines(homography, model.Lines) : [];
+            _overlay = _modelKind == CalibrationModelKind.Cylinder
+                ? (_evaluation.Map is { } map ? CalibrationOverlay.ProjectLines(map, model.Lines) : [])
+                : (_evaluation.Homography is { } homography ? CalibrationOverlay.ProjectLines(homography, model.Lines) : []);
         }
 
         OnPropertyChanged(nameof(Evaluation));
@@ -1119,6 +1176,7 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
         _undo.Clear();
         _redo.Clear();
         _g1Side = calibration.G1Side.TryGetValue(out var side) ? side : null;
+        _modelKind = calibration.ModelKind;
         _droppedNote = dropped > 0 ? () => Text.Format(Strings.CalibrateDroppedPairs, dropped.ToString(CultureInfo.InvariantCulture)) : null;
         _status = SavedCalibrationRowViewModel.IsStaleCalibration(calibration) ? () => Text[Strings.CalibrateRowStale] : null;
         SpanStartText = calibration.ValidSpan.Start.ToString(CultureInfo.InvariantCulture);
@@ -1127,6 +1185,7 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
         ApplyState(states);
         RaisePending();
         RaiseG1State();
+        RaiseModelState();
         RaiseSizeState();
         OnPropertyChanged(nameof(EditingId));
         OnPropertyChanged(nameof(ModeText));
@@ -1159,6 +1218,8 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
             G1Side = _g1Side is { } side ? Known.Of(side) : Known.Unknown<ImageSide>(UnknownReason.NotTagged),
             Pairs = pairs,
             Homography = evaluation.IsValid ? evaluation.HomographyValues : new double[9], // an invalid calibration keeps its pairs but no matrix, so nothing can convert with it by accident
+            ModelKind = _modelKind,
+            ModelParams = evaluation.IsValid ? evaluation.ModelParameters : [],
             ReprojectionErrorPx = evaluation.ReprojectionErrorPx,
             CheckErrorM = evaluation.CheckErrorM,
             IsValid = evaluation.IsValid,

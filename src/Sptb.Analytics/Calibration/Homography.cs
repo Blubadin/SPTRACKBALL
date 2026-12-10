@@ -17,6 +17,9 @@ public enum HomographyErrorCode
 
     /// <summary>Some clicked point would be behind the camera (the signs of w differ, or w is zero): the horizon runs through the clicks.</summary>
     PointBehindCamera = 5,
+
+    /// <summary>The iterative fit of a curved (cylinder) model did not settle on an answer (T16p). The homography fit never gives this.</summary>
+    NoConvergence = 6,
 }
 
 /// <summary>One correspondence: the source point (X, Y) and the point (U, V) it must map to. For a calibration the source is a picture point (pixels) and the target a pitch point (metres).</summary>

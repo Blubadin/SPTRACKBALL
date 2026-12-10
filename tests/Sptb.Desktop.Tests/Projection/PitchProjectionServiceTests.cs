@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Sptb.Analytics.Calibration;
 using Sptb.Desktop.Localization;
 using Sptb.Desktop.Mvvm;
 using Sptb.Desktop.Projection;
@@ -154,6 +155,39 @@ public sealed class PitchProjectionServiceTests : IDisposable
         Assert.Equal(PitchProjectionPhase.NoCalibration, service.Phase);
         Assert.All(ProjectionKit.Stored(project.Store, project.VideoId, 0, 599).Values, v => Assert.Equal(Known.Unknown<PitchPoint>(UnknownReason.NoCalibration), v.Pitch));
         Assert.Equal(4, service.ComputedVideoCount); // the first run, the new calibration, the changed span and the deletion each had other inputs
+    }
+
+    [Fact]
+    public async Task A_cylinder_calibration_is_projected_with_its_model_and_a_change_of_its_parameters_makes_the_positions_follow()
+    {
+        var project = NewProject(calibrate: false);
+        var service = NewService(() => project.Store);
+        var homography = ProjectionKit.Calibrate(project.VideoId, 0, 599);
+        var evaluation = CalibrationEvaluator.Evaluate(new CalibrationInput(homography.Pairs, Known.Of(ImageSide.Left), Known.Of(105.0), Known.Of(68.0), ProjectionKit.ImageWidth, ProjectionKit.ImageHeight, CalibrationModelKind.Cylinder));
+        Assert.True(evaluation.IsValid, string.Join(",", evaluation.Issues));
+        var cylinder = homography with
+        {
+            Homography = evaluation.HomographyValues,
+            ModelKind = CalibrationModelKind.Cylinder,
+            ModelParams = evaluation.ModelParameters,
+            ReprojectionErrorPx = evaluation.ReprojectionErrorPx,
+            CheckErrorM = evaluation.CheckErrorM,
+            IsValid = true,
+        };
+
+        project.Store.SaveCalibration(cylinder, ProjectionKit.Actor);
+        await RunToEndAsync(service);
+        Assert.Equal(PitchProjectionPhase.UpToDate, service.Phase);
+        Assert.Equal(0, ProjectionKit.Mismatches(project.Store, project.VideoId, 0, 599));
+        var first = ProjectionKit.Stored(project.Store, project.VideoId, 10, 10).Values.Select(v => v.Pitch.Value).ToList();
+
+        // the same nine values with half the focal length: a curved picture where there was a flat one, so other positions and a recomputation (the fingerprint holds kind and numbers)
+        project.Store.SaveCalibration(cylinder with { ModelParams = [cylinder.ModelParams[0] * 0.5, cylinder.ModelParams[1]] }, ProjectionKit.Actor);
+        await RunToEndAsync(service);
+        Assert.Equal(2, service.ComputedVideoCount);
+        Assert.Equal(0, ProjectionKit.Mismatches(project.Store, project.VideoId, 0, 599));
+        var second = ProjectionKit.Stored(project.Store, project.VideoId, 10, 10).Values.Select(v => v.Pitch.Value).ToList();
+        Assert.NotEqual(first, second);
     }
 
     [Fact]

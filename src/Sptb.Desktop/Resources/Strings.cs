@@ -2084,4 +2084,19 @@ public static class Strings
 
     /// <summary>Key of "Free kick (kind not tagged)".</summary>
     public const string AnalyzeKindFreekickUnspecified = "Analyze_Kind_FreekickUnspecified";
+
+    /// <summary>Key of "Camera model" (Calibrate page section title, T16p).</summary>
+    public const string CalibrateSectionModel = "Calibrate_Section_Model";
+
+    /// <summary>Key of the straight-picture (homography) model choice.</summary>
+    public const string CalibrateModelHomography = "Calibrate_Model_Homography";
+
+    /// <summary>Key of the curved-panorama (cylinder) model choice.</summary>
+    public const string CalibrateModelCylinder = "Calibrate_Model_Cylinder";
+
+    /// <summary>Key of the note under the model choice.</summary>
+    public const string CalibrateModelHint = "Calibrate_Model_Hint";
+
+    /// <summary>Key of "the curved model did not settle" (a reason a calibration is not valid).</summary>
+    public const string CalibrateIssueNotConverged = "Calibrate_Issue_NotConverged";
 }

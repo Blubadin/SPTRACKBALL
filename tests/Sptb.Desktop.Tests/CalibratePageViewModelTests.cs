@@ -487,6 +487,197 @@ public sealed class CalibratePageViewModelTests : IDisposable
         Assert.Contains(fixedRow.Homography, v => v != 0);
     });
 
+    // ---------------------------------------------------------------- T16p: model kind
+
+    private static readonly string[] EightIds = [.. UsedIds, "halfway.t1", "halfway.t2", "penalty_box.g1.inner.t1", "penalty_box.g2.inner.t2"];
+
+    [Fact]
+    public Task The_model_kind_is_a_homography_until_a_person_chooses_the_curved_model_and_the_radios_follow() => Sta.RunAsync(async () =>
+    {
+        var rig = await SetupAsync();
+        using var vm = await ActiveAsync(rig);
+        Assert.Equal(CalibrationModelKind.Homography, vm.ModelKind);
+        Assert.True(vm.IsModelHomography);
+        Assert.False(vm.IsModelCylinder);
+
+        var raised = new List<string?>();
+        vm.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        vm.IsModelCylinder = true;
+        Assert.Equal(CalibrationModelKind.Cylinder, vm.ModelKind);
+        Assert.False(vm.IsModelHomography);
+        Assert.Contains(nameof(CalibratePageViewModel.IsModelCylinder), raised);
+        Assert.Contains(nameof(CalibratePageViewModel.IsModelHomography), raised);
+        vm.IsModelHomography = true;
+        Assert.Equal(CalibrationModelKind.Homography, vm.ModelKind);
+    });
+
+    [Fact]
+    public Task The_curved_model_needs_eight_ready_made_points_draws_curved_lines_and_shows_the_check_error() => Sta.RunAsync(async () =>
+    {
+        var rig = await SetupAsync();
+        using var vm = await ActiveAsync(rig);
+        vm.SetG1(ImageSide.Left);
+        await ConfirmSizeAsync(vm);
+        foreach (var id in EightIds.Take(5))
+        {
+            Add(vm, id);
+        }
+
+        Assert.True(vm.IsValid); // five points are enough for the homography...
+        var homographyOverlay = vm.OverlayPolylines;
+        vm.IsModelCylinder = true;
+        Assert.False(vm.IsValid); // ...but not for the curved model
+        Assert.Contains(CalibrationIssue.TooFewPairs, vm.Evaluation!.Issues);
+        Assert.Equal(CalibrationModelKind.Cylinder, vm.Evaluation.ModelKind);
+
+        foreach (var id in EightIds.Skip(5))
+        {
+            Add(vm, id);
+        }
+
+        foreach (var id in CheckIds)
+        {
+            Add(vm, id);
+            vm.SetCheck(vm.Pairs.Count - 1, true);
+        }
+
+        Assert.True(vm.IsValid, string.Join(",", vm.Evaluation!.Issues));
+        Assert.Equal(2, vm.Evaluation.ModelParameters.Count);
+        Assert.True(vm.Evaluation.CheckErrorM.TryGetValue(out var check));
+        Assert.True(check < 0.05, $"check error {check}"); // the test camera is exact and the flat limit of the cylinder reproduces it
+        Assert.Matches("[0-9]", vm.CheckErrorText); // the number is shown (the unit is in the language of the moment)
+        Assert.NotEmpty(vm.OverlayPolylines);
+        // the curved model cuts every straight segment into pieces of at most a metre, so it has more points than the homography overlay
+        Assert.True(vm.OverlayPolylines.Sum(l => l.Count) > homographyOverlay.Sum(l => l.Count), $"{vm.OverlayPolylines.Sum(l => l.Count)} vs {homographyOverlay.Sum(l => l.Count)}");
+
+        vm.IsModelHomography = true;
+        Assert.Equal(CalibrationModelKind.Homography, vm.Evaluation!.ModelKind);
+        Assert.Empty(vm.Evaluation.ModelParameters);
+        Assert.Equal(homographyOverlay.Count, vm.OverlayPolylines.Count);
+    });
+
+    [Fact]
+    public Task A_curved_calibration_is_saved_with_its_kind_and_numbers_and_opening_it_brings_the_kind_back() => Sta.RunAsync(async () =>
+    {
+        var rig = await SetupAsync();
+        using var vm = await ActiveAsync(rig);
+        vm.SetG1(ImageSide.Left);
+        await ConfirmSizeAsync(vm);
+        vm.IsModelCylinder = true;
+        foreach (var id in EightIds)
+        {
+            Add(vm, id);
+        }
+
+        Assert.True(vm.IsValid);
+        vm.SpanStartText = "0";
+        vm.SpanEndText = "29";
+        await vm.SaveCommand.ExecuteAsync();
+        await vm.FlushAsync();
+        await Sta.DrainAsync();
+        var videoId = VideoId.Parse(rig.Video.Info!.VideoId);
+        var stored = rig.Project.Store!.ListCalibrations(videoId).Single();
+        Assert.True(stored.IsValid);
+        Assert.Equal(CalibrationModelKind.Cylinder, stored.ModelKind);
+        Assert.Equal(2, stored.ModelParams.Count);
+        Assert.Contains(stored.Homography, v => v != 0);
+
+        // a second calibration, a homography, in other frames; opening each brings its own kind back
+        vm.StartNew();
+        vm.IsModelHomography = true;
+        foreach (var id in UsedIds.Concat(["penalty.spot.g1"]))
+        {
+            Add(vm, id);
+        }
+
+        vm.SpanStartText = "30";
+        vm.SpanEndText = "59";
+        await vm.SaveCommand.ExecuteAsync();
+        await vm.FlushAsync();
+        await Sta.DrainAsync();
+        var rows = rig.Project.Store.ListCalibrations(videoId);
+        Assert.Equal([CalibrationModelKind.Cylinder, CalibrationModelKind.Homography], rows.Select(c => c.ModelKind));
+        Assert.Empty(rows[1].ModelParams);
+
+        vm.Open(rows[0]);
+        Assert.True(vm.IsModelCylinder);
+        Assert.True(vm.IsValid);
+        vm.Open(rows[1]);
+        Assert.True(vm.IsModelHomography);
+        Assert.True(vm.IsValid);
+    });
+
+    [Fact]
+    public Task A_curved_calibration_that_is_not_valid_is_saved_as_not_valid_with_zeros_and_no_numbers() => Sta.RunAsync(async () =>
+    {
+        var rig = await SetupAsync();
+        using var vm = await ActiveAsync(rig);
+        vm.SetG1(ImageSide.Left);
+        await ConfirmSizeAsync(vm);
+        vm.IsModelCylinder = true;
+        foreach (var id in UsedIds)
+        {
+            Add(vm, id);
+        }
+
+        Assert.False(vm.IsValid); // four points: too few for the curved model
+        await vm.SaveCommand.ExecuteAsync();
+        await vm.FlushAsync();
+        var stored = rig.Project.Store!.ListCalibrations(VideoId.Parse(rig.Video.Info!.VideoId)).Single();
+        Assert.False(stored.IsValid);
+        Assert.Equal(CalibrationModelKind.Cylinder, stored.ModelKind);
+        Assert.Empty(stored.ModelParams);
+        Assert.All(stored.Homography, v => Assert.Equal(0, v));
+    });
+
+    [Fact]
+    public Task Changing_the_pitch_size_turns_a_saved_curved_calibration_into_not_valid_without_losing_its_kind() => Sta.RunAsync(async () =>
+    {
+        var rig = await SetupAsync();
+        using var vm = await ActiveAsync(rig);
+        vm.SetG1(ImageSide.Left);
+        await ConfirmSizeAsync(vm);
+        vm.IsModelCylinder = true;
+        foreach (var id in EightIds)
+        {
+            Add(vm, id);
+        }
+
+        await vm.SaveCommand.ExecuteAsync();
+        await vm.FlushAsync();
+        Assert.True(rig.Project.Store!.ListCalibrations(VideoId.Parse(rig.Video.Info!.VideoId)).Single().IsValid);
+
+        vm.PitchLengthText = "100";
+        vm.PitchWidthText = "64";
+        await ConfirmSizeAsync(vm);
+        var stored = rig.Project.Store.ListCalibrations(VideoId.Parse(rig.Video.Info!.VideoId)).Single();
+        Assert.False(stored.IsValid);
+        Assert.Equal(CalibrationModelKind.Cylinder, stored.ModelKind);
+        Assert.All(stored.Homography, v => Assert.Equal(0, v));
+    });
+
+    [Fact]
+    public Task The_issue_that_the_curve_did_not_settle_has_a_text_in_both_languages() => Sta.RunAsync(() =>
+    {
+        var old = Loc.Instance.Language;
+        try
+        {
+            Loc.Instance.Language = AppLanguage.English;
+            var english = Loc.Instance[Sptb.Desktop.Resources.Strings.CalibrateIssueNotConverged];
+            Loc.Instance.Language = AppLanguage.Thai;
+            var thai = Loc.Instance[Sptb.Desktop.Resources.Strings.CalibrateIssueNotConverged];
+            Assert.NotEqual(english, thai);
+            Assert.Matches("[\\u0E00-\\u0E7F]", thai);
+            Assert.DoesNotContain("[Calibrate", english, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Loc.Instance.Language = old;
+        }
+
+        return Task.CompletedTask;
+    });
+
     [Fact]
     public Task Overlapping_frame_ranges_are_refused_and_touching_ranges_are_fine() => Sta.RunAsync(async () =>
     {

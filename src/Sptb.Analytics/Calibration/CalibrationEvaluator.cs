@@ -40,6 +40,9 @@ public enum CalibrationIssue
 
     /// <summary>The pairs make a mirror image: the map from picture to pitch reverses orientation, so T1 and T2 (or G1 and G2) are swapped on exactly one axis.</summary>
     MirroredPairs,
+
+    /// <summary>The curved (cylinder) model could not be fitted to the clicks: the iteration did not settle (T16p).</summary>
+    ModelNotConverged,
 }
 
 /// <summary>What <see cref="CalibrationEvaluator"/> works from.</summary>
@@ -49,18 +52,20 @@ public enum CalibrationIssue
 /// <param name="PitchWidthM">Pitch width of the match, Known only after a person confirmed it.</param>
 /// <param name="ImageWidthPx">Width of the picture in pixels.</param>
 /// <param name="ImageHeightPx">Height of the picture in pixels.</param>
+/// <param name="ModelKind">The model to fit: the T16 homography (default) or the curved-panorama cylinder (T16p).</param>
 public sealed record CalibrationInput(
     IReadOnlyList<CalibrationPair> Pairs,
     Known<ImageSide> G1Side,
     Known<double> PitchLengthM,
     Known<double> PitchWidthM,
     double ImageWidthPx,
-    double ImageHeightPx);
+    double ImageHeightPx,
+    CalibrationModelKind ModelKind = CalibrationModelKind.Homography);
 
 /// <summary>The worked-out calibration: the homography, the two errors and whether it is valid, with every reason when it is not.</summary>
 /// <param name="IsValid">True when every rule holds.</param>
 /// <param name="Issues">Why it is not valid (empty when valid), in a fixed order.</param>
-/// <param name="Homography">The image-to-pitch homography, null when none could be made.</param>
+/// <param name="Homography">The image-to-pitch homography, null when none could be made. For the cylinder kind: the homography from the straightened picture to the pitch.</param>
 /// <param name="HomographyValues">The nine values to store: the homography, or nine zeros when there is none (an invalid calibration is kept but never used to convert).</param>
 /// <param name="ReprojectionErrorPx">Root mean square distance in pixels between the clicked points and the pitch points mapped back to the picture; <c>Unknown(NotApplicable)</c> with exactly four pairs.</param>
 /// <param name="CheckErrorM">Mean distance in metres of the check points; <c>Unknown(NotObserved)</c> without check points.</param>
@@ -74,7 +79,17 @@ public sealed record CalibrationEvaluation(
     Known<double> ReprojectionErrorPx,
     Known<double> CheckErrorM,
     int UsedPairCount,
-    int CheckPairCount);
+    int CheckPairCount)
+{
+    /// <summary>Gets the model the result was made with (T16p).</summary>
+    public CalibrationModelKind ModelKind { get; init; } = CalibrationModelKind.Homography;
+
+    /// <summary>Gets the model numbers to store next to <see cref="HomographyValues"/>: empty for a homography, [focal length, axis row] for a cylinder (empty when there is no model).</summary>
+    public IReadOnlyList<double> ModelParameters { get; init; } = [];
+
+    /// <summary>Gets the picture-to-pitch map of the fitted model (both directions), or null when none could be made.</summary>
+    public ICalibrationMap? Map { get; init; }
+}
 
 /// <summary>
 /// The IsValid rules of a calibration (domain-v1 section 4, T16). Valid only when all hold: at least four used pairs in general position and a homography that can be inverted with every clicked point in front of the camera;
@@ -101,6 +116,10 @@ public static class CalibrationEvaluator
         var issues = new List<CalibrationIssue>();
         var used = input.Pairs.Where(p => !p.IsCheck).ToList();
         var checks = input.Pairs.Where(p => p.IsCheck).ToList();
+        if (input.ModelKind == CalibrationModelKind.Cylinder)
+        {
+            return EvaluateCylinder(input, used, checks);
+        }
 
         var fit = Homography.Fit([.. used.Select(p => new PointCorrespondence(p.Image.X, p.Image.Y, p.Pitch.X, p.Pitch.Y))]);
         var h = fit.Homography;
@@ -197,7 +216,179 @@ public static class CalibrationEvaluator
 
         var distinct = issues.Distinct().ToList();
         double[] values = h is null ? new double[9] : [.. h.Values];
-        return new CalibrationEvaluation(distinct.Count == 0, distinct, h, values, reprojection, check, used.Count, checks.Count);
+        return new CalibrationEvaluation(distinct.Count == 0, distinct, h, values, reprojection, check, used.Count, checks.Count)
+        {
+            Map = h is null ? null : new HomographyMap(h),
+        };
+    }
+
+    /// <summary>The same rules for the curved-panorama model (T16p): the rules about the picture size, G1, the pitch size and the ready-made points are the ones of <see cref="Evaluate"/>; the fit, the orientation, the reprojection error and the check error go through the cylinder model.</summary>
+    private static CalibrationEvaluation EvaluateCylinder(CalibrationInput input, List<CalibrationPair> used, List<CalibrationPair> checks)
+    {
+        var issues = new List<CalibrationIssue>();
+        var imageOk = input.ImageWidthPx > 0 && input.ImageHeightPx > 0 && double.IsFinite(input.ImageWidthPx) && double.IsFinite(input.ImageHeightPx);
+        CylinderModel? model = null;
+        if (imageOk)
+        {
+            var fit = CylinderModel.Fit([.. used.Select(p => new PointCorrespondence(p.Image.X, p.Image.Y, p.Pitch.X, p.Pitch.Y))], input.ImageWidthPx, input.ImageHeightPx);
+            model = fit.Model;
+            if (fit.Error is { } error)
+            {
+                issues.Add(error switch
+                {
+                    HomographyErrorCode.TooFewPairs => CalibrationIssue.TooFewPairs,
+                    HomographyErrorCode.NonFinite => CalibrationIssue.NonFiniteInput,
+                    HomographyErrorCode.CollinearPoints => CalibrationIssue.DegeneratePoints,
+                    HomographyErrorCode.PointBehindCamera => CalibrationIssue.PointBehindCamera,
+                    HomographyErrorCode.NoConvergence => CalibrationIssue.ModelNotConverged,
+                    _ => CalibrationIssue.NearSingular,
+                });
+            }
+        }
+        else
+        {
+            issues.Add(CalibrationIssue.ImageSizeUnknown);
+            if (used.Count < CylinderModel.MinPairs)
+            {
+                issues.Add(CalibrationIssue.TooFewPairs);
+            }
+
+            if (used.Any(p => !double.IsFinite(p.Image.X) || !double.IsFinite(p.Image.Y) || !double.IsFinite(p.Pitch.X) || !double.IsFinite(p.Pitch.Y)))
+            {
+                issues.Add(CalibrationIssue.NonFiniteInput);
+            }
+        }
+
+        if (model is not null && IsMirrored(model, used))
+        {
+            issues.Add(CalibrationIssue.MirroredPairs);
+        }
+
+        if (!input.G1Side.IsKnown)
+        {
+            issues.Add(CalibrationIssue.G1SideUnknown);
+        }
+
+        PitchModel? pitch = null;
+        if (input.PitchLengthM.TryGetValue(out var length) && input.PitchWidthM.TryGetValue(out var width))
+        {
+            pitch = PitchModel.Create(length, width);
+        }
+
+        if (pitch is null)
+        {
+            issues.Add(CalibrationIssue.PitchSizeUnknown);
+        }
+        else if (input.Pairs.Any(p => pitch.FindByPoint(p.Pitch, LandmarkToleranceM) is null))
+        {
+            issues.Add(CalibrationIssue.PairsNotOnPitchModel);
+        }
+
+        var reprojection = Known.Unknown<double>(UnknownReason.NoCalibration);
+        if (model is not null)
+        {
+            if (CylinderReprojectionRms(model, used) is { } rms)
+            {
+                reprojection = Known.Of(rms);
+                if (imageOk && rms > MaxReprojectionFractionOfDiagonal * double.Hypot(input.ImageWidthPx, input.ImageHeightPx))
+                {
+                    issues.Add(CalibrationIssue.ReprojectionTooLarge);
+                }
+            }
+            else
+            {
+                issues.Add(CalibrationIssue.PointBehindCamera);
+            }
+        }
+
+        var check = Known.Unknown<double>(UnknownReason.NotObserved);
+        if (checks.Count > 0)
+        {
+            check = Known.Unknown<double>(UnknownReason.NoCalibration);
+            if (model is not null)
+            {
+                if (CylinderCheckMean(model, checks) is { } mean)
+                {
+                    check = Known.Of(mean);
+                    if (mean > MaxCheckErrorM)
+                    {
+                        issues.Add(CalibrationIssue.CheckErrorTooLarge);
+                    }
+                }
+                else
+                {
+                    issues.Add(CalibrationIssue.PointBehindCamera);
+                }
+            }
+        }
+
+        var distinct = issues.Distinct().ToList();
+        double[] values = model is null ? new double[9] : [.. model.PlaneToPitch.Values];
+        return new CalibrationEvaluation(distinct.Count == 0, distinct, model?.PlaneToPitch, values, reprojection, check, used.Count, checks.Count)
+        {
+            ModelKind = CalibrationModelKind.Cylinder,
+            ModelParameters = model is null ? [] : model.Parameters,
+            Map = model,
+        };
+    }
+
+    /// <summary>Orientation rule of <see cref="IsMirrored(Homography, List{CalibrationPair})"/> for the cylinder: the straightening keeps orientation, so the homography from the straightened picture to the pitch decides.</summary>
+    private static bool IsMirrored(CylinderModel model, List<CalibrationPair> used)
+    {
+        var det = model.PlaneToPitch.Determinant;
+        if (!double.IsFinite(det))
+        {
+            return true;
+        }
+
+        foreach (var pair in used)
+        {
+            if (model.ToPlane(pair.Image.X, pair.Image.Y) is not { } plane)
+            {
+                return true;
+            }
+
+            var w = model.PlaneToPitch.W(plane.X, plane.Y);
+            if (!double.IsFinite(w) || !(det * Math.Sign(w) > 0))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static double? CylinderReprojectionRms(CylinderModel model, List<CalibrationPair> used)
+    {
+        double sum = 0;
+        foreach (var pair in used)
+        {
+            if (model.PitchToImage(pair.Pitch.X, pair.Pitch.Y) is not { } back)
+            {
+                return null;
+            }
+
+            var d = double.Hypot(back.X - pair.Image.X, back.Y - pair.Image.Y);
+            sum += d * d;
+        }
+
+        return Math.Sqrt(sum / used.Count);
+    }
+
+    private static double? CylinderCheckMean(CylinderModel model, List<CalibrationPair> checks)
+    {
+        double sum = 0;
+        foreach (var pair in checks)
+        {
+            if (model.ImageToPitch(pair.Image.X, pair.Image.Y) is not { } pitch)
+            {
+                return null;
+            }
+
+            sum += double.Hypot(pitch.X - pair.Pitch.X, pitch.Y - pair.Pitch.Y);
+        }
+
+        return sum / checks.Count;
     }
 
     /// <summary>True when two frame spans of one video share a frame (spans are inclusive). Calibrations of one video may not overlap.</summary>

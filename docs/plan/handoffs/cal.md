@@ -1,3 +1,87 @@
+# Handoff — 2026-12-10 — T16p (ระยะ A + ระยะ B) — Sonnet 5.5
+
+## สถานะ: ทำระยะ B ครบตามที่บลูเลือก (F-40) · ผมไม่ประกาศว่า "ผ่าน" แทนบลู
+ระยะ A (ตัวเลขด้านล่างส่วน "ระยะ A") รายงานไปแล้ว รอบนี้ทำระยะ B: แบบ cylinder ใน .NET, migration 0007, ตัวฉาย T16m ตามชนิด, หน้า Calibrate เลือกชนิด/เส้นโค้ง/ค่าคลาดจุดตรวจ
+
+## ทำแล้ว (ระยะ B)
+- `CylinderModel` (`src/Sptb.Analytics/Calibration/CylinderModel.cs`): สนาม -> homography 8 ตัว -> ระนาบอุดมคติ -> ทรงกระบอก (`u = cx + f*atan(x/f)`, `v = cy + f*y/hypot(x,f)`, cx = กว้าง/2) พารามิเตอร์ f, cy · ทั้ง 2 ทิศ (`ImageToPitch`, `PitchToImage`) · ฟิตด้วย Levenberg-Marquardt เขียนเอง (ไม่มี dependency ใหม่) เริ่มจาก `Homography.Fit` และลอง f เริ่มต้น 7 ค่า เลือกค่าที่ error ต่ำสุด · `MinPairs = 8`
+- กฎเสื่อม (ไม่เดา คืน "ไม่ valid" พร้อมเหตุผล): จุดน้อยกว่า 8, ค่าไม่ใช่ตัวเลข/ขนาดภาพไม่เป็นบวก, จุดร่วมเส้นตรง (`CollinearPoints`), จุดคลิกครอบคลุมน้อยกว่าครึ่งความกว้างภาพ (วัดความโค้งไม่ได้), จุดอยู่หลังกล้อง/เกินหนึ่งในสี่รอบทรงกระบอก, ไม่ลู่เข้า (`NoConvergence` ใหม่ -> `CalibrationIssue.ModelNotConverged` ใหม่ ต่อท้าย enum)
+- ภาพที่ไม่โค้งเลย (กล้อง pinhole ปกติ) ฟิตได้ f ชนขอบบน 20,000 px = ภาพตรง ถือเป็นผล ไม่ใช่ล้มเหลว (เจอจากการรัน debug แล้วแก้ ดูข้อ "red-first")
+- `ICalibrationMap` + `HomographyMap` (ทางภาพ->สนามของ homography เหมือนเดิมเป๊ะ) · `CalibrationInput.ModelKind` (พารามิเตอร์ท้าย ค่าเริ่มต้น Homography) · `CalibrationEvaluation.ModelKind/ModelParameters/Map` · ทางโค้ด homography ใน `CalibrationEvaluator` **ไม่ถูกแก้** (เพิ่มแค่การแตกกิ่งไป `EvaluateCylinder` ก่อนถึงโค้ดเดิม และ `Map`) · `CalibrationOverlay.ProjectLines(ICalibrationMap, ...)` ตัดเส้นตรงเป็นท่อน <= 1 ม. เพื่อให้เส้นโค้งโค้งจริง (overload เดิมไม่แตะ)
+- `TrackPitchProjector`: เลือกแบบจำลองตามชนิดของแต่ละ calibration (ชนิดที่ไม่รู้จัก = ไม่ใช้) · fingerprint: แถว homography **ข้อความเดิมทุกตัวอักษร** (AlgorithmVersion เดิม) ส่วนชนิดอื่นเพิ่ม `kind=Cylinder|f,cy|` หน้าค่า 9 ตัว · `PitchProjectionService` ไม่ต้องแก้ (อ่านผ่านตัวฉาย) มีเทสต์ว่าเปลี่ยนพารามิเตอร์แล้วคำนวณใหม่
+- Migration `0007_calibration_model.sql`: `calibrations.model_kind` (default `Homography`, CHECK) + `model_params_json` (default `[]`) · `SaveCalibration` ตรวจ: Homography ต้องไม่มีพารามิเตอร์, Cylinder ต้องมี 2 ค่า finite (ว่างได้เมื่อ IsValid = false) · `ListCalibrations` อ่านทั้งสอง
+- หน้า Calibrate: การ์ด "แบบจำลองกล้อง" ปุ่มเลือก 2 แบบ (`Calibrate.Model.Homography`, `Calibrate.Model.Cylinder`), เส้นซ้อนภาพวาดผ่านแบบจำลองที่เลือก, ค่าคลาดจุดตรวจแสดงเหมือนเดิม, บันทึก/เปิดคืนชนิด · การเลือกชนิดไม่อยู่ใน undo (เหมือนการเลือกด้าน G1) และเปลี่ยนชนิดแล้วชนิดค้างไว้ตอนกด "ใหม่" (เหมือน G1/ขนาดสนาม)
+- ข้อความ TH+EN 5 ข้อ ต่อท้าย `Strings.cs`/`.resx`/`.th.resx` · AutomationId ใหม่แยกไฟล์ `AutomationIds.Calibrate.cs`
+- ระยะ A อ้างอิงใน .NET: เทสต์ใช้จุดฟิต 13 จุด (ตัวเลขใน `PanoramaClipData.cs` ไม่มีไฟล์ข้อมูลใน git) สนาม 105x68 ตรึง
+
+## ผลตามเกณฑ์ข้อ 2 (ตาม F-40: จุดป้ายสนามที่ไม่ได้ใช้ฟิต median <= 1.0 ม. และดีกว่า homography >= 3 เท่า)
+| ตัววัด | cylinder (.NET) | cylinder (Python ระยะ A, จุดชุดเดียวกัน) | homography เดียว |
+|---|---|---|---|
+| rms บนจุดฟิต 13 จุด | 2.58 px (ระยะทาง; Python รายงาน 1.82 px ต่อแกน) | 1.82 px | 166 px (DLT .NET) |
+| จุดป้ายที่ไม่ใช้ฟิต 12 จุด median | **0.56 ม.** | 0.560 ม. | 4.54 ม. (Python) / 7.07 ม. ค่าเฉลี่ย (.NET DLT) |
+| max | 1.108 ม. | 1.108 ม. | - |
+| อัตราส่วน homography/cylinder | >= 3 (เทสต์ยืนยัน: 8.1 เท่า จาก median) | | |
+f = 1519.3, cy = 511.1 · เทสต์: `CylinderModelTests.Real_clip_117093_held_out_landmarks_...` · **ผลนี้ยังเป็น "ผ่านบางส่วน" ตาม F-40**: ตัวเลขเท้าจริงเป็นเมตร **NOT RUN** (ต้องคนคลิกจุดตรวจบนเฟรมจริง) และตัวเลขเทียบผู้เล่น gsr (1.60/8.77 ม., กล่อง gsr; 1.54/3.17 ม., MOT) เป็นการรายงาน ไม่ใช่เกณฑ์
+
+## Red-first (บอกตามจริง)
+- **แดงก่อนเขียนโค้ดจริง** (ขั้นแรกเป็นแดงแบบคอมไพล์ไม่ผ่าน): Analytics `CylinderModelTests`/`HomographyGoldenTests` (CS0246 ไม่พบ `CylinderModel`), Storage (รัน 18 ข้อแดง: migration/ผลทดสอบ schema 7, `model_kind`), Desktop `CalibratePageViewModelTests` ใหม่ (CS1061 ไม่มี `ModelKind`/`IsModelCylinder`), Storage ข้อ "invalid cylinder ไม่มีพารามิเตอร์ได้" (แดง 1 ข้อแล้วแก้)
+- **ไม่ใช่ red-first:** (ก) `A_picture_with_no_curve_...` (เขียนหลังเจอ NoConvergence กับกล้อง pinhole จาก debug test ชั่วคราวที่ลบแล้ว แล้วแก้ตัวฟิตให้ f ชนขอบ = ภาพตรง) (ข) `PitchProjectionServiceTests` ข้อ cylinder: ผ่านตั้งแต่รันครั้งแรกที่คอมไพล์ได้ในส่วนบริการ เพราะบริการไม่ต้องแก้ ใช้เป็นตัวกันถอยหลัง (ค) เทสต์ความเร็วและเทสต์ fingerprint ของตัวฉาย: เขียนก่อนแก้ตัวฉายและมี 3 ข้อแดงจริง (fingerprint, ตำแหน่ง, ชนิดไม่ถูกใช้) แล้วค่อยผ่าน
+- golden ของ homography: บันทึกจากโค้ด main ที่ยังไม่แก้ (ค่า 9 ตัว, reprojection 166.0984 px, check 7.0685 ม., issues) แล้วเทสต์ยืนยันว่าหลังแก้ค่าตรงกันทุกบิต
+
+## ความเร็ว (ข้อ 5): ฉายจุดเท้า 400,000 จุดผ่าน `TrackPitchProjector.Project` (วัด 21 รอบสลับกัน cylinder/homography)
+- **Release:** ดีที่สุด cylinder 12.7 ms เทียบ homography 10.1 ms, อัตราส่วนกลาง (median) **1.26 เท่า**, แย่สุด 1.85 (เกณฑ์ <= 2 เท่า) · ช่วงที่วัดซ้ำหลายรอบระหว่างแก้: median 1.3-1.9 ตามโหลดเครื่อง
+- **Debug:** ~1.0 เท่า (ต้นทุนส่วนอื่นของตัวฉายครอบงำ)
+- เจอจริงระหว่างทาง: ฉบับแรกใช้ `atan/tan/hypot` ต่อจุด วัดใน Release ได้ 1.8-2.4 เท่า (เฉียดเกณฑ์) จึงแก้: คำนวณการ "ทำให้ตรง" ต่อคอลัมน์ภาพครั้งเดียว (ตาราง ~4,100 แถว สร้างตอนสร้างโมเดล) แล้วประมาณค่าระหว่างคอลัมน์ · เทสต์ `The_fast_picture_to_pitch_path_agrees_with_the_exact_formula...` ยืนยันว่าต่างจากสูตรตรง < 0.1 มม. บนและรอบสนาม (นอกตารางใช้สูตรตรง) · เทสต์ความเร็วถูกแยกไปคอลเลกชันที่ไม่รันขนานกับเทสต์อื่น (`TrackPitchProjectorCylinderSpeedTests`) เพราะตอนรันพร้อมกันในชุดเต็มเคยได้ 2.4 เท่า
+- เครื่อง: CPU ~38% จาก session อื่น (T23) ระหว่างรัน
+
+## ไฟล์ที่เปลี่ยน (ระยะ B)
+- ใหม่: `src/Sptb.Analytics/Calibration/{CylinderModel,ICalibrationMap}.cs`, `src/Sptb.Storage/Schema/Migrations/0007_calibration_model.sql`, `src/Sptb.Desktop/Shell/AutomationIds.Calibrate.cs`, `tests/Sptb.Analytics.Tests/{CylinderModelTests,HomographyGoldenTests,PanoramaClipData}.cs`, `tests/Sptb.Analytics.Tests/Projection/TrackPitchProjectorCylinderTests.cs`
+- แก้: `Calibration/{CalibrationEvaluator,CalibrationOverlay,Homography}.cs`, `Projection/TrackPitchProjector.cs`, `Sptb.Storage/ProjectStore.Entities.cs` (ส่วน calibration), `Sptb.Desktop/Pages/{CalibratePage.xaml,CalibratePageViewModel.cs}`, `Resources/Strings{.cs,.resx,.th.resx}`, เทสต์ Desktop (`CalibratePageViewModelTests`, `Projection/PitchProjectionServiceTests`) และเทสต์ Storage (เลื่อนเลขเวอร์ชัน schema 6->7 และ test-step 7->8 ใน `MigrationAndOpenTests`, ตัวลดเวอร์ชันใน `KitPrimaryUnknownTests`/`PitchProjectionStorageTests`/`PlaylistTests` ต้อง drop คอลัมน์ใหม่, `ProjectStoreTests`, `TrackEditTests`, `CalibrationStorageTests`)
+- **นอกรายการไฟล์ที่แคปซูลอนุญาต 1 จุด:** `src/Sptb.Domain/Entities.cs` เพิ่ม enum `CalibrationModelKind` และฟิลด์ `Calibration.ModelKind`/`ModelParams` (ค่าเริ่มต้นเข้ากันได้กับข้อมูลเก่า) · จำเป็น เพราะ `Calibration` อยู่ใน Domain และ Storage/Analytics/Desktop ต้องใช้ร่วมกัน · ขอให้ Claude/บลูยืนยัน
+- ไม่แตะ: `docs/contracts`, `Storage/Export/**`, หน้า Analyze, SportScout v2
+
+## ข้อเสนอแถว domain-v1 v1.8 (Claude เป็นคนเขียนสัญญา ผมไม่ได้แก้ docs/contracts)
+| v1.8 | `Calibration` เพิ่ม `model_kind` (`Homography` \| `Cylinder`, ข้อมูลเก่าและค่าเริ่มต้น = `Homography`) และ `model_params` (JSON array: `[]` สำหรับ homography; cylinder = `[f, cy]` หน่วย px, `cx` = ครึ่งความกว้างภาพคงที่ ไม่เก็บ) · `homography` ของ cylinder = homography จากภาพที่ถูกทำให้ตรงแล้ว (ระนาบอุดมคติ) -> สนาม (9 ค่า) · แปลงได้ทั้ง ภาพ->สนาม และ สนาม->ภาพ · valid เมื่อ: จุดใช้ >= 8 (`MinPairs`), ทุกค่า finite, 100 <= f <= 20000, ไม่ร่วมเส้นตรง, จุดคลิกครอบคลุม >= ครึ่งความกว้างภาพ, ลู่เข้า, ไม่เป็นภาพกลับด้าน, rms <= 0.5% ของเส้นทแยงภาพ, ค่าคลาดจุดตรวจเฉลี่ย <= 1.0 ม. · ไม่ valid = เก็บคู่จุดไว้ แต่ `homography` เป็นศูนย์ 9 ตัวและ `model_params` ว่างได้ · fingerprint ของ pitch_projection (T16m) รวมชนิดและพารามิเตอร์ของทุก calibration ที่ใช้ได้ (แถว homography ข้อความเดิม) · schema 6 -> 7 (`0007_calibration_model`) |
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| `dotnet test` Analytics Debug / Release (ชุดเต็มของโปรเจกต์) | เครื่องบลู | PASS 294/294 ทั้งสองแบบ (รวม `TrackPitchProjectorCylinderSpeedTests`) |
+| `dotnet test` Storage (ชุดเต็ม) | เครื่องบลู | PASS 248/248 (ใน verify.ps1) |
+| `dotnet test` Desktop Debug ชุดเต็ม | เครื่องบลู | PASS 570/570 |
+| `dotnet test -c Release` Desktop เฉพาะ PitchProjectionService/CalibratePage/AutomationIdPolicy/TextResource/ThaiText/PitchProjectionPerf | เครื่องบลู | PASS 95/95 |
+| `scripts/verify.ps1` (รัน 3 ครั้ง) | เครื่องบลู, โหลด CPU ~38% (T23 รันพร้อมกัน) | **FAIL ใน Release ทุกครั้งเพราะ 2 เทสต์เดิมของ T18b** `TrackEditViewModelTests.No_refusal_of_the_store_shows_its_english_message_in_either_language(Thai)` และ `...Switching_the_language_on_another_thread_never_changes_a_list_a_window_is_bound_to` (`The calling thread cannot access this object because a different thread owns it`, ตั้ง `Loc.Language` จาก thread อื่นขณะมี `CanExecuteChanged` ค้างจากเทสต์ก่อนหน้า) · **ยืนยันว่าไม่ใช่งานนี้:** รัน `dotnet test -c Release` ของโปรเจกต์ Desktop บน main ที่ d3741c8 (worktree ชั่วคราว ลบแล้ว) ได้ 2 ข้อนี้ล้มเหมือนกัน (561 PASS / 2 FAIL) ส่วน Debug ผ่านหมด · ผลข้างเคียง: เมื่อข้อ Thai ล้ม ภาษากลาง process ค้างเป็นไทย ทำให้เทสต์เดิมที่ดูข้อความ ("px") ใน `CalibratePageViewModelTests` ล้มตามเป็นบางรอบ (ขึ้นกับลำดับเทสต์; รอบหนึ่งของผมไม่เกิด) ซึ่งเกิดกับ main ได้เหมือนกัน · ขั้นตอนอื่นใน verify (restore locked, build Debug+Release, Foundation 3, Input 354, Analytics, CvHost 70 (+5 skip), Storage 248, Media 101 (+2 skip)) PASS |
+| เทสต์ความเร็วในชุดเต็มรอบแรก (ก่อนแยกคอลเลกชัน) | เครื่องบลู | FAIL 2.4 เท่า (รันขนานกับเทสต์อื่น) -> แก้แล้ว (ดูหัวข้อความเร็ว) |
+| `python -I -m pytest cv/tests/test_t16p_panorama.py -q` | เครื่องบลู (python ระบบ ไม่มี cv\.venv) | PASS 9/9 |
+| `python -I -m pytest cv/tests -q` ทั้งชุด | เครื่องบลู | 193 PASS, 2 FAIL, 28 ERROR (ตัวเลขจากรอบระยะ A) สาเหตุคือไม่มี `cv\.venv` (เช่น `ModuleNotFoundError: sklearn`) ไม่ใช่ไฟล์ของผม · ต้องรันซ้ำหลังสร้าง venv |
+| UIA บนแอปจริง | - | NOT RUN: ไม่ได้เปิดแอปเดสก์ท็อปจริง (ตรวจผ่านเทสต์ view model + AutomationIdPolicyTests) |
+
+## เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 verify + pytest ไม่มีคำเตือน | **ยังไม่ผ่านทั้งหมด** (ไม่ใช่เพราะงานนี้) | verify.ps1 ล้มที่ 2 เทสต์ Desktop เดิมที่ล้มบน main ด้วยใน Release (ดูตารางทดสอบ) · ดูตารางทดสอบ; pytest ไฟล์ของผม 9/9; pytest ทั้งชุด `cv/tests` ได้ 193 PASS / 2 FAIL / 28 ERROR มาจาก**ไม่มี `cv\.venv`** (เช่น `ModuleNotFoundError: sklearn`) ไม่ใช่ไฟล์ของผม (ไฟล์ของผมผ่าน) ต้องรันซ้ำหลังสร้าง venv |
+| 2 ระยะ A (ตาม F-40) | ผ่านบางส่วน (ผู้ตัดสินคือบลู) | จุดป้ายที่ไม่ใช้ฟิต median 0.56 ม. (<= 1.0) และดีกว่า homography 8.1 เท่า (>= 3); เท้าจริงเป็นเมตร NOT RUN (รอคนคลิกจุดตรวจ); เทียบ gsr รายงานอย่างเดียว |
+| 3 คณิตศาสตร์ red-first | ทำแล้ว | ภาพ->สนาม->ภาพกลับ <= 0.5 px (เทสต์ round-trip), เส้นข้างโค้งจริง (sagitta > 5 px), ฟิตคืน f/cy จากกล้องสังเคราะห์, ข้อมูลเสื่อม (น้อย/ร่วมเส้น/NaN/ไม่ลู่เข้า) = ไม่ valid |
+| 4 homography เดิมตรงทุกบิต + migration | ทำแล้ว | `HomographyGoldenTests` (ค่าเท่าเดิมทุกบิตกับ main); เทสต์ T16/T16m เดิมผ่าน; โปรเจกต์ v6 เปิดได้ `foreign_key_check` ว่าง (`A_v6_project_opens_...`) |
+| 5 ตัวฉายใช้แบบจำลองใหม่, fingerprint, ความเร็ว | ทำแล้ว | เปลี่ยนชนิด/พารามิเตอร์ -> fingerprint เปลี่ยน -> คำนวณใหม่ (เทสต์ตัวฉาย + บริการ); 1.36 เท่า (<= 2) |
+| 6 TH+EN, AutomationId, UIA บนแอปจริง | ทำบางส่วน | TH+EN ใน resx และเทสต์ภาษา; AutomationId 2 ตัวผ่าน `AutomationIdPolicyTests`; **UIA บนแอปจริง NOT RUN** (ไม่ได้เปิดแอปเดสก์ท็อปจริงในรอบนี้ ตรวจผ่านเทสต์ view model เท่านั้น) |
+
+## Dependency ใหม่
+- ไม่มี (LM/Gauss elimination เขียนเอง; ไม่มีโมเดลน้ำหนัก; ไม่ใช้ PnLCalib/NBJW)
+
+## คำถามถึง Claude/บลู
+- ยืนยันการแก้ `Sptb.Domain/Entities.cs` (นอกรายการแคปซูล)
+- `MinPairs = 8` และ "จุดคลิกครอบคลุม >= ครึ่งความกว้างภาพ" เป็นกฎที่ผมตั้งเอง (ข้อแรกจากข้อสรุประยะ A, ข้อหลังกันการเดา f จากจุดตรงกลางล้วน) ปรับได้
+- "ผ่านภาพตรงได้": ถ้าผู้ใช้เลือกแบบโค้งกับภาพที่ไม่โค้ง ได้ f = 20,000 ซึ่งใช้ได้ (ไม่ใช่ข้อผิดพลาด)
+
+## งานถัดไปที่ทำได้
+1. คนคลิกจุดตรวจเท้าจริงบนเฟรมสุ่ม แล้ววัดเมตรจริง (ตัวเลขที่ NOT RUN)
+2. Claude เขียนแถว v1.8 ลง `docs/contracts` จากข้อเสนอด้านบน
+3. รัน pytest ทั้งชุดหลังสร้าง `cv\.venv`
+4. UIA บนแอปจริงสำหรับการ์ด "แบบจำลองกล้อง"
+
+---
+
 # Handoff — 2026-12-10 — T16p (ระยะ A เท่านั้น, หยุดก่อนระยะ B) — Sonnet 5.5
 
 ## สถานะ: **หยุดหลังระยะ A เพราะเกณฑ์ข้อ 2 ไม่ถึง** (ไม่ได้ทำระยะ B ไม่มีโค้ด .NET/migration/UI)

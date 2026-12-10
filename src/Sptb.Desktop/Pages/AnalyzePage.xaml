@@ -98,8 +98,21 @@
                                    FontFamily="{DynamicResource Font.Family.Mono}"/>
                     </StackPanel>
                 </Border>
-                <ProgressBar AutomationProperties.AutomationId="Analyze.Busy" AutomationProperties.Name="{loc:Tr Analyze_Busy_Name}" IsIndeterminate="True" Margin="0,0,0,8"
-                             Visibility="{Binding IsBusy, Converter={StaticResource Visible}}"/>
+                <!-- A full bar that only appears (opacity) while a calculation runs. It is always laid out and not indeterminate: showing/hiding it moved everything below it, and turning an indeterminate
+                     animation on and off made WPF measure the event table again 3-4 times (about 120 ms on 3,000 events). -->
+                <ProgressBar AutomationProperties.AutomationId="Analyze.Busy" AutomationProperties.Name="{loc:Tr Analyze_Busy_Name}" IsIndeterminate="False" Minimum="0" Maximum="1" Value="1"
+                             IsHitTestVisible="False" Margin="0,0,0,8">
+                    <ProgressBar.Style>
+                        <Style TargetType="ProgressBar">
+                            <Setter Property="Opacity" Value="0"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                                    <Setter Property="Opacity" Value="1"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ProgressBar.Style>
+                </ProgressBar>
                 <TextBlock AutomationProperties.AutomationId="Analyze.Status" Text="{Binding StatusText}" Style="{StaticResource TextStyle.Body}" Margin="0,0,0,2"/>
                 <TextBlock AutomationProperties.AutomationId="Analyze.Detail" Text="{Binding DetailText}" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,2"
                            Visibility="{Binding HasDetail, Converter={StaticResource Visible}}"/>
@@ -119,7 +132,7 @@
 
                     <!-- Overview cards, one per team (and one for events whose team is UNKNOWN) -->
                     <TextBlock Text="{loc:Tr Analyze_Cards_Title}" Style="{StaticResource Analyze.SectionTitle}"/>
-                    <ItemsControl AutomationProperties.AutomationId="Analyze.Cards" ItemsSource="{Binding View.Cards}" Focusable="False">
+                    <ItemsControl AutomationProperties.AutomationId="Analyze.Cards" ItemsSource="{Binding Cards}" Focusable="False">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <WrapPanel/>
@@ -158,12 +171,12 @@
                             <ColumnDefinition Width="12"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Style="{StaticResource Analyze.Section}">
+                        <Border Grid.Column="0" Style="{StaticResource Analyze.Section}" Visibility="{Binding ShowShotMap, Converter={StaticResource Visible}}">
                             <StackPanel>
                                 <TextBlock Text="{loc:Tr Analyze_ShotMap_Title}" Style="{StaticResource Analyze.SectionTitle}"/>
                                 <pages:AnalyzePitchView AutomationProperties.AutomationId="Analyze.ShotMap" AutomationProperties.Name="{loc:Tr Analyze_ShotMap_Name}"
-                                                        Mode="Shots" Height="300" Shots="{Binding View.ShotMap.Dots}"
-                                                        PitchLength="{Binding View.ShotMap.PitchLength}" PitchWidth="{Binding View.ShotMap.PitchWidth}"
+                                                        Mode="Shots" Height="300" Shots="{Binding ShotMap.Dots}"
+                                                        PitchLength="{Binding ShotMap.PitchLength}" PitchWidth="{Binding ShotMap.PitchWidth}"
                                                         JumpCommand="{Binding JumpCommand}"/>
                                 <TextBlock AutomationProperties.AutomationId="Analyze.ShotMap.Status" Text="{Binding ShotMapStatusText}" Style="{StaticResource TextStyle.Body}" Margin="0,8,0,2"/>
                                 <TextBlock Text="{Binding ShotMapNotDrawnText}" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,2"/>
@@ -171,12 +184,12 @@
                                 <TextBlock AutomationProperties.AutomationId="Analyze.ShotMap.Legend" Text="{Binding ShotMapLegendText}" Style="{StaticResource TextStyle.Secondary}"/>
                             </StackPanel>
                         </Border>
-                        <Border Grid.Column="2" Style="{StaticResource Analyze.Section}">
+                        <Border Grid.Column="2" Style="{StaticResource Analyze.Section}" Visibility="{Binding ShowPassMap, Converter={StaticResource Visible}}">
                             <StackPanel>
                                 <TextBlock Text="{loc:Tr Analyze_PassMap_Title}" Style="{StaticResource Analyze.SectionTitle}"/>
                                 <pages:AnalyzePitchView AutomationProperties.AutomationId="Analyze.PassMap" AutomationProperties.Name="{loc:Tr Analyze_PassMap_Name}"
-                                                        Mode="Passes" Height="300" Passes="{Binding View.PassMap.Arrows}"
-                                                        PitchLength="{Binding View.PassMap.PitchLength}" PitchWidth="{Binding View.PassMap.PitchWidth}"
+                                                        Mode="Passes" Height="300" Passes="{Binding PassMap.Arrows}"
+                                                        PitchLength="{Binding PassMap.PitchLength}" PitchWidth="{Binding PassMap.PitchWidth}"
                                                         JumpCommand="{Binding JumpCommand}"/>
                                 <TextBlock AutomationProperties.AutomationId="Analyze.PassMap.Status" Text="{Binding PassMapStatusText}" Style="{StaticResource TextStyle.Body}" Margin="0,8,0,2"/>
                                 <TextBlock Text="{Binding PassMapNotDrawnText}" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,2"/>
@@ -187,12 +200,12 @@
                     </Grid>
 
                     <!-- Set pieces: kind x team -->
-                    <Border Style="{StaticResource Analyze.Section}">
+                    <Border Style="{StaticResource Analyze.Section}" Visibility="{Binding ShowSetPieces, Converter={StaticResource Visible}}">
                         <StackPanel>
                             <TextBlock Text="{loc:Tr Analyze_SetPieces_Title}" Style="{StaticResource Analyze.SectionTitle}"/>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
                                 <Border Width="230"/>
-                                <ItemsControl AutomationProperties.AutomationId="Analyze.SetPieces.Header" ItemsSource="{Binding View.SetPieceHeader}" Focusable="False">
+                                <ItemsControl AutomationProperties.AutomationId="Analyze.SetPieces.Header" ItemsSource="{Binding SetPieceHeader}" Focusable="False">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
                                             <StackPanel Orientation="Horizontal"/>
@@ -206,7 +219,7 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </StackPanel>
-                            <ItemsControl AutomationProperties.AutomationId="Analyze.SetPieces" ItemsSource="{Binding View.SetPieces}" Focusable="False">
+                            <ItemsControl AutomationProperties.AutomationId="Analyze.SetPieces" ItemsSource="{Binding SetPieces}" Focusable="False">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <StackPanel Orientation="Horizontal" Margin="0,1">
@@ -232,7 +245,7 @@
                     </Border>
 
                     <!-- Event table: sortable; double-click or Enter opens the event in the video -->
-                    <Border Style="{StaticResource Analyze.Section}">
+                    <Border Style="{StaticResource Analyze.Section}" Visibility="{Binding ShowEvents, Converter={StaticResource Visible}}">
                         <StackPanel>
                             <DockPanel Margin="0,0,0,4" LastChildFill="False">
                                 <Button DockPanel.Dock="Right" AutomationProperties.AutomationId="Analyze.Events.Open" Content="{loc:Tr Analyze_Events_Open}"
@@ -287,9 +300,9 @@
                                 <TextBlock Grid.Column="11" Text="{loc:Tr Analyze_Col_Quality}" Style="{StaticResource TextStyle.Label}" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"/>
                             </Grid>
                             <ListBox AutomationProperties.AutomationId="Analyze.Events" AutomationProperties.Name="{loc:Tr Analyze_Events_Title}" Height="420"
-                                     ItemsSource="{Binding View.Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}" ItemContainerStyle="{StaticResource Analyze.RowItem}"
+                                     ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}" ItemContainerStyle="{StaticResource Analyze.RowItem}"
                                      Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Subtle}" HorizontalContentAlignment="Stretch"
-                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
                                 <ListBox.InputBindings>
                                     <KeyBinding Key="Return" Command="{Binding OpenSelectedCommand}"/>
                                     <MouseBinding MouseAction="LeftDoubleClick" Command="{Binding OpenSelectedCommand}"/>

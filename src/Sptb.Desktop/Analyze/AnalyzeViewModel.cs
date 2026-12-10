@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using System.Windows.Threading;
 using Sptb.Analytics.Tagging;
 using Sptb.Desktop.Localization;
 using Sptb.Desktop.Mvvm;
@@ -43,6 +44,7 @@ public sealed class AnalyzeViewModel : LocalizedObject, IDisposable
     private bool _needReload;
     private bool _running;
     private bool _applying;
+    private int _swapDepth;
     private bool _disposed;
     private bool _isBusy;
     private Task _loop = Task.CompletedTask;
@@ -51,6 +53,10 @@ public sealed class AnalyzeViewModel : LocalizedObject, IDisposable
     private string? _errorDetail;
     private string? _jumpKey;
     private int _appliedCount;
+    private int _presentGen;
+    private Task _presenting = Task.CompletedTask;
+    private ShotMapData _shotMap = AnalyzeView.Empty.ShotMap;
+    private PassMapData _passMap = AnalyzeView.Empty.PassMap;
 
     private static readonly FilterOption<int> AllPeriods = new("all", string.Empty, Selector.Any<int>());
     private static readonly FilterOption<Guid> AllGuids = new("all", string.Empty, Selector.Any<Guid>());
@@ -92,6 +98,55 @@ public sealed class AnalyzeViewModel : LocalizedObject, IDisposable
         get => _view;
         private set => SetProperty(ref _view, value);
     }
+
+    /// <summary>
+    /// Gets or sets how a stage of the page is put on the UI thread: each call runs one stage as its own dispatcher operation (see <see cref="DispatcherScheduler"/>). Null runs every stage at once
+    /// (view model tests that have no dispatcher).
+    /// </summary>
+    public Func<Action, Task>? StageScheduler { get; set; }
+
+    /// <summary>Makes a scheduler that runs every stage as its own operation at idle priority, so layout and input go first.</summary>
+    /// <param name="dispatcher">The UI dispatcher.</param>
+    /// <returns>The scheduler.</returns>
+    public static Func<Action, Task> DispatcherScheduler(Dispatcher dispatcher)
+    {
+        ArgumentNullException.ThrowIfNull(dispatcher);
+        return action => dispatcher.InvokeAsync(action, DispatcherPriority.ContextIdle).Task;
+    }
+
+    /// <summary>Gets a task that ends when every stage of the last view is on the page (or was overtaken by a newer view).</summary>
+    /// <returns>The task.</returns>
+    public Task WhenPresentedAsync() => _presenting;
+
+    /// <summary>Gets the team cards on the page (the same objects each time; their text changes in place).</summary>
+    public ObservableCollection<CardItem> Cards { get; } = [];
+
+    /// <summary>Gets the column headings of the set-piece table.</summary>
+    public ObservableCollection<string> SetPieceHeader { get; } = [];
+
+    /// <summary>Gets the rows of the set-piece table (the same objects each time).</summary>
+    public ObservableCollection<SetPieceItem> SetPieces { get; } = [];
+
+    /// <summary>Gets the rows of the event table (swapped whole; the list box re-uses its rows).</summary>
+    public SwapList<EventRowItem> Rows { get; } = new();
+
+    /// <summary>Gets a value indicating whether the shot map section is on the page yet (the sections are built one after the other, each in its own dispatcher operation).</summary>
+    public bool ShowShotMap { get; private set; }
+
+    /// <summary>Gets a value indicating whether the pass map section is on the page yet.</summary>
+    public bool ShowPassMap { get; private set; }
+
+    /// <summary>Gets a value indicating whether the set-piece section is on the page yet.</summary>
+    public bool ShowSetPieces { get; private set; }
+
+    /// <summary>Gets a value indicating whether the event table section is on the page yet.</summary>
+    public bool ShowEvents { get; private set; }
+
+    /// <summary>Gets the shot map on the page.</summary>
+    public ShotMapData ShotMap => _shotMap;
+
+    /// <summary>Gets the pass map on the page.</summary>
+    public PassMapData PassMap => _passMap;
 
     /// <summary>Gets how many views have been shown since the page was made (a run whose result was overtaken is not counted).</summary>
     public int AppliedCount => _appliedCount;
@@ -182,10 +237,10 @@ public sealed class AnalyzeViewModel : LocalizedObject, IDisposable
     }
 
     /// <summary>Gets "n shots; m drawn".</summary>
-    public string ShotMapStatusText => Text.Format(Strings.AnalyzeShotMapCounts, Num(View.ShotMap.ShotCount), Num(View.ShotMap.Dots.Count));
+    public string ShotMapStatusText => Text.Format(Strings.AnalyzeShotMapCounts, Num(ShotMap.ShotCount), Num(ShotMap.Dots.Count));
 
     /// <summary>Gets the count of the shots that are not drawn and why.</summary>
-    public string ShotMapNotDrawnText => Text.Format(Strings.AnalyzeShotMapNotDrawn, Num(View.ShotMap.NoLocation), Num(View.ShotMap.NoDirection));
+    public string ShotMapNotDrawnText => Text.Format(Strings.AnalyzeShotMapNotDrawn, Num(ShotMap.NoLocation), Num(ShotMap.NoDirection));
 
     /// <summary>Gets the xG line: a dash and why (no model yet, F-38). xG is never calculated here.</summary>
     public string XgText => Text.Format(Strings.AnalyzeShotMapXg, AnalyzeViewBuilder.Dash) + " " + Text[Strings.AnalyzeXgWhy];
@@ -194,16 +249,16 @@ public sealed class AnalyzeViewModel : LocalizedObject, IDisposable
     public string ShotMapLegendText => Text[Strings.AnalyzeShotMapLegend];
 
     /// <summary>Gets "n passes; m drawn; k without an end point".</summary>
-    public string PassMapStatusText => Text.Format(Strings.AnalyzePassMapCounts, Num(View.PassMap.PassCount), Num(View.PassMap.Arrows.Count), Num(View.PassMap.NoEnd));
+    public string PassMapStatusText => Text.Format(Strings.AnalyzePassMapCounts, Num(PassMap.PassCount), Num(PassMap.Arrows.Count), Num(PassMap.NoEnd));
 
     /// <summary>Gets the count of passes that are not drawn.</summary>
-    public string PassMapNotDrawnText => Text.Format(Strings.AnalyzePassMapNotDrawn, Num(View.PassMap.NoStart));
+    public string PassMapNotDrawnText => Text.Format(Strings.AnalyzePassMapNotDrawn, Num(PassMap.NoStart));
 
     /// <summary>Gets the meaning of the arrows of the pass map.</summary>
     public string PassMapLegendText => Text[Strings.AnalyzePassMapLegend];
 
     /// <summary>Gets the pass network line: no receiver data yet (the receiver is never guessed).</summary>
-    public string PassNetworkText => Text.Format(View.PassMap.NetworkKnown ? Strings.AnalyzePassNetworkKnown : Strings.AnalyzePassNetworkNone, Num(View.PassMap.PassCount));
+    public string PassNetworkText => Text.Format(PassMap.NetworkKnown ? Strings.AnalyzePassNetworkKnown : Strings.AnalyzePassNetworkNone, Num(PassMap.PassCount));
 
     /// <summary>Gets a value indicating whether the pitch size is assumed (a note is shown).</summary>
     public bool HasPitchNote => View.HasMatch && View.ShotMap.PitchAssumed;
@@ -212,10 +267,10 @@ public sealed class AnalyzeViewModel : LocalizedObject, IDisposable
     public string PitchNoteText => Text[Strings.AnalyzePitchAssumed];
 
     /// <summary>Gets "n events" for the event table.</summary>
-    public string EventsCountText => Text.Format(Strings.AnalyzeEventsCount, Num(View.Rows.Count));
+    public string EventsCountText => Text.Format(Strings.AnalyzeEventsCount, Num(Rows.Count));
 
     /// <summary>Gets a value indicating whether the event table has rows.</summary>
-    public bool HasRows => View.Rows.Count > 0;
+    public bool HasRows => Rows.Count > 0;
 
     /// <summary>Gets the sort marks of the column headers (an arrow on the sorted column).</summary>
     public IReadOnlyDictionary<string, string> SortMarks => Enum.GetNames<EventSortKey>().ToDictionary(
@@ -270,6 +325,11 @@ public sealed class AnalyzeViewModel : LocalizedObject, IDisposable
         get => _selectedRow;
         set
         {
+            if (_swapDepth > 0 && value is null)
+            {
+                return; // the list box clears its selection while its rows are swapped; the selection is put back after the swap
+            }
+
             if (SetProperty(ref _selectedRow, value))
             {
                 OpenSelectedCommand.RaiseCanExecuteChanged();
@@ -425,13 +485,10 @@ public sealed class AnalyzeViewModel : LocalizedObject, IDisposable
         {
             RebuildOptions(run.View);
             View = run.View;
-            if (_selectedRow is not null && run.View.Rows.FirstOrDefault(r => r.EventId == _selectedRow.EventId) is { } same)
+            PresentCards(run.View);
+            if (_selectedRow is not null && !run.View.Rows.Any(r => r.EventId == _selectedRow.EventId))
             {
-                _selectedRow = same;
-            }
-            else
-            {
-                _selectedRow = null;
+                _selectedRow = null; // the row is gone (the rows shown are changed in PresentRowsAsync, which also points the selection at the row that is in the list)
             }
         }
         finally
@@ -440,8 +497,9 @@ public sealed class AnalyzeViewModel : LocalizedObject, IDisposable
         }
 
         _appliedCount++;
-        OnPropertyChanged(string.Empty);
+        RaiseViewTexts();
         OpenSelectedCommand.RaiseCanExecuteChanged();
+        _presenting = PresentStagesAsync(run.View, ++_presentGen);
         LastApplyMilliseconds = timer.Elapsed.TotalMilliseconds;
         ViewApplied?.Invoke(this, EventArgs.Empty);
         if (SelectionFellBack)
@@ -452,6 +510,208 @@ public sealed class AnalyzeViewModel : LocalizedObject, IDisposable
     }
 
     private bool SelectionFellBack { get; set; }
+
+    // ------------------------------------------------------------------ presentation in stages
+
+    // The first time the cards are built, only the first one is built here; PresentStagesAsync adds the others one per dispatcher operation (a card is about 40 ms of layout). When the cards
+    // exist already (a refresh), all of them are updated in place at once: that is cheap, and only text that changed is touched.
+    private void PresentCards(AnalyzeView view)
+    {
+        var limit = Cards.Count == 0 ? Math.Min(1, view.Cards.Count) : view.Cards.Count;
+        PresentationSync.SyncRange(Cards, view.Cards, 0, limit, (item, card) => item.Set(card), MakeCard);
+        PresentationSync.Trim(Cards, view.Cards.Count);
+    }
+
+    private static CardItem MakeCard(TeamCard card)
+    {
+        var item = new CardItem();
+        item.Set(card);
+        return item;
+    }
+
+    private void PresentNow(AnalyzeView view)
+    {
+        PresentCards(view);
+        _presenting = PresentStagesAsync(view, ++_presentGen, inline: true);
+    }
+
+    private const int FirstRowsInSmallSteps = 24;
+    private const int RowsPerSmallStep = 3;
+    private const int RowsPerBulkStep = 400;
+    private const int SetPieceRowsPerStep = 4;
+    private const int MaxRowPatchOperations = 8;
+
+    /// <summary>
+    /// Puts the rest of a view on the page: the shot map, the pass map, the set-piece table, then the event table. Each stage is its own dispatcher operation (<see cref="StageScheduler"/>), so
+    /// layout and input run between them and no single block is large. A newer view makes the stages of an older one stop (a stage checks its generation when it runs).
+    /// </summary>
+    private async Task PresentStagesAsync(AnalyzeView view, int generation, bool inline = false)
+    {
+        // One dispatcher operation; false when a newer view has taken over (the caller stops).
+        async Task<bool> Turn(Action action)
+        {
+            if (generation != _presentGen || _disposed)
+            {
+                return false;
+            }
+
+            void Guarded()
+            {
+                if (generation == _presentGen && !_disposed)
+                {
+                    action();
+                }
+            }
+
+            if (!inline && StageScheduler is { } scheduler)
+            {
+                await scheduler(Guarded).ConfigureAwait(true);
+            }
+            else
+            {
+                Guarded();
+            }
+
+            return generation == _presentGen && !_disposed;
+        }
+
+        for (var card = Cards.Count; card < view.Cards.Count; card++)
+        {
+            var index = card;
+            if (!await Turn(() => PresentationSync.SyncRange(Cards, view.Cards, index, index + 1, (item, c) => item.Set(c), MakeCard)))
+            {
+                return;
+            }
+        }
+
+        if (!await Turn(() =>
+            {
+                _shotMap = view.ShotMap;
+                ShowShotMap = view.HasMatch;
+                OnPropertyChanged(nameof(ShowShotMap));
+                OnPropertyChanged(nameof(ShotMap));
+                OnPropertyChanged(nameof(ShotMapStatusText));
+                OnPropertyChanged(nameof(ShotMapNotDrawnText));
+            }))
+        {
+            return;
+        }
+
+        if (!await Turn(() =>
+            {
+                _passMap = view.PassMap;
+                ShowPassMap = view.HasMatch;
+                OnPropertyChanged(nameof(ShowPassMap));
+                OnPropertyChanged(nameof(PassMap));
+                OnPropertyChanged(nameof(PassMapStatusText));
+                OnPropertyChanged(nameof(PassMapNotDrawnText));
+                OnPropertyChanged(nameof(PassNetworkText));
+            }))
+        {
+            return;
+        }
+
+        // The set-piece table: heading, then a few rows at a time (the rows stay in the tree; only their text changes).
+        if (!await Turn(() =>
+            {
+                PresentationSync.SyncText(SetPieceHeader, view.SetPieceHeader);
+                ShowSetPieces = view.HasMatch;
+                OnPropertyChanged(nameof(ShowSetPieces));
+            }))
+        {
+            return;
+        }
+
+        for (var from = 0; from < view.SetPieces.Count; from += SetPieceRowsPerStep)
+        {
+            var start = from;
+            if (!await Turn(() => PresentationSync.SyncRange(SetPieces, view.SetPieces, start, Math.Min(start + SetPieceRowsPerStep, view.SetPieces.Count), (item, row) => item.Set(row), row =>
+                {
+                    var item = new SetPieceItem();
+                    item.Set(row);
+                    return item;
+                })))
+            {
+                return;
+            }
+        }
+
+        if (!await Turn(() => PresentationSync.Trim(SetPieces, view.SetPieces.Count)))
+        {
+            return;
+        }
+
+        await PresentRowsAsync(view, Turn).ConfigureAwait(true);
+    }
+
+    // The event table. A refresh that changes a few rows changes just those (the list box keeps the rows it has built). A table that is very different (first time, another sort order or filter) is
+    // emptied and filled again a few rows per dispatcher operation: a list box builds a row in about 10 ms, and 19 rows at once is a block of 200 ms.
+    private async Task PresentRowsAsync(AnalyzeView view, Func<Action, Task<bool>> turn)
+    {
+        _swapDepth++;
+        var finished = false;
+        try
+        {
+            if (!await turn(() =>
+                {
+                    ShowEvents = view.HasMatch;
+                    OnPropertyChanged(nameof(ShowEvents));
+                }))
+            {
+                return;
+            }
+
+            var patched = false;
+            if (!await turn(() => patched = Rows.TryPatch(view.Rows, r => r.EventId, static (a, b) => a.SameContent(b), MaxRowPatchOperations)))
+            {
+                return;
+            }
+
+            if (!patched)
+            {
+                if (!await turn(Rows.Clear))
+                {
+                    return;
+                }
+
+                var next = 0;
+                while (next < view.Rows.Count)
+                {
+                    var step = next < FirstRowsInSmallSteps ? RowsPerSmallStep : RowsPerBulkStep;
+                    var from = next;
+                    var to = Math.Min(next + step, view.Rows.Count);
+                    if (!await turn(() =>
+                        {
+                            for (var n = from; n < to; n++)
+                            {
+                                Rows.Add(view.Rows[n]);
+                            }
+                        }))
+                    {
+                        return;
+                    }
+
+                    next = to;
+                }
+            }
+
+            finished = true;
+        }
+        finally
+        {
+            _swapDepth--;
+        }
+
+        if (finished && _swapDepth == 0)
+        {
+            // The selection was kept through the swap (the list box clears it while rows come and go): point it at the row that is in the list now, and tell the list box.
+            _selectedRow = _selectedRow is { } selected ? Rows.FirstOrDefault(r => r.EventId == selected.EventId) : null;
+            OnPropertyChanged(nameof(SelectedRow));
+            OnPropertyChanged(nameof(EventsCountText));
+            OnPropertyChanged(nameof(HasRows));
+            OpenSelectedCommand.RaiseCanExecuteChanged();
+        }
+    }
 
     private bool HasProjectSource => _loaderOverride is not null || _project?.IsOpen == true;
 
@@ -465,6 +725,7 @@ public sealed class AnalyzeViewModel : LocalizedObject, IDisposable
             _input = null;
             _result = null;
             View = AnalyzeView.Empty;
+            PresentNow(AnalyzeView.Empty);
         }
         else
         {
@@ -472,7 +733,7 @@ public sealed class AnalyzeViewModel : LocalizedObject, IDisposable
             _errorDetail = detail;
         }
 
-        OnPropertyChanged(string.Empty);
+        RaiseViewTexts();
     }
 
     private void RebuildOptions(AnalyzeView view)
@@ -488,10 +749,22 @@ public sealed class AnalyzeViewModel : LocalizedObject, IDisposable
     private static void Fill<T>(ObservableCollection<FilterOption<T>> target, IReadOnlyList<FilterOption<T>> source)
         where T : struct
     {
-        target.Clear();
-        foreach (var option in source)
+        // In place: an option whose key and text are the same stays (its selector depends on the key only), so a refresh that changes nothing here does not touch the combo boxes.
+        for (var i = 0; i < source.Count; i++)
         {
-            target.Add(option);
+            if (i >= target.Count)
+            {
+                target.Add(source[i]);
+            }
+            else if (!string.Equals(target[i].Key, source[i].Key, StringComparison.Ordinal) || !string.Equals(target[i].DisplayName, source[i].DisplayName, StringComparison.Ordinal))
+            {
+                target[i] = source[i];
+            }
+        }
+
+        while (target.Count > source.Count)
+        {
+            target.RemoveAt(target.Count - 1);
         }
     }
 
@@ -664,13 +937,14 @@ public sealed class AnalyzeViewModel : LocalizedObject, IDisposable
             {
                 View = AnalyzeView.Empty;
                 RebuildOptions(AnalyzeView.Empty);
+                PresentNow(AnalyzeView.Empty);
             }
             finally
             {
                 _applying = false;
             }
 
-            OnPropertyChanged(string.Empty);
+            RaiseViewTexts();
             _ = Request(reload: true); // overtakes a run that is still reading the closed project
             return;
         }
@@ -691,7 +965,36 @@ public sealed class AnalyzeViewModel : LocalizedObject, IDisposable
         }
     }
 
-    private void RaiseTexts() => OnPropertyChanged(string.Empty);
+    // Raising the empty name (every property) made WPF set every binding again, and the event table was laid out again from nothing each time (about 190 ms on 3,000 events); even a flag that
+    // had not changed (HasData: the visibility of the whole data panel) made WPF lay the panel out again. So only the properties that depend on the view are raised, and only when their value
+    // is not what was last raised. The parts that are built in stages raise their own properties when their stage runs.
+    private readonly Dictionary<string, object?> _raised = [];
+
+    private void RaiseViewTexts()
+    {
+        (string Name, Func<object?> Get)[] props =
+        [
+            (nameof(StatusText), () => StatusText), (nameof(DetailText), () => DetailText), (nameof(HasDetail), () => HasDetail), (nameof(EmptyText), () => EmptyText),
+            (nameof(HasEmptyText), () => HasEmptyText), (nameof(HasData), () => HasData), (nameof(ErrorText), () => ErrorText), (nameof(ErrorDetailText), () => ErrorDetailText),
+            (nameof(HasError), () => HasError), (nameof(JumpText), () => JumpText), (nameof(HasJumpText), () => HasJumpText), (nameof(CompletenessText), () => CompletenessText),
+            (nameof(XgText), () => XgText), (nameof(ShotMapLegendText), () => ShotMapLegendText), (nameof(PassMapLegendText), () => PassMapLegendText), (nameof(HasPitchNote), () => HasPitchNote),
+            (nameof(PitchNoteText), () => PitchNoteText), (nameof(SortMarks), () => string.Join('|', SortMarks.OrderBy(m => m.Key, StringComparer.Ordinal).Select(m => m.Key + "=" + m.Value))),
+            (nameof(SelectedPeriod), () => _selectedPeriod), (nameof(SelectedTeam), () => _selectedTeam), (nameof(SelectedPlayer), () => _selectedPlayer), (nameof(IsBusy), () => IsBusy),
+        ];
+        foreach (var (name, get) in props)
+        {
+            var value = get();
+            if (_raised.TryGetValue(name, out var last) && Equals(last, value))
+            {
+                continue;
+            }
+
+            _raised[name] = value;
+            OnPropertyChanged(name);
+        }
+    }
+
+    private void RaiseTexts() => RaiseViewTexts();
 
     private static string Num(long value) => value.ToString(CultureInfo.InvariantCulture);
 

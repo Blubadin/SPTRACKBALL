@@ -198,6 +198,21 @@ public sealed record EventRowItem(
 
     /// <inheritdoc/>
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);
+
+    /// <summary>Tells whether another row shows exactly the same texts and jumps to the same place (so the table does not have to build that row again).</summary>
+    /// <param name="other">The other row.</param>
+    /// <returns>True when nothing on screen would change.</returns>
+    public bool SameContent(EventRowItem other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return Source.EventId == other.Source.EventId && Source.VideoId == other.Source.VideoId && Source.Frame == other.Source.Frame
+            && string.Equals(Half, other.Half, StringComparison.Ordinal) && string.Equals(Clock, other.Clock, StringComparison.Ordinal)
+            && string.Equals(FrameText, other.FrameText, StringComparison.Ordinal) && string.Equals(Team, other.Team, StringComparison.Ordinal)
+            && string.Equals(Player, other.Player, StringComparison.Ordinal) && string.Equals(Label, other.Label, StringComparison.Ordinal)
+            && string.Equals(Kind, other.Kind, StringComparison.Ordinal) && string.Equals(Outcome, other.Outcome, StringComparison.Ordinal)
+            && string.Equals(Location, other.Location, StringComparison.Ordinal) && string.Equals(EndLocation, other.EndLocation, StringComparison.Ordinal)
+            && string.Equals(SourceText, other.SourceText, StringComparison.Ordinal) && string.Equals(TimeQuality, other.TimeQuality, StringComparison.Ordinal);
+    }
 }
 
 /// <summary>Everything the Analyze page shows for one filter, built off the UI thread and replaced as a whole.</summary>

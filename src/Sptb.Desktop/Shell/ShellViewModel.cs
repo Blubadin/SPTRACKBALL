@@ -106,7 +106,7 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
         _reviewPage.SetActive(false);
         _presentPage = new PresentPageViewModel(video, _project, import.Player);
         _calibratePage = new CalibratePageViewModel(video, _project) { ProjectionInputsChanged = _projection.RequestRecompute };
-        _analyzePage = new AnalyzeViewModel(_project) { JumpHandler = JumpToEventAsync };
+        _analyzePage = new AnalyzeViewModel(_project) { JumpHandler = JumpToEventAsync, StageScheduler = AnalyzeViewModel.DispatcherScheduler(System.Windows.Threading.Dispatcher.CurrentDispatcher) };
         Workspaces =
         [
             new(this, WorkspaceId.Import, Strings.NavPageImport, ""),

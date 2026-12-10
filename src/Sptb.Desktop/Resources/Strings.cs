@@ -1643,6 +1643,9 @@ public static class Strings
     /// <summary>Key of "UNKNOWN (attacking direction not set)".</summary>
     public const string AnalyzeLocNoDirection = "Analyze_Loc_NoDirection";
 
+    /// <summary>Analyze: a place that is known but could not be turned because the match has no pitch size.</summary>
+    public const string AnalyzeLocNoPitchSize = "Analyze_Loc_NoPitchSize";
+
     /// <summary>Key of "Half {0}".</summary>
     public const string AnalyzeHalfShort = "Analyze_Half_Short";
 

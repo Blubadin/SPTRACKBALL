@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Input;
 using System.Windows.Media;
 using Sptb.Analytics.Calibration;
@@ -43,9 +44,21 @@ public sealed class AnalyzePitchView : FrameworkElement
     /// <summary>Runs when a point is opened; the parameter is the <see cref="ShotDot"/> or <see cref="PassArrow"/>.</summary>
     public static readonly DependencyProperty JumpCommandProperty = DependencyProperty.Register(nameof(JumpCommand), typeof(ICommand), typeof(AnalyzePitchView), new PropertyMetadata(null));
 
+    // The theme brushes are dynamic-resource references stored in properties that re-draw the map when they change, so a theme switch (Dark/Light) repaints it.
+    private static readonly string[] ThemeKeys =
+    [
+        "Border.Control", "Border.Strong", "Focus.Ring", "Status.Error", "Status.Info", "Status.Success", "Status.Warning", "Surface.Panel", "Surface.Raised", "Text.Primary", "Text.Secondary",
+    ];
+
+    private static readonly Dictionary<string, DependencyProperty> ThemeProperties = ThemeKeys.ToDictionary(
+        key => key,
+        key => DependencyProperty.Register("Theme:" + key, typeof(Brush), typeof(AnalyzePitchView), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender)),
+        StringComparer.Ordinal);
+
     private const double Pad = 14;
     private const double HitRadius = 12;
     private int _selected = -1;
+    private int _renderCount;
 
     /// <summary>Creates the view.</summary>
     public AnalyzePitchView()
@@ -54,6 +67,31 @@ public sealed class AnalyzePitchView : FrameworkElement
         Focusable = true;
         FocusVisualStyle = null;
         SizeChanged += (_, _) => InvalidateVisual();
+        foreach (var (key, property) in ThemeProperties)
+        {
+            SetResourceReference(property, key);
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new AnalyzePitchViewAutomationPeer(this);
+
+    private sealed class AnalyzePitchViewAutomationPeer(AnalyzePitchView owner) : FrameworkElementAutomationPeer(owner)
+    {
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Custom;
+
+        protected override string GetClassNameCore() => nameof(AnalyzePitchView);
+
+        protected override bool IsControlElementCore() => owner.IsVisible;
+
+        protected override bool IsContentElementCore() => owner.IsVisible;
+
+        // The name comes from AutomationProperties.Name (set in the page); a map without one still gets a name from its mode, so it never shows up unnamed.
+        protected override string GetNameCore()
+        {
+            var name = base.GetNameCore();
+            return string.IsNullOrWhiteSpace(name) ? owner.Mode == AnalyzePitchMode.Shots ? "Shot map" : "Pass map" : name;
+        }
     }
 
     /// <summary>Gets or sets what is drawn.</summary>
@@ -110,7 +148,7 @@ public sealed class AnalyzePitchView : FrameworkElement
         view.InvalidateVisual();
     }
 
-    private Brush Res(string key) => TryFindResource(key) as Brush ?? Brushes.Transparent;
+    private Brush Res(string key) => ThemeProperties.TryGetValue(key, out var property) && GetValue(property) is Brush brush ? brush : Brushes.Transparent;
 
     private static Point ToControl(PitchCoordinateMapper mapper, double x, double y)
     {
@@ -122,6 +160,7 @@ public sealed class AnalyzePitchView : FrameworkElement
     protected override void OnRender(DrawingContext drawingContext)
     {
         ArgumentNullException.ThrowIfNull(drawingContext);
+        _renderCount++;
         drawingContext.DrawRectangle(Res("Surface.Raised"), null, new Rect(0, 0, ActualWidth, ActualHeight));
         var mapper = Mapper;
         if (!mapper.IsValid)
@@ -485,6 +524,14 @@ public sealed class AnalyzePitchView : FrameworkElement
             command.Execute(item);
         }
     }
+
+    /// <summary>Gets how many times the map has been drawn (for tests: a theme change must draw it again).</summary>
+    internal int RenderCount => _renderCount;
+
+    /// <summary>Gets the brush the map uses now for a theme key (for tests).</summary>
+    /// <param name="key">The theme key, for example <c>Surface.Raised</c>.</param>
+    /// <returns>The brush.</returns>
+    internal Brush ThemeBrush(string key) => Res(key);
 
     /// <summary>Gets the text of the point the keyboard selected (for tests and screen readers), or an empty string.</summary>
     internal string SelectedTip => _selected >= 0 && _selected < Count ? TipOf(Mode == AnalyzePitchMode.Shots ? Shots![_selected] : Passes![_selected]) : string.Empty;

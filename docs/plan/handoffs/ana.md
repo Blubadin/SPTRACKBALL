@@ -1,5 +1,27 @@
 # Handoffs — lane ana (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-10 (รอบแก้หลังรีวิว) — T20b Analyze — Claude Sonnet 5.5 (subagent)
+
+## F-39 (บลูยอมรับแล้ว)
+ตอนเปิดหน้า Analyze ครั้งแรก UI thread ค้างสูงสุด ~77 ms (เกิน 50 ms) บลูยอมรับเป็น **F-39** ใน `docs/decisions.md` · ตัวเลขนี้ **พิมพ์ออกมาในผลเทสต์ ไม่ได้ assert** (เหมือนเดิม) ส่วน refresh หลังเพิ่ม 1 event ยัง assert ว่าบล็อก <50 ms และการ์ดขึ้นภายใน 500 ms
+
+## แก้รอบนี้
+1. **AnalyzePitchView มี AutomationPeer** (`OnCreateAutomationPeer`, ชนิด Custom, class name, IsControl/IsContent = มองเห็นอยู่) · UIA เห็น `Analyze.ShotMap` / `Analyze.PassMap` พร้อมชื่อจาก resource (TH/EN) · ถ้าไม่มีชื่อจะตั้งชื่อตามโหมด ไม่เป็นช่องว่าง
+2. **โหลดล้มแล้วเปลี่ยนตัวกรอง ไม่แสดงตัวเลขเก่าเงียบ ๆ อีก**: รอบที่ล้มตั้ง `_needReload = true` รอบต่อไป (รวมการเปลี่ยนตัวกรอง) จึงอ่านโปรเจกต์ใหม่ และแสดงข้อผิดพลาดต่อจนกว่าจะอ่านได้
+3. **เปลี่ยนธีมแล้วแผนที่วาดใหม่**: สีของแผนที่เก็บเป็น DependencyProperty ที่ผูกกับ resource แบบ dynamic (`SetResourceReference`) + `AffectsRender` · `Res(key)` อ่านจาก property เหล่านี้
+4. ข้อเล็ก: (ก) ข้อความ "ไม่ได้วาด" ของแผนที่ยิง/ส่งมี AutomationId (`Analyze.ShotMap.NotDrawn`, `Analyze.PassMap.NotDrawn`) (ข) ยิงที่รู้ตำแหน่งและรู้ทิศบุก แต่แมตช์ไม่มีขนาดสนาม (ต้องใช้หมุนตอนทีมบุกไป G1) **นับเป็น "ไม่รู้ขนาดสนาม" (`ShotMapData.NoPitchSize`)** ไม่ใช่ "ไม่รู้ทิศบุก" · ตาราง event ใช้ข้อความ `Analyze_Loc_NoPitchSize` ในกรณีเดียวกัน (ไทย+อังกฤษ) · ข้อความ "ไม่ได้วาด" ของแผนที่ส่งปรับให้ครอบคลุมขนาดสนามด้วย (ส่งยังนับรวมเป็นช่อง NoStart ช่องเดียว ไม่แยกสาเหตุ) (ค) ดับเบิลคลิกเปิดวิดีโอเฉพาะเมื่ออยู่บนแถว (ย้ายจาก MouseBinding ของทั้ง ListBox มาเป็น handler ที่ ListBoxItem) ที่ว่างหรือ scrollbar ไม่เปิด (ง) เปลี่ยนชื่อเทสต์ที่ชื่อหลอก (`A_filter_change_during_a_slow_load...` เป็น `A_filter_change_after_a_slow_first_load_is_built_from_the_cache...`) และเพิ่มเทสต์จริงว่าเลือกตัวกรองระหว่างที่โหลดครั้งแรกยังวิ่งอยู่ ไม่หาย (จ) เทสต์การ์ดตรวจ `PassesRate` แล้ว
+
+## เทสต์ใหม่ (ใน AnalyzeViewModelTests)
+`The_maps_are_in_the_automation_tree_with_their_ids_and_a_name`, `A_map_without_a_name_still_gets_one_from_its_mode`, `After_a_failed_reload_a_filter_change_reads_again_...`, `A_shot_with_a_known_location_and_direction_but_no_pitch_size_is_counted_as_no_pitch_size_...`, `Switching_the_theme_repaints_the_maps_with_the_new_colours`, `Double_clicking_opens_only_a_row_not_the_empty_part_of_the_table`, `A_filter_chosen_while_the_first_load_is_still_running_...`
+
+## ผลรัน (รอบนี้)
+- Release build 0 คำเตือน 0 ข้อผิดพลาด · เทสต์กรอง (AnalyzeViewModelTests + AutomationIdPolicyTests + TextResourceTests + ThemeTests + ShellTests, Release): **PASS 95/95** (CPU โหลดราว 58% ตอนวัด)
+- mutation check: ถอด `_needReload = true` ของรอบที่ล้ม → เทสต์ "โหลดล้มแล้วเปลี่ยนตัวกรอง" **ล้ม** (Assert.Equal ต่าง) · คืนโค้ดแล้วผ่าน
+- **ไม่ได้ทำ red-first ตามลำดับ**: แก้โค้ดก่อนแล้วเขียนเทสต์ตามหลัง ใช้ mutation check ข้างบนแทนสำหรับข้อ 2 · ข้อ 3 (ธีม): ลองย้อน `Res` กลับไปใช้ `TryFindResource` แล้ว **เทสต์ธีมยังผ่าน** แปลว่าเทสต์นี้พิสูจน์ได้แค่ว่าแผนที่วาดใหม่ด้วยสีใหม่หลังสลับธีม แต่ไม่ได้แยกวิธีเก่า/ใหม่ออกจากกัน (WPF วาดแผนที่ใหม่จากเหตุอื่นตอนสลับธีมในเทสต์) · วิธี DP เป็นวิธีที่ถูกต้องตามกลไก resource ของ WPF แต่ **ยังไม่ได้พิสูจน์ด้วยเทสต์ที่ล้มกับโค้ดเก่า**
+- `verify.ps1` เต็ม: NOT RUN (Claude จะรัน) · UIA บนแอปจริง: NOT RUN (ตรวจผ่าน AutomationPeer ในเทสต์เท่านั้น)
+
+---
+
 # Handoff — 2026-12-10 — T20b หน้าวิเคราะห์ (Analyze) — Claude Sonnet 5.5 (subagent)
 
 ## ทำแล้ว

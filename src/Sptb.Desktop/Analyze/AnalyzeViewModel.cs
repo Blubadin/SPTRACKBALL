@@ -240,7 +240,7 @@ public sealed class AnalyzeViewModel : LocalizedObject, IDisposable
     public string ShotMapStatusText => Text.Format(Strings.AnalyzeShotMapCounts, Num(ShotMap.ShotCount), Num(ShotMap.Dots.Count));
 
     /// <summary>Gets the count of the shots that are not drawn and why.</summary>
-    public string ShotMapNotDrawnText => Text.Format(Strings.AnalyzeShotMapNotDrawn, Num(ShotMap.NoLocation), Num(ShotMap.NoDirection));
+    public string ShotMapNotDrawnText => Text.Format(Strings.AnalyzeShotMapNotDrawn, Num(ShotMap.NoLocation), Num(ShotMap.NoDirection), Num(ShotMap.NoPitchSize));
 
     /// <summary>Gets the xG line: a dash and why (no model yet, F-38). xG is never calculated here.</summary>
     public string XgText => Text.Format(Strings.AnalyzeShotMapXg, AnalyzeViewBuilder.Dash) + " " + Text[Strings.AnalyzeXgWhy];
@@ -419,6 +419,12 @@ public sealed class AnalyzeViewModel : LocalizedObject, IDisposable
                     // UI boundary: a failure to read the project (or a bug in a calculation) is shown on the page, never lost, and never leaves the loop faulted.
                     failure = Strings.AnalyzeFailed;
                     failureDetail = error.Message;
+                }
+
+                if (failure is not null)
+                {
+                    // The cache may be older than the project now (a refresh that failed): the next run, whatever asked for it (a filter change too), must read again, or it would show old numbers.
+                    _needReload = true;
                 }
 
                 _doneSeq = seq;

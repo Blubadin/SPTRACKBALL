@@ -1985,7 +1985,7 @@
     <value>ยิง {0} ครั้ง วาดได้ {1}</value>
   </data>
   <data name="Analyze_ShotMap_NotDrawn" xml:space="preserve">
-    <value>ไม่ได้วาด: ไม่มีตำแหน่ง {0}; มีตำแหน่งแต่ไม่รู้ทิศบุก {1}</value>
+    <value>ไม่ได้วาด: ไม่มีตำแหน่ง {0}; มีตำแหน่งแต่ไม่รู้ทิศบุก {1}; มีตำแหน่งและทิศบุกแต่ยังไม่รู้ขนาดสนาม {2}</value>
   </data>
   <data name="Analyze_ShotMap_Legend" xml:space="preserve">
     <value>ดาว: ประตู สามเหลี่ยม: ตรงกรอบหรือถูกเซฟ สี่เหลี่ยม: ถูกบล็อก วงกลม: ออกนอกกรอบ ข้าวหลามตัด: ผลอื่น ไม่เข้าประตูแต่ไม่รู้ว่าตรงกรอบ หรือไม่รู้ผล</value>
@@ -2006,7 +2006,7 @@
     <value>ส่ง {0} ครั้ง วาดได้ {1} ({2} ไม่รู้จุดจบ แสดงเป็นจุด)</value>
   </data>
   <data name="Analyze_PassMap_NotDrawn" xml:space="preserve">
-    <value>ไม่ได้วาด: ไม่รู้ตำแหน่งเริ่มหรือไม่รู้ทิศบุก {0}</value>
+    <value>ไม่ได้วาด: ไม่รู้ตำแหน่งเริ่ม ทิศบุก หรือขนาดสนาม {0}</value>
   </data>
   <data name="Analyze_PassMap_Legend" xml:space="preserve">
     <value>ลูกศรทึบ: สำเร็จ ลูกศรประ: ไม่สำเร็จ ลูกศรจุด: ผลอื่น ลูกศรบาง: ไม่รู้ผล จุดเดียว: ไม่รู้จุดจบ</value>
@@ -2082,6 +2082,9 @@
   </data>
   <data name="Analyze_Loc_NoDirection" xml:space="preserve">
     <value>ไม่รู้ (ยังไม่ตั้งทิศบุก)</value>
+  </data>
+  <data name="Analyze_Loc_NoPitchSize" xml:space="preserve">
+    <value>ไม่รู้ (ยังไม่ตั้งขนาดสนาม)</value>
   </data>
   <data name="Analyze_Half_Short" xml:space="preserve">
     <value>ครึ่ง {0}</value>

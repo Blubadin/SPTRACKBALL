@@ -82,6 +82,7 @@ public static class AnalyzeViewBuilder
         var shots = result.Shots.Where(s => Matches(filter, s.PeriodIndex, s.TeamId, s.PlayerId)).ToList();
         var passes = result.Passes.Where(p => Matches(filter, p.PeriodIndex, p.TeamId, p.PasserId)).ToList();
         var (setHeader, setRows) = BuildSetPieces(cards, text);
+        var directions = new Directions(input);
 
         return new AnalyzeView
         {
@@ -97,11 +98,11 @@ public static class AnalyzeViewBuilder
                 rows.Count(r => !r.Outcome.IsKnown),
                 rows.Count(r => !r.Location.Raw.IsKnown),
                 rows.Count(r => !r.PeriodIndex.IsKnown)),
-            ShotMap = BuildShotMap(shots, teamNames, input, length, width, assumed, text),
+            ShotMap = BuildShotMap(shots, teamNames, input, length, width, assumed, directions, text),
             PassMap = BuildPassMap(passes, teamNames, input, result, length, width, assumed, text),
             SetPieceHeader = setHeader,
             SetPieces = setRows,
-            Rows = SortRows(rows.Select(r => RowItem(r, text)).ToList(), sort, descending, culture),
+            Rows = SortRows(rows.Select(r => RowItem(r, directions, text)).ToList(), sort, descending, culture),
             PeriodOptions = PeriodOptions(result, text),
             TeamOptions = TeamOptions(result, filter, text),
             PlayerOptions = PlayerOptions(result, filter, teamGroups, text),
@@ -229,11 +230,11 @@ public static class AnalyzeViewBuilder
 
     // ------------------------------------------------------------------ maps
 
-    private static ShotMapData BuildShotMap(List<ShotMapEntry> shots, IReadOnlyDictionary<Guid, string> teams, TagStatsInput input, double length, double width, bool assumed, Text text)
+    private static ShotMapData BuildShotMap(List<ShotMapEntry> shots, IReadOnlyDictionary<Guid, string> teams, TagStatsInput input, double length, double width, bool assumed, Directions directions, Text text)
     {
         var players = input.Players.ToDictionary(p => p.Id, p => p.DisplayName);
         var dots = new List<ShotDot>();
-        int noLocation = 0, noDirection = 0;
+        int noLocation = 0, noDirection = 0, noPitchSize = 0;
         foreach (var s in shots)
         {
             if (s.Location.AttackLeftToRight.TryGetValue(out var p))
@@ -242,7 +243,15 @@ public static class AnalyzeViewBuilder
             }
             else if (s.Location.Raw.IsKnown)
             {
-                noDirection++;
+                // Known place, but it could not be turned: either the team's direction is unknown, or it is known and the match has no pitch size to turn with (a team attacking toward G1).
+                if (directions.IsKnown(s.PeriodIndex, s.TeamId))
+                {
+                    noPitchSize++;
+                }
+                else
+                {
+                    noDirection++;
+                }
             }
             else
             {
@@ -250,7 +259,7 @@ public static class AnalyzeViewBuilder
             }
         }
 
-        return new ShotMapData(length, width, assumed, dots, shots.Count, noLocation, noDirection);
+        return new ShotMapData(length, width, assumed, dots, shots.Count, noLocation, noDirection, noPitchSize);
     }
 
     private static string ShotTooltip(ShotMapEntry s, IReadOnlyDictionary<Guid, string> teams, IReadOnlyDictionary<Guid, string> players, Text text)
@@ -313,6 +322,18 @@ public static class AnalyzeViewBuilder
         return new PassMapData(length, width, assumed, arrows, passes.Count, noStart, noEnd, result.PassNetwork.Edges.IsKnown);
     }
 
+    /// <summary>The attacking directions the match has, to tell why a known place could not be turned.</summary>
+    private sealed class Directions
+    {
+        private readonly HashSet<(int Period, Guid Team)> _known;
+
+        public Directions(TagStatsInput input) =>
+            _known = input.AttackingDirections.Where(d => d.Direction.IsKnown).Select(d => (d.PeriodIndex, d.TeamId)).ToHashSet();
+
+        /// <summary>True when the direction of the team in that half is known.</summary>
+        public bool IsKnown(Known<int> period, Known<Guid> team) => period.TryGetValue(out var p) && team.TryGetValue(out var t) && _known.Contains((p, t));
+    }
+
     private static string Where(Known<int> period, long frame, Text text) =>
         text.F(
             Strings.AnalyzeTipTime,
@@ -324,7 +345,7 @@ public static class AnalyzeViewBuilder
 
     // ------------------------------------------------------------------ event table
 
-    private static EventRowItem RowItem(EventRow r, Text text)
+    private static EventRowItem RowItem(EventRow r, Directions directions, Text text)
     {
         var unknown = text.T(Strings.AnalyzeUnknown);
 
@@ -333,7 +354,7 @@ public static class AnalyzeViewBuilder
         string Point(PitchPointPair pair) =>
             pair.AttackLeftToRight.TryGetValue(out var p)
                 ? p.X.ToString("0.0", text.Culture) + ", " + p.Y.ToString("0.0", text.Culture)
-                : pair.Raw.IsKnown ? text.T(Strings.AnalyzeLocNoDirection) : unknown;
+                : pair.Raw.IsKnown ? text.T(directions.IsKnown(r.PeriodIndex, r.TeamId) ? Strings.AnalyzeLocNoPitchSize : Strings.AnalyzeLocNoDirection) : unknown;
 
         var label = text.Culture.TwoLetterISOLanguageName == "th"
             ? (r.LabelTh.TryGetValue(out var th) ? th : r.Code)

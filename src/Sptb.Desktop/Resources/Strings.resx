@@ -1985,7 +1985,7 @@
     <value>{0} shots, {1} drawn</value>
   </data>
   <data name="Analyze_ShotMap_NotDrawn" xml:space="preserve">
-    <value>Not drawn: no location {0}; location known but attacking direction UNKNOWN {1}</value>
+    <value>Not drawn: no location {0}; location known but attacking direction UNKNOWN {1}; location and direction known but pitch size UNKNOWN {2}</value>
   </data>
   <data name="Analyze_ShotMap_Legend" xml:space="preserve">
     <value>Star: goal. Triangle: on target or saved. Square: blocked. Circle: off target. Diamond: other, no goal with on-target not known, or result UNKNOWN.</value>
@@ -2006,7 +2006,7 @@
     <value>{0} passes, {1} drawn ({2} without an end point, shown as dots)</value>
   </data>
   <data name="Analyze_PassMap_NotDrawn" xml:space="preserve">
-    <value>Not drawn: start location or attacking direction UNKNOWN {0}</value>
+    <value>Not drawn: start location, attacking direction or pitch size UNKNOWN {0}</value>
   </data>
   <data name="Analyze_PassMap_Legend" xml:space="preserve">
     <value>Solid arrow: completed. Dashed arrow: failed. Dotted arrow: other result. Thin arrow: result UNKNOWN. A dot alone: end UNKNOWN.</value>
@@ -2082,6 +2082,9 @@
   </data>
   <data name="Analyze_Loc_NoDirection" xml:space="preserve">
     <value>UNKNOWN (attacking direction not set)</value>
+  </data>
+  <data name="Analyze_Loc_NoPitchSize" xml:space="preserve">
+    <value>UNKNOWN (pitch size not set)</value>
   </data>
   <data name="Analyze_Half_Short" xml:space="preserve">
     <value>Half {0}</value>

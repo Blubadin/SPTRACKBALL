@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Threading;
 using Sptb.Analytics.Tagging;
 using Sptb.Analytics.Tests.Tagging;
@@ -55,6 +56,7 @@ public sealed class AnalyzeViewModelTests(ITestOutputHelper output)
             ["Xg"] = Dash,
             ["PassesTotal"] = s.Passes.Total.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["PassesSuccessful"] = s.Passes.Successful.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["PassesRate"] = s.Passes.SuccessRate.TryGetValue(out var rate) ? (rate * 100).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "%" : Loc.Instance.Get(Strings.AnalyzeUnknown),
             ["PassesOtherOutcome"] = s.Passes.Other.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["PassesUnknownOutcome"] = s.Passes.OutcomeUnknown.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["FoulsTotal"] = s.Fouls.Total.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -318,7 +320,7 @@ public sealed class AnalyzeViewModelTests(ITestOutputHelper output)
     });
 
     [Fact]
-    public Task A_filter_change_during_a_slow_load_is_not_lost_and_the_result_is_for_the_last_filter() => Sta.RunAsync(async () =>
+    public Task A_filter_change_after_a_slow_first_load_is_built_from_the_cache_and_does_not_read_again() => Sta.RunAsync(async () =>
     {
         using var gate = new ManualResetEventSlim(false);
         var calls = 0;
@@ -343,6 +345,98 @@ public sealed class AnalyzeViewModelTests(ITestOutputHelper output)
         await SetAsync(vm, o => vm.SelectedPeriod = o, vm.PeriodOptions, "p:2");
         Assert.Equal(1, calls);
         Assert.Equal(TagStatsCalculator.Compute(SyntheticMatch.Input()).Summarize(vm.Filter).EventCount, vm.View.Rows.Count);
+    });
+
+    [Fact]
+    public Task A_filter_chosen_while_the_first_load_is_still_running_is_not_lost_and_the_result_is_for_that_filter() => Sta.RunAsync(async () =>
+    {
+        using var gate = new ManualResetEventSlim(false);
+        var calls = 0;
+        TagStatsInput? Load()
+        {
+            Interlocked.Increment(ref calls);
+            Assert.True(gate.Wait(TimeSpan.FromSeconds(10)));
+            return SyntheticMatch.Input();
+        }
+
+        using var vm = new AnalyzeViewModel(null, Load);
+        var first = vm.ActivateAsync();
+        await Task.Delay(50);
+        Assert.True(vm.IsBusy);
+
+        // The half is chosen while the read is still going (an option made by hand: the page has none yet).
+        vm.SelectedPeriod = new FilterOption<int>("p:2", "Half 2", Selector.Is(2));
+        gate.Set();
+        await first;
+        await vm.WhenIdleAsync();
+        Assert.Equal(1, calls);
+        Assert.Equal("p:2", vm.SelectedPeriod.Key);
+        var expected = TagStatsCalculator.Compute(SyntheticMatch.Input()).Summarize(new TagStatsFilter(Selector.Is(2), Selector.Any<Guid>(), Selector.Any<Guid>())).EventCount;
+        Assert.Equal(expected, vm.View.Rows.Count);
+        Assert.All(vm.View.Rows, r => Assert.Equal("2", r.Half));
+        Assert.Equal(1, vm.AppliedCount); // the first run's own view was overtaken and never shown
+    });
+
+    [Fact]
+    public Task After_a_failed_reload_a_filter_change_reads_again_instead_of_showing_stale_numbers_without_an_error() => Sta.RunAsync(async () =>
+    {
+        var calls = 0;
+        var fail = false;
+        TagStatsInput? Load()
+        {
+            Interlocked.Increment(ref calls);
+            return fail ? throw new InvalidOperationException("disk gone") : SyntheticMatch.Input();
+        }
+
+        using var vm = await ActiveAsync(Load);
+        Assert.False(vm.HasError);
+
+        // The refresh fails: the error is shown.
+        fail = true;
+        await vm.RefreshAsync();
+        Assert.True(vm.HasError);
+        Assert.Equal(2, calls);
+
+        // Changing the filter while the project is still unreadable must not quietly show the old numbers: it tries to read again, and the error stays.
+        await SetAsync(vm, o => vm.SelectedPeriod = o, vm.PeriodOptions, "p:2");
+        Assert.Equal(3, calls);
+        Assert.True(vm.HasError);
+
+        // Once the project can be read again, the next filter change reads it and the error goes.
+        fail = false;
+        await SetAsync(vm, o => vm.SelectedPeriod = o, vm.PeriodOptions, "p:1");
+        Assert.Equal(4, calls);
+        Assert.False(vm.HasError);
+        Assert.Equal("p:1", vm.SelectedPeriod.Key);
+    });
+
+    [Fact]
+    public Task A_shot_with_a_known_location_and_direction_but_no_pitch_size_is_counted_as_no_pitch_size_not_as_no_direction() => Sta.RunAsync(async () =>
+    {
+        // Home attacks G2 in half 1 (kept as it is, no pitch size needed); away attacks G1 (turned with L and W, which are not known here).
+        var events = new List<Event>
+        {
+            Ev(1, V1, 300, "shot", K(Home), K(H1), K("saved"), loc: P(90, 30)),
+            Ev(2, V1, 310, "shot", K(Away), K(A1), K("saved"), loc: P(10, 34)),
+            Ev(3, V1, 320, "shot", K(Away), K(A1), K("saved"), loc: P(12, 30)),
+            Ev(4, V1, 9000, "shot", K(Away), K(A1), K("saved"), loc: P(10, 34)),
+            Ev(5, V1, 330, "shot", K(Away), K(A1), K("saved")),
+        };
+        using var vm = await ActiveAsync(() => TagFixtures.Input(events, U<double>(), U<double>()));
+        var shots = vm.View.ShotMap;
+        Assert.Equal(5, shots.ShotCount);
+        Assert.Single(shots.Dots);
+        Assert.Equal(2, shots.NoPitchSize);
+        Assert.Equal(1, shots.NoDirection); // frame 9000 is in no half, so the direction is unknown
+        Assert.Equal(1, shots.NoLocation);
+        Assert.Equal(shots.ShotCount, shots.Dots.Count + shots.NoLocation + shots.NoDirection + shots.NoPitchSize);
+        Assert.Contains("2", vm.ShotMapNotDrawnText, StringComparison.Ordinal);
+
+        // The table says why a location is missing, too.
+        var row = vm.View.Rows.Single(r => r.EventId == G(1002));
+        Assert.Equal(Loc.Instance.Get(Strings.AnalyzeLocNoPitchSize), row.Location);
+        var noHalf = vm.View.Rows.Single(r => r.EventId == G(1004));
+        Assert.Equal(Loc.Instance.Get(Strings.AnalyzeLocNoDirection), noHalf.Location);
     });
 
     [Fact]
@@ -590,6 +684,118 @@ public sealed class AnalyzeViewModelTests(ITestOutputHelper output)
             {
                 window.Close();
             }
+        }
+    });
+
+    [Fact]
+    public Task The_maps_are_in_the_automation_tree_with_their_ids_and_a_name() => Sta.RunAsync(async () =>
+    {
+        using var vm = new AnalyzeViewModel(null, SyntheticMatch.Input);
+        var window = await ShowAsync(vm, ThemeKind.Dark);
+        try
+        {
+            await vm.ActivateAsync();
+            await vm.WhenPresentedAsync();
+            await Sta.DrainAsync();
+            var views = AllOf<AnalyzePitchView>((AnalyzePage)window.Content).ToList();
+            Assert.Equal(2, views.Count);
+            foreach (var (mode, id, nameKey) in new[] { (AnalyzePitchMode.Shots, AutomationIds.AnalyzeShotMap, Strings.AnalyzeShotMapName), (AnalyzePitchMode.Passes, AutomationIds.AnalyzePassMap, Strings.AnalyzePassMapName) })
+            {
+                var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(views.Single(v => v.Mode == mode));
+                Assert.NotNull(peer);
+                Assert.Equal(id, peer.GetAutomationId());
+                Assert.Equal(Loc.Instance.Get(nameKey), peer.GetName());
+                Assert.False(string.IsNullOrWhiteSpace(peer.GetName()));
+                Assert.True(peer.IsControlElement());
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public Task A_map_without_a_name_still_gets_one_from_its_mode() => Sta.RunAsync(async () =>
+    {
+        var shots = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(new AnalyzePitchView { Mode = AnalyzePitchMode.Shots });
+        var passes = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(new AnalyzePitchView { Mode = AnalyzePitchMode.Passes });
+        Assert.False(string.IsNullOrWhiteSpace(shots.GetName()));
+        Assert.False(string.IsNullOrWhiteSpace(passes.GetName()));
+        Assert.NotEqual(shots.GetName(), passes.GetName());
+        await Task.CompletedTask;
+    });
+
+    [Fact]
+    public Task Switching_the_theme_repaints_the_maps_with_the_new_colours() => Sta.RunAsync(async () =>
+    {
+        using var vm = new AnalyzeViewModel(null, SyntheticMatch.Input);
+        var theme = new ApplicationThemeService(Application.Current.Resources, ThemeKind.Dark);
+        var window = await ShowAsync(vm, ThemeKind.Dark);
+        try
+        {
+            await vm.ActivateAsync();
+            await vm.WhenPresentedAsync();
+            await Sta.DrainAsync();
+            var views = AllOf<AnalyzePitchView>((AnalyzePage)window.Content).ToList();
+            var darkRaised = ((System.Windows.Media.SolidColorBrush)views[0].ThemeBrush("Surface.Raised")).Color;
+            var rendered = views.Select(v => v.RenderCount).ToList();
+            Assert.All(rendered, n => Assert.True(n > 0));
+
+            theme.Apply(ThemeKind.Light);
+            await Sta.DrainAsync();
+            var lightRaised = ((System.Windows.Media.SolidColorBrush)views[0].ThemeBrush("Surface.Raised")).Color;
+            Assert.NotEqual(darkRaised, lightRaised);
+            for (var i = 0; i < views.Count; i++)
+            {
+                Assert.True(views[i].RenderCount > rendered[i], "the map was not drawn again after the theme changed");
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public Task Double_clicking_opens_only_a_row_not_the_empty_part_of_the_table() => Sta.RunAsync(async () =>
+    {
+        using var vm = new AnalyzeViewModel(null, SyntheticMatch.Input);
+        var opened = new List<(VideoId Video, long Frame)>();
+        vm.JumpHandler = (video, frame) =>
+        {
+            opened.Add((video, frame));
+            return Task.FromResult(true);
+        };
+        var window = await ShowAsync(vm, ThemeKind.Dark);
+        try
+        {
+            await vm.ActivateAsync();
+            await vm.WhenPresentedAsync();
+            await Sta.DrainAsync();
+            var table = AllOf<System.Windows.Controls.ListBox>((AnalyzePage)window.Content).Single();
+            MouseButtonEventArgs DoubleClick(object source) => new(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
+            {
+                RoutedEvent = System.Windows.Controls.Control.MouseDoubleClickEvent,
+                Source = source,
+            };
+
+            // On the table itself (empty space, the scroll bar): nothing opens.
+            table.RaiseEvent(DoubleClick(table));
+            await Sta.DrainAsync();
+            Assert.Empty(opened);
+
+            // On a row: that row opens.
+            var item = AllOf<System.Windows.Controls.ListBoxItem>(table).First();
+            var row = Assert.IsType<EventRowItem>(item.DataContext);
+            item.RaiseEvent(DoubleClick(item));
+            await Sta.DrainAsync();
+            Assert.Equal([(row.VideoId, row.Frame)], opened);
+            Assert.Same(row, vm.SelectedRow);
+        }
+        finally
+        {
+            window.Close();
         }
     });
 

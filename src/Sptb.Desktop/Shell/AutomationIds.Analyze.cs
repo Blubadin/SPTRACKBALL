@@ -60,6 +60,12 @@ public static partial class AutomationIds
     /// <summary>Analyze: pass map (our own control).</summary>
     public const string AnalyzePassMap = "Analyze.PassMap";
 
+    /// <summary>Analyze: the line that counts the shots that are not drawn and why.</summary>
+    public const string AnalyzeShotMapNotDrawn = "Analyze.ShotMap.NotDrawn";
+
+    /// <summary>Analyze: the line that counts the passes that are not drawn.</summary>
+    public const string AnalyzePassMapNotDrawn = "Analyze.PassMap.NotDrawn";
+
     /// <summary>Analyze: pass counts and not-drawn counts.</summary>
     public const string AnalyzePassMapStatus = "Analyze.PassMap.Status";
 

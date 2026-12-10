@@ -132,7 +132,8 @@ public sealed record PassArrow(Guid EventId, VideoId VideoId, long Frame, double
 /// <param name="ShotCount">All shots that pass the filter (drawn or not).</param>
 /// <param name="NoLocation">Shots with no location at all (not drawn, counted here).</param>
 /// <param name="NoDirection">Shots with a location but an UNKNOWN attacking direction (not drawn, counted here).</param>
-public sealed record ShotMapData(double PitchLength, double PitchWidth, bool PitchAssumed, IReadOnlyList<ShotDot> Dots, int ShotCount, int NoLocation, int NoDirection);
+/// <param name="NoPitchSize">Shots with a location and a known direction that need the pitch size to be turned (the team attacks toward G1) when the match has none (not drawn, counted here).</param>
+public sealed record ShotMapData(double PitchLength, double PitchWidth, bool PitchAssumed, IReadOnlyList<ShotDot> Dots, int ShotCount, int NoLocation, int NoDirection, int NoPitchSize);
 
 /// <summary>The data of the pass map.</summary>
 /// <param name="PitchLength">Pitch length in metres used for drawing.</param>
@@ -240,7 +241,7 @@ public sealed class AnalyzeView
     public Completeness Completeness { get; init; } = new(0, 0, 0, 0, 0, 0);
 
     /// <summary>Gets the shot map.</summary>
-    public ShotMapData ShotMap { get; init; } = new(105, 68, true, [], 0, 0, 0);
+    public ShotMapData ShotMap { get; init; } = new(105, 68, true, [], 0, 0, 0, 0);
 
     /// <summary>Gets the pass map.</summary>
     public PassMapData PassMap { get; init; } = new(105, 68, true, [], 0, 0, 0, false);

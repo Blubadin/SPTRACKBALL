@@ -26,6 +26,7 @@
 
         <!-- Row of the event table: theme colours instead of the system selection colours. -->
         <Style x:Key="Analyze.RowItem" TargetType="ListBoxItem">
+            <EventSetter Event="MouseDoubleClick" Handler="OnRowDoubleClick"/>
             <Setter Property="Padding" Value="0"/>
             <Setter Property="Margin" Value="0"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -179,7 +180,7 @@
                                                         PitchLength="{Binding ShotMap.PitchLength}" PitchWidth="{Binding ShotMap.PitchWidth}"
                                                         JumpCommand="{Binding JumpCommand}"/>
                                 <TextBlock AutomationProperties.AutomationId="Analyze.ShotMap.Status" Text="{Binding ShotMapStatusText}" Style="{StaticResource TextStyle.Body}" Margin="0,8,0,2"/>
-                                <TextBlock Text="{Binding ShotMapNotDrawnText}" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,2"/>
+                                <TextBlock AutomationProperties.AutomationId="Analyze.ShotMap.NotDrawn" Text="{Binding ShotMapNotDrawnText}" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,2"/>
                                 <TextBlock AutomationProperties.AutomationId="Analyze.ShotMap.Xg" Text="{Binding XgText}" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,2"/>
                                 <TextBlock AutomationProperties.AutomationId="Analyze.ShotMap.Legend" Text="{Binding ShotMapLegendText}" Style="{StaticResource TextStyle.Secondary}"/>
                             </StackPanel>
@@ -192,7 +193,7 @@
                                                         PitchLength="{Binding PassMap.PitchLength}" PitchWidth="{Binding PassMap.PitchWidth}"
                                                         JumpCommand="{Binding JumpCommand}"/>
                                 <TextBlock AutomationProperties.AutomationId="Analyze.PassMap.Status" Text="{Binding PassMapStatusText}" Style="{StaticResource TextStyle.Body}" Margin="0,8,0,2"/>
-                                <TextBlock Text="{Binding PassMapNotDrawnText}" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,2"/>
+                                <TextBlock AutomationProperties.AutomationId="Analyze.PassMap.NotDrawn" Text="{Binding PassMapNotDrawnText}" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,2"/>
                                 <TextBlock AutomationProperties.AutomationId="Analyze.PassNetwork" Text="{Binding PassNetworkText}" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,2"/>
                                 <TextBlock AutomationProperties.AutomationId="Analyze.PassMap.Legend" Text="{Binding PassMapLegendText}" Style="{StaticResource TextStyle.Secondary}"/>
                             </StackPanel>
@@ -305,7 +306,6 @@
                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Visible" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
                                 <ListBox.InputBindings>
                                     <KeyBinding Key="Return" Command="{Binding OpenSelectedCommand}"/>
-                                    <MouseBinding MouseAction="LeftDoubleClick" Command="{Binding OpenSelectedCommand}"/>
                                 </ListBox.InputBindings>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>

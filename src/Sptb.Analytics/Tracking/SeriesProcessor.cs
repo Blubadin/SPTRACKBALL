@@ -84,16 +84,6 @@ internal static class SeriesProcessor
         {
             ProcessSeries(c, s, byVideo.Key, [.. byVideo], scratch);
         }
-
-        if (!s.Reported) return;
-        foreach (var g in s.Groups.Values)
-        {
-            if (g.SpanFirst >= 0)
-            {
-                g.Spanned += g.SpanLast - g.SpanFirst + 1;
-                g.SpanFirst = g.SpanLast = -1;
-            }
-        }
     }
 
     private static int OddFrames(double seconds, double fps, int minimum)
@@ -171,6 +161,13 @@ internal static class SeriesProcessor
                 if (frame < 0 || !double.IsFinite(pp.X) || !double.IsFinite(pp.Y))
                 {
                     if (g is not null) g.NonFinite++;
+                    continue;
+                }
+
+                if (p.Source == Source.Interpolated && !opt.UseInterpolatedPoints)
+                {
+                    // CV filled this frame in across a gap: it is a guess, not an observation
+                    if (g is not null) g.Interpolated++;
                     continue;
                 }
 
@@ -276,6 +273,8 @@ internal static class SeriesProcessor
         var maxGap = Math.Max(1, (int)Math.Floor(opt.MaxGapSeconds * fps + 1e-9));
         var seg = new int[len];
         var segCount = new List<int>();
+        var segStart = new List<int>();
+        var segEnd = new List<int>();
         var prev = -1;
         for (var off = 0; off < len; off++)
         {
@@ -307,9 +306,16 @@ internal static class SeriesProcessor
                 }
             }
 
-            if (newSegment) segCount.Add(0);
+            if (newSegment)
+            {
+                segCount.Add(0);
+                segStart.Add(off);
+                segEnd.Add(off);
+            }
+
             seg[off] = segCount.Count - 1;
             segCount[^1]++;
+            segEnd[^1] = off;
             prev = off;
         }
 
@@ -322,22 +328,27 @@ internal static class SeriesProcessor
             Count(off, g => g.ShortSegment++);
         }
 
-        // 5. smoothing: the smoothed position and the velocity of the local polynomial
+        // 5. smoothing: the smoothed position, and the speed of the local polynomial where the window is full and symmetric
         var sx = xs;
         var sy = ys;
-        double[]? vx = null;
-        double[]? vy = null;
+        double[]? spd = null;
+        double[]? sspd = null;
+        bool[]? held = null;
+        double sprintWindowSeconds = 0;
         if (opt.Smoothing == SmoothingMode.SavitzkyGolay)
         {
             sx = new double[len];
             sy = new double[len];
-            vx = new double[len];
-            vy = new double[len];
+            spd = new double[len];
             Array.Fill(sx, double.NaN);
             Array.Fill(sy, double.NaN);
+            Array.Fill(spd, double.NaN);
             var h = (OddFrames(opt.SmoothingWindowSeconds, fps, opt.PolynomialOrder + 2) - 1) / 2;
+            var hs = (OddFrames(opt.SprintWindowSeconds, fps, opt.PolynomialOrder + 2) - 1) / 2;
+            sprintWindowSeconds = (2 * hs + 1) * fs;
             var w = SavitzkyGolay.Weights(h, opt.PolynomialOrder);
             var wd = SavitzkyGolay.DerivativeWeights(h, opt.PolynomialOrder);
+            var wds = SavitzkyGolay.DerivativeWeights(hs, opt.PolynomialOrder);
             var left = new int[len];
             var right = new int[len];
             for (var off = 0; off < len; off++)
@@ -350,9 +361,11 @@ internal static class SeriesProcessor
                 if (seg[off] >= 0) right[off] = off < len - 1 && seg[off + 1] == seg[off] ? right[off + 1] + 1 : 1;
             }
 
-            var rel = new double[2 * h + 1];
-            var gx = new double[2 * h + 1];
-            var gy = new double[2 * h + 1];
+            var buffer = 2 * Math.Max(h, hs) + 1;
+            var rel = new double[buffer];
+            var gx = new double[buffer];
+            var gy = new double[buffer];
+            var need = (h + 1) / 2;
             for (var off = 0; off < len; off++)
             {
                 if (seg[off] < 0) continue;
@@ -371,12 +384,12 @@ internal static class SeriesProcessor
 
                     sx[off] = px;
                     sy[off] = py;
-                    vx[off] = dx * fps;
-                    vy[off] = dy * fps;
+                    spd[off] = Math.Sqrt(dx * dx + dy * dy) * fps;
                     continue;
                 }
 
                 var n = 0;
+                int nl = 0, nr = 0;
                 var lo = Math.Max(0, off - h);
                 var hi = Math.Min(len - 1, off + h);
                 for (var k = lo; k <= hi; k++)
@@ -386,6 +399,8 @@ internal static class SeriesProcessor
                     gx[n] = xs[k];
                     gy[n] = ys[k];
                     n++;
+                    if (k < off) nl++;
+                    else if (k > off) nr++;
                 }
 
                 var fit = SavitzkyGolay.TryFitCentre(rel, gx, gy, n, opt.PolynomialOrder, h, scratch);
@@ -393,8 +408,10 @@ internal static class SeriesProcessor
                 {
                     sx[off] = f.X;
                     sy[off] = f.Y;
-                    vx[off] = f.Dx * fps;
-                    vy[off] = f.Dy * fps;
+
+                    // a speed needs a window that lies inside the segment and has samples on both sides; the first and last half window of a segment do not
+                    var inside = off - h >= segStart[seg[off]] && off + h <= segEnd[seg[off]];
+                    if (inside && nl >= need && nr >= need) spd[off] = Math.Sqrt(f.Dx * f.Dx + f.Dy * f.Dy) * fps;
                 }
                 else
                 {
@@ -402,13 +419,108 @@ internal static class SeriesProcessor
                     Count(off, g => g.ShortSegment++);
                 }
             }
+
+            // the speed for sprints comes from its own, shorter window; again only where that window is full and symmetric
+            sspd = new double[len];
+            Array.Fill(sspd, double.NaN);
+            var needS = (hs + 1) / 2;
+            for (var off = 0; off < len; off++)
+            {
+                if (seg[off] < 0) continue;
+                if (left[off] > hs && right[off] > hs)
+                {
+                    double dx = 0, dy = 0;
+                    for (var k = 1; k <= hs; k++)
+                    {
+                        dx += wds[hs + k] * (xs[off + k] - xs[off - k]);
+                        dy += wds[hs + k] * (ys[off + k] - ys[off - k]);
+                    }
+
+                    sspd[off] = Math.Sqrt(dx * dx + dy * dy) * fps;
+                    continue;
+                }
+
+                if (off - hs < segStart[seg[off]] || off + hs > segEnd[seg[off]]) continue;
+                var n = 0;
+                int nl = 0, nr = 0;
+                for (var k = off - hs; k <= off + hs; k++)
+                {
+                    if (seg[k] != seg[off]) continue;
+                    rel[n] = (double)(k - off) / hs;
+                    gx[n] = xs[k];
+                    gy[n] = ys[k];
+                    n++;
+                    if (k < off) nl++;
+                    else if (k > off) nr++;
+                }
+
+                if (nl < needS || nr < needS) continue;
+                var fit = SavitzkyGolay.TryFitCentre(rel, gx, gy, n, opt.PolynomialOrder, hs, scratch);
+                if (fit is { } f) sspd[off] = Math.Sqrt(f.Dx * f.Dx + f.Dy * f.Dy) * fps;
+            }
+
+            held = new bool[len];
+            if (opt.HoldEdgeSpeed) spd = HoldNearest(spd, seg, h, held);
         }
 
         if (s.NeedsShape) s.Series.Add(new CleanSeries(video, first, sx, sy));
-        if (count) Accumulate(c, s, video, spans, first, len, sx, sy, vx, vy, seg, maxGap, clock);
+        if (count) Accumulate(c, s, video, spans, first, len, sx, sy, spd, held, sspd, sprintWindowSeconds, seg, maxGap, clock);
     }
 
-    private static void Accumulate(StatsContext c, SubjectWork s, VideoId video, PeriodSpan[] spans, long first, int len, double[] sx, double[] sy, double[]? vx, double[]? vy, int[] seg, int maxGap, VideoClock clock)
+    /// <summary>A sample without a usable speed takes the speed of the nearest sample of the same segment that has one, if that is at most <paramref name="reach"/> frames away; such a sample is marked held.</summary>
+    private static double[] HoldNearest(double[] spd, int[] seg, int reach, bool[] held)
+    {
+        var len = spd.Length;
+        var before = new int[len];
+        var last = -1;
+        for (var i = 0; i < len; i++)
+        {
+            if (seg[i] < 0)
+            {
+                before[i] = -1;
+                continue;
+            }
+
+            if (last >= 0 && seg[last] != seg[i]) last = -1;
+            if (!double.IsNaN(spd[i])) last = i;
+            before[i] = last;
+        }
+
+        var used = (double[])spd.Clone();
+        var next = -1;
+        for (var i = len - 1; i >= 0; i--)
+        {
+            if (seg[i] < 0) continue;
+            if (next >= 0 && seg[next] != seg[i]) next = -1;
+            if (!double.IsNaN(spd[i]))
+            {
+                next = i;
+                continue;
+            }
+
+            var a = before[i];
+            var b = next;
+            var da = a >= 0 && i - a <= reach ? i - a : int.MaxValue;
+            var db = b >= 0 && b - i <= reach ? b - i : int.MaxValue;
+            if (da == int.MaxValue && db == int.MaxValue) continue;
+            used[i] = spd[da <= db ? a : b];
+            held[i] = true;
+        }
+
+        return used;
+    }
+
+    private static bool HalfBetween(PeriodSpan[] spans, long after, long before)
+    {
+        foreach (var sp in spans)
+        {
+            if (sp.Start > after && sp.Start < before) return true;
+        }
+
+        return false;
+    }
+
+    private static void Accumulate(StatsContext c, SubjectWork s, VideoId video, PeriodSpan[] spans, long first, int len, double[] sx, double[] sy, double[]? spd, bool[]? held, double[]? sspd, double sprintWindowSeconds, int[] seg, int maxGap, VideoClock clock)
     {
         var opt = c.Options;
         var fs = clock.FrameSeconds;
@@ -417,17 +529,38 @@ internal static class SeriesProcessor
         var cell = opt.HeatmapCellMetres;
         var sprintMs = opt.SprintThresholdKmh / 3.6;
         var maxSpeed = opt.MaxSpeedMetresPerSecond;
+        var stationaryMs = opt.StationaryBelowKmh / 3.6;
         var prev = -1;
         var prevKey = 0;
         var prevScope = false;
-        double runSeconds = 0;
+
+        // a sprint is a run of samples whose speed (short window) is at or above the threshold
         GroupAccumulator? runGroup = null;
+        var runFirst = 0;
+        var runLast = 0;
+        var runSeg = -1;
+        var runPeak = 0.0;
 
         void FinishRun()
         {
-            if (runGroup is not null && runSeconds >= opt.MinSprintSeconds) runGroup.Sprints++;
+            if (runGroup is not null)
+            {
+                var duration = (runLast - runFirst + 1) * fs;
+                if (opt.SprintBlurCompensation && sprintWindowSeconds > 0) duration += sprintWindowSeconds * Math.Clamp(2 * sprintMs / runPeak - 1, 0, 1);
+                if (duration >= opt.MinSprintSeconds - 1e-9) runGroup.Sprints++;
+            }
+
             runGroup = null;
-            runSeconds = 0;
+        }
+
+        // the coverage span is closed per video (and where a known half lies between two stretches outside the halves)
+        GroupAccumulator? spanGroup = null;
+        long spanFirst = 0, spanLast = 0;
+
+        void CloseSpan()
+        {
+            if (spanGroup is not null) spanGroup.Spanned += spanLast - spanFirst + 1;
+            spanGroup = null;
         }
 
         for (var off = 0; off < len; off++)
@@ -444,8 +577,20 @@ internal static class SeriesProcessor
                 g = s.Group(pk);
                 g.Observed++;
                 g.ObservedSeconds += fs;
-                if (g.SpanFirst < 0) g.SpanFirst = frame;
-                g.SpanLast = frame;
+                if (spanGroup is null)
+                {
+                    spanGroup = g;
+                    spanFirst = frame;
+                }
+                else if (!ReferenceEquals(spanGroup, g) || (pk == StatsContext.UnknownPeriodKey && HalfBetween(spans, spanLast, frame)))
+                {
+                    CloseSpan();
+                    spanGroup = g;
+                    spanFirst = frame;
+                }
+
+                spanLast = frame;
+                if (spd is not null && double.IsNaN(spd[off])) g.NoSpeedSeconds += fs;
                 g.SumX += x;
                 g.SumY += y;
                 var turned = AttackNormalizer.Normalize(Known.Of(new PitchPoint(x, y)), g.Direction, c.Length, c.Width);
@@ -484,61 +629,90 @@ internal static class SeriesProcessor
                 }
             }
 
+            // the speed of the sample for the sprint test: the short-window speed, or (without smoothing) the speed of the step that ends here
+            var sprintSpeed = sspd is null ? double.NaN : sspd[off];
             var gap = prev >= 0 ? off - prev : 0;
-            if (prev >= 0 && seg[off] == seg[prev] && gap <= maxGap)
+            if (prev >= 0 && seg[off] == seg[prev] && gap <= maxGap && scope && prevScope)
             {
-                if (scope && prevScope)
+                if (pk != prevKey)
                 {
-                    if (pk != prevKey)
+                    s.StepsCrossingPeriods++;
+                }
+                else
+                {
+                    var dt = gap * fs;
+                    double d = 0, v = 0;
+                    var measured = true;
+                    var pure = true;
+                    if (spd is null || held is null)
                     {
-                        s.StepsCrossingPeriods++;
-                        FinishRun();
+                        // no smoothing: the straight chord between the two samples
+                        var cx = x - sx[prev];
+                        var cy = y - sy[prev];
+                        d = Math.Sqrt(cx * cx + cy * cy);
+                        v = d / dt;
+                        sprintSpeed = v;
+                    }
+                    else if (double.IsNaN(spd[prev]) || double.IsNaN(spd[off]))
+                    {
+                        measured = false;
                     }
                     else
                     {
-                        var dt = gap * fs;
-                        double d, v;
-                        if (vx is null || vy is null)
-                        {
-                            // no smoothing: the straight chord between the two samples
-                            var cx = x - sx[prev];
-                            var cy = y - sy[prev];
-                            d = Math.Sqrt(cx * cx + cy * cy);
-                            v = d / dt;
-                        }
-                        else
-                        {
-                            // smoothed: the speed of the fitted curve, averaged over the step (trapezoid), so the distance follows the curve and not the noise
-                            v = 0.5 * (Math.Sqrt(vx[prev] * vx[prev] + vy[prev] * vy[prev]) + Math.Sqrt(vx[off] * vx[off] + vy[off] * vy[off]));
-                            d = v * dt;
-                        }
+                        // smoothed: the speed of the fitted curve averaged over the step (trapezoid), so the distance follows the curve and not the noise
+                        v = 0.5 * (spd[prev] + spd[off]);
+                        d = v * dt;
+                        pure = !held[prev] && !held[off];
+                    }
 
+                    if (measured)
+                    {
                         if (v > maxSpeed)
                         {
                             g!.ImpossibleSteps++;
-                            FinishRun();
                         }
                         else
                         {
-                            g!.Distance += d;
-                            g.StepSeconds += dt;
+                            g!.StepSeconds += dt;
                             g.Steps++;
-                            if (v > g.MaxSpeed) g.MaxSpeed = v;
-                            var kmh = v * 3.6;
-                            var z = zones.Count - 1;
-                            while (z > 0 && kmh < zones[z].LowerKmh) z--;
-                            g.ZoneMetres[z] += d;
+                            if (!pure) g.HeldSeconds += dt;
                             if (gap > 1) g.Bridged += gap - 1;
-                            if (v >= sprintMs)
+                            if (pure && v > g.MaxSpeed) g.MaxSpeed = v;
+                            if (v < stationaryMs)
                             {
-                                runSeconds += dt;
-                                runGroup = g;
+                                g.DeadbandMetres += d;
                             }
                             else
                             {
-                                FinishRun();
+                                g.Distance += d;
+                                var kmh = v * 3.6;
+                                var z = zones.Count - 1;
+                                while (z > 0 && kmh < zones[z].LowerKmh) z--;
+                                g.ZoneMetres[z] += d;
                             }
                         }
+                    }
+                }
+            }
+
+            if (g is not null && !double.IsNaN(sprintSpeed))
+            {
+                g.SprintSamples++;
+                if (sprintSpeed >= sprintMs && sprintSpeed <= maxSpeed)
+                {
+                    if (runGroup is not null && ReferenceEquals(runGroup, g) && seg[off] == runSeg && off - runLast <= maxGap)
+                    {
+                        runLast = off;
+                        if (sprintSpeed > runPeak) runPeak = sprintSpeed;
+                    }
+                    else
+                    {
+                        FinishRun();
+                        runGroup = g;
+                        runFirst = off;
+                        runLast = off;
+                        runSeg = seg[off];
+                        runPeak = sprintSpeed;
                     }
                 }
                 else
@@ -557,5 +731,6 @@ internal static class SeriesProcessor
         }
 
         FinishRun();
+        CloseSpan();
     }
 }

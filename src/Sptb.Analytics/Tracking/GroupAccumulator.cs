@@ -19,6 +19,8 @@ internal sealed class GroupAccumulator(int zoneCount, Known<PlayDirection> direc
 
     internal long Outlier { get; set; }
 
+    internal long Interpolated { get; set; }
+
     internal long ShortSegment { get; set; }
 
     internal long ImpossibleSteps { get; set; }
@@ -32,10 +34,6 @@ internal sealed class GroupAccumulator(int zoneCount, Known<PlayDirection> direc
     internal long Observed { get; set; }
 
     internal long Spanned { get; set; }
-
-    internal long SpanFirst { get; set; } = -1;
-
-    internal long SpanLast { get; set; } = -1;
 
     internal double ObservedSeconds { get; set; }
 
@@ -67,6 +65,14 @@ internal sealed class GroupAccumulator(int zoneCount, Known<PlayDirection> direc
 
     internal int Sprints { get; set; }
 
+    internal long SprintSamples { get; set; }
+
+    internal double DeadbandMetres { get; set; }
+
+    internal double HeldSeconds { get; set; }
+
+    internal double NoSpeedSeconds { get; set; }
+
     internal double[] ZoneMetres { get; } = new double[zoneCount];
 
     internal void Add(GroupAccumulator o)
@@ -77,6 +83,7 @@ internal sealed class GroupAccumulator(int zoneCount, Known<PlayDirection> direc
         NonFinite += o.NonFinite;
         Conflict += o.Conflict;
         Outlier += o.Outlier;
+        Interpolated += o.Interpolated;
         ShortSegment += o.ShortSegment;
         ImpossibleSteps += o.ImpossibleSteps;
         GapSplits += o.GapSplits;
@@ -98,6 +105,10 @@ internal sealed class GroupAccumulator(int zoneCount, Known<PlayDirection> direc
         Steps += o.Steps;
         if (o.MaxSpeed > MaxSpeed) MaxSpeed = o.MaxSpeed;
         Sprints += o.Sprints;
+        SprintSamples += o.SprintSamples;
+        DeadbandMetres += o.DeadbandMetres;
+        HeldSeconds += o.HeldSeconds;
+        NoSpeedSeconds += o.NoSpeedSeconds;
         for (var i = 0; i < ZoneMetres.Length; i++) ZoneMetres[i] += o.ZoneMetres[i];
         if (o.Grid is not null)
         {

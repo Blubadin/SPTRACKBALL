@@ -232,6 +232,8 @@ public sealed class TrackUnknownTests
         Assert.Throws<ArgumentException>(() => Compute(input, new TrackStatsOptions { SpeedZones = [new SpeedZone("a", 0), new SpeedZone("b", 5), new SpeedZone("c", 5)] }));
         Assert.Throws<ArgumentException>(() => Compute(input, new TrackStatsOptions { MinSegmentSamples = 2 }));
         Assert.Throws<ArgumentException>(() => Compute(input, new TrackStatsOptions { MaxDegreeOfParallelism = 0 }));
+        Assert.Throws<ArgumentException>(() => Compute(input, new TrackStatsOptions { StationaryBelowKmh = -1 }));
+        Assert.Throws<ArgumentException>(() => Compute(input, new TrackStatsOptions { SprintWindowSeconds = 0 }));
     }
 
     [Fact]
@@ -241,6 +243,11 @@ public sealed class TrackUnknownTests
         Assert.Equal("smoothing", kv[0].Key);
         Assert.Contains(kv, p => p.Key == "speed_zones_kmh" && p.Value == "walk=0;jog=7;run=14.4;high_speed=19.8;sprint=25.2");
         Assert.Contains(kv, p => p.Key == "heatmap_cell_metres" && p.Value == "1");
+        Assert.Contains(kv, p => p.Key == "stationary_below_kmh" && p.Value == "2");
+        Assert.Contains(kv, p => p.Key == "hold_edge_speed" && p.Value == "true");
+        Assert.Contains(kv, p => p.Key == "sprint_window_seconds" && p.Value == "0.5");
+        Assert.Contains(kv, p => p.Key == "sprint_blur_compensation" && p.Value == "true");
+        Assert.Contains(kv, p => p.Key == "use_interpolated_points" && p.Value == "false");
         Assert.Equal(kv.Select(p => p.Key).Distinct().Count(), kv.Count);
         Assert.Equal(Dump(kv), Dump(TrackStatsOptions.Default.ToKeyValues()));
     }

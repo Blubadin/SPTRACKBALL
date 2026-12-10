@@ -25,11 +25,14 @@ public sealed record DropCounts
     /// <summary>Points in a segment shorter than the minimum, or whose smoothing window had too few samples.</summary>
     public long ShortSegment { get; init; }
 
+    /// <summary>Points CV filled in across a gap (<c>Source = Interpolated</c>), left out unless <c>UseInterpolatedPoints</c>. They are not observations.</summary>
+    public long Interpolated { get; init; }
+
     /// <summary>Steps (not points) whose smoothed speed was above the maximum a person can run; the step is UNKNOWN, its end points are kept.</summary>
     public long ImpossibleSpeedSteps { get; init; }
 
     /// <summary>Total number of points removed (does not include steps).</summary>
-    public long PointsDropped => NoPitch + NonFinite + ConflictingFrame + Outlier + ShortSegment;
+    public long PointsDropped => NoPitch + NonFinite + ConflictingFrame + Outlier + ShortSegment + Interpolated;
 }
 
 /// <summary>How much of the time the numbers rest on.</summary>
@@ -44,13 +47,16 @@ public sealed record CoverageStats
     /// <summary>Observed time in seconds.</summary>
     public double ObservedSeconds { get; init; }
 
-    /// <summary>Frames of the period inside the filter (UNKNOWN for totals without known periods, for the unknown-period group and for teams).</summary>
+    /// <summary>
+    /// Frames of the period inside the filter (UNKNOWN for totals without known periods, for the unknown-period group and for teams). Frames are counted per video: a half that is
+    /// recorded by two videos counts its frames in each of them, and a subject seen on both videos counts its observed frames in each, so the fraction stays comparable.
+    /// </summary>
     public Known<long> WindowFrames { get; init; }
 
     /// <summary>Observed frames divided by <see cref="WindowFrames"/> (UNKNOWN when the window is unknown or empty).</summary>
     public Known<double> FractionOfWindow { get; init; }
 
-    /// <summary>Frames from the first to the last observed frame (the track's own life).</summary>
+    /// <summary>Frames from the first to the last observed frame, summed over videos (the track's own life; the group outside the known halves is cut where a known half lies between two observed frames).</summary>
     public long SpannedFrames { get; init; }
 
     /// <summary>Observed frames divided by <see cref="SpannedFrames"/> (UNKNOWN when nothing was observed).</summary>
@@ -125,19 +131,31 @@ public sealed record PhysicalStats
     /// <summary>Total distance in metres (sum of the steps).</summary>
     public Known<double> TotalMetres { get; init; }
 
-    /// <summary>Time covered by the steps in seconds (the basis of the distance; larger than the observed time when short gaps were bridged).</summary>
+    /// <summary>
+    /// Time covered by the steps in seconds (the basis of the distance). It is not the observed time: it is smaller (samples with no usable speed, see <see cref="NoSpeedSeconds"/>)
+    /// or larger (short gaps are bridged for distance only, see <c>CoverageStats.BridgedFrames</c>).
+    /// </summary>
     public double StepSeconds { get; init; }
+
+    /// <summary>Distance of steps slower than <c>StationaryBelowKmh</c>, which is not part of <see cref="TotalMetres"/> (mostly position noise; add it back if you disagree).</summary>
+    public double DistanceBelowStationaryMetres { get; init; }
+
+    /// <summary>Seconds of <see cref="StepSeconds"/> whose speed was held from the nearest full window at a segment edge (see <c>HoldEdgeSpeed</c>); these steps are not used for the maximum speed or the sprints.</summary>
+    public double HeldEdgeSeconds { get; init; }
+
+    /// <summary>Observed seconds that have no usable speed at all (segment shorter than the window, or too few samples near them), so they add no distance.</summary>
+    public double NoSpeedSeconds { get; init; }
 
     /// <summary>Mean speed = distance / step time, in km/h.</summary>
     public Known<double> MeanSpeedKmh { get; init; }
 
-    /// <summary>Largest step speed (the speed of the fitted curve averaged over the step), km/h.</summary>
+    /// <summary>Largest step speed (the speed of the fitted curve averaged over the step), km/h, from samples with a full symmetric smoothing window only (UNKNOWN when there is none).</summary>
     public Known<double> MaxSpeedKmh { get; init; }
 
     /// <summary>Distance per speed zone, in the order of the options (adds up to <see cref="TotalMetres"/>).</summary>
     public required IReadOnlyList<ZoneDistance> Zones { get; init; }
 
-    /// <summary>Number of sprints (runs of steps at or above the sprint speed that last long enough).</summary>
+    /// <summary>Number of sprints (runs of samples at or above the sprint speed, measured on the short sprint window, that last long enough). UNKNOWN when no sample had a full sprint window.</summary>
     public Known<int> Sprints { get; init; }
 
     /// <summary>Steps measured.</summary>
@@ -250,8 +268,17 @@ public sealed record TeamShapeSample
 /// <summary>Mean shape of a team over the instants that could be measured.</summary>
 public sealed record TeamShapeSummary
 {
-    /// <summary>All instants.</summary>
+    /// <summary>Instants listed: only where at least one member of the team has a position series, so a half that was seen for 10 minutes lists 10 minutes of instants. Compare with <see cref="InstantsExpected"/>.</summary>
     public int Instants { get; init; }
+
+    /// <summary>Instants on the grid inside the known halves that pass the filter (and the time window) on the videos used by the team: what a complete record would have. UNKNOWN when no half is known.</summary>
+    public Known<int> InstantsExpected { get; init; }
+
+    /// <summary>Instants inside a known half with a known shape.</summary>
+    public int InstantsKnownInHalves { get; init; }
+
+    /// <summary><see cref="InstantsKnownInHalves"/> divided by <see cref="InstantsExpected"/> (UNKNOWN when that is unknown or zero).</summary>
+    public Known<double> InstantsKnownFraction { get; init; }
 
     /// <summary>Instants with a known width/length/hull.</summary>
     public int InstantsKnown { get; init; }

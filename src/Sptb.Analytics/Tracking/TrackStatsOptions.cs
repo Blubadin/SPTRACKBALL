@@ -76,11 +76,33 @@ public sealed record TrackStatsOptions
     /// <summary>The speed zones, ascending by lower bound, the first one at 0.</summary>
     public IReadOnlyList<SpeedZone> SpeedZones { get; init; } = DefaultSpeedZones;
 
-    /// <summary>A sprint is an unbroken run of steps at or above this speed (km/h).</summary>
+    /// <summary>Speed (km/h) below which a step counts as standing still: its distance is not added (it is kept apart as <c>PhysicalStats.DistanceBelowStationaryMetres</c>). Position noise makes a standing player look as if he moves; without this, a player who stands still adds about 30 m per 2 minutes at 0.3 m noise. 0 turns it off. Real movement slower than this is lost too.</summary>
+    public double StationaryBelowKmh { get; init; } = 2.0;
+
+    /// <summary>
+    /// Speed at the first and last half window of a segment (and next to short gaps) cannot be taken from a full symmetric window. When true, the distance and the zones use the
+    /// speed of the nearest sample that has a full window (at most half a window away; counted in <c>PhysicalStats.HeldEdgeSeconds</c>). The maximum speed and the sprints never use such samples.
+    /// When false, those steps get no speed at all.
+    /// </summary>
+    public bool HoldEdgeSpeed { get; init; } = true;
+
+    /// <summary>A sprint is an unbroken run of samples at or above this speed (km/h), measured on the speed of the short window <see cref="SprintWindowSeconds"/>.</summary>
     public double SprintThresholdKmh { get; init; } = 25.2;
 
-    /// <summary>A sprint must last at least this long (seconds).</summary>
+    /// <summary>A sprint must last at least this long (seconds). The duration of a run is its number of frames times the frame time (a run of 25 frames at 25 fps lasts 1.0 s).</summary>
     public double MinSprintSeconds { get; init; } = 1.0;
+
+    /// <summary>Smoothing window (seconds) of the speed used for sprints only. Shorter than <see cref="SmoothingWindowSeconds"/> so that a short effort is not smoothed away; noisier, so it is never used for the maximum speed or the zones.</summary>
+    public double SprintWindowSeconds { get; init; } = 0.5;
+
+    /// <summary>
+    /// Smoothing blurs both ends of an effort, so the time above the threshold is shorter than the effort. When true, the duration of a run is lengthened by
+    /// <c>window * clamp(2 * threshold / peak - 1, 0, 1)</c> (exact for a rectangular effort, an upper bound when speed rises gradually).
+    /// </summary>
+    public bool SprintBlurCompensation { get; init; } = true;
+
+    /// <summary>Count points that CV filled in across a gap (<c>Source = Interpolated</c>) as observed. False (default): they are left out of observed time, heatmap, distance and team shape, and counted in <c>DropCounts.Interpolated</c>.</summary>
+    public bool UseInterpolatedPoints { get; init; }
 
     /// <summary>Heatmap cell size in metres.</summary>
     public double HeatmapCellMetres { get; init; } = 1.0;
@@ -94,7 +116,10 @@ public sealed record TrackStatsOptions
     /// <summary>A team shape needs at least this many players seen at the instant, otherwise it is UNKNOWN.</summary>
     public int MinPlayersForShape { get; init; } = 8;
 
-    /// <summary>Whether a track known to be a goalkeeper counts in the width, length, hull and lines of the team shape (never in the defensive line height).</summary>
+    /// <summary>
+    /// Whether a subject whose role is known to be Goalkeeper counts in the team shape: in <see cref="MinPlayersForShape"/>, the width, length, hull and the lines. It never counts in the
+    /// defensive line height. A subject with an unknown role is not a goalkeeper here and always counts.
+    /// </summary>
     public bool ShapeIncludesGoalkeeper { get; init; }
 
     /// <summary>Number of lines (defence, midfield, attack...) the outfield players are split into at each instant (optimal 1-D split, no roles used).</summary>
@@ -120,8 +145,13 @@ public sealed record TrackStatsOptions
             new("max_gap_seconds", D(MaxGapSeconds)),
             new("min_segment_samples", MinSegmentSamples.ToString(CultureInfo.InvariantCulture)),
             new("speed_zones_kmh", string.Join(";", SpeedZones.Select(z => z.Name + "=" + D(z.LowerKmh)))),
+            new("stationary_below_kmh", D(StationaryBelowKmh)),
+            new("hold_edge_speed", HoldEdgeSpeed ? "true" : "false"),
             new("sprint_threshold_kmh", D(SprintThresholdKmh)),
             new("min_sprint_seconds", D(MinSprintSeconds)),
+            new("sprint_window_seconds", D(SprintWindowSeconds)),
+            new("sprint_blur_compensation", SprintBlurCompensation ? "true" : "false"),
+            new("use_interpolated_points", UseInterpolatedPoints ? "true" : "false"),
             new("heatmap_cell_metres", D(HeatmapCellMetres)),
             new("heatmap_orientation", HeatmapOrientation.ToString()),
             new("shape_interval_seconds", D(ShapeIntervalSeconds)),
@@ -151,6 +181,8 @@ public sealed record TrackStatsOptions
         for (var i = 1; i < SpeedZones.Count; i++) Check(SpeedZones[i].LowerKmh > SpeedZones[i - 1].LowerKmh, "SpeedZones must ascend.");
         Check(double.IsFinite(SprintThresholdKmh) && SprintThresholdKmh > 0, "SprintThresholdKmh must be positive.");
         Check(double.IsFinite(MinSprintSeconds) && MinSprintSeconds >= 0, "MinSprintSeconds must not be negative.");
+        Check(double.IsFinite(StationaryBelowKmh) && StationaryBelowKmh >= 0, "StationaryBelowKmh must not be negative.");
+        Check(double.IsFinite(SprintWindowSeconds) && SprintWindowSeconds > 0, "SprintWindowSeconds must be positive.");
         Check(double.IsFinite(HeatmapCellMetres) && HeatmapCellMetres > 0, "HeatmapCellMetres must be positive.");
         Check(double.IsFinite(ShapeIntervalSeconds) && ShapeIntervalSeconds > 0, "ShapeIntervalSeconds must be positive.");
         Check(MinPlayersForShape >= 1, "MinPlayersForShape must be at least 1.");

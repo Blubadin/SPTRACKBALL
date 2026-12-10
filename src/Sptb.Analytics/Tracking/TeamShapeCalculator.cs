@@ -52,7 +52,7 @@ internal static class TeamShapeCalculator
             }
         }
 
-        return new TeamShapeSeries { TeamId = team, Samples = samples, Summary = Summarize(samples) };
+        return new TeamShapeSeries { TeamId = team, Samples = samples, Summary = Summarize(samples, ExpectedInstants(c, [.. items.Select(i => i.Series.Video).Distinct()])) };
     }
 
     private static TeamShapeSample Measure(StatsContext c, Guid team, VideoId video, long frame, double seconds, int pk, List<Member> members, List<(double X, double Y)> points, List<double> turned)
@@ -147,8 +147,41 @@ internal static class TeamShapeCalculator
         };
     }
 
-    private static TeamShapeSummary Summarize(List<TeamShapeSample> samples)
+    /// <summary>Instants on the grid inside the known halves that pass the filter, on the given videos: what a complete record would have.</summary>
+    private static Known<int> ExpectedInstants(StatsContext c, List<VideoId> videos)
     {
+        long total = 0;
+        var anyHalf = false;
+        foreach (var video in videos)
+        {
+            if (!c.PeriodsByVideo.TryGetValue(video, out var spans)) continue;
+            var step = Math.Max(1L, (long)Math.Round(c.Options.ShapeIntervalSeconds * c.Clocks[video].Fps));
+            foreach (var sp in spans)
+            {
+                anyHalf = true;
+                if (!c.Filter.Period.Matches(sp.Index)) continue;
+                var lo = sp.Start;
+                var hi = sp.End;
+                if (c.Filter.Window is { } w)
+                {
+                    if (w.VideoId != video) continue;
+                    lo = Math.Max(lo, w.Span.Start);
+                    hi = Math.Min(hi, w.Span.End);
+                }
+
+                if (hi < lo) continue;
+                var first = (lo + step - 1) / step;
+                var last = hi / step;
+                if (last >= first) total += last - first + 1;
+            }
+        }
+
+        return anyHalf ? Known.Of((int)Math.Min(total, int.MaxValue)) : Known.Unknown<int>(UnknownReason.NotApplicable);
+    }
+
+    private static TeamShapeSummary Summarize(List<TeamShapeSample> samples, Known<int> expected)
+    {
+        var inHalves = samples.Count(s => s.Period.IsKnown && s.Width.IsKnown);
         var known = samples.Where(s => s.Width.IsKnown).ToList();
         var defs = samples.Where(s => s.DefensiveLineHeight.IsKnown).ToList();
         static Known<double> Mean(List<TeamShapeSample> list, Func<TeamShapeSample, double> pick) =>
@@ -156,6 +189,9 @@ internal static class TeamShapeCalculator
         return new TeamShapeSummary
         {
             Instants = samples.Count,
+            InstantsExpected = expected,
+            InstantsKnownInHalves = inHalves,
+            InstantsKnownFraction = expected.TryGetValue(out var e) && e > 0 ? Known.Of((double)inHalves / e) : Known.Unknown<double>(UnknownReason.NotApplicable),
             InstantsKnown = known.Count,
             MeanWidth = Mean(known, s => s.Width.Value),
             MeanLength = Mean(known, s => s.Length.Value),

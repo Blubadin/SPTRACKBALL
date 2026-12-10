@@ -37,6 +37,7 @@ internal static class GroupBuilder
                 NonFinite = a.NonFinite,
                 ConflictingFrame = a.Conflict,
                 Outlier = a.Outlier,
+                Interpolated = a.Interpolated,
                 ShortSegment = a.ShortSegment,
                 ImpossibleSpeedSteps = a.ImpossibleSteps,
             },
@@ -106,9 +107,12 @@ internal static class GroupBuilder
             TotalMetres = measured ? Known.Of(a.Distance) : Known.Unknown<double>(reason),
             StepSeconds = a.StepSeconds,
             MeanSpeedKmh = measured && a.StepSeconds > 0 ? Known.Of(a.Distance / a.StepSeconds * 3.6) : Known.Unknown<double>(reason),
-            MaxSpeedKmh = measured ? Known.Of(a.MaxSpeed * 3.6) : Known.Unknown<double>(reason),
+            DistanceBelowStationaryMetres = a.DeadbandMetres,
+            HeldEdgeSeconds = a.HeldSeconds,
+            NoSpeedSeconds = a.NoSpeedSeconds,
+            MaxSpeedKmh = a.MaxSpeed >= 0 ? Known.Of(a.MaxSpeed * 3.6) : Known.Unknown<double>(reason),
             Zones = list,
-            Sprints = measured ? Known.Of(a.Sprints) : Known.Unknown<int>(reason),
+            Sprints = a.SprintSamples > 0 ? Known.Of(a.Sprints) : Known.Unknown<int>(reason),
             Steps = a.Steps,
         };
     }

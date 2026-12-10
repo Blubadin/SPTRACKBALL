@@ -74,6 +74,11 @@ public sealed class AutomationIdPolicyTests
         ["{Binding PairRemoveId}"] = "Calibrate pair row (T16): AutomationIds.CalibratePair(index, CalibratePartRemove)",
         ["{Binding PairLabelId}"] = "Calibrate pair row (T16): AutomationIds.CalibratePair(index, CalibratePartLabel)",
         ["{Binding LocationAutomationId}"] = "missing/recent event row location button (T12): AutomationIds.TagMissingLocation / AutomationIds.TagRecentLocation",
+        // Analyze page (T20b): one block, built by the AutomationIds.Analyze* builders.
+        ["{Binding TitleId}"] = "Analyze team card (T20b): AutomationIds.AnalyzeCard(index, \"Title\") = Analyze.Card.Row<index>.Title",
+        ["{Binding LinesId}"] = "Analyze team card (T20b): AutomationIds.AnalyzeCard(index, \"Lines\")",
+        ["{Binding ValueId}"] = "Analyze card line (T20b): AutomationIds.AnalyzeCardLine(index, key) = Analyze.Card.Row<index>.Line.<key>",
+        ["{Binding CellsId}"] = "Analyze set-piece row (T20b): AutomationIds.AnalyzeSetPiece(index, \"Cells\") = Analyze.SetPieces.Row<index>.Cells",
     };
 
     /// <summary>Elements a person can operate.</summary>

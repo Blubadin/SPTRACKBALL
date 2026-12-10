@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using Sptb.Desktop.Analyze;
 using Sptb.Desktop.Input;
 using Sptb.Desktop.Localization;
 using Sptb.Desktop.Mvvm;
@@ -11,6 +12,7 @@ using Sptb.Desktop.Projection;
 using Sptb.Desktop.Review;
 using Sptb.Desktop.Theming;
 using Sptb.Desktop.Video;
+using Sptb.Domain;
 
 namespace Sptb.Desktop.Shell;
 
@@ -66,7 +68,7 @@ public sealed class WorkspaceItemViewModel : LocalizedObject
 
 /// <summary>
 /// The shell (F-07 Resolve-like workspaces): page bar, header with theme and language switches, status bar. Pages: Import (real), Tag and Review Tracks (shared video
-/// area), Calibrate / Analyze / Present (placeholders naming the task that fills them).
+/// area), Calibrate, Analyze (T20b) and Present.
 /// </summary>
 public sealed class ShellViewModel : LocalizedObject, IDisposable
 {
@@ -77,6 +79,7 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
     private readonly ReviewTracksViewModel _reviewPage;
     private readonly PresentPageViewModel _presentPage;
     private readonly CalibratePageViewModel _calibratePage;
+    private readonly AnalyzeViewModel _analyzePage;
     private readonly PitchProjectionService _projection;
     private readonly Dictionary<WorkspaceId, object> _pages;
     private WorkspaceId _current = WorkspaceId.Import;
@@ -103,6 +106,7 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
         _reviewPage.SetActive(false);
         _presentPage = new PresentPageViewModel(video, _project, import.Player);
         _calibratePage = new CalibratePageViewModel(video, _project) { ProjectionInputsChanged = _projection.RequestRecompute };
+        _analyzePage = new AnalyzeViewModel(_project) { JumpHandler = JumpToEventAsync, StageScheduler = AnalyzeViewModel.DispatcherScheduler(System.Windows.Threading.Dispatcher.CurrentDispatcher) };
         Workspaces =
         [
             new(this, WorkspaceId.Import, Strings.NavPageImport, ""),
@@ -118,7 +122,7 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
             [WorkspaceId.Calibrate] = _calibratePage,
             [WorkspaceId.Tag] = _tagPage,
             [WorkspaceId.Review] = _reviewPage,
-            [WorkspaceId.Analyze] = new PlaceholderPageViewModel(WorkspaceId.Analyze, Strings.NavPageAnalyze, Strings.PageAnalyzeBody),
+            [WorkspaceId.Analyze] = _analyzePage,
             [WorkspaceId.Present] = _presentPage,
         };
         SelectWorkspaceCommand = new RelayCommand(p => Select(p is WorkspaceId id ? id : WorkspaceId.Import));
@@ -184,6 +188,9 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
 
     /// <summary>Waits (at most 10 s) for what Calibrate is still writing. Never throws.</summary>
     public Task PrepareCalibrateForShutdownAsync() => _calibratePage.PrepareForShutdownAsync();
+
+    /// <summary>Gets the Analyze page view model (T20b).</summary>
+    public AnalyzeViewModel AnalyzePage => _analyzePage;
 
     /// <summary>Gets the Present page view model (the gamepad service of T34 drives it).</summary>
     public PresentPageViewModel PresentPage => _presentPage;
@@ -294,6 +301,11 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
             _calibratePage.Deactivate();
         }
 
+        if (_current == WorkspaceId.Analyze)
+        {
+            _analyzePage.Deactivate();
+        }
+
         _current = id;
         OnPropertyChanged(nameof(Current));
         OnPropertyChanged(nameof(CurrentPage));
@@ -318,6 +330,11 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
             _ = _calibratePage.ActivateAsync();
         }
 
+        if (id == WorkspaceId.Analyze)
+        {
+            _ = _analyzePage.ActivateAsync();
+        }
+
         if (id == WorkspaceId.Import && _pages[WorkspaceId.Import] is ImportPageViewModel { MatchSetup: { } matchSetup })
         {
             // T32 (S1-1): every time the Import page is shown, Match Setup lines up with the project's active match (Tag may have made the placeholder meanwhile).
@@ -332,6 +349,34 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
         }
 
         _reviewPage.SetActive(id == WorkspaceId.Review);
+    }
+
+    /// <summary>
+    /// Shows the Tag page at <paramref name="frame"/> of <paramref name="videoId"/> (a click on a row or a point of the Analyze page). The video is opened from the project's list when another one
+    /// is in the player. Nothing changes (the page stays) when the video is not in the project or its file is missing; the result is false then.
+    /// </summary>
+    /// <param name="videoId">The video of the event.</param>
+    /// <param name="frame">The frame to show.</param>
+    /// <returns>True when the Tag page is shown at that video.</returns>
+    public async Task<bool> JumpToEventAsync(VideoId videoId, long frame)
+    {
+        if (!string.Equals(Video.Info?.VideoId, videoId.Hex, StringComparison.Ordinal))
+        {
+            if (_project?.Videos.FirstOrDefault(v => v.VideoId == videoId) is not { FileFound: true } bound)
+            {
+                return false;
+            }
+
+            await _project.OpenVideoAsync(bound).ConfigureAwait(true);
+            if (!string.Equals(Video.Info?.VideoId, videoId.Hex, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        Select(WorkspaceId.Tag);
+        await Video.GoToFrameAsync(frame).ConfigureAwait(true);
+        return true;
     }
 
     /// <summary>Runs a resolved shell shortcut; returns true when it was handled.</summary>
@@ -367,6 +412,7 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
         _projection.Dispose();
         _reviewPage.Dispose();
         _presentPage.Dispose();
+        _analyzePage.Dispose();
         _calibratePage.Dispose();
         _tagPage.Dispose();
     }

@@ -1,5 +1,89 @@
 # Handoffs — lane ana (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-10 (รอบแก้หลังรีวิว) — T20b Analyze — Claude Sonnet 5.5 (subagent)
+
+## F-39 (บลูยอมรับแล้ว)
+ตอนเปิดหน้า Analyze ครั้งแรก UI thread ค้างสูงสุด ~77 ms (เกิน 50 ms) บลูยอมรับเป็น **F-39** ใน `docs/decisions.md` · ตัวเลขนี้ **พิมพ์ออกมาในผลเทสต์ ไม่ได้ assert** (เหมือนเดิม) ส่วน refresh หลังเพิ่ม 1 event ยัง assert ว่าบล็อก <50 ms และการ์ดขึ้นภายใน 500 ms
+
+## แก้รอบนี้
+1. **AnalyzePitchView มี AutomationPeer** (`OnCreateAutomationPeer`, ชนิด Custom, class name, IsControl/IsContent = มองเห็นอยู่) · UIA เห็น `Analyze.ShotMap` / `Analyze.PassMap` พร้อมชื่อจาก resource (TH/EN) · ถ้าไม่มีชื่อจะตั้งชื่อตามโหมด ไม่เป็นช่องว่าง
+2. **โหลดล้มแล้วเปลี่ยนตัวกรอง ไม่แสดงตัวเลขเก่าเงียบ ๆ อีก**: รอบที่ล้มตั้ง `_needReload = true` รอบต่อไป (รวมการเปลี่ยนตัวกรอง) จึงอ่านโปรเจกต์ใหม่ และแสดงข้อผิดพลาดต่อจนกว่าจะอ่านได้
+3. **เปลี่ยนธีมแล้วแผนที่วาดใหม่**: สีของแผนที่เก็บเป็น DependencyProperty ที่ผูกกับ resource แบบ dynamic (`SetResourceReference`) + `AffectsRender` · `Res(key)` อ่านจาก property เหล่านี้
+4. ข้อเล็ก: (ก) ข้อความ "ไม่ได้วาด" ของแผนที่ยิง/ส่งมี AutomationId (`Analyze.ShotMap.NotDrawn`, `Analyze.PassMap.NotDrawn`) (ข) ยิงที่รู้ตำแหน่งและรู้ทิศบุก แต่แมตช์ไม่มีขนาดสนาม (ต้องใช้หมุนตอนทีมบุกไป G1) **นับเป็น "ไม่รู้ขนาดสนาม" (`ShotMapData.NoPitchSize`)** ไม่ใช่ "ไม่รู้ทิศบุก" · ตาราง event ใช้ข้อความ `Analyze_Loc_NoPitchSize` ในกรณีเดียวกัน (ไทย+อังกฤษ) · ข้อความ "ไม่ได้วาด" ของแผนที่ส่งปรับให้ครอบคลุมขนาดสนามด้วย (ส่งยังนับรวมเป็นช่อง NoStart ช่องเดียว ไม่แยกสาเหตุ) (ค) ดับเบิลคลิกเปิดวิดีโอเฉพาะเมื่ออยู่บนแถว (ย้ายจาก MouseBinding ของทั้ง ListBox มาเป็น handler ที่ ListBoxItem) ที่ว่างหรือ scrollbar ไม่เปิด (ง) เปลี่ยนชื่อเทสต์ที่ชื่อหลอก (`A_filter_change_during_a_slow_load...` เป็น `A_filter_change_after_a_slow_first_load_is_built_from_the_cache...`) และเพิ่มเทสต์จริงว่าเลือกตัวกรองระหว่างที่โหลดครั้งแรกยังวิ่งอยู่ ไม่หาย (จ) เทสต์การ์ดตรวจ `PassesRate` แล้ว
+
+## เทสต์ใหม่ (ใน AnalyzeViewModelTests)
+`The_maps_are_in_the_automation_tree_with_their_ids_and_a_name`, `A_map_without_a_name_still_gets_one_from_its_mode`, `After_a_failed_reload_a_filter_change_reads_again_...`, `A_shot_with_a_known_location_and_direction_but_no_pitch_size_is_counted_as_no_pitch_size_...`, `Switching_the_theme_repaints_the_maps_with_the_new_colours`, `Double_clicking_opens_only_a_row_not_the_empty_part_of_the_table`, `A_filter_chosen_while_the_first_load_is_still_running_...`
+
+## ผลรัน (รอบนี้)
+- Release build 0 คำเตือน 0 ข้อผิดพลาด · เทสต์กรอง (AnalyzeViewModelTests + AutomationIdPolicyTests + TextResourceTests + ThemeTests + ShellTests, Release): **PASS 95/95** (CPU โหลดราว 58% ตอนวัด)
+- mutation check: ถอด `_needReload = true` ของรอบที่ล้ม → เทสต์ "โหลดล้มแล้วเปลี่ยนตัวกรอง" **ล้ม** (Assert.Equal ต่าง) · คืนโค้ดแล้วผ่าน
+- **ไม่ได้ทำ red-first ตามลำดับ**: แก้โค้ดก่อนแล้วเขียนเทสต์ตามหลัง ใช้ mutation check ข้างบนแทนสำหรับข้อ 2 · ข้อ 3 (ธีม): ลองย้อน `Res` กลับไปใช้ `TryFindResource` แล้ว **เทสต์ธีมยังผ่าน** แปลว่าเทสต์นี้พิสูจน์ได้แค่ว่าแผนที่วาดใหม่ด้วยสีใหม่หลังสลับธีม แต่ไม่ได้แยกวิธีเก่า/ใหม่ออกจากกัน (WPF วาดแผนที่ใหม่จากเหตุอื่นตอนสลับธีมในเทสต์) · วิธี DP เป็นวิธีที่ถูกต้องตามกลไก resource ของ WPF แต่ **ยังไม่ได้พิสูจน์ด้วยเทสต์ที่ล้มกับโค้ดเก่า**
+- `verify.ps1` เต็ม: NOT RUN (Claude จะรัน) · UIA บนแอปจริง: NOT RUN (ตรวจผ่าน AutomationPeer ในเทสต์เท่านั้น)
+
+---
+
+# Handoff — 2026-12-10 — T20b หน้าวิเคราะห์ (Analyze) — Claude Sonnet 5.5 (subagent)
+
+## ทำแล้ว
+- หน้า **Analyze** แทนหน้าตัวแทน: ตัวกรอง ครึ่ง/ทีม/ผู้เล่น (ตัวกรองเดียวใช้ทั้งหน้า), การ์ดสรุปรายทีม (ทีมเหย้า/เยือนเสมอ + การ์ด "ไม่รู้ทีม" เมื่อมี event), บรรทัด "ข้อมูลที่ยังขาด" (ไม่รู้ทีม/ผู้เล่น/ผล/ตำแหน่ง/ครึ่ง นับเสมอแม้เป็น 0), แผนที่ยิง, แผนที่ส่ง, ตารางลูกตั้งเตะชนิด x ทีม, ตาราง event (เรียงได้, UNKNOWN อยู่ท้าย, ดับเบิลคลิกหรือ Enter = ไปดูในวิดีโอ)
+- **ตัวเลขทุกตัวมาจาก `TagStatsCalculator`** (`Summarize` ตามตัวกรอง) ไม่มีการคำนวณสถิติซ้ำในหน้านี้ · ตัวกรองตรงกับตัวกรองของ T20a: UNKNOWN ตรงกับ `UnknownOnly` เท่านั้น
+- **xG = "—" ทุกที่** พร้อมข้อความอธิบาย (ยังไม่มีโมเดล ตาม F-38) · tooltip ของจุดยิงก็เป็น "xG —" · **เครือข่ายการส่ง** ขึ้นข้อความ "ยังไม่มีข้อมูลผู้รับ" (ไม่เดาผู้รับ)
+- **ทยอยสร้างหน้า (รอบแก้ข้อ 7):** หลังคำนวณเสร็จ UI thread แค่สลับมุมมองและแสดง **ตัวกรอง + การ์ดแรก** ทันที แล้วแต่ละส่วนขึ้นด้วย dispatcher operation ของตัวเอง (ContextIdle) ตามลำดับ: การ์ดที่เหลือ (ใบละรอบ) → แผนที่ยิง → แผนที่ส่ง → หัวตารางลูกตั้งเตะ + แถวทีละ 4 → ตาราง event (เปิดส่วน แล้วเติมแถวทีละ 3) · รอบใหม่ (generation) ทำให้ stage ที่ค้างของรอบเก่า**หยุดเอง** · ส่วนที่สร้างแล้ว**ไม่ถูกสร้างใหม่**ตอนรีเฟรช: การ์ด/แถวลูกตั้งเตะ/บรรทัดเป็น object คงที่ที่แก้ข้อความในที่เดิม, ตัวเลือกตัวกรองแก้ในที่เดิม, ตาราง event ใช้ `SwapList` ส่งเฉพาะ Add/Remove/Replace ของแถวที่ต่าง (ต่างเกิน 8 แถว → ล้างแล้วเติมใหม่ทีละ 3 แถว) · แผนที่ยังวาดใน `OnRender` เดียวต่อแผนที่
+- **สิ่งที่หาเจอว่าทำให้ UI บล็อก (ใช้ซ้ำได้กับหน้าอื่น):** (1) `OnPropertyChanged("")` ทำให้ binding ตั้งค่าใหม่หมด ตารางถูกจัดวางใหม่ ~190 ms → ส่งเฉพาะชื่อที่เปลี่ยนจริง (2) ProgressBar แบบ `IsIndeterminate` สลับ true/false ทำให้ ListBox วัดขนาดใหม่ 3-4 รอบ (~120 ms) → ใช้แถบเต็ม + Opacity และเว้นที่ไว้เสมอ (3) scrollbar แนวตั้งของ ListBox โผล่ตอนแถวเกิน → วัดทุกแถวใหม่ตามความกว้าง → ตั้ง `VerticalScrollBarVisibility=Visible` (4) `ItemsSource` ใหม่/Reset สร้างแถวใหม่ทั้ง 19 แถว (~10 ms/แถว)
+- แผนที่: วาดจากพิกัดที่ `AttackNormalizer` ทำให้บุกซ้ายไปขวาแล้ว (ไม่หมุนซ้ำ) · จุดที่ไม่รู้ตำแหน่ง / รู้ตำแหน่งแต่ไม่รู้ทิศบุก **ไม่วาดแต่นับแยกสองช่อง** · ผลแยกด้วย "รูปร่าง/ลายเส้น" ไม่ใช่สีอย่างเดียว (ดาว=ประตู, สามเหลี่ยม=ตรงกรอบ/เซฟ, สี่เหลี่ยม=บล็อก, วงกลม=ออก, ข้าวหลามตัดกลวง=ไม่รู้ผล) · การส่งที่ไม่รู้จุดจบวาดเป็นจุดเดียว ไม่สร้างลูกศร · คลิกจุด/ลูกศร หรือเลื่อนด้วยลูกศรแล้วกด Enter = ไปที่วิดีโอ
+- คำนวณนอก UI thread แบบ single-flight: คำขอใหม่ซ้อนระหว่างรอบเก่ายังวิ่งอยู่ → รอบเก่า **ไม่ถูกนำไปแสดง** (ข้อมูลที่โหลดมาเก็บเป็นแคชต่อ) · เปลี่ยนตัวกรอง/เรียง/ภาษา สร้างมุมมองใหม่จากแคช ไม่อ่านโปรเจกต์ใหม่ · เมื่อโหลดล้มเหลวแสดงข้อความ + รายละเอียด ไม่ throw
+- **วิธีรู้ว่าข้อมูลเปลี่ยน (สำคัญ):** Storage ไม่มีเหตุการณ์แจ้งเปลี่ยน (`ProjectStore` ไม่มี change notification) จึงคำนวณใหม่เมื่อ **(ก) เปิดหน้า Analyze (ข) กดปุ่ม "คำนวณใหม่" (ค) เปิด/ปิดโปรเจกต์หรือเพิ่มวิดีโอ** · หน้าแท็ก/นำเสนอเป็นคนละ workspace จึงแก้ event ไม่ได้ขณะที่เปิดหน้า Analyze อยู่ ยกเว้นงานเบื้องหลังอย่าง CV ซึ่งต้องกดคำนวณใหม่เอง · ถ้าอยากให้อัปเดตเอง ต้องเพิ่ม event แจ้งเปลี่ยนที่ `ProjectStore` (นอกขอบเขต T20b)
+- Shell: `ShellViewModel.JumpToEventAsync(videoId, frame)` เปิดวิดีโอจากรายการในโปรเจกต์ถ้ายังไม่ได้เปิด แล้วไปหน้าแท็กที่เฟรมนั้น · ถ้าวิดีโอไม่อยู่ในโปรเจกต์หรือไฟล์หาย คืน false, ไม่ย้ายหน้า, หน้า Analyze ขึ้นข้อความ
+
+## ไฟล์ที่เปลี่ยน
+- src/Sptb.Desktop/Analyze/{AnalyzeDataSource,AnalyzeView,AnalyzeViewBuilder,AnalyzeViewModel,AnalyzePresentation}.cs (ใหม่; AnalyzePresentation = LineItem/CardItem/SetPieceItem/SwapList/PresentationSync)
+- src/Sptb.Desktop/Pages/{AnalyzePage.xaml,AnalyzePage.xaml.cs,AnalyzePitchView.cs} (ใหม่)
+- src/Sptb.Desktop/Shell/{AutomationIds.Analyze.cs (ใหม่),AutomationIds.cs (เพิ่ม Area "Analyze" 1 บรรทัด),ShellViewModel.cs}
+- src/Sptb.Desktop/MainWindow.xaml (DataTemplate ของ AnalyzeViewModel)
+- src/Sptb.Desktop/Resources/{Strings.cs,Strings.resx,Strings.th.resx}: เพิ่ม 123 คีย์เป็นบล็อกเดียวท้ายไฟล์ (ชื่อ `Analyze_*`) และ **ลบคีย์ `Page_Analyze_Body`** (ไม่ใช้แล้ว)
+- tests/Sptb.Desktop.Tests/{AnalyzeViewModelTests.cs (ใหม่),AutomationIdPolicyTests.cs (+4 บรรทัด ReviewedBindings),ShellTests.cs (1 บรรทัด: หน้าตัวแทนไม่เหลือแล้ว ตรวจ AnalyzeViewModel แทน),Sptb.Desktop.Tests.csproj (ลิงก์ TagFixtures.cs และ SyntheticMatch.cs จาก Analytics.Tests มาใช้ ไม่ก็อป)}
+- ไม่แตะ: Sptb.Analytics/Storage/Domain, Review/*, ReviewTracks*, MiniMap*, cv/, docs/contracts, Localization/Loc.cs
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| `scripts/verify.ps1` (build Debug + Release, test Release) | เครื่องบลู (โหลด CPU 87-100% จากงานอื่นคู่ขนาน) | build 0 คำเตือน 0 ข้อผิดพลาดทั้งสอง config · เทสต์ Foundation 3, Analytics 265, Input 354, CvHost 70 (ข้าม 5), Storage 194, Media 101 (ข้าม 2) ผ่านหมด · **Desktop 530/532: ล้ม 2 ตัวที่แกว่งตามโหลด** `ReviewTracksFullMatchPerfTests.A_cache_miss...p95` (170.8 ms เกณฑ์ 150) และ `PitchProjectionPerfTests...stop` (1028 ms เกณฑ์ 1000) · เทสต์ใหม่ของ T20b ผ่านในรอบนี้ทั้งหมด |
+| รัน 2 ตัวที่ล้มซ้ำเดี่ยว (Release) | เครื่องบลู | PASS ทั้งคู่ (p95 85.7 ms; stop 275 ms) · **ดังนั้น verify ยังไม่เคยเขียวทั้งชุด** รายงานตามจริง |
+| รอบทยอยสร้าง: AnalyzeViewModelTests + AutomationIdPolicyTests + TextResourceTests + ThemeTests + ShellTests (Release, กรอง) | เครื่องบลู | PASS 88/88 (AnalyzeViewModelTests 21 ตัว: เพิ่มเทสต์ลำดับ stage, เทสต์รอบใหม่หยุด stage เก่า + การ์ดแก้ที่เดิม, เทสต์รีเฟรชเปลี่ยน 1 event = 1 notification แถวเดิมคงที่ + selection คงอยู่) · ครั้งหนึ่งที่เครื่องโหลดสูงเทสต์ perf ล้ม 1 ตัว (88 → 87 ผ่าน) รันซ้ำเดี่ยวแล้ว PASS · Debug build 0 คำเตือน/0 ข้อผิดพลาด · **ยังไม่ได้รัน verify.ps1 เต็มในรอบนี้** (NOT RUN ตามสั่ง: เครื่องโหลดสูง) ผล verify เต็มรอบก่อนหน้ายังเป็นตามตารางบน |
+| mutation check รอบทยอยสร้าง | – | ถอดการเช็ก generation ของ stage → เทสต์ "รอบใหม่หยุด stage เก่า" ล้ม (Expected 16, Actual 76) · คืนโค้ดแล้วผ่าน |
+| red-first | – | **ไม่ได้ทำตามลำดับ**: เขียน builder/VM ก่อน เทสต์ตามหลัง (ผมเขียนโค้ดยาวก่อนเริ่มเทสต์) แทนด้วย mutation check 2 แบบ: (1) เปลี่ยนเลข "ยิงตรงกรอบ" ให้ใช้ `OnTarget` แทน `OnTargetTotal` → เทสต์เทียบเครื่องคำนวณล้ม ("shows '1', calculator says '5'") (2) ถอดการทิ้งผลรอบเก่า (`seq != _requestSeq`) → เทสต์ "รอบเก่าช้าห้ามทับรอบใหม่" ล้ม · คืนโค้ดแล้วผ่าน |
+| UIA บนแอปจริง | – | NOT RUN: ไม่ได้เปิดแอปจริงมาควบคุมด้วย UI Automation (เครื่องใช้ร่วมกับงานอื่น) · ตรวจแบบสถิตแทน: AutomationIdPolicyTests, หน้าโหลดจริงใน Dark/Light ผ่าน |
+
+## เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 verify ผ่านไม่มีคำเตือน | ไม่ครบ | build 0/0 แต่ Desktop ล้ม 2 เทสต์ perf ของงานอื่นที่แกว่งตามโหลด (ผ่านเมื่อรันเดี่ยว) |
+| 2 ตัวเลขการ์ด = TagStatsCalculator ทุกตัวกรอง | ทำแล้ว | `Every_card_number_equals_the_calculator...`: ครึ่ง 4 x ทีม 4 x ผู้เล่นทุกตัวเลือก (>=48 คู่ ได้จริงมากกว่า) เทียบ `Dump(Stats)` ทั้งก้อน + ทุกบรรทัด + ผลรวมการ์ด = จำนวนแถว = `Summarize(filter).EventCount` บน synthetic match 63 event |
+| 3 UNKNOWN เห็นชัด / xG "—" / เครือข่ายการส่ง | ทำแล้ว | `Unknown_values_are_counted_and_shown_never_dropped`: การ์ดไม่รู้ทีม 3 event, completeness ตรงกับการนับจากแถว, บรรทัดยิงไม่รู้ผล, xG "—" ทุกการ์ดและ tooltip, ข้อความไม่มีข้อมูลผู้รับ |
+| 4 คำนวณใหม่เมื่อสร้าง/แก้/ลบ/undo + ไม่ให้รอบเก่าทับ | ทำแล้ว (ผ่านปุ่ม/เปิดหน้า ไม่ใช่อัตโนมัติ ดูข้างบน) | `Events_created_edited_deleted_and_undone...` (ใช้ store จริง), `A_slow_older_run_never_overwrites_a_newer_one` (รอบแรกถูกหน่วง: โหลด 2 ครั้ง, แสดงผล 1 ครั้ง = รอบใหม่), `A_filter_change_during_a_slow_load...` |
+| 5 คลิกแถว/จุด → หน้าแท็กที่วิดีโอและเฟรมถูก | ทำแล้ว ยกเว้นสาขาเดียว | `The_shell_opens_the_tag_page...`: `Current == Tag`, `PresentedFrame == 300`; วิดีโอที่ไม่อยู่ในโปรเจกต์ → false ไม่เปลี่ยนหน้า · `A_row_a_shot_and_a_pass_all_jump...` ตรวจ (วิดีโอ, เฟรม) ของแถว/จุดยิง/ลูกศรส่ง/ปุ่มเปิด · **NOT RUN:** สาขา "ต้องสลับไปเปิดอีกวิดีโอที่ผูกไว้" (ต้องมีวิดีโอที่สองในโปรเจกต์ทดสอบ) |
+| 6 แผนที่ = พิกัด normalized, จุดไม่รู้ตำแหน่งไม่วาดแต่นับ | ทำแล้ว | `Shot_and_pass_map_points...`: ทุกจุด = `AttackLeftToRight` ของเครื่องคำนวณ, ค่าที่คิดมือ (เหย้า (90,30) คงเดิม; เยือนครึ่งแรก (10,34) → (95,34)), event ไม่มีครึ่งไม่ถูกวาดแต่นับ, วาด+ไม่รู้ตำแหน่ง+ไม่รู้ทิศ = จำนวนยิงทั้งหมด |
+| 7 ประสิทธิภาพ 3,000 event: เปิดถึงเห็นผล <= 500 ms, UI ไม่บล็อก > 50 ms | **ผ่านบางส่วน**: เห็นผล/รีเฟรชผ่าน, บล็อกตอนเปิดครั้งแรกยังเกิน 50 ms | Release, `AnalyzeViewModelTests.Three_thousand_events...` · **เครื่องโหลด 36% ก่อนและหลังรัน** (CPU 16 logical, ระหว่างรันไม่รู้ค่าแน่) · 3,000 event เปิดครั้งแรก: อ่าน+คำนวณ+สร้างมุมมอง **68 ms** (ขั้น apply บน UI thread 2 ms) · การ์ดใบแรก 68 ms · **การ์ดครบเห็นผล 184 ms** (เกณฑ์ 500) · ทุกส่วนขึ้นครบ 628 ms · **บล็อก UI ยาวสุด 77 ms** (เกณฑ์ 50: ไม่ผ่าน) · แถวที่สร้างจริง 19 จาก 3,000 · รีเฟรชหลังแท็กเพิ่ม 1 event: 113 ms, **บล็อกยาวสุด 20 ms** (ผ่าน) · รีเฟรชเมื่อทุก event เปลี่ยน (เส้นทางเลวร้ายสุด ล้างแล้วเติมใหม่): 332 ms, บล็อกยาวสุด 34 ms · หน้า 30 event (ฐานเทียบ): เห็นการ์ดครบ 170 ms, บล็อกเปิดครั้งแรก 48 ms, รีเฟรช 12 ms · รันซ้ำที่เครื่องโหลด ~75-85%: บล็อกเปิดครั้งแรก 66-73 ms, รีเฟรช 13-24 ms · **รายละเอียด stage ตอนเปิดครั้งแรก (3,000 event, โหลด 36%):** ops ที่เกิน 15 ms เรียงตามเวลา: Render 40, 36, 33 ms (ตัวกรอง+สถานะ+การ์ดใบแรก/การ์ดอื่น) → Render 17 (แผนที่ยิง) → Render 22, 21 (แผนที่ส่ง+ตารางลูกตั้งเตะ) → เติมแถวตาราง 3 แถว/รอบ ได้ Render 29, 28, 29, **81**, 41, 39 ms · ตัวที่ 81 ms คือรอบที่แถวพอดีเต็ม viewport (ยังไม่รู้สาเหตุแน่ชัด) · เกณฑ์เดิมที่ขึ้นกับจำนวน event (worker<500, apply<50, ต่างจาก 30 event <500) ยังตรวจในเทสต์และผ่าน · **ผมไม่ได้ผ่อนเกณฑ์**: เทสต์ยังยืนยันบล็อกรีเฟรช 1 event < 50 ms และการ์ดเห็นผล < 500 ms; บล็อกเปิดครั้งแรกพิมพ์ตัวเลขแต่ไม่ assert (รอ Claude/บลูตัดสิน) |
+| 8 TH+EN ครบ, AutomationId ครบ, สว่าง/มืด ไม่ฝังสี | ทำแล้ว | TextResourceTests + AutomationIdPolicyTests + ThemeTests ผ่าน (คีย์ en/th เท่ากัน, ไทยไม่เกินความยาว) · หน้าโหลดจริงใน Dark/Light (`The_page_loads_in_both_themes...`) · สีมาจาก resource (`TryFindResource`) ใน `AnalyzePitchView` ไม่มีสีฝังในโค้ดหรือ XAML |
+| 9 UIA บนแอปจริง | NOT RUN | ดูตารางด้านบน |
+
+## Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี (วาดด้วย WPF ล้วน) · เทสต์ลิงก์ไฟล์ fixture ของ Analytics.Tests (ไม่มีแพ็กเกจใหม่)
+
+## คำถามถึง Claude/บลู
+1. **ข้อ 7:** บล็อกตอนเปิดครั้งแรก 77 ms (เครื่องโหลด 36%) ยังเกิน 50 ms · ที่เหลือคือ layout ของตัวกรอง+การ์ด (ครั้งละ ~35-45 ms) และแถวตาราง ~30-40 ms ต่อ 3 แถว · ลดได้อีกโดยลดแถวต่อรอบเหลือ 2 หรือแยกตัวกรองออกจากการ์ดคนละรอบ (แลกกับหน้าที่โผล่ช้าลงเล็กน้อย) หรือรับตัวเลขนี้ไว้ · ต้องการแบบไหน?
+2. **สิ่งที่เจอใน T20a (ไม่ใช่บั๊ก):** `Selector<T>.Matches` เป็น internal ทำให้ผมต้องเขียนตัวจับคู่ตัวกรองเองใน `AnalyzeViewBuilder.Matches` (กฎเดียวกัน: UNKNOWN ตรงกับ `UnknownOnly` เท่านั้น) · ถ้าเปิดเป็น public ได้ จะลบโค้ดซ้ำนี้ได้ · สัญญา body part descriptor ใน domain ยังเปิดอยู่ตามที่ T20a ระบุ (หน้านี้ยังไม่แสดงอวัยวะที่ยิง)
+3. `PlaceholderPageViewModel` ไม่มีหน้าไหนใช้แล้ว (ทุก workspace มีหน้าจริง) ผมไม่ลบ เพราะอยู่นอกรายการที่แก้ได้
+4. `EventRowItem` ตั้งให้เทียบด้วย reference (ไม่ใช่ record เทียบทุกฟิลด์) เพราะ ListBox ต้องเทียบ/แฮชแถวบ่อย
+
+## งานถัดไปที่ทำได้
+1. ตัดสินใจเรื่องบล็อกตอนเปิดครั้งแรก (ข้อ 7) แล้วรัน `scripts/verify.ps1` เต็มตอนเครื่องว่าง (รอบนี้ยังไม่ได้รัน)
+2. T21 (heatmap) / T22 ต่อจากหน้านี้ใช้ `AnalyzeView` เดิมได้ · ถ้าต้องการให้หน้าอัปเดตเองเมื่อแท็ก ต้องเพิ่ม change notification ใน `ProjectStore`
+3. สลับวิดีโอตอนกระโดด (สาขาที่ NOT RUN) ควรมีเทสต์ที่มี 2 วิดีโอในโปรเจกต์
+
+---
+
+
 # Handoff — 2026-12-10 — T20a รอบแก้ตามรีวิว (5 ข้อ) — Claude Sonnet 5.5 (subagent)
 
 ## ทำแล้ว

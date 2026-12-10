@@ -444,9 +444,6 @@
   <data name="Calibrate_LoadFailed" xml:space="preserve">
     <value>อ่านคาลิเบรตไม่ได้: {0}</value>
   </data>
-  <data name="Page_Analyze_Body" xml:space="preserve">
-    <value>งาน T20–T22 และ T27 จะเติมหน้านี้: ภาพรวม แผนที่ยิง เครือข่ายการส่ง ฮีตแมป รูปทรงทีม และค่ากายภาพ</value>
-  </data>
   <data name="Page_Pending" xml:space="preserve">
     <value>ยังไม่ได้สร้าง</value>
   </data>
@@ -2151,5 +2148,378 @@
   </data>
   <data name="TrackEdit_Review_FlaggedDeleted" xml:space="preserve">
     <value>{0} ที่คนลบไว้ อาจกลับมา: ตรงกับหลายแทร็กในการรันใหม่ (เดิมครอบคลุมเฟรม {1} ถึง {2})</value>
+  </data>
+  <!-- Analyze page (T20b) -->
+  <data name="Analyze_Title" xml:space="preserve">
+    <value>สถิติของแมตช์</value>
+  </data>
+  <data name="Analyze_Refresh" xml:space="preserve">
+    <value>คำนวณใหม่</value>
+  </data>
+  <data name="Analyze_Refresh_Help" xml:space="preserve">
+    <value>อ่านแท็กใหม่แล้วคำนวณตัวเลขอีกครั้ง</value>
+  </data>
+  <data name="Analyze_ClearFilters" xml:space="preserve">
+    <value>แสดงทั้งหมด</value>
+  </data>
+  <data name="Analyze_Filter_Period" xml:space="preserve">
+    <value>ครึ่ง</value>
+  </data>
+  <data name="Analyze_Filter_Team" xml:space="preserve">
+    <value>ทีม</value>
+  </data>
+  <data name="Analyze_Filter_Player" xml:space="preserve">
+    <value>ผู้เล่น</value>
+  </data>
+  <data name="Analyze_Busy_Name" xml:space="preserve">
+    <value>กำลังคำนวณสถิติ</value>
+  </data>
+  <data name="Analyze_NoProject" xml:space="preserve">
+    <value>เปิดหรือสร้างโปรเจกต์ในหน้านำเข้าก่อน จึงจะเห็นสถิติ</value>
+  </data>
+  <data name="Analyze_NoMatch" xml:space="preserve">
+    <value>โปรเจกต์นี้ยังไม่มีแมตช์ ตั้งค่าแมตช์ในหน้านำเข้า หรือแท็กเหตุการณ์ก่อน</value>
+  </data>
+  <data name="Analyze_NoEvents" xml:space="preserve">
+    <value>แมตช์นี้ยังไม่มีเหตุการณ์ที่แท็กไว้</value>
+  </data>
+  <data name="Analyze_Failed" xml:space="preserve">
+    <value>คำนวณสถิติไม่ได้ (อ่านโปรเจกต์ไม่ได้)</value>
+  </data>
+  <data name="Analyze_Jump_Failed" xml:space="preserve">
+    <value>เปิดวิดีโอของเหตุการณ์นี้ไม่ได้ (ไม่พบไฟล์ หรือวิดีโอไม่ได้อยู่ในโปรเจกต์นี้)</value>
+  </data>
+  <data name="Analyze_Match_Text" xml:space="preserve">
+    <value>{0} พบ {1}</value>
+  </data>
+  <data name="Analyze_Status_Counted" xml:space="preserve">
+    <value>นับ {0} เหตุการณ์</value>
+  </data>
+  <data name="Analyze_Status_LeftOut" xml:space="preserve">
+    <value>ไม่นับ: ลบแล้ว {0}, ของแมตช์อื่น {1}</value>
+  </data>
+  <data name="Analyze_Status_Roster" xml:space="preserve">
+    <value>นับตามที่แท็ก: ผู้เล่นไม่อยู่ในรายชื่อ {0}, ผู้เล่นของอีกทีม {1}</value>
+  </data>
+  <data name="Analyze_Pitch_Size" xml:space="preserve">
+    <value>สนาม {0} x {1} ม.</value>
+  </data>
+  <data name="Analyze_Pitch_Assumed" xml:space="preserve">
+    <value>ไม่รู้ขนาดสนาม: ใช้ 105 x 68 ม. เพื่อวาดแผนที่เท่านั้น</value>
+  </data>
+  <data name="Analyze_Unknown" xml:space="preserve">
+    <value>ไม่รู้</value>
+  </data>
+  <data name="Analyze_Cards_Title" xml:space="preserve">
+    <value>ภาพรวมรายทีม</value>
+  </data>
+  <data name="Analyze_Card_UnknownTeam" xml:space="preserve">
+    <value>ไม่รู้ทีม</value>
+  </data>
+  <data name="Analyze_Card_TeamMissing" xml:space="preserve">
+    <value>ทีมที่ไม่อยู่ในรายชื่อ</value>
+  </data>
+  <data name="Analyze_Line_Events" xml:space="preserve">
+    <value>เหตุการณ์ทั้งหมด</value>
+  </data>
+  <data name="Analyze_Line_ShotsTotal" xml:space="preserve">
+    <value>ยิง</value>
+  </data>
+  <data name="Analyze_Line_ShotsOnTarget" xml:space="preserve">
+    <value>ยิงตรงกรอบ (ประตู เซฟ ตรงกรอบ)</value>
+  </data>
+  <data name="Analyze_Line_ShotsGoals" xml:space="preserve">
+    <value>ประตู</value>
+  </data>
+  <data name="Analyze_Line_ShotsOtherResult" xml:space="preserve">
+    <value>ยิง: ผลอื่นที่รู้</value>
+  </data>
+  <data name="Analyze_Line_ShotsUnknown" xml:space="preserve">
+    <value>ยิง: ไม่รู้ผล</value>
+  </data>
+  <data name="Analyze_Line_Xg" xml:space="preserve">
+    <value>xG (ประตูที่คาดหวัง)</value>
+  </data>
+  <data name="Analyze_Line_PassesTotal" xml:space="preserve">
+    <value>ส่ง</value>
+  </data>
+  <data name="Analyze_Line_PassesSuccessful" xml:space="preserve">
+    <value>ส่งสำเร็จ</value>
+  </data>
+  <data name="Analyze_Line_PassesRate" xml:space="preserve">
+    <value>ส่งสำเร็จ % (เฉพาะที่รู้ผล)</value>
+  </data>
+  <data name="Analyze_Line_PassesOther" xml:space="preserve">
+    <value>ส่ง: ผลอื่น</value>
+  </data>
+  <data name="Analyze_Line_PassesUnknown" xml:space="preserve">
+    <value>ส่ง: ไม่รู้ผล</value>
+  </data>
+  <data name="Analyze_Line_FoulsTotal" xml:space="preserve">
+    <value>ฟาวล์</value>
+  </data>
+  <data name="Analyze_Line_FoulsYellow" xml:space="preserve">
+    <value>ใบเหลือง</value>
+  </data>
+  <data name="Analyze_Line_FoulsRed" xml:space="preserve">
+    <value>ใบแดง</value>
+  </data>
+  <data name="Analyze_Line_FoulsOther" xml:space="preserve">
+    <value>ฟาวล์: ผลอื่น</value>
+  </data>
+  <data name="Analyze_Line_FoulsUnknown" xml:space="preserve">
+    <value>ฟาวล์: ไม่รู้ใบ</value>
+  </data>
+  <data name="Analyze_Line_SetPieces" xml:space="preserve">
+    <value>ลูกตั้งเตะ</value>
+  </data>
+  <data name="Analyze_Line_EventsOther" xml:space="preserve">
+    <value>เหตุการณ์อื่น (ไม่มีสถิติ)</value>
+  </data>
+  <data name="Analyze_Line_NoPlayer" xml:space="preserve">
+    <value>ไม่ระบุผู้เล่น</value>
+  </data>
+  <data name="Analyze_Complete_Title" xml:space="preserve">
+    <value>ข้อมูลที่ยังขาดในเหตุการณ์ที่แสดง</value>
+  </data>
+  <data name="Analyze_Complete_Line" xml:space="preserve">
+    <value>เหตุการณ์ {0}: ไม่รู้ทีม {1}, ไม่รู้ผู้เล่น {2}, ไม่รู้ผล {3}, ไม่รู้ตำแหน่ง {4}, ไม่รู้ครึ่ง {5}</value>
+  </data>
+  <data name="Analyze_ShotMap_Title" xml:space="preserve">
+    <value>แผนที่ยิง (บุกจากซ้ายไปขวา)</value>
+  </data>
+  <data name="Analyze_ShotMap_Name" xml:space="preserve">
+    <value>แผนที่ยิง</value>
+  </data>
+  <data name="Analyze_ShotMap_Counts" xml:space="preserve">
+    <value>ยิง {0} ครั้ง วาดได้ {1}</value>
+  </data>
+  <data name="Analyze_ShotMap_NotDrawn" xml:space="preserve">
+    <value>ไม่ได้วาด: ไม่มีตำแหน่ง {0}; มีตำแหน่งแต่ไม่รู้ทิศบุก {1}; มีตำแหน่งและทิศบุกแต่ยังไม่รู้ขนาดสนาม {2}</value>
+  </data>
+  <data name="Analyze_ShotMap_Legend" xml:space="preserve">
+    <value>ดาว: ประตู สามเหลี่ยม: ตรงกรอบหรือถูกเซฟ สี่เหลี่ยม: ถูกบล็อก วงกลม: ออกนอกกรอบ ข้าวหลามตัด: ผลอื่น ไม่เข้าประตูแต่ไม่รู้ว่าตรงกรอบ หรือไม่รู้ผล</value>
+  </data>
+  <data name="Analyze_ShotMap_Xg" xml:space="preserve">
+    <value>xG (ประตูที่คาดหวัง): {0}</value>
+  </data>
+  <data name="Analyze_Xg_Why" xml:space="preserve">
+    <value>ยังไม่มีโมเดล xG (ตามข้อตัดสินใจ F-38) จึงไม่แสดงตัวเลขแทนการเดา</value>
+  </data>
+  <data name="Analyze_PassMap_Title" xml:space="preserve">
+    <value>แผนที่ส่ง (บุกจากซ้ายไปขวา)</value>
+  </data>
+  <data name="Analyze_PassMap_Name" xml:space="preserve">
+    <value>แผนที่ส่ง</value>
+  </data>
+  <data name="Analyze_PassMap_Counts" xml:space="preserve">
+    <value>ส่ง {0} ครั้ง วาดได้ {1} ({2} ไม่รู้จุดจบ แสดงเป็นจุด)</value>
+  </data>
+  <data name="Analyze_PassMap_NotDrawn" xml:space="preserve">
+    <value>ไม่ได้วาด: ไม่รู้ตำแหน่งเริ่ม ทิศบุก หรือขนาดสนาม {0}</value>
+  </data>
+  <data name="Analyze_PassMap_Legend" xml:space="preserve">
+    <value>ลูกศรทึบ: สำเร็จ ลูกศรประ: ไม่สำเร็จ ลูกศรจุด: ผลอื่น ลูกศรบาง: ไม่รู้ผล จุดเดียว: ไม่รู้จุดจบ</value>
+  </data>
+  <data name="Analyze_PassNetwork_None" xml:space="preserve">
+    <value>เครือข่ายการส่ง: ยังไม่มีข้อมูลผู้รับ ({0} ครั้ง) โปรแกรมไม่เดาผู้รับจากเหตุการณ์ถัดไป</value>
+  </data>
+  <data name="Analyze_PassNetwork_Known" xml:space="preserve">
+    <value>เครือข่ายการส่ง: มีผู้รับที่แท็กไว้ ({0} ครั้ง)</value>
+  </data>
+  <data name="Analyze_Pass_Success" xml:space="preserve">
+    <value>สำเร็จ</value>
+  </data>
+  <data name="Analyze_Pass_Failed" xml:space="preserve">
+    <value>ไม่สำเร็จ</value>
+  </data>
+  <data name="Analyze_Pass_Other" xml:space="preserve">
+    <value>ผลอื่น</value>
+  </data>
+  <data name="Analyze_SetPieces_Title" xml:space="preserve">
+    <value>ลูกตั้งเตะแยกตามชนิดและทีม</value>
+  </data>
+  <data name="Analyze_SetPieces_Total" xml:space="preserve">
+    <value>รวม</value>
+  </data>
+  <data name="Analyze_Events_Title" xml:space="preserve">
+    <value>เหตุการณ์</value>
+  </data>
+  <data name="Analyze_Events_Count" xml:space="preserve">
+    <value>{0} เหตุการณ์</value>
+  </data>
+  <data name="Analyze_Events_Hint" xml:space="preserve">
+    <value>ดับเบิลคลิกแถว หรือเลือกแล้วกด Enter เพื่อไปดูในวิดีโอ</value>
+  </data>
+  <data name="Analyze_Events_Open" xml:space="preserve">
+    <value>ดูในวิดีโอ</value>
+  </data>
+  <data name="Analyze_Col_Half" xml:space="preserve">
+    <value>ครึ่ง</value>
+  </data>
+  <data name="Analyze_Col_Clock" xml:space="preserve">
+    <value>เวลา</value>
+  </data>
+  <data name="Analyze_Col_Frame" xml:space="preserve">
+    <value>เฟรม</value>
+  </data>
+  <data name="Analyze_Col_Team" xml:space="preserve">
+    <value>ทีม</value>
+  </data>
+  <data name="Analyze_Col_Player" xml:space="preserve">
+    <value>ผู้เล่น</value>
+  </data>
+  <data name="Analyze_Col_Label" xml:space="preserve">
+    <value>เหตุการณ์</value>
+  </data>
+  <data name="Analyze_Col_Kind" xml:space="preserve">
+    <value>นับเป็น</value>
+  </data>
+  <data name="Analyze_Col_Outcome" xml:space="preserve">
+    <value>ผล</value>
+  </data>
+  <data name="Analyze_Col_Location" xml:space="preserve">
+    <value>ตำแหน่ง</value>
+  </data>
+  <data name="Analyze_Col_End" xml:space="preserve">
+    <value>จุดจบ</value>
+  </data>
+  <data name="Analyze_Col_Source" xml:space="preserve">
+    <value>ที่มา</value>
+  </data>
+  <data name="Analyze_Col_Quality" xml:space="preserve">
+    <value>คุณภาพเวลา</value>
+  </data>
+  <data name="Analyze_Loc_NoDirection" xml:space="preserve">
+    <value>ไม่รู้ (ยังไม่ตั้งทิศบุก)</value>
+  </data>
+  <data name="Analyze_Loc_NoPitchSize" xml:space="preserve">
+    <value>ไม่รู้ (ยังไม่ตั้งขนาดสนาม)</value>
+  </data>
+  <data name="Analyze_Half_Short" xml:space="preserve">
+    <value>ครึ่ง {0}</value>
+  </data>
+  <data name="Analyze_Tip_Time" xml:space="preserve">
+    <value>{0} เฟรม {1}</value>
+  </data>
+  <data name="Analyze_Tip_Xg" xml:space="preserve">
+    <value>ค่า xG {0}</value>
+  </data>
+  <data name="Analyze_Source_Human" xml:space="preserve">
+    <value>คน</value>
+  </data>
+  <data name="Analyze_Source_Cv" xml:space="preserve">
+    <value>ระบบ CV</value>
+  </data>
+  <data name="Analyze_Source_Interpolated" xml:space="preserve">
+    <value>เติมช่วงที่ขาด</value>
+  </data>
+  <data name="Analyze_Source_Inferred" xml:space="preserve">
+    <value>อนุมานจากข้อมูลอื่น</value>
+  </data>
+  <data name="Analyze_Source_Imported" xml:space="preserve">
+    <value>นำเข้า</value>
+  </data>
+  <data name="Analyze_Quality_Verified" xml:space="preserve">
+    <value>ยืนยันเฟรมแล้ว</value>
+  </data>
+  <data name="Analyze_Quality_Tagged" xml:space="preserve">
+    <value>แท็กจากวิดีโอ</value>
+  </data>
+  <data name="Analyze_Option_AllPeriods" xml:space="preserve">
+    <value>ทุกครึ่ง ({0})</value>
+  </data>
+  <data name="Analyze_Option_Period" xml:space="preserve">
+    <value>ครึ่ง {0} ({1})</value>
+  </data>
+  <data name="Analyze_Option_PeriodUnknown" xml:space="preserve">
+    <value>ไม่รู้ครึ่ง ({0})</value>
+  </data>
+  <data name="Analyze_Option_AllTeams" xml:space="preserve">
+    <value>ทุกทีม ({0})</value>
+  </data>
+  <data name="Analyze_Option_TeamUnknown" xml:space="preserve">
+    <value>ไม่รู้ทีม ({0})</value>
+  </data>
+  <data name="Analyze_Option_AllPlayers" xml:space="preserve">
+    <value>ผู้เล่นทุกคน ({0})</value>
+  </data>
+  <data name="Analyze_Option_NoPlayer" xml:space="preserve">
+    <value>ไม่ระบุผู้เล่น ({0})</value>
+  </data>
+  <data name="Analyze_Option_PlayerUnlisted" xml:space="preserve">
+    <value>ผู้เล่นที่ไม่อยู่ในรายชื่อ {0}</value>
+  </data>
+  <data name="Analyze_Kind_Pass" xml:space="preserve">
+    <value>ส่งบอล</value>
+  </data>
+  <data name="Analyze_Kind_Cross" xml:space="preserve">
+    <value>ครอสบอล</value>
+  </data>
+  <data name="Analyze_Kind_ThrowIn" xml:space="preserve">
+    <value>ทุ่มบอล</value>
+  </data>
+  <data name="Analyze_Kind_FreekickCrossed" xml:space="preserve">
+    <value>ฟรีคิก ยกบอลเข้าไป</value>
+  </data>
+  <data name="Analyze_Kind_FreekickShort" xml:space="preserve">
+    <value>ฟรีคิก ส่งสั้น</value>
+  </data>
+  <data name="Analyze_Kind_CornerCrossed" xml:space="preserve">
+    <value>เตะมุม ยกบอลเข้าไป</value>
+  </data>
+  <data name="Analyze_Kind_CornerShort" xml:space="preserve">
+    <value>เตะมุม ส่งสั้น</value>
+  </data>
+  <data name="Analyze_Kind_TakeOn" xml:space="preserve">
+    <value>เลี้ยงผ่านคู่แข่ง</value>
+  </data>
+  <data name="Analyze_Kind_Foul" xml:space="preserve">
+    <value>ฟาวล์</value>
+  </data>
+  <data name="Analyze_Kind_Tackle" xml:space="preserve">
+    <value>เข้าสกัด</value>
+  </data>
+  <data name="Analyze_Kind_Interception" xml:space="preserve">
+    <value>ตัดบอล</value>
+  </data>
+  <data name="Analyze_Kind_Shot" xml:space="preserve">
+    <value>ยิง</value>
+  </data>
+  <data name="Analyze_Kind_ShotPenalty" xml:space="preserve">
+    <value>ยิงจุดโทษ</value>
+  </data>
+  <data name="Analyze_Kind_ShotFreekick" xml:space="preserve">
+    <value>ยิงฟรีคิก</value>
+  </data>
+  <data name="Analyze_Kind_KeeperSave" xml:space="preserve">
+    <value>ผู้รักษาประตูเซฟ</value>
+  </data>
+  <data name="Analyze_Kind_KeeperClaim" xml:space="preserve">
+    <value>ผู้รักษาประตูรับบอล</value>
+  </data>
+  <data name="Analyze_Kind_KeeperPunch" xml:space="preserve">
+    <value>ผู้รักษาประตูชกบอล</value>
+  </data>
+  <data name="Analyze_Kind_KeeperPickUp" xml:space="preserve">
+    <value>ผู้รักษาประตูเก็บบอล</value>
+  </data>
+  <data name="Analyze_Kind_Clearance" xml:space="preserve">
+    <value>เคลียร์บอล</value>
+  </data>
+  <data name="Analyze_Kind_BadTouch" xml:space="preserve">
+    <value>สัมผัสบอลพลาด</value>
+  </data>
+  <data name="Analyze_Kind_Dribble" xml:space="preserve">
+    <value>เลี้ยงบอล</value>
+  </data>
+  <data name="Analyze_Kind_Goalkick" xml:space="preserve">
+    <value>เตะจากประตู</value>
+  </data>
+  <data name="Analyze_Kind_CornerUnspecified" xml:space="preserve">
+    <value>เตะมุม (ไม่ได้ระบุแบบ)</value>
+  </data>
+  <data name="Analyze_Kind_FreekickUnspecified" xml:space="preserve">
+    <value>ฟรีคิก (ไม่ได้ระบุแบบ)</value>
   </data>
 </root>

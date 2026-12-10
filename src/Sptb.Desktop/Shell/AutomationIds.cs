@@ -911,7 +911,7 @@ public static partial class AutomationIds
     public static readonly string PresentPartPlay = "Play";
 
     /// <summary>Gets the registered areas (first part of every id).</summary>
-    public static IReadOnlyList<string> Areas { get; } = ["Shell", "Nav", "Status", "Page", "Import", "Project", "Video", "Match", "Color", "Tag", "Review", "Present", "Calibrate"];
+    public static IReadOnlyList<string> Areas { get; } = ["Shell", "Nav", "Status", "Page", "Import", "Project", "Video", "Match", "Color", "Tag", "Review", "Present", "Calibrate", "Analyze"];
 
     /// <summary>Id of a team editor field: <c>Match.&lt;side&gt;.&lt;part&gt;</c>.</summary>
     public static string MatchTeam(string side, string part) => $"Match.{side}.{part}";

@@ -221,13 +221,13 @@ public sealed partial class TrackEditViewModel
 
         if (_groupATeam?.TeamId is not { } teamA || _groupBTeam?.TeamId is not { } teamB)
         {
-            ShowError(() => Text[Strings.TrackEditGroupsNeedBoth], null);
+            ShowError(() => Text[Strings.TrackEditGroupsNeedBoth]);
             return;
         }
 
         if (teamA == teamB)
         {
-            ShowError(() => Text[Strings.TrackEditGroupsSame], null);
+            ShowError(() => Text[Strings.TrackEditGroupsSame]);
             return;
         }
 

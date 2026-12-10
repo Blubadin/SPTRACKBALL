@@ -143,8 +143,6 @@
                                 <StackPanel>
                                     <TextBlock AutomationProperties.AutomationId="Review.Edit.Error" Text="{Binding ErrorText}" TextWrapping="Wrap"
                                                Style="{StaticResource TextStyle.Body}" FontSize="{DynamicResource Font.Size.Dense}"/>
-                                    <TextBlock AutomationProperties.AutomationId="Review.Edit.ErrorDetail" Text="{Binding ErrorDetail}" TextWrapping="Wrap"
-                                               Style="{StaticResource TextStyle.Secondary}" Visibility="{Binding HasErrorDetail, Converter={StaticResource Visible}}" Margin="0,4,0,0"/>
                                 </StackPanel>
                             </Border>
                         </StackPanel>

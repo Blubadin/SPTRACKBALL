@@ -69,9 +69,6 @@ public static partial class AutomationIds
     /// <summary>Review edit: error text.</summary>
     public const string ReviewEditError = "Review.Edit.Error";
 
-    /// <summary>Review edit: error detail text.</summary>
-    public const string ReviewEditErrorDetail = "Review.Edit.ErrorDetail";
-
     /// <summary>Review edit: how many entries wait for a look.</summary>
     public const string ReviewEditReviewCount = "Review.Edit.Review.Count";
 

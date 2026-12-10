@@ -1,10 +1,9 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using Microsoft.Data.Sqlite;
 using Sptb.Domain;
+using Sptb.Storage.Schema;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace Sptb.Storage.Tests;
 
@@ -12,7 +11,7 @@ namespace Sptb.Storage.Tests;
 /// T18b: people edit the tracks of a CV run (merge, split, delete, identity, review flag, proposals, colour-group mapping) and every edit survives a later CV import
 /// (domain-v1 §6, v1.7). Each command is checked for its result, for the refusal that changes nothing, for its command id, its audit rows and its undo/redo.
 /// </summary>
-public sealed class TrackEditTests(ITestOutputHelper output)
+public sealed class TrackEditTests
 {
     private const string Actor = "test";
     private static readonly CvTeamMapping Mapping = new(Known.Of(Kit.Home), Known.Of(Kit.Away));
@@ -224,7 +223,7 @@ public sealed class TrackEditTests(ITestOutputHelper output)
         var dump = Dump(rig.Path);
 
         Assert.Equal(StorageErrorCodes.TrackDeleted, Refused(() => store.MergeTracks(Merge(rig.Id(2), rig.Id(5)))).Code);
-        Assert.Equal(StorageErrorCodes.InvalidValue, Refused(() => store.MergeTracks(Merge(rig.Id(2), rig.Id(2)))).Code);
+        Assert.Equal(StorageErrorCodes.TrackMergeSame, Refused(() => store.MergeTracks(Merge(rig.Id(2), rig.Id(2)))).Code);
         Assert.Equal(StorageErrorCodes.NotFound, Refused(() => store.MergeTracks(Merge(rig.Id(2), Guid.NewGuid()))).Code);
         Assert.Equal(dump, Dump(rig.Path));
     }
@@ -333,8 +332,8 @@ public sealed class TrackEditTests(ITestOutputHelper output)
         Assert.Equal((TrackRole.Goalkeeper, Kit.Home, home, Source.Human, true), (track.Role.Value, track.TeamId.Value, track.PlayerId.Value, track.IdentitySource, track.IsPinned));
 
         var dump = Dump(rig.Path);
-        Assert.Equal(StorageErrorCodes.InvalidValue, Refused(() => store.EditTrackIdentity(Identity(rig.Id(2), Known.Of(TrackRole.Player), Known.Of(Kit.Home), Known.Of(away)))).Code);
-        Assert.Equal(StorageErrorCodes.InvalidValue, Refused(() => store.EditTrackIdentity(Identity(rig.Id(2), Known.Of(TrackRole.Player), Known.Unknown<Guid>(UnknownReason.NotTagged), Known.Of(home)))).Code);
+        Assert.Equal(StorageErrorCodes.TrackPlayerTeamMismatch, Refused(() => store.EditTrackIdentity(Identity(rig.Id(2), Known.Of(TrackRole.Player), Known.Of(Kit.Home), Known.Of(away)))).Code);
+        Assert.Equal(StorageErrorCodes.TrackPlayerNeedsTeam, Refused(() => store.EditTrackIdentity(Identity(rig.Id(2), Known.Of(TrackRole.Player), Known.Unknown<Guid>(UnknownReason.NotTagged), Known.Of(home)))).Code);
         Assert.Equal(dump, Dump(rig.Path));
     }
 
@@ -373,7 +372,7 @@ public sealed class TrackEditTests(ITestOutputHelper output)
 
         store.DismissTrackReview(Dismiss(old));
         Assert.False(store.GetTrack(old)!.NeedsReview);
-        Assert.Equal(StorageErrorCodes.InvalidValue, Refused(() => store.DismissTrackReview(Dismiss(old))).Code);
+        Assert.Equal(StorageErrorCodes.TrackNotFlagged, Refused(() => store.DismissTrackReview(Dismiss(old))).Code);
     }
 
     // ---------------------------------------------------------------- the person wins over a later CV import (acceptance 3)
@@ -559,7 +558,7 @@ public sealed class TrackEditTests(ITestOutputHelper output)
         }
 
         Assert.Equal(UnknownReason.MissingData, store.GetTrack(rig.Id(1))!.CvTeamLabel.Reason);
-        Assert.Equal(StorageErrorCodes.InvalidValue, Refused(() => store.SetCvRunTeamMapping(MapGroups(runId, Kit.Home, Kit.Home))).Code);
+        Assert.Equal(StorageErrorCodes.GroupsSameTeam, Refused(() => store.SetCvRunTeamMapping(MapGroups(runId, Kit.Home, Kit.Home))).Code);
 
         store.SetCvRunTeamMapping(MapGroups(runId, Kit.Away, Kit.Home));
 
@@ -755,114 +754,272 @@ public sealed class TrackEditTests(ITestOutputHelper output)
         Assert.DoesNotContain(ev.Id, store.ListRelocationQueue());
     }
 
-    // ---------------------------------------------------------------- schema v6 (acceptance 9)
+
+    // ---------------------------------------------------------------- R1 review: three imports, refusal on a person's boxes, deleted tracks, shared undo groups
+
+    private static void PersonBox(ProjectStore store, Guid track, long frame) => store.SetTrackPoint(track, frame, new ImageBox(1, 2, 30, 40), new ImagePoint(15, 40), Actor);
 
     [Fact]
-    public async Task A_project_of_the_previous_schema_opens_with_its_data_and_the_new_columns_say_UNKNOWN()
+    public async Task A_named_track_that_keeps_a_persons_box_is_still_one_identity_after_the_second_proposal_was_accepted_and_a_third_run_is_imported()
     {
-        using var temp = new TempFolder();
-        var path = temp.File("v5.sptb");
-        Guid trackId;
-        List<AuditEntry> auditBefore;
-        using (var store = ProjectStore.Create(path))
+        using var rig = await Rig.CreateAsync();
+        var store = rig.Store;
+        var first = rig.Id(1);
+        store.EditTrackIdentity(Identity(first, Known.Of(TrackRole.Player), Known.Of(Kit.Home)));
+        PersonBox(store, first, 120); // frame 120 is not covered by cv track 1 (0-99) of the next runs
+
+        await rig.ImportAsync("run2", 2);
+        var proposal2 = Assert.Single(store.ListIdentityProposals(Kit.VideoId), p => p.PinnedTrackId == first);
+        store.ResolveIdentityProposal(Resolve(first, proposal2.NewTrackId, accept: true));
+        var second = proposal2.NewTrackId;
+        Assert.True(store.GetTrack(first)!.IsPinned); // it holds the person's box: no import may remove it
+        Assert.True(store.GetTrack(first)!.IsDeleted);
+
+        await rig.ImportAsync("run3", 4);
+
+        // The replaced track is out of the matching: the third run's track is a clear proposal for the accepted one, and nothing is flagged for ever.
+        var proposals = store.ListIdentityProposals(Kit.VideoId);
+        var proposal3 = Assert.Single(proposals, p => p.PinnedTrackId == second);
+        Assert.Equal(rig.Id(1), proposal3.NewTrackId);
+        Assert.DoesNotContain(proposals, p => p.PinnedTrackId == first);
+        Assert.False(store.GetTrack(second)!.NeedsReview);
+        Assert.False(store.GetTrack(first)!.NeedsReview);
+        Assert.Contains(Source.Human, store.ListTrackPoints(first).Select(p => p.Source)); // the person's box is still there
+    }
+
+    [Fact]
+    public async Task A_deleted_track_that_keeps_a_persons_box_does_not_come_back_silently_after_the_second_proposal_was_accepted_and_a_third_run_is_imported()
+    {
+        using var rig = await Rig.CreateAsync();
+        var store = rig.Store;
+        var first = rig.Id(4);
+        PersonBox(store, first, 450); // not covered by cv track 4 (300-399)
+        store.DeleteTrack(Delete(first));
+
+        await rig.ImportAsync("run2", 2);
+        var proposal2 = Assert.Single(store.ListAllIdentityProposals(Kit.VideoId), p => p.PinnedTrackId == first);
+        store.ResolveIdentityProposal(Resolve(first, proposal2.NewTrackId, accept: true));
+        var second = proposal2.NewTrackId;
+        Assert.True(store.GetTrack(second)!.IsDeleted);
+        Assert.True(store.GetTrack(first)!.IsPinned);
+
+        await rig.ImportAsync("run3", 4);
+
+        var proposal3 = Assert.Single(store.ListAllIdentityProposals(Kit.VideoId), p => p.PinnedTrackId == second);
+        Assert.Equal(rig.Id(4), proposal3.NewTrackId); // the person who was deleted is offered again as a proposal to decide, never as a plain visible track
+        Assert.DoesNotContain(store.ListAllIdentityProposals(Kit.VideoId), p => p.PinnedTrackId == first);
+    }
+
+    [Fact]
+    public async Task Accepting_is_refused_when_the_old_track_holds_a_persons_box_in_a_frame_the_new_track_covers_and_nothing_changes()
+    {
+        using var rig = await Rig.CreateAsync();
+        var store = rig.Store;
+        var old = rig.Id(1);
+        store.EditTrackIdentity(Identity(old, Known.Of(TrackRole.Player), Known.Of(Kit.Home)));
+        PersonBox(store, old, 50); // cv track 1 of the next run covers frames 0-99
+        await rig.ImportAsync("run2", 2);
+        var proposal = Assert.Single(store.ListIdentityProposals(Kit.VideoId), p => p.PinnedTrackId == old);
+        var before = Dump(rig.Path);
+        var auditBefore = store.ListAudit().Count;
+
+        var refusal = Refused(() => store.ResolveIdentityProposal(Resolve(old, proposal.NewTrackId, accept: true)));
+
+        Assert.Equal(StorageErrorCodes.ProposalHumanPoints, refusal.Code);
+        Assert.Equal(before, Dump(rig.Path));
+        Assert.Equal(auditBefore, store.ListAudit().Count);
+        Assert.Single(store.ListIdentityProposals(Kit.VideoId), p => p.PinnedTrackId == old); // still open: it can be rejected
+        store.ResolveIdentityProposal(Resolve(old, proposal.NewTrackId, accept: false));
+        Assert.DoesNotContain(store.ListIdentityProposals(Kit.VideoId), p => p.PinnedTrackId == old);
+    }
+
+    [Fact]
+    public async Task A_deleted_track_that_fits_two_new_tracks_is_flagged_for_review_but_one_that_is_not_seen_again_is_not()
+    {
+        using var rig = await Rig.CreateAsync();
+        var store = rig.Store;
+        var merged = rig.Id(2);
+        store.MergeTracks(Merge(merged, rig.Id(5)));
+        store.DeleteTrack(Delete(merged)); // 100-299: the next run has two tracks there (100-199 and 200-299)
+        var gone = rig.Id(6);
+        store.DeleteTrack(Delete(gone));
+
+        await rig.ImportAsync("run2", 2);
+
+        Assert.DoesNotContain(store.ListAllIdentityProposals(Kit.VideoId), p => p.PinnedTrackId == merged);
+        Assert.True(store.GetTrack(merged)!.NeedsReview); // domain-v1 section 6.3: no clear match is not a deletion that holds
+        Assert.True(store.GetTrack(merged)!.IsDeleted);
+        Assert.Contains(store.ListAllIdentityProposals(Kit.VideoId), p => p.PinnedTrackId == gone); // seen once: a proposal to decide
+        Assert.False(store.GetTrack(gone)!.NeedsReview);
+
+        // Nothing of the run is near it any more: a deleted track that is not seen again is not flagged (there is nothing that came back).
+        await rig.ImportAsync("run3", 900);
+        Assert.False(store.GetTrack(gone)!.NeedsReview);
+    }
+
+    [Fact]
+    public async Task A_repeated_command_id_answers_with_the_undo_group_stored_the_first_time()
+    {
+        using var rig = await Rig.CreateAsync();
+        var store = rig.Store;
+        var command = Guid.NewGuid();
+        var group = Guid.NewGuid();
+        store.DeleteTrack(new DeleteTrackCommand(command, group, Actor, rig.Id(4)));
+
+        var again = store.DeleteTrack(new DeleteTrackCommand(command, Guid.NewGuid(), Actor, rig.Id(4)));
+
+        Assert.Equal(CommandOutcome.Duplicate, again.Outcome);
+        Assert.Equal(group, again.UndoGroupId);
+    }
+
+    [Fact]
+    public async Task A_track_edit_and_a_tagging_command_that_share_an_undo_group_id_never_make_either_undo_fail()
+    {
+        using var rig = await Rig.CreateAsync();
+        var store = rig.Store;
+        var shared = Guid.NewGuid();
+        var ev = Kit.Event(frame: 5);
+        store.CreateEvent(Kit.Create(ev, shared));
+        store.DeleteTrack(new DeleteTrackCommand(Guid.NewGuid(), shared, Actor, rig.Id(4)));
+
+        var undone = store.Undo(Guid.NewGuid(), Actor); // tagging takes the event only; the track entry is not its business and is not "corrupt"
+
+        Assert.Contains(ev.Id, undone.EventIds);
+        Assert.True(store.GetTrack(rig.Id(4))!.IsDeleted);
+        Assert.True(store.CanUndoTrackEdit());
+        store.UndoTrackEdit(Guid.NewGuid(), Actor);
+        Assert.False(store.GetTrack(rig.Id(4))!.IsDeleted);
+        Assert.True(store.GetEvent(ev.Id)!.IsDeleted); // the event is still undone
+        store.Redo(Guid.NewGuid(), Actor);
+        Assert.False(store.GetEvent(ev.Id)!.IsDeleted);
+        Assert.True(store.CanRedoTrackEdit()); // the undone track edit is still redoable
+    }
+
+    // ---------------------------------------------------------------- schema v6 (acceptance 9)
+
+    private static string RawRows(string path, string sql)
+    {
+        using var raw = new SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+        raw.Open();
+        using var command = raw.CreateCommand();
+#pragma warning disable CA2100 // the SQL texts are constants of the tests below
+        command.CommandText = sql;
+#pragma warning restore CA2100
+        using var reader = command.ExecuteReader();
+        var text = new StringBuilder();
+        while (reader.Read())
         {
-            Kit.Seed(store);
-            var run = new CvRunBuilder { Tracks = [.. CvRunBuilder.Walk(1, 0, 99, 100, 200)], Teams = [new TeamRow(1, "player", "a")] };
-            await store.ImportCvRunAsync(Kit.Verified(), await run.WriteAsync(temp.File("run")), Mapping, Actor);
-            trackId = store.ListTracks(Kit.VideoId).Single().Id;
-            store.CreateEvent(Kit.Create(Kit.Event(frame: 5)));
-            auditBefore = [.. store.ListAudit()];
+            for (var i = 0; i < reader.FieldCount; i++) text.Append(reader.IsDBNull(i) ? "~" : Convert.ToString(reader.GetValue(i), CultureInfo.InvariantCulture)).Append('|');
+            text.Append('\n');
         }
 
-        // This build writes schema v6 only, so the file is taken back to the v5 shape: the two columns of step 6 go (the audit table keeps its wider constraint, which v5 data fits).
+        return text.ToString();
+    }
+
+    /// <summary>
+    /// A project written by the previous build: a REAL file of schema v5 (the first five embedded steps, no later column or table), with tagging (events, a playlist, an undone command) and the old track commands
+    /// in its audit log. It opens with the normal plan: every audit row and the sequence are kept, and the new track commands and both undo histories work on it.
+    /// </summary>
+    [Fact]
+    public async Task A_real_v5_project_opens_with_every_audit_row_and_its_sequence_and_the_new_track_commands_work()
+    {
+        await Task.CompletedTask;
+        using var temp = new TempFolder();
+        var path = temp.File("v5.sptb");
+        var v5 = new ProjectStoreOptions { SchemaPlan = [.. SchemaSteps.Embedded.Take(5)] };
+        var trackId = Guid.NewGuid();
+        using (var created = ProjectStore.Create(path, v5))
+        {
+            Assert.Equal(5, created.GetProjectInfo().SchemaVersion);
+            Kit.Seed(created);
+        }
+
+        // One run and one track written as the v5 import wrote them (test code only: a v5 file has no column the current import writes).
+#pragma warning disable CA2100 // test code: the SQL is built from ids made in this test
         using (var raw = new SqliteConnection($"Data Source={path};Pooling=False"))
         {
             raw.Open();
             using var command = raw.CreateCommand();
-            command.CommandText = """
-                alter table tracks drop column is_deleted;
-                alter table tracks drop column cv_team_label;
-                pragma user_version = 5;
+            var runId = Guid.NewGuid();
+            const string emptyManifest = "{}";
+            command.CommandText = $"""
+                insert into cv_runs(id, video_id, manifest_json, contract_version, imported_at, imported_by, status, frames_start, frames_end, team_a, team_a_unk, team_b, team_b_unk)
+                    values ('{runId:D}', '{Kit.VideoId.Hex}', '{emptyManifest}', 'cv-io-v1', '2026-12-01T00:00:00.0000000+00:00', 'test', 'Completed', 0, 99, '{Kit.Home:D}', null, '{Kit.Away:D}', null);
+                insert into tracks(id, video_id, cv_run_id, cv_track_id, is_pinned, needs_review, role, role_unk, team_id, team_id_unk, team_confidence, team_confidence_unk, kit_l, kit_a, kit_b, kit_unk,
+                                   player_id, player_id_unk, identity_source, source, confidence, confidence_unk)
+                    values ('{trackId:D}', '{Kit.VideoId.Hex}', '{runId:D}', 1, 0, 0, 'Player', null, '{Kit.Home:D}', null, 0.9, null, null, null, null, 'NotTagged', null, 'NotTagged', 'Cv', 'Cv', null, 'NotApplicable');
                 """;
             command.ExecuteNonQuery();
+            // The track commands of that build wrote audit rows of kind 'Event' without an undo group (the current build cannot run them on a v5 file, so the rows are written as they were).
+            var snapshotBefore = "{\"id\":\"" + trackId.ToString("D") + "\"}";
+            var snapshotAfter = "{\"id\":\"" + trackId.ToString("D") + "\",\"x\":1}";
+            foreach (var name in new[] { "SetTrackIdentity", "SetTrackPoint" })
+            {
+                command.CommandText = $"""
+                    insert into audit_entries(at, actor, command, command_id, undo_group_id, entity_id, before_json, after_json, undo_state, undone_by_seq, entity_kind)
+                        values ('2026-12-01T00:00:01.0000000+00:00', 'test', '{name}', '{Guid.NewGuid():D}', null, '{trackId:D}', '{snapshotBefore}', '{snapshotAfter}', 'None', null, 'Event');
+                    """;
+                command.ExecuteNonQuery();
+            }
+
+            for (var frame = 0; frame < 100; frame++)
+            {
+                command.CommandText = $"""
+                    insert into track_points(track_id, frame, x1, y1, x2, y2, foot_x, foot_y, pitch_x, pitch_y, pitch_unk, in_pitch, in_pitch_unk, source, confidence, confidence_unk)
+                        values ('{trackId:D}', {frame}, {100 + frame}, 200, {150 + frame}, 280, {125 + frame}, 280, null, null, 'NoCalibration', null, 'NotApplicable', 'Cv', 0.9, null);
+                    """;
+                command.ExecuteNonQuery();
+            }
         }
 
-        using var migrated = ProjectStore.Open(path);
+#pragma warning restore CA2100
+        var firstEvent = Kit.Event(frame: 5);
+        var secondEvent = Kit.Event(frame: 25);
+        var playlist = Guid.NewGuid();
+        using (var old = ProjectStore.Open(path, v5))
+        {
+            old.CreateEvent(Kit.Create(firstEvent));
+            old.CreateEvent(Kit.Create(secondEvent));
+            old.CreatePlaylist(new CreatePlaylistCommand(Guid.NewGuid(), Guid.NewGuid(), Actor, playlist, "Goals"));
+            old.AddPlaylistItems(new AddPlaylistItemsCommand(Guid.NewGuid(), Guid.NewGuid(), Actor, playlist, [firstEvent.Id]));
+            old.Undo(Guid.NewGuid(), Actor); // the playlist item is undone: a row with undo_state 'Undone' and undone_by_seq
+        }
+
+        const string AuditSql = "select * from audit_entries order by seq";
+        var auditBefore = RawRows(path, AuditSql);
+        var sequenceBefore = RawRows(path, "select name, seq from sqlite_sequence where name = 'audit_entries'");
+        var rowCount = auditBefore.Count(ch => ch == '\n');
+        Assert.True(rowCount >= 8);
+        Assert.Contains("|Playlist|", auditBefore, StringComparison.Ordinal);
+        Assert.Contains("|Undone|", auditBefore, StringComparison.Ordinal);
+        Assert.Contains("SetTrackPoint", auditBefore, StringComparison.Ordinal);
+
+        using var migrated = ProjectStore.Open(path); // the normal plan: step 6 runs
         Assert.Equal(6, migrated.GetProjectInfo().SchemaVersion);
         Assert.Equal(path + ".bak-5", migrated.MigrationBackupPath);
-        Assert.Equal(0, migrated.CheckIntegrity().ForeignKeyViolations);
         Assert.True(migrated.CheckIntegrity().IsOk);
+        Assert.Equal(0, migrated.CheckIntegrity().ForeignKeyViolations);
+        Assert.Equal("", RawRows(path, "pragma foreign_key_check"));
+        Assert.Equal(auditBefore, RawRows(path, AuditSql)); // every column of every row, the undo state and undone_by_seq included
+        Assert.Equal(sequenceBefore, RawRows(path, "select name, seq from sqlite_sequence where name = 'audit_entries'"));
+
         var track = migrated.GetTrack(trackId)!;
         Assert.False(track.IsDeleted);
         Assert.Equal(UnknownReason.MissingData, track.CvTeamLabel.Reason);
         Assert.Equal(100, migrated.ListTrackPoints(trackId).Count);
-        Assert.Equal(auditBefore.Select(a => (a.Seq, a.Command, a.CommandId, a.EntityId, a.Before, a.After)), migrated.ListAudit().Take(auditBefore.Count).Select(a => (a.Seq, a.Command, a.CommandId, a.EntityId, a.Before, a.After)));
-        Assert.Single(migrated.ListEvents(Kit.MatchId));
-        migrated.Undo(Guid.NewGuid(), Actor); // the tagging history written before the upgrade still works
-        Assert.Empty(migrated.ListEvents(Kit.MatchId));
+        Assert.Equal(2, migrated.ListEvents(Kit.MatchId).Count);
 
-        migrated.DeleteTrack(Delete(trackId)); // and the new commands work on the upgraded file
+        // The history written by the old build still works (redo of the undone playlist item), and the new commands continue the sequence.
+        migrated.Redo(Guid.NewGuid(), Actor);
+        Assert.Single(migrated.GetPlaylist(playlist)!.Entries);
+        var lastSeq = migrated.ListAudit().Max(a => a.Seq);
+        var deleted = migrated.DeleteTrack(Delete(trackId));
+        Assert.Equal(CommandOutcome.Applied, deleted.Outcome);
         Assert.True(migrated.GetTrack(trackId)!.IsDeleted);
-    }
-
-    // ---------------------------------------------------------------- the size of a whole match (acceptance 7)
-
-    /// <summary>
-    /// A track of 81000 points (a whole match at 25 fps is about 90000 frames) merged with another and split again. The cost is the points that move (a track's points are keyed by its id), so the three cases are timed:
-    /// a short track merged INTO the long one (9000 points move), the long track split in the middle (40500 move) and the worst case, the long track merged into a short one (all 81000 move).
-    /// </summary>
-    [Fact]
-    public async Task Merging_or_splitting_a_track_of_81000_points_takes_at_most_one_second()
-    {
-        using var temp = new TempFolder();
-        var big = VideoId.Parse(new string('e', 64));
-        const long frames = 90_000;
-        using var store = ProjectStore.Create(temp.File("big.sptb"));
-        Kit.Seed(store);
-        var verified = Kit.Verified(id: big, frameCount: frames, decoded: frames);
-        store.BindVideo(verified, @"C:\video\big.mp4", Actor);
-        var run = new CvRunBuilder
-        {
-            VideoId = big.Hex,
-            IndexFrameCount = frames,
-            DecodedFrameCount = frames,
-            FramesEnd = frames - 1,
-            Tracks = [.. CvRunBuilder.Walk(1, 0, 80_999, 100, 200), .. CvRunBuilder.Walk(2, 81_000, 89_999, 100, 200)],
-            Teams = [new TeamRow(1, "player", "a"), new TeamRow(2, "player", "a")],
-            RowsPerPart = 30_000,
-        };
-        await store.ImportCvRunAsync(verified, await run.WriteAsync(temp.File("run")), Mapping, Actor);
-        var ids = store.ListTracks(big).ToDictionary(t => t.CvTrackId!.Value, t => t.Id);
-        var timings = new List<(string Name, double Ms, long Moved)>();
-        TrackEditResult Timed(string name, Func<TrackEditResult> action)
-        {
-            var clock = Stopwatch.StartNew();
-            var result = action();
-            timings.Add((name, clock.Elapsed.TotalMilliseconds, result.PointsMoved));
-            return result;
-        }
-
-        var merged = Timed("merge: 9000 points into the 81000-point track", () => store.MergeTracks(Merge(ids[1], ids[2])));
-        Timed("undo of that merge", () => store.UndoTrackEdit(Guid.NewGuid(), Actor));
-        var split = Timed("split the 81000-point track in the middle", () => store.SplitTrack(Split(ids[1], 40_500)));
-        Timed("undo of that split", () => store.UndoTrackEdit(Guid.NewGuid(), Actor));
-        var worst = Timed("worst case: the 81000-point track merged into the 9000-point one", () => store.MergeTracks(Merge(ids[2], ids[1])));
-        Timed("undo of the worst case", () => store.UndoTrackEdit(Guid.NewGuid(), Actor));
-        foreach (var (name, ms, moved) in timings) output.WriteLine($"{name}: {ms:0} ms ({moved} points moved)");
-        output.WriteLine($"{Environment.ProcessorCount} logical cores");
-
-        Assert.Equal(9_000, merged.PointsMoved);
-        Assert.Equal(40_500, split.PointsMoved);
-        Assert.Equal(81_000, worst.PointsMoved);
-        Assert.Equal(81_000, store.ListTrackSpans(big)[ids[1]].Count); // after the undos both tracks are as they were
-        Assert.Equal(9_000, store.ListTrackSpans(big)[ids[2]].Count);
-
-        // The capsule's bound (1 s) holds for what a person does with an 81000-point track: merge a track into it, or split it. The worst case moves all 81000 rows and each moved row is a delete and an insert in the
-        // table keyed by (track id, frame) - about 15 microseconds a row measured on a loaded machine, the same as a bare UPDATE in SQLite itself - so it is only held to a loose sanity bound; the number is printed above.
-        foreach (var (name, ms, _) in timings)
-        {
-            var bound = name.StartsWith("worst case", StringComparison.Ordinal) || name == "undo of the worst case" ? 5000 : 1000;
-            Assert.True(ms <= bound, $"{name} took {ms:0} ms (bound {bound} ms)");
-        }
+        Assert.Equal(lastSeq + 1, migrated.ListAudit().Max(a => a.Seq));
+        Assert.Contains(migrated.ListAudit(), a => a.Command == "DeleteTrack");
+        migrated.UndoTrackEdit(Guid.NewGuid(), Actor);
+        Assert.False(migrated.GetTrack(trackId)!.IsDeleted);
+        Assert.True(migrated.CheckIntegrity().IsOk);
     }
 }

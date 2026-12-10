@@ -468,8 +468,11 @@ public sealed partial class ProjectStore
     private static (int Proposals, int Flagged, int Pinned) MatchPinnedTracks(SqliteConnection c, SqliteTransaction t, VideoId videoId, Guid runId, List<NewTrack> newTracks)
     {
         // A pinned track without points (one that was merged into another, T18b) has nothing to match: it is neither proposed nor flagged.
+        // A track whose identity a person already moved to a newer track (an accepted proposal) stays pinned only to keep the person's boxes: it is out of the matching, or it and the track that took over
+        // would both claim the next run's track and neither would get a clear proposal.
         var pinned = Sql.Query(c, t,
-                "select id from tracks k where video_id = $p0 and is_pinned = 1 and exists (select 1 from track_points p where p.track_id = k.id) order by id", videoId.Hex)
+                "select id from tracks k where video_id = $p0 and is_pinned = 1 and exists (select 1 from track_points p where p.track_id = k.id) "
+                + "and not exists (select 1 from track_identity_proposals q where q.pinned_track_id = k.id and q.status = 'Accepted') order by id", videoId.Hex)
             .Select(r => r.Str("id")).ToList();
         var deletedPinned = Sql.Query(c, t, "select id from tracks where video_id = $p0 and is_pinned = 1 and is_deleted = 1", videoId.Hex).Select(r => r.Str("id")).ToHashSet(StringComparer.Ordinal);
         if (pinned.Count == 0) return (0, 0, 0);
@@ -521,8 +524,14 @@ public sealed partial class ProjectStore
                 Sql.Exec(c, t, "update tracks set needs_review = 0 where id = $p0", id);
                 proposals++;
             }
-            else if (!deletedPinned.Contains(id))
+            else if (deletedPinned.Contains(id) && list.Count == 0)
             {
+                // A track a person deleted that the new run does not show again: nothing came back, so there is nothing to look at.
+                Sql.Exec(c, t, "update tracks set needs_review = 0 where id = $p0", id);
+            }
+            else
+            {
+                // No clear match (none for a track a person edited; several, or one that another pinned track claims too): a person looks at it, a deleted track included (it may be back as several tracks).
                 Sql.Exec(c, t, "update tracks set needs_review = 1 where id = $p0", id);
                 flagged++;
             }

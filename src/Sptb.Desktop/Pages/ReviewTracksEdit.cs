@@ -75,7 +75,6 @@ public sealed partial class TrackEditViewModel : LocalizedObject, IDisposable
     private string _shirtText = string.Empty;
     private Func<string>? _notice;
     private Func<string>? _error;
-    private string? _errorDetail;
 
     /// <summary>Creates the editor.</summary>
     /// <param name="map">The pitch map whose selection (and second selection) names the tracks.</param>
@@ -294,12 +293,6 @@ public sealed partial class TrackEditViewModel : LocalizedObject, IDisposable
     /// <summary>Gets whether the last command was refused or failed.</summary>
     public bool HasError => _error is not null;
 
-    /// <summary>Gets the detail of the error (the project's own message), or null.</summary>
-    public string? ErrorDetail => _errorDetail;
-
-    /// <summary>Gets whether the error has a detail.</summary>
-    public bool HasErrorDetail => !string.IsNullOrWhiteSpace(_errorDetail);
-
     /// <summary>Gets the hint about undo and pinning.</summary>
     public string KeysHintText => Text[Strings.TrackEditKeysHint];
 
@@ -377,14 +370,8 @@ public sealed partial class TrackEditViewModel : LocalizedObject, IDisposable
         _disposed = true;
         _shuttingDown = true;
         _map.PropertyChanged -= OnMapChanged;
-        try
-        {
-            _current.Wait(TimeSpan.FromSeconds(10)); // a command that already started is one transaction; let it end before the project closes
-        }
-        catch (Exception error) when (error is not OutOfMemoryException)
-        {
-            Debug.WriteLine("TrackEditViewModel dispose wait error: " + error.Message);
-        }
+
+        // No wait here: Dispose runs on the UI thread. A command that already started is one transaction; closing waits for it in PrepareForShutdownAsync before the project closes.
     }
 
     /// <inheritdoc/>
@@ -465,7 +452,6 @@ public sealed partial class TrackEditViewModel : LocalizedObject, IDisposable
         _lastSecond = second;
         _notice = null;
         _error = null;
-        _errorDetail = null;
         OnPropertyChanged(nameof(HasSelection));
         OnPropertyChanged(nameof(HasNoSelection));
         OnPropertyChanged(nameof(HasSecond));
@@ -473,8 +459,6 @@ public sealed partial class TrackEditViewModel : LocalizedObject, IDisposable
         OnPropertyChanged(nameof(HasNotice));
         OnPropertyChanged(nameof(ErrorText));
         OnPropertyChanged(nameof(HasError));
-        OnPropertyChanged(nameof(ErrorDetail));
-        OnPropertyChanged(nameof(HasErrorDetail));
         RaiseCommands();
         _ = RefreshAsync();
     }
@@ -490,20 +474,49 @@ public sealed partial class TrackEditViewModel : LocalizedObject, IDisposable
 
         if (first == second)
         {
-            ShowError(() => Text[Strings.TrackEditErrSameTrack], null);
+            ShowError(() => Text[Strings.TrackEditErrSameTrack]);
             return;
         }
 
         await RunEditAsync(store =>
         {
-            // The earlier track stays (its id is the one tagged events and the review list know); the later one is absorbed.
+            // The track with MORE points stays (fewer rows move, and it is the one the person was mostly looking at); on a tie the earlier one stays, then the one that was selected first.
             var spanFirst = store.GetTrackSpan(first);
             var spanSecond = store.GetTrackSpan(second);
-            var (keep, absorb) = spanSecond is { } s2 && (spanFirst is not { } s1 || s2.Start < s1.Start) ? (second, first) : (first, second);
-            var result = store.MergeTracks(new MergeTracksCommand(Guid.NewGuid(), Guid.NewGuid(), Actor, keep, absorb));
+            var (keep, absorb) = KeepSecond(spanFirst, spanSecond) ? (second, first) : (first, second);
+            TrackEditResult result;
+            try
+            {
+                result = store.MergeTracks(new MergeTracksCommand(Guid.NewGuid(), Guid.NewGuid(), Actor, keep, absorb));
+            }
+            catch (StorageException refused) when (refused.Code == StorageErrorCodes.TrackOverlap)
+            {
+                // The page says which frames the two tracks share, in the language of the page (the store's message is English).
+                var overlap = store.GetTrackOverlap(keep, absorb);
+                throw new EditRefusedException(() => Text.Format(Strings.TrackEditErrOverlap, overlap is { } span
+                    ? Text.Format(Strings.TrackEditErrOverlapFrames, span.Start.ToString(CultureInfo.InvariantCulture), span.End.ToString(CultureInfo.InvariantCulture))
+                    : string.Empty));
+            }
+
             var label = LabelOf(store.GetTrack(keep), keep);
             return new EditOutcome(() => Text.Format(Strings.TrackEditDoneMerge, result.PointsMoved.ToString(CultureInfo.InvariantCulture), label), keep, ClearSecond: true);
         }).ConfigureAwait(true);
+    }
+
+    /// <summary>True when the second track is the one to keep: it has more points, or as many and starts earlier.</summary>
+    private static bool KeepSecond(TrackSpanInfo? first, TrackSpanInfo? second)
+    {
+        if (second is not { } b)
+        {
+            return false;
+        }
+
+        if (first is not { } a)
+        {
+            return true;
+        }
+
+        return b.Count != a.Count ? b.Count > a.Count : b.Start < a.Start;
     }
 
     private async Task SplitAsync()
@@ -516,7 +529,7 @@ public sealed partial class TrackEditViewModel : LocalizedObject, IDisposable
         var frame = _presentedFrame();
         if (frame < 0)
         {
-            ShowError(() => Text[Strings.TrackEditErrNoFrame], null);
+            ShowError(() => Text[Strings.TrackEditErrNoFrame]);
             return;
         }
 
@@ -603,7 +616,7 @@ public sealed partial class TrackEditViewModel : LocalizedObject, IDisposable
 
         if (!int.TryParse(_shirtText.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number is < 0 or > 999)
         {
-            ShowError(() => Text[Strings.TrackEditShirtInvalid], null);
+            ShowError(() => Text[Strings.TrackEditShirtInvalid]);
             return;
         }
 
@@ -673,8 +686,7 @@ public sealed partial class TrackEditViewModel : LocalizedObject, IDisposable
 
             if (failure is not null)
             {
-                var (text, detail) = ErrorFor(failure);
-                ShowError(text, detail);
+                ShowError(ErrorTextFor(failure));
             }
             else if (outcome is not null)
             {
@@ -718,53 +730,63 @@ public sealed partial class TrackEditViewModel : LocalizedObject, IDisposable
     {
         _notice = text;
         _error = null;
-        _errorDetail = null;
         RaiseFeedback();
     }
 
-    private void ShowError(Func<string> text, string? detail)
+    private void ShowError(Func<string> text)
     {
         _error = text;
-        _errorDetail = detail;
         _notice = null;
         RaiseFeedback();
     }
 
-    private (Func<string> Text, string? Detail) ErrorFor(Exception error)
+    /// <summary>A refusal the page worded itself (it knows more than the store's code does, for example the frames two tracks share): carries the text, never shown raw from the store.</summary>
+    private sealed class EditRefusedException(Func<string> text) : Exception("track edit refused")
     {
-        if (error is not StorageException storage)
-        {
-            return (() => Text.Format(Strings.TrackEditErrGeneric, error.GetType().Name), error.Message);
-        }
-
-        var message = storage.Message;
-        return storage.Code switch
-        {
-            StorageErrorCodes.TrackOverlap => (() => Text.Format(Strings.TrackEditErrOverlap, OverlapDetail(message)), null),
-            StorageErrorCodes.TrackIdentityConflict => (() => Text[Strings.TrackEditErrConflict], null),
-            StorageErrorCodes.TrackDeleted => (() => Text[Strings.TrackEditErrDeleted], null),
-            StorageErrorCodes.TrackSplitRange => (() => Text[Strings.TrackEditErrSplitRange], null),
-            StorageErrorCodes.TrackVideoMismatch => (() => Text[Strings.TrackEditErrVideo], null),
-            StorageErrorCodes.NotFound => (() => Text[Strings.TrackEditErrNotFound], null),
-            StorageErrorCodes.ProposalNotFound => (() => Text[Strings.TrackEditErrProposal], null),
-            StorageErrorCodes.UndoConflict => (() => Text[Strings.TrackEditErrUndoConflict], null),
-            StorageErrorCodes.NothingToUndo => (() => Text[Strings.TrackEditErrNothing], null),
-            StorageErrorCodes.InvalidValue => (() => Text.Format(Strings.TrackEditErrInvalid, message), null),
-            _ => (() => Text.Format(Strings.TrackEditErrGeneric, storage.Code), message),
-        };
+        public Func<string> Text { get; } = text;
     }
 
-    /// <summary>The frames of an overlap, as the store worded them ("frames 50 to 99"), without the code in front.</summary>
-    private static string OverlapDetail(string message)
+    /// <summary>
+    /// The text for a refusal or failure of a command, in the language of the moment it is read. It is made from the store's error CODE only: the store's own message is English technical text for logs and is never shown.
+    /// </summary>
+    /// <param name="error">What the command threw.</param>
+    /// <returns>The text.</returns>
+    internal Func<string> ErrorTextFor(Exception error)
     {
-        var at = message.IndexOf("frames ", StringComparison.Ordinal);
-        if (at < 0)
+        if (error is EditRefusedException refused)
         {
-            return string.Empty;
+            return refused.Text;
         }
 
-        var end = message.IndexOf(';', at);
-        return (end < 0 ? message[at..] : message[at..end]).Trim() + ".";
+        if (error is not StorageException storage)
+        {
+            Debug.WriteLine("TrackEditViewModel command failed: " + error);
+            var name = error.GetType().Name;
+            return () => Text.Format(Strings.TrackEditErrGeneric, name);
+        }
+
+        Debug.WriteLine("TrackEditViewModel command refused: " + storage.Message);
+        var code = storage.Code;
+        return code switch
+        {
+            StorageErrorCodes.TrackOverlap => () => Text.Format(Strings.TrackEditErrOverlap, string.Empty).TrimEnd(),
+            StorageErrorCodes.TrackIdentityConflict => () => Text[Strings.TrackEditErrConflict],
+            StorageErrorCodes.TrackDeleted => () => Text[Strings.TrackEditErrDeleted],
+            StorageErrorCodes.TrackSplitRange => () => Text[Strings.TrackEditErrSplitRange],
+            StorageErrorCodes.TrackVideoMismatch => () => Text[Strings.TrackEditErrVideo],
+            StorageErrorCodes.TrackMergeSame => () => Text[Strings.TrackEditErrSameTrack],
+            StorageErrorCodes.TrackPlayerNeedsTeam => () => Text[Strings.TrackEditErrPlayerNeedsTeam],
+            StorageErrorCodes.TrackPlayerTeamMismatch => () => Text[Strings.TrackEditErrPlayerTeam],
+            StorageErrorCodes.TrackNotFlagged => () => Text[Strings.TrackEditErrNotFlagged],
+            StorageErrorCodes.TrackNewIdInUse => () => Text[Strings.TrackEditErrNewIdInUse],
+            StorageErrorCodes.GroupsSameTeam => () => Text[Strings.TrackEditGroupsSame],
+            StorageErrorCodes.ProposalHumanPoints => () => Text[Strings.TrackEditErrProposalHumanPoints],
+            StorageErrorCodes.NotFound => () => Text[Strings.TrackEditErrNotFound],
+            StorageErrorCodes.ProposalNotFound => () => Text[Strings.TrackEditErrProposal],
+            StorageErrorCodes.UndoConflict => () => Text[Strings.TrackEditErrUndoConflict],
+            StorageErrorCodes.NothingToUndo => () => Text[Strings.TrackEditErrNothing],
+            _ => () => Text.Format(Strings.TrackEditErrGeneric, code),
+        };
     }
 
     private void RaiseBusyChanged()
@@ -785,8 +807,6 @@ public sealed partial class TrackEditViewModel : LocalizedObject, IDisposable
         OnPropertyChanged(nameof(HasNotice));
         OnPropertyChanged(nameof(ErrorText));
         OnPropertyChanged(nameof(HasError));
-        OnPropertyChanged(nameof(ErrorDetail));
-        OnPropertyChanged(nameof(HasErrorDetail));
     }
 
     private void RaiseCommands()

@@ -42,7 +42,7 @@ public sealed partial class ProjectStore
         ArgumentNullException.ThrowIfNull(command);
         return RunTrackEdit(command, "MergeTracks", command.KeepTrackId.ToString("D"), s =>
         {
-            if (command.KeepTrackId == command.AbsorbTrackId) throw new StorageException(StorageErrorCodes.InvalidValue, "A track cannot be merged with itself.");
+            if (command.KeepTrackId == command.AbsorbTrackId) throw new StorageException(StorageErrorCodes.TrackMergeSame, "A track cannot be merged with itself.");
             var keep = NeedTrack(s.C, s.T, command.KeepTrackId);
             var absorb = NeedTrack(s.C, s.T, command.AbsorbTrackId);
             if (keep.IsDeleted || absorb.IsDeleted) throw new StorageException(StorageErrorCodes.TrackDeleted, "A deleted track cannot be merged (undo the delete first).");
@@ -99,7 +99,7 @@ public sealed partial class ProjectStore
         {
             var track = NeedTrack(s.C, s.T, command.TrackId);
             if (track.IsDeleted) throw new StorageException(StorageErrorCodes.TrackDeleted, "A deleted track cannot be split (undo the delete first).");
-            if (ReadTrack(s.C, s.T, command.NewTrackId) is not null) throw new StorageException(StorageErrorCodes.InvalidValue, "A track with the id of the new track already exists.");
+            if (ReadTrack(s.C, s.T, command.NewTrackId) is not null) throw new StorageException(StorageErrorCodes.TrackNewIdInUse, "A track with the id of the new track already exists.");
             var id = Sql.Id(track.Id);
             var span = Sql.Query(s.C, s.T, "select min(frame) as lo, max(frame) as hi from track_points where track_id = $p0", id).Single();
             if (span["lo"] is null || command.AtFrame <= span.Long("lo") || command.AtFrame > span.Long("hi"))
@@ -169,10 +169,10 @@ public sealed partial class ProjectStore
             if (track.IsDeleted) throw new StorageException(StorageErrorCodes.TrackDeleted, "A deleted track cannot be edited (undo the delete first).");
             if (command.PlayerId.TryGetValue(out var playerId))
             {
-                if (!command.TeamId.TryGetValue(out var teamId)) throw new StorageException(StorageErrorCodes.InvalidValue, "A player can only be set when the team is known.");
+                if (!command.TeamId.TryGetValue(out var teamId)) throw new StorageException(StorageErrorCodes.TrackPlayerNeedsTeam, "A player can only be set when the team is known.");
                 var playerTeam = Sql.Scalar(s.C, s.T, "select team_id from players where id = $p0", Sql.Id(playerId)) as string;
                 if (playerTeam is null || !string.Equals(playerTeam, Sql.Id(teamId), StringComparison.Ordinal))
-                    throw new StorageException(StorageErrorCodes.InvalidValue, "The player does not exist or belongs to another team than the track's team.");
+                    throw new StorageException(StorageErrorCodes.TrackPlayerTeamMismatch, "The player does not exist or belongs to another team than the track's team.");
             }
 
             var id = Sql.Id(track.Id);
@@ -209,6 +209,9 @@ public sealed partial class ProjectStore
             }
 
             if (created.IsDeleted) throw new StorageException(StorageErrorCodes.TrackDeleted, "The new track was deleted; the proposal cannot be accepted.");
+            // The old track stays as it is (hidden) after an accept; a person's boxes in frames the new track covers would be hidden with it and the new track would show the CV's boxes instead: refuse, change nothing.
+            if (Sql.ScalarLong(s.C, s.T, "select count(*) from track_points h join track_points n on n.frame = h.frame and n.track_id = $p1 where h.track_id = $p0 and h.source = 'Human'", pinnedId, newId) > 0)
+                throw new StorageException(StorageErrorCodes.ProposalHumanPoints, "The old track holds boxes a person drew in frames the new track also covers; accepting would hide them.");
             s.TouchTrack(pinnedId);
             s.TouchTrack(newId);
             s.Touch("track_identity_proposals", key);
@@ -236,7 +239,7 @@ public sealed partial class ProjectStore
         return RunTrackEdit(command, "DismissTrackReview", command.TrackId.ToString("D"), s =>
         {
             var track = NeedTrack(s.C, s.T, command.TrackId);
-            if (!track.NeedsReview) throw new StorageException(StorageErrorCodes.InvalidValue, "The track is not flagged for review.");
+            if (!track.NeedsReview) throw new StorageException(StorageErrorCodes.TrackNotFlagged, "The track is not flagged for review.");
             var id = Sql.Id(track.Id);
             s.TouchTrack(id);
             Sql.Exec(s.C, s.T, "update tracks set needs_review = 0 where id = $p0", id);
@@ -257,7 +260,7 @@ public sealed partial class ProjectStore
             var runId = Sql.Id(command.CvRunId);
             if (Sql.Query(s.C, s.T, "select 1 as x from cv_runs where id = $p0", runId).Count == 0) throw new StorageException(StorageErrorCodes.NotFound, "No CV run with that id.");
             if (command.TeamA.TryGetValue(out var a) && command.TeamB.TryGetValue(out var b) && a == b)
-                throw new StorageException(StorageErrorCodes.InvalidValue, "Colour groups a and b cannot be the same team.");
+                throw new StorageException(StorageErrorCodes.GroupsSameTeam, "Colour groups a and b cannot be the same team.");
             s.Touch("cv_runs", runId);
             Sql.Exec(s.C, s.T, "update cv_runs set team_a = $p1, team_a_unk = $p2, team_b = $p3, team_b_unk = $p4 where id = $p0",
                 runId, Sql.Value(command.TeamA), Sql.Unk(command.TeamA), Sql.Value(command.TeamB), Sql.Unk(command.TeamB));
@@ -358,6 +361,8 @@ public sealed partial class ProjectStore
         List<string> bump = [];
         return _db.Write((c, t) =>
         {
+            if (Sql.Scalar(c, t, "select undo_group_id from audit_entries where command_id = $p0 limit 1", Sql.Id(command.CommandId)) is string storedGroup)
+                return new TrackEditResult(CommandOutcome.Duplicate, Guid.Parse(storedGroup), [], 0); // the group the first run used, not the one this repeat brought
             if (Sql.ScalarLong(c, t, "select count(*) from audit_entries where command_id = $p0", Sql.Id(command.CommandId)) > 0)
                 return new TrackEditResult(CommandOutcome.Duplicate, command.UndoGroupId, [], 0);
             var scope = new EditScope(c, t);

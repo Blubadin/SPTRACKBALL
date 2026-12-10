@@ -1,4 +1,7 @@
+using Microsoft.Data.Sqlite;
+using Sptb.Desktop.Localization;
 using Sptb.Desktop.Pages;
+using Sptb.Desktop.Resources;
 using Sptb.Desktop.Review;
 using Sptb.Desktop.Video;
 using Sptb.Domain;
@@ -136,6 +139,108 @@ public sealed class TrackEditViewModelTests : IDisposable
         Assert.Equal(new TrackSpanInfo(0, 299, 300), Store.GetTrackSpan(Id(1)));
         Assert.False(Track(Id(0)).IsPinned);
         Assert.False(_edit.CanUndo); // a refused command is not in the history
+    }
+
+    [Fact]
+    public async Task A_merge_keeps_the_track_with_more_points_and_moves_the_fewer()
+    {
+        _frame = 100; // the split leaves track 0 with 100 points (frames 0-99) and the new track with 200 (frames 100-299)
+        await _edit.RefreshAsync();
+        await SelectAsync(0);
+        await RunAsync(Split, "split");
+        var created = Assert.Single(Store.ListTracks(_project.VideoId), t => t.Id != Id(0) && t.Id != Id(1) && t.Id != Id(2) && t.Id != Id(3)).Id;
+        Assert.Equal(200, Store.GetTrackSpan(created)!.Count);
+
+        _map.SelectTrack(Id(0));
+        _map.SelectSecond(created);
+        await WaitUntilAsync(() => _edit.CanMerge, "merge enabled");
+        await RunAsync(Merge, "merge");
+
+        Assert.Equal(new TrackSpanInfo(0, 299, 300), Store.GetTrackSpan(created)); // the longer track stayed, the shorter one moved into it
+        Assert.True(Track(Id(0)).IsDeleted);
+        Assert.Equal(created, _map.SelectedTrackId);
+        Assert.Null(_map.SecondTrackId);
+    }
+
+    private void Raw(string sql)
+    {
+        using var connection = new SqliteConnection($"Data Source={_project.ProjectPath};Pooling=False");
+        connection.Open();
+        using var command = connection.CreateCommand();
+#pragma warning disable CA2100 // test code: constants and ids made in the test
+        command.CommandText = sql;
+#pragma warning restore CA2100
+        command.ExecuteNonQuery();
+    }
+
+    [Fact]
+    public async Task The_review_list_shows_a_flagged_deleted_track_as_one_that_may_be_back_and_a_flagged_track_as_one_to_check()
+    {
+        Raw($"update tracks set is_deleted = 1, is_pinned = 1, needs_review = 1 where id = '{Id(2):D}'; update tracks set is_pinned = 1, needs_review = 1 where id = '{Id(3):D}';");
+
+        await _edit.RefreshAsync();
+
+        Assert.Equal(2, _edit.ReviewItems.Count);
+        var deleted = Assert.Single(_edit.ReviewItems, i => i.TrackId == Id(2));
+        var plain = Assert.Single(_edit.ReviewItems, i => i.TrackId == Id(3));
+        Assert.Equal(Loc.Instance.Format(Strings.TrackEditReviewFlaggedDeleted, "#3", "0", "299"), deleted.Text);
+        Assert.Equal(Loc.Instance.Format(Strings.TrackEditReviewFlagged, "#4", "0", "299"), plain.Text);
+        Assert.True(deleted.IsFlag);
+        Assert.NotNull(deleted.DismissCommand);
+
+        deleted.DismissCommand!.Execute(null); // checked: the flag goes, the track stays deleted
+        await WaitUntilAsync(() => !_edit.HasPendingWork && _edit.ReviewItems.Count == 1, "dismissed");
+        Assert.False(Track(Id(2)).NeedsReview);
+        Assert.True(Track(Id(2)).IsDeleted);
+    }
+
+    [Fact]
+    public async Task Accepting_a_proposal_the_store_refuses_shows_a_clear_text_and_changes_nothing()
+    {
+        Store.SetTrackPoint(Id(0), 50, new ImageBox(1, 2, 30, 40), new ImagePoint(15, 40), "test"); // a person's box where the new track has one too
+        Raw($"insert into track_identity_proposals(pinned_track_id, new_track_id, cv_run_id, mean_iou, overlap_frames, status) values ('{Id(0):D}', '{Id(1):D}', '{_project.RunId:D}', 0.9, 100, 'Proposed');");
+        await _edit.RefreshAsync();
+        var item = Assert.Single(_edit.ReviewItems, i => i.IsProposal);
+        var before = Store.ListAllIdentityProposals(_project.VideoId);
+
+        item.AcceptCommand!.Execute(null);
+        await WaitUntilAsync(() => !_edit.HasPendingWork && _edit.HasError, "refusal");
+
+        Assert.Equal(Loc.Instance[Strings.TrackEditErrProposalHumanPoints], _edit.ErrorText);
+        Assert.Equal(before, Store.ListAllIdentityProposals(_project.VideoId));
+        Assert.False(Track(Id(0)).IsDeleted);
+    }
+
+    [Theory]
+    [InlineData(AppLanguage.English)]
+    [InlineData(AppLanguage.Thai)]
+    public void No_refusal_of_the_store_shows_its_english_message_in_either_language(AppLanguage language)
+    {
+        var old = Loc.Instance.Language;
+        Loc.Instance.Language = language;
+        try
+        {
+            string[] codes =
+            [
+                StorageErrorCodes.TrackOverlap, StorageErrorCodes.TrackIdentityConflict, StorageErrorCodes.TrackDeleted, StorageErrorCodes.TrackSplitRange, StorageErrorCodes.TrackVideoMismatch,
+                StorageErrorCodes.TrackMergeSame, StorageErrorCodes.TrackPlayerNeedsTeam, StorageErrorCodes.TrackPlayerTeamMismatch, StorageErrorCodes.TrackNotFlagged, StorageErrorCodes.TrackNewIdInUse,
+                StorageErrorCodes.GroupsSameTeam, StorageErrorCodes.ProposalNotFound, StorageErrorCodes.ProposalHumanPoints, StorageErrorCodes.UndoConflict, StorageErrorCodes.NothingToUndo,
+                StorageErrorCodes.NotFound, StorageErrorCodes.InvalidValue, StorageErrorCodes.Corrupt, "ST-SOMETHING-NEW",
+            ];
+            foreach (var code in codes)
+            {
+                var text = _edit.ErrorTextFor(new StorageException(code, "RAW ENGLISH MESSAGE")).Invoke();
+                Assert.False(string.IsNullOrWhiteSpace(text), code);
+                Assert.DoesNotContain("RAW ENGLISH MESSAGE", text, StringComparison.Ordinal);
+                Assert.DoesNotContain("[TrackEdit", text, StringComparison.Ordinal); // no missing resource key
+            }
+
+            Assert.DoesNotContain("RAW", _edit.ErrorTextFor(new InvalidOperationException("RAW ENGLISH MESSAGE")).Invoke(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Loc.Instance.Language = old;
+        }
     }
 
     [Fact]

@@ -91,6 +91,7 @@ public sealed partial class TrackEditViewModel
     private enum ReviewKind
     {
         Flagged,
+        FlaggedDeleted,
         Proposal,
         ProposalDeleted,
     }
@@ -119,10 +120,10 @@ public sealed partial class TrackEditViewModel
     {
         var all = store.ListTracks(video, includeDeleted: true).ToDictionary(t => t.Id);
         var entries = new List<ReviewEntry>();
-        foreach (var track in all.Values.Where(t => t.NeedsReview && !t.IsDeleted).OrderBy(t => t.CvTrackId ?? long.MaxValue).ThenBy(t => t.Id))
+        foreach (var track in all.Values.Where(t => t.NeedsReview).OrderBy(t => t.CvTrackId ?? long.MaxValue).ThenBy(t => t.Id))
         {
             var span = store.GetTrackSpan(track.Id);
-            entries.Add(new ReviewEntry(ReviewKind.Flagged, track.Id, Guid.Empty, LabelOf(track, track.Id), string.Empty, span?.Start, span?.End, span?.Start ?? 0, 0, 0));
+            entries.Add(new ReviewEntry(track.IsDeleted ? ReviewKind.FlaggedDeleted : ReviewKind.Flagged, track.Id, Guid.Empty, LabelOf(track, track.Id), string.Empty, span?.Start, span?.End, span?.Start ?? 0, 0, 0));
         }
 
         foreach (var proposal in store.ListAllIdentityProposals(video))
@@ -150,9 +151,9 @@ public sealed partial class TrackEditViewModel
         {
             var jump = new RelayCommand(_ => _ = GoToReviewEntryAsync(entry), _ => HasContext);
             TrackReviewItem item;
-            if (entry.Kind == ReviewKind.Flagged)
+            if (entry.Kind is ReviewKind.Flagged or ReviewKind.FlaggedDeleted)
             {
-                var text = Text.Format(Strings.TrackEditReviewFlagged, entry.Label, FrameText(entry.First), FrameText(entry.Last));
+                var text = Text.Format(entry.Kind == ReviewKind.FlaggedDeleted ? Strings.TrackEditReviewFlaggedDeleted : Strings.TrackEditReviewFlagged, entry.Label, FrameText(entry.First), FrameText(entry.Last));
                 item = new TrackReviewItem(index, false, text, entry.TrackId, entry.JumpFrame, jump, new RelayCommand(_ => _ = DismissAsync(entry), _ => !HasPendingWork), null);
             }
             else
@@ -177,7 +178,7 @@ public sealed partial class TrackEditViewModel
 
     private async Task GoToReviewEntryAsync(ReviewEntry entry)
     {
-        _map.SelectTrack(entry.Kind == ReviewKind.Flagged ? entry.TrackId : entry.NewTrackId);
+        _map.SelectTrack(entry.Kind is ReviewKind.Flagged or ReviewKind.FlaggedDeleted ? entry.TrackId : entry.NewTrackId);
         await _goToFrame(entry.JumpFrame).ConfigureAwait(true);
     }
 

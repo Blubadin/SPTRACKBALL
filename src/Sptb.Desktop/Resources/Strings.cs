@@ -1596,8 +1596,6 @@ public static class Strings
     /// <summary>Key of "There is nothing to undo or redo.".</summary>
     public const string TrackEditErrNothing = "TrackEdit_Err_Nothing";
 
-    /// <summary>Key of "The edit was refused: {0}".</summary>
-    public const string TrackEditErrInvalid = "TrackEdit_Err_Invalid";
 
     /// <summary>Key of "The edit failed and nothing was changed: {0}".</summary>
     public const string TrackEditErrGeneric = "TrackEdit_Err_Generic";
@@ -1697,4 +1695,25 @@ public static class Strings
 
     /// <summary>Key of "Colour of group B".</summary>
     public const string TrackEditSwatchB = "TrackEdit_Swatch_B";
+
+    /// <summary>Key of "Cannot accept: the old track holds boxes you drew in frames the new track also covers, and accepting would hide them. Nothing was changed. Reject the proposal instead.".</summary>
+    public const string TrackEditErrProposalHumanPoints = "TrackEdit_Err_ProposalHumanPoints";
+
+    /// <summary>Key of "A player can only be set when the team of the track is known. Set the team first.".</summary>
+    public const string TrackEditErrPlayerNeedsTeam = "TrackEdit_Err_PlayerNeedsTeam";
+
+    /// <summary>Key of "That player does not belong to the team of the track.".</summary>
+    public const string TrackEditErrPlayerTeam = "TrackEdit_Err_PlayerTeam";
+
+    /// <summary>Key of "That track is not waiting for review (it may have been checked already).".</summary>
+    public const string TrackEditErrNotFlagged = "TrackEdit_Err_NotFlagged";
+
+    /// <summary>Key of "The split could not give the new track an id because one with that id exists. Try again.".</summary>
+    public const string TrackEditErrNewIdInUse = "TrackEdit_Err_NewIdInUse";
+
+    /// <summary>Key of "They share frames {0} to {1}.".</summary>
+    public const string TrackEditErrOverlapFrames = "TrackEdit_Err_OverlapFrames";
+
+    /// <summary>Key of "{0}, which a person deleted, may be back: it fits several tracks of the newer run (it covered frames {1} to {2}).".</summary>
+    public const string TrackEditReviewFlaggedDeleted = "TrackEdit_Review_FlaggedDeleted";
 }

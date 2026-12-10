@@ -258,8 +258,8 @@ public sealed partial class ProjectStore
                         ?? throw new StorageException(StorageErrorCodes.NothingToUndo, undo ? "There is nothing to undo." : "There is nothing to redo.");
             var entries = Sql.Query(c, t,
                 undo
-                    ? "select seq, entity_id, entity_kind, before_json, after_json from audit_entries where undo_group_id = $p0 and undo_state = 'Done' order by seq desc"
-                    : "select seq, entity_id, entity_kind, before_json, after_json from audit_entries where undo_group_id = $p0 and undo_state = 'Undone' order by seq",
+                    ? "select seq, entity_id, entity_kind, before_json, after_json from audit_entries where undo_group_id = $p0 and undo_state = 'Done' and entity_kind <> 'Track' order by seq desc"
+                    : "select seq, entity_id, entity_kind, before_json, after_json from audit_entries where undo_group_id = $p0 and undo_state = 'Undone' and entity_kind <> 'Track' order by seq",
                 group);
             foreach (var entry in entries)
             {
@@ -288,8 +288,8 @@ public sealed partial class ProjectStore
             }
 
             var seq = Audit(c, t, actor, name, commandId, Guid.Parse(group), group, null, null);
-            if (undo) Sql.Exec(c, t, "update audit_entries set undo_state = 'Undone', undone_by_seq = $p1 where undo_group_id = $p0 and undo_state = 'Done'", group, seq);
-            else Sql.Exec(c, t, "update audit_entries set undo_state = 'Done', undone_by_seq = null where undo_group_id = $p0 and undo_state = 'Undone'", group);
+            if (undo) Sql.Exec(c, t, "update audit_entries set undo_state = 'Undone', undone_by_seq = $p1 where undo_group_id = $p0 and undo_state = 'Done' and entity_kind <> 'Track'", group, seq);
+            else Sql.Exec(c, t, "update audit_entries set undo_state = 'Done', undone_by_seq = null where undo_group_id = $p0 and undo_state = 'Undone' and entity_kind <> 'Track'", group);
             // EventIds also lists playlist ids when the group touched a playlist (the ids are unique GUIDs across kinds).
             return new UndoResult(CommandOutcome.Applied, Guid.Parse(group), entries.Select(e => Guid.Parse(e.Str("entity_id"))).Distinct().ToList());
         });

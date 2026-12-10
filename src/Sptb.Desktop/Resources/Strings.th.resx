@@ -2032,9 +2032,6 @@
   <data name="TrackEdit_Err_Nothing" xml:space="preserve">
     <value>ไม่มีอะไรให้เลิกทำหรือทำซ้ำ</value>
   </data>
-  <data name="TrackEdit_Err_Invalid" xml:space="preserve">
-    <value>ระบบปฏิเสธการแก้ไข: {0}</value>
-  </data>
   <data name="TrackEdit_Err_Generic" xml:space="preserve">
     <value>แก้ไขไม่สำเร็จและไม่มีอะไรเปลี่ยนแปลง: {0}</value>
   </data>
@@ -2133,5 +2130,26 @@
   </data>
   <data name="TrackEdit_Swatch_B" xml:space="preserve">
     <value>สีของกลุ่ม B</value>
+  </data>
+  <data name="TrackEdit_Err_ProposalHumanPoints" xml:space="preserve">
+    <value>รับข้อเสนอไม่ได้: แทร็กเก่ามีกรอบที่คุณวาดไว้ในเฟรมที่แทร็กใหม่ครอบคลุมอยู่ด้วย การรับข้อเสนอจะซ่อนกรอบเหล่านั้น ไม่มีอะไรเปลี่ยนแปลง ให้ปฏิเสธข้อเสนอแทน</value>
+  </data>
+  <data name="TrackEdit_Err_PlayerNeedsTeam" xml:space="preserve">
+    <value>ตั้งผู้เล่นได้เฉพาะเมื่อรู้ทีมของแทร็ก ตั้งทีมก่อน</value>
+  </data>
+  <data name="TrackEdit_Err_PlayerTeam" xml:space="preserve">
+    <value>ผู้เล่นคนนั้นไม่ได้อยู่ในทีมของแทร็กนี้</value>
+  </data>
+  <data name="TrackEdit_Err_NotFlagged" xml:space="preserve">
+    <value>แทร็กนั้นไม่ได้รอตรวจสอบ (อาจตรวจไปแล้ว)</value>
+  </data>
+  <data name="TrackEdit_Err_NewIdInUse" xml:space="preserve">
+    <value>แยกแทร็กไม่ได้เพราะรหัสของแทร็กใหม่ซ้ำกับที่มีอยู่ ลองอีกครั้ง</value>
+  </data>
+  <data name="TrackEdit_Err_OverlapFrames" xml:space="preserve">
+    <value>ทั้งสองมีจุดในเฟรม {0} ถึง {1} ซ้อนกัน</value>
+  </data>
+  <data name="TrackEdit_Review_FlaggedDeleted" xml:space="preserve">
+    <value>{0} ที่คนลบไว้ อาจกลับมา: ตรงกับหลายแทร็กในการรันใหม่ (เดิมครอบคลุมเฟรม {1} ถึง {2})</value>
   </data>
 </root>

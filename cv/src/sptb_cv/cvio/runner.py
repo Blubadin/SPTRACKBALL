@@ -482,7 +482,7 @@ class Run:
         }
 
     def _config_effective(self, cfg, spec, tiles, batch, tcfg, start, end, stride) -> dict[str, Any]:
-        return {
+        eff = {
             "contract": CONTRACT,
             "detector": {
                 "model": cfg.detector.model,
@@ -508,11 +508,6 @@ class Run:
                 "library": "sptb_cv.track.v2 (NumPy/SciPy, own code)" if cfg.tracker.name == "v2" else f"trackers=={_version('trackers')}",
                 "internal": dataclasses.asdict(tcfg) if cfg.tracker.name != "v2" else self._v2_params(cfg, tcfg).as_dict(),
                 "time_mode": "timestamp (PTS seconds)" if stride > 1 else "fixed_rate (one step per frame)",
-                "offline_merge": (
-                    "after the last frame (completed runs only) tracks of the same person that were broken by occlusion or "
-                    "missed detections are given one ID; frames in between stay without rows"
-                    if cfg.tracker.name == "v2" else None
-                ),
                 "output_rule": (
                     "a row per detection matched to a confirmed track in that frame (box and score of the "
                     "detection); frames before confirmation and lost-track predictions are not written"
@@ -550,6 +545,12 @@ class Run:
             "checkpoint_every": cfg.checkpoint_every,
             "camera": self._camera_effective(cfg),
         }
+        if cfg.tracker.name == "v2":  # only v2 adds the key: the manifest of the default tracker must stay what it was before T29
+            eff["tracker"]["offline_merge"] = (
+                "after the last frame (completed runs only) tracks of the same person that were broken by occlusion or "
+                "missed detections are given one ID; frames in between stay without rows"
+            )
+        return eff
 
     # ---- moving camera (T30) ---------------------------------------------------------------------------------------
 

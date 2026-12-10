@@ -101,6 +101,32 @@ def test_kalman_pitch_mode_runs_in_metres():
     assert t.vx == pytest.approx(2.0, abs=0.1)
 
 
+def test_iou_term_is_only_used_in_image_mode():
+    """In pitch mode the track is in metres and the detection box in pixels: an IoU of the two is meaningless, so the term
+    is skipped (it must not add anything, not even by chance overlap near the image origin)."""
+    h = np.array([[0.05, 0.0, 0.0], [0.0, 0.05, 0.0], [0.0, 0.0, 1.0]])  # 1 px = 0.05 m
+    det = np.array([box(10.0, 60.0)])  # near the pixel origin, where a metre-valued "box" would overlap it
+    costs = {}
+    for w_iou in (0.0, 4.0):
+        tr = TrackerV2(V2Params(merge=False, w_iou=w_iou, min_hits=1))
+        for _ in range(3):
+            tr.update(det, np.array([0.9]), h_img2pitch=h)
+        pos, sc, _ = tr._ground(det, h)
+        costs[w_iou] = tr._cost(tr.active, pos, sc, np.array([60.0]), None, 3.5, det)
+    assert np.isfinite(costs[0.0]).all()
+    assert costs[4.0] == pytest.approx(costs[0.0])
+    # in image mode the term is there: a detection shifted by half a box width costs more with it
+    shifted = np.array([box(10.0 + W_PX / 2, 60.0)])
+    img = {}
+    for w_iou in (0.0, 4.0):
+        tr = TrackerV2(V2Params(merge=False, w_iou=w_iou, min_hits=1))
+        for _ in range(3):
+            tr.update(det, np.array([0.9]), None)
+        pos, sc, _ = tr._ground(shifted, None)
+        img[w_iou] = tr._cost(tr.active, pos, sc, np.array([60.0]), None, 3.5, shifted)[0, 0]
+    assert img[4.0] > img[0.0] + 1.0
+
+
 # ---------------------------------------------------------------------------------------------------------------------
 # association
 

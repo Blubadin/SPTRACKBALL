@@ -287,7 +287,7 @@ class TrackerV2:
         lr = np.abs(np.log(np.maximum(hgt[None, :], 1e-6) / np.maximum(th[:, None], 1e-6)))
         ok &= lr <= p.height_gate
         cost = maha + p.w_height * lr
-        if p.w_iou > 0.0 and dboxes is not None:
+        if p.w_iou > 0.0 and dboxes is not None and self._image_mode:  # in pitch mode tracks are metres, boxes pixels
             tw = np.array([t.w for t in tracks])
             pb = np.column_stack((tx - tw / 2, ty - th, tx + tw / 2, ty))
             x1 = np.maximum(pb[:, None, 0], dboxes[None, :, 0])

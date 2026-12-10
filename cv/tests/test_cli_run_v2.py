@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from sptb_cv.cvio.outputs import TRACK_SCHEMA, read_parts
+from test_cli_run import baseline  # noqa: F401  (session fixture: the default bytetrack run)
 from test_cli_run import BASE_CONFIG, CliRun, _assert_same_results, _manifest, _need_models, _run, _tables, _write_config
 
 import pyarrow.parquet as pq
@@ -56,6 +57,29 @@ def test_v2_run_completes_with_contract_schema_and_unique_ids_per_frame(v2_run) 
     teams = read_parts(out, m, "teams") if m["parts"]["teams"] else None
     if teams is not None:
         assert set(teams.column("track_id").to_pylist()) <= set(tid)
+
+
+def test_v2_offline_merge_really_happened(v2_run) -> None:
+    """Not a no-op: the online tracker made more confirmed tracks than there are distinct ids in the written file."""
+    import pickle
+
+    out: Path = v2_run["out"]
+    m = _manifest(out)
+    state = pickle.loads((out / "checkpoint" / m["checkpoint"]["file"]).read_bytes())
+    assert state.merged is True
+    online = state.tracker.tracklets()
+    written = set(read_parts(out, m, "tracks").column("track_id").to_pylist())
+    assert len(online) > len(written), (len(online), len(written))
+    assert written <= {t.out_id for t in online}  # a merged chain keeps the id of its first track
+    assert m["config_effective"]["tracker"]["offline_merge"]
+
+
+def test_default_bytetrack_manifest_has_the_pre_T29_tracker_shape(baseline) -> None:  # noqa: F811
+    """T29 must not change what a run of the default tracker writes (resume of older runs, manifest and checkpoint hashes)."""
+    t = _manifest(baseline["out"])["config_effective"]["tracker"]
+    assert t["name"] == "bytetrack"
+    assert set(t) == {"name", "op_threshold", "low_conf_threshold", "lost_buffer", "min_consec", "library", "internal",
+                      "time_mode", "output_rule", "interpolation"}, sorted(t)
 
 
 def test_v2_cancel_then_resume_equals_single_run(v2_run, tmp_path) -> None:

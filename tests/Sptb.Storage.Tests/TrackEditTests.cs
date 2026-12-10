@@ -995,7 +995,7 @@ public sealed class TrackEditTests
         Assert.Contains("SetTrackPoint", auditBefore, StringComparison.Ordinal);
 
         using var migrated = ProjectStore.Open(path); // the normal plan: step 6 runs
-        Assert.Equal(6, migrated.GetProjectInfo().SchemaVersion);
+        Assert.Equal(7, migrated.GetProjectInfo().SchemaVersion);
         Assert.Equal(path + ".bak-5", migrated.MigrationBackupPath);
         Assert.True(migrated.CheckIntegrity().IsOk);
         Assert.Equal(0, migrated.CheckIntegrity().ForeignKeyViolations);

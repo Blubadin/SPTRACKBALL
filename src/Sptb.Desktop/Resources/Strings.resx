@@ -2522,6 +2522,30 @@
   <data name="Analyze_Kind_FreekickUnspecified" xml:space="preserve">
     <value>Free kick (kind not tagged)</value>
   </data>
+  <data name="Calibrate_Section_Model" xml:space="preserve">
+    <value>Camera model</value>
+  </data>
+  <data name="Calibrate_Model_Homography" xml:space="preserve">
+    <value>Straight picture (homography)</value>
+  </data>
+  <data name="Calibrate_Model_Cylinder" xml:space="preserve">
+    <value>Curved panorama (cylinder)</value>
+  </data>
+  <data name="Calibrate_Model_Hint" xml:space="preserve">
+    <value>The curved model is for a picture stitched from several cameras, where straight lines bend. It needs at least 8 ready-made points spread across the whole picture. Lines drawn over the picture follow the chosen model.</value>
+  </data>
+  <data name="Calibrate_Issue_NotConverged" xml:space="preserve">
+    <value>The curved model could not be fitted to these points (the fit did not settle). Check the clicked points, or use the straight-picture model.</value>
+  </data>
+  <data name="Calibrate_Issue_ClicksTooNarrow" xml:space="preserve">
+    <value>The clicked points cover less than half the width of the picture, so the curve cannot be measured. Click ready-made points across the whole picture, left to right.</value>
+  </data>
+  <data name="Calibrate_Issue_ModelImplausible" xml:space="preserve">
+    <value>The curved model settled on a bend that cannot be right (the focal length is outside the accepted range). Check the clicked points, or use the straight-picture model.</value>
+  </data>
+  <data name="Calibrate_Issue_OutsideFieldOfView" xml:space="preserve">
+    <value>Some clicked points are further round the curve than the curved model can use (about 160 degrees across the picture). Check that the points are on the right marks, or use the straight-picture model.</value>
+  </data>
   <data name="Analyze_Export_Toggle" xml:space="preserve">
     <value>Export data...</value>
   </data>

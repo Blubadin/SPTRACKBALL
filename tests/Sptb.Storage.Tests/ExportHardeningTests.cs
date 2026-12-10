@@ -280,7 +280,8 @@ public sealed class ExportHardeningTests(ExportFixture fixture) : IClassFixture<
             ["team_side"] = (["home", "away", "other"], false), // players: home | away; events and tracks also have other
             ["nullability"] = (["never", "unknown", "structural", "reason"], true),
             ["type"] = (["int64", "float64", "bool", "string"], true),
-            ["model"] = (["homography"], true),
+            ["model"] = (["homography", "cylinder"], true), // cylinder is written (and tested) by ExportCalibrationModelTests
+            ["matrix_maps"] = (["image_to_pitch", "straightened_image_to_pitch"], true),
             ["is_pinned"] = (["true", "false"], true),
             ["needs_review"] = (["true", "false"], true),
             ["is_deleted"] = (["true", "false"], true),

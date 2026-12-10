@@ -63,4 +63,110 @@ public sealed class CalibrationStorageTests
         var error = Assert.Throws<StorageException>(() => store.DeleteCalibration(Guid.NewGuid(), Kit.Actor));
         Assert.Equal(StorageErrorCodes.NotFound, error.Code);
     }
+
+    // ---------------------------------------------------------------- T16p: model kind and parameters (migration 0007)
+
+    [Fact]
+    public void A_cylinder_calibration_round_trips_with_its_kind_and_parameters()
+    {
+        using var temp = new TempFolder();
+        var path = temp.File("p.sptb");
+        var id = Guid.NewGuid();
+        using (var store = ProjectStore.Create(path))
+        {
+            Kit.Seed(store);
+            store.SaveCalibration(Make(id, new FrameSpan(0, 99), new CalibrationPair(new ImagePoint(1, 2), new PitchPoint(0, 0))) with
+            {
+                ModelKind = CalibrationModelKind.Cylinder,
+                ModelParams = [1519.2845, 511.149],
+            }, Kit.Actor);
+        }
+
+        using var reopened = ProjectStore.Open(path);
+        var saved = reopened.ListCalibrations(Kit.VideoId).Single();
+        Assert.Equal(CalibrationModelKind.Cylinder, saved.ModelKind);
+        Assert.Equal([1519.2845, 511.149], saved.ModelParams);
+        Assert.Equal(7, reopened.GetProjectInfo().SchemaVersion);
+    }
+
+    [Fact]
+    public void A_calibration_saved_without_a_kind_is_a_homography_with_no_parameters()
+    {
+        using var temp = new TempFolder();
+        using var store = ProjectStore.Create(temp.File("p.sptb"));
+        Kit.Seed(store);
+        store.SaveCalibration(Make(Guid.NewGuid(), new FrameSpan(0, 9), new CalibrationPair(new ImagePoint(1, 2), new PitchPoint(0, 0))), Kit.Actor);
+        var saved = store.ListCalibrations(Kit.VideoId).Single();
+        Assert.Equal(CalibrationModelKind.Homography, saved.ModelKind);
+        Assert.Empty(saved.ModelParams);
+    }
+
+    [Theory]
+    [InlineData(CalibrationModelKind.Cylinder, new double[0])]
+    [InlineData(CalibrationModelKind.Cylinder, new[] { 1500.0 })]
+    [InlineData(CalibrationModelKind.Cylinder, new[] { 1500.0, 500.0, 3.0 })]
+    [InlineData(CalibrationModelKind.Cylinder, new[] { double.NaN, 500.0 })]
+    [InlineData(CalibrationModelKind.Homography, new[] { 1500.0, 500.0 })]
+    [InlineData((CalibrationModelKind)99, new double[0])]
+    public void A_kind_with_the_wrong_parameters_is_refused_and_nothing_is_written(CalibrationModelKind kind, double[] parameters)
+    {
+        using var temp = new TempFolder();
+        using var store = ProjectStore.Create(temp.File("p.sptb"));
+        Kit.Seed(store);
+        var error = Assert.Throws<StorageException>(() => store.SaveCalibration(
+            Make(Guid.NewGuid(), new FrameSpan(0, 9), new CalibrationPair(new ImagePoint(1, 2), new PitchPoint(0, 0))) with { ModelKind = kind, ModelParams = parameters }, Kit.Actor));
+        Assert.Equal(StorageErrorCodes.InvalidValue, error.Code);
+        Assert.Empty(store.ListCalibrations(Kit.VideoId));
+    }
+
+    [Fact]
+    public void A_not_valid_calibration_of_the_curved_kind_may_have_no_parameters_but_a_valid_one_may_not()
+    {
+        using var temp = new TempFolder();
+        using var store = ProjectStore.Create(temp.File("p.sptb"));
+        Kit.Seed(store);
+        var pair = new CalibrationPair(new ImagePoint(1, 2), new PitchPoint(0, 0));
+        var invalid = Make(Guid.NewGuid(), new FrameSpan(0, 9), pair) with { IsValid = false, Homography = new double[9], ModelKind = CalibrationModelKind.Cylinder, ModelParams = [] };
+        store.SaveCalibration(invalid, Kit.Actor);
+        Assert.Equal(CalibrationModelKind.Cylinder, store.ListCalibrations(Kit.VideoId).Single().ModelKind);
+        Assert.Throws<StorageException>(() => store.SaveCalibration(Make(Guid.NewGuid(), new FrameSpan(10, 19), pair) with { ModelKind = CalibrationModelKind.Cylinder, ModelParams = [] }, Kit.Actor));
+    }
+
+    [Fact]
+    public void A_v6_project_opens_with_its_calibrations_as_homographies_and_the_foreign_keys_are_clean()
+    {
+        using var temp = new TempFolder();
+        var path = temp.File("old.sptb");
+        var id = Guid.NewGuid();
+        using (var store = ProjectStore.Create(path))
+        {
+            Kit.Seed(store);
+            store.SaveCalibration(Make(id, new FrameSpan(0, 99), new CalibrationPair(new ImagePoint(1, 2), new PitchPoint(0, 0))), Kit.Actor);
+        }
+
+        using (var raw = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={path};Pooling=False"))
+        {
+            raw.Open();
+            using var command = raw.CreateCommand();
+            command.CommandText = "alter table calibrations drop column model_kind; alter table calibrations drop column model_params_json; pragma user_version = 6;";
+            command.ExecuteNonQuery();
+        }
+
+        using (var migrated = ProjectStore.Open(path))
+        {
+            Assert.Equal(7, migrated.GetProjectInfo().SchemaVersion);
+            Assert.Equal(path + ".bak-6", migrated.MigrationBackupPath);
+            var calibration = migrated.ListCalibrations(Kit.VideoId).Single();
+            Assert.Equal(id, calibration.Id);
+            Assert.Equal(CalibrationModelKind.Homography, calibration.ModelKind);
+            Assert.Empty(calibration.ModelParams);
+            Assert.True(migrated.CheckIntegrity().IsOk);
+        }
+
+        using var check = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={path};Mode=ReadOnly;Pooling=False");
+        check.Open();
+        using var fk = check.CreateCommand();
+        fk.CommandText = "select count(*) from pragma_foreign_key_check";
+        Assert.Equal(0L, fk.ExecuteScalar());
+    }
 }

@@ -438,7 +438,8 @@ public sealed partial class ProjectStore
             {
                 o.Text(Sql.Id(c.Id));
                 o.Text(c.VideoId.Hex);
-                o.Text(ExportConstants.CalibrationModelHomography);
+                var cylinder = c.ModelKind == CalibrationModelKind.Cylinder;
+                o.Text(cylinder ? ExportConstants.CalibrationModelCylinder : ExportConstants.CalibrationModelHomography);
                 o.Long(c.ValidSpan.Start);
                 o.Long(c.ValidSpan.End);
                 o.Bool(c.IsValid);
@@ -456,6 +457,8 @@ public sealed partial class ProjectStore
                 o.Long(c.Pairs.Count);
                 o.Long(c.Pairs.Count(p => p.IsCheck));
                 o.Unk(Free(c.ConfirmedBy));
+                o.Text(JsonSerializer.Serialize(cylinder ? c.ModelParams : []));
+                o.Text(cylinder ? ExportConstants.CalibrationMatrixStraightened : ExportConstants.CalibrationMatrixImage);
                 o.EndRow();
                 RowDone(spec.Name);
             }

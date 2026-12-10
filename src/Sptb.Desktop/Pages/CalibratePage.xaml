@@ -98,6 +98,21 @@
                             </StackPanel>
                         </Border>
 
+                        <!-- Camera model (T16p) -->
+                        <Border Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
+                                CornerRadius="{DynamicResource Radius.Card}" Padding="12" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="{loc:Tr Calibrate_Section_Model}" FontWeight="{DynamicResource Font.Weight.SemiBold}" Margin="0,0,0,8"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <RadioButton AutomationProperties.AutomationId="Calibrate.Model.Homography" GroupName="CalibrateModel" Content="{loc:Tr Calibrate_Model_Homography}"
+                                                 IsChecked="{Binding IsModelHomography, Mode=TwoWay}" Margin="0,0,16,0"/>
+                                    <RadioButton AutomationProperties.AutomationId="Calibrate.Model.Cylinder" GroupName="CalibrateModel" Content="{loc:Tr Calibrate_Model_Cylinder}"
+                                                 IsChecked="{Binding IsModelCylinder, Mode=TwoWay}"/>
+                                </StackPanel>
+                                <TextBlock Text="{loc:Tr Calibrate_Model_Hint}" Style="{StaticResource TextStyle.Secondary}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+
                         <!-- Points and pairs -->
                         <Border Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
                                 CornerRadius="{DynamicResource Radius.Card}" Padding="12" Margin="0,0,0,12">

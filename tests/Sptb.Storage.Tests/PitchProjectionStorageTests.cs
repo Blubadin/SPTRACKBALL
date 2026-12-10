@@ -336,13 +336,13 @@ public sealed class PitchProjectionStorageTests
         {
             raw.Open();
             using var command = raw.CreateCommand();
-            command.CommandText = "drop table pitch_projection; alter table tracks drop column is_deleted; alter table tracks drop column cv_team_label; pragma user_version = 4;";
+            command.CommandText = "alter table calibrations drop column model_kind; alter table calibrations drop column model_params_json; drop table pitch_projection; alter table tracks drop column is_deleted; alter table tracks drop column cv_team_label; pragma user_version = 4;";
             command.ExecuteNonQuery();
         }
 
         using (var migrated = ProjectStore.Open(path))
         {
-            Assert.Equal(6, migrated.GetProjectInfo().SchemaVersion);
+            Assert.Equal(7, migrated.GetProjectInfo().SchemaVersion);
             Assert.Equal(path + ".bak-4", migrated.MigrationBackupPath);
             Assert.True(migrated.CheckIntegrity().IsOk);
             Assert.Equal(pointCount, migrated.ListTrackPointsInRange(Kit.VideoId, 0, 59).Count);

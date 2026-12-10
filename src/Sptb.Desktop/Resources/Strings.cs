@@ -2085,6 +2085,30 @@ public static class Strings
     /// <summary>Key of "Free kick (kind not tagged)".</summary>
     public const string AnalyzeKindFreekickUnspecified = "Analyze_Kind_FreekickUnspecified";
 
+    /// <summary>Key of "Camera model" (Calibrate page section title, T16p).</summary>
+    public const string CalibrateSectionModel = "Calibrate_Section_Model";
+
+    /// <summary>Key of the straight-picture (homography) model choice.</summary>
+    public const string CalibrateModelHomography = "Calibrate_Model_Homography";
+
+    /// <summary>Key of the curved-panorama (cylinder) model choice.</summary>
+    public const string CalibrateModelCylinder = "Calibrate_Model_Cylinder";
+
+    /// <summary>Key of the note under the model choice.</summary>
+    public const string CalibrateModelHint = "Calibrate_Model_Hint";
+
+    /// <summary>Key of "the curved model did not settle" (a reason a calibration is not valid).</summary>
+    public const string CalibrateIssueNotConverged = "Calibrate_Issue_NotConverged";
+
+    /// <summary>Key of "the clicks span less than half the picture width, the curve cannot be measured" (a reason a curved-model calibration is not valid).</summary>
+    public const string CalibrateIssueClicksTooNarrow = "Calibrate_Issue_ClicksTooNarrow";
+
+    /// <summary>Key of "the curved model settled on a focal length that cannot be right".</summary>
+    public const string CalibrateIssueModelImplausible = "Calibrate_Issue_ModelImplausible";
+
+    /// <summary>Key of "some clicks are outside the field of view (about 160 degrees across) of the curved model".</summary>
+    public const string CalibrateIssueOutsideFieldOfView = "Calibrate_Issue_OutsideFieldOfView";
+
     /// <summary>Key of "Export data...".</summary>
     public const string AnalyzeExportToggle = "Analyze_Export_Toggle";
 

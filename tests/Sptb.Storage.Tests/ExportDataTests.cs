@@ -219,6 +219,10 @@ public sealed class ExportDataTests(ExportFixture fixture) : IClassFixture<Expor
         row.Add((long)c.Pairs.Count);
         row.Add((long)c.Pairs.Count(p => p.IsCheck));
         Unk(row, c.ConfirmedBy, x => x);
+        var cylinder = c.ModelKind == CalibrationModelKind.Cylinder;
+        row[2] = cylinder ? "cylinder" : "homography";
+        row.Add(cylinder ? System.Text.Json.JsonSerializer.Serialize(c.ModelParams) : "[]");
+        row.Add(cylinder ? "straightened_image_to_pitch" : "image_to_pitch");
         return row;
     }))];
 

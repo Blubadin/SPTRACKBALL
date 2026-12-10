@@ -577,6 +577,16 @@ public enum ImageSide
 /// <param name="IsCheck">True for a check point: it is not used to compute the homography; it only measures how good the homography is (domain-v1 §4, v1.5).</param>
 public readonly record struct CalibrationPair(ImagePoint Image, PitchPoint Pitch, bool IsCheck = false);
 
+/// <summary>Which model a calibration uses to turn picture points into pitch points (proposed domain-v1.8, T16p).</summary>
+public enum CalibrationModelKind
+{
+    /// <summary>One homography (T16). The default, and the kind of every calibration stored before v1.8.</summary>
+    Homography = 1,
+
+    /// <summary>A curved (cylindrical) panorama: the picture is first straightened by a cylinder model, then one homography maps it to the pitch.</summary>
+    Cylinder = 2,
+}
+
 /// <summary>A calibration (domain-v1 §4). Validity rules are T16's; Storage keeps what it is given.</summary>
 public sealed record Calibration
 {
@@ -595,8 +605,17 @@ public sealed record Calibration
     /// <summary>Clicked pairs.</summary>
     public required IReadOnlyList<CalibrationPair> Pairs { get; init; }
 
-    /// <summary>Image-to-pitch homography, row-major 3×3 (9 values).</summary>
+    /// <summary>
+    /// Image-to-pitch homography, row-major 3×3 (9 values). For <see cref="CalibrationModelKind.Cylinder"/> it is the homography from the straightened picture
+    /// (see <see cref="ModelParams"/>) to the pitch.
+    /// </summary>
     public required IReadOnlyList<double> Homography { get; init; }
+
+    /// <summary>Model kind (proposed domain-v1.8). Old rows and rows made by T16 are <see cref="CalibrationModelKind.Homography"/>.</summary>
+    public CalibrationModelKind ModelKind { get; init; } = CalibrationModelKind.Homography;
+
+    /// <summary>Model parameters (proposed domain-v1.8): empty for a homography; for a cylinder [focal length in pixels, picture row that the straightened picture's y = 0 lands on, in pixels; the axis column is half the picture width].</summary>
+    public IReadOnlyList<double> ModelParams { get; init; } = [];
 
     /// <summary>Reprojection error.</summary>
     public required Known<double> ReprojectionErrorPx { get; init; }

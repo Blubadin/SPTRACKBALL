@@ -2522,6 +2522,30 @@
   <data name="Analyze_Kind_FreekickUnspecified" xml:space="preserve">
     <value>ฟรีคิก (ไม่ได้ระบุแบบ)</value>
   </data>
+  <data name="Calibrate_Section_Model" xml:space="preserve">
+    <value>แบบจำลองกล้อง</value>
+  </data>
+  <data name="Calibrate_Model_Homography" xml:space="preserve">
+    <value>ภาพตรง (homography)</value>
+  </data>
+  <data name="Calibrate_Model_Cylinder" xml:space="preserve">
+    <value>ภาพพาโนรามาโค้ง (ทรงกระบอก)</value>
+  </data>
+  <data name="Calibrate_Model_Hint" xml:space="preserve">
+    <value>แบบโค้งใช้กับภาพที่ต่อจากหลายกล้องซึ่งเส้นตรงจะโค้ง ต้องใช้จุดสำเร็จรูปอย่างน้อย 8 จุดที่กระจายทั่วทั้งภาพ เส้นที่วาดทับภาพจะตามแบบจำลองที่เลือก</value>
+  </data>
+  <data name="Calibrate_Issue_NotConverged" xml:space="preserve">
+    <value>จับคู่แบบโค้งกับจุดเหล่านี้ไม่ได้ (การคำนวณไม่นิ่ง) ตรวจจุดที่คลิก หรือใช้แบบภาพตรง</value>
+  </data>
+  <data name="Calibrate_Issue_ClicksTooNarrow" xml:space="preserve">
+    <value>จุดที่คลิกครอบคลุมไม่ถึงครึ่งความกว้างของภาพ จึงวัดความโค้งไม่ได้ ให้คลิกจุดสำเร็จรูปให้กระจายทั่วทั้งภาพจากซ้ายไปขวา</value>
+  </data>
+  <data name="Calibrate_Issue_ModelImplausible" xml:space="preserve">
+    <value>แบบโค้งได้ค่าความโค้งที่ไม่น่าจะถูก (ความยาวโฟกัสอยู่นอกช่วงที่ยอมรับ) ตรวจจุดที่คลิก หรือใช้แบบภาพตรง</value>
+  </data>
+  <data name="Calibrate_Issue_OutsideFieldOfView" xml:space="preserve">
+    <value>มีจุดที่คลิกอยู่ไกลรอบส่วนโค้งเกินกว่าที่แบบโค้งใช้ได้ (ประมาณ 160 องศาทั่วทั้งภาพ) ตรวจว่าจุดอยู่ถูกเครื่องหมาย หรือใช้แบบภาพตรง</value>
+  </data>
   <data name="Analyze_Export_Toggle" xml:space="preserve">
     <value>ส่งออกข้อมูล...</value>
   </data>

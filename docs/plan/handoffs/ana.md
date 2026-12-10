@@ -1,5 +1,67 @@
 # Handoffs — lane ana (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-10 — T23 ส่งออกข้อมูลดิบ (CSV/Parquet/พจนานุกรม/Sportscode XML) — Claude Sonnet 5.5 (subagent)
+
+## ทำแล้ว
+- **Storage** (`src/Sptb.Storage/Export/**`, `ProjectStore.Export.cs`): `ProjectStore.ExportData(request, progress, token)` เขียน 12 ตาราง (match, teams, players, videos, halves, events, tracks, track_points, ball_points, calibrations, calibration_pairs, cv_runs) เป็น CSV และ Parquet (แถว/คอลัมน์/ค่าเหมือนกันทุกตัว) + `data_dictionary.csv/.md` (ไทย+อังกฤษ สร้างจาก `ExportSchema` ที่เดียวกับที่เขียนไฟล์) + `manifest.json` (hash ของไฟล์ทุกไฟล์) + `sportscode.xml` · อ่านโปรเจกต์ใน transaction อ่านอย่างเดียวหนึ่งรอบ ไม่เขียนอะไรกลับ ไม่มี migration
+- **UNKNOWN = ช่องว่าง + `<คอลัมน์>_unknown_reason`** (กลุ่มคอลัมน์ที่รู้พร้อมกันใช้เหตุผลเดียว) ไม่มี 0/-1/ข้อความแทน · ค่าที่คำนวณจากค่าที่ไม่รู้ก็ไม่รู้ (ตำแหน่งที่หมุนให้บุกซ้ายไปขวา, ครึ่ง, เวลาจากเฟรมของวิดีโอที่ไม่ใช่ CFR)
+- **ทำซ้ำได้:** ลำดับแถวตายตัว, InvariantCulture, CSV UTF-8 BOM + CRLF, ตัวเลข round-trip สั้นสุด · ค่าเดียวที่เปลี่ยนคือ `created_at_utc` ใน manifest
+- **เขียนแบบ atomic:** เขียนลงโฟลเดอร์ซ่อนข้างปลายทางแล้วเปลี่ยนชื่อตอนท้าย · ยกเลิก/ล้มไม่ทิ้งไฟล์ครึ่ง ๆ · ปลายทางต้องไม่มี/ว่าง/เป็นการส่งออกครั้งก่อน (แทนทั้งโฟลเดอร์) ไม่เช่นนั้นปฏิเสธ `ST-EXPORT-DEST`
+- **Sportscode XML:** หนึ่ง event = หนึ่ง instance, ช่วงเวลาเดียวกับคลิป (lead/lag ของปุ่ม), ป้าย Team/Player/Outcome/Half/SPADL/Playlist/คำบรรยาย, ค่าที่ไม่รู้ไม่มีป้าย, event ของวิดีโอที่ไม่ใช่ CFR ถูกข้ามและนับใน manifest
+- **ตาราง calibrations** มีคอลัมน์ `model` (ค่า `homography`) ตามที่ T16p ต้องใช้ · ไม่แตะโค้ด Calibration/Projection/หน้า Calibrate
+- **Desktop:** ปุ่ม "ส่งออกข้อมูล..." บนหน้า Analyze เปิดแผงส่งออก (โฟลเดอร์ + เลือก, ช่อง CSV/Parquet/Sportscode/รวมแทร็กที่ลบ, เริ่ม/ยกเลิก, แถบความคืบหน้า, ผลและข้อผิดพลาดแปลไทย/อังกฤษ) · ทำงานนอก UI thread · แต่ละครั้งสร้างโฟลเดอร์ย่อย `sptb-export_<แมตช์>_<วันเวลา>` ในโฟลเดอร์ที่เลือก · ปิดโปรแกรมระหว่างส่งออกจะถามก่อน (F-32) · "ใช่" = ยกเลิกแล้วรอลบโฟลเดอร์ชั่วคราว
+- **สัญญา:** `docs/contracts/export-v1.md` (ตารางคอลัมน์ในข้อ 7 สร้างจากโค้ด + เทสต์ `ExportContractTests` ล้มถ้าไม่ตรง; รีเจนด้วย `SPTB_WRITE_CONTRACT=1`)
+
+## ไฟล์ที่เปลี่ยน
+- src/Sptb.Storage/Export/ (ใหม่: ExportTypes, ExportSchema, TableOutput, ExportRunner, ExportJob(.Tables/.Dictionary/.Sportscode/.Manifest), DataDictionary, SportscodeTime), src/Sptb.Storage/ProjectStore.Export.cs (ใหม่)
+- src/Sptb.Desktop/Export/ (ใหม่: DataExportViewModel, DataExportPanel.xaml(.cs), ExportDerivationsFactory)
+- src/Sptb.Desktop/Pages/AnalyzePage.xaml (ปุ่มส่งออก + ที่วางแผง), src/Sptb.Desktop/Shell/ShellViewModel.cs และ MainWindow.xaml.cs (คำถามตอนปิด), src/Sptb.Desktop/Shell/AutomationIds.DataExport.cs (ใหม่, บล็อกเดียว), src/Sptb.Desktop/Resources/Strings.cs/.resx/.th.resx (เพิ่มท้ายไฟล์บล็อกเดียว)
+- **นอกรายการไฟล์ที่แคปซูลอนุญาต 1 จุด (เล็ก):** `src/Sptb.Desktop/Analyze/AnalyzeViewModel.cs` เพิ่ม property `Export` (DataExportViewModel?) 4 บรรทัด เพราะ DataContext ของหน้า Analyze คือ AnalyzeViewModel และแผงต้องเข้าถึง VM ของมัน (ทางเลือกอื่นคือให้ Shell ถือแล้วส่งผ่านโค้ดหลังบ้าน ซึ่งแย่กว่า)
+- docs/contracts/export-v1.md (ใหม่), tests/Sptb.Storage.Tests/{ExportTestKit,ExportDataTests,ExportBehaviourTests,ExportContractTests,ExportPerfTests}.cs (ใหม่), tests/Sptb.Storage.Tests/TestKit.cs (เพิ่ม `Models`/`Runtime` ไม่บังคับใน CvRunBuilder ค่าเริ่มต้นเหมือนเดิม), tests/Sptb.Desktop.Tests/DataExportViewModelTests.cs (ใหม่)
+- ไม่มี dependency ใหม่ (Parquet.Net มีอยู่แล้ว) จึงไม่แก้ docs/licenses.md · ไม่มี migration
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| `powershell -NoProfile -File scripts/verify.ps1` (build Debug+Release, test Release) | เครื่องพัฒนา, ใช้ร่วมกับ T16p | **PASS** · Build 0 Warning(s) ทั้งสองแบบ · Foundation 3, Analytics 265, Input 354, CvHost 70 (ข้าม 5), Storage 282, Media 101 (ข้าม 2), Desktop 574 ผ่านหมด ไม่มีเทสต์ล้ม (flaky perf ไม่ล้มรอบนี้) |
+| `ExportPerfTests` Debug (แยกรันเดี่ยว) | CPU เครื่องว่าง ~17-31% ก่อนรัน | PASS: 22 แทร็ก x 81,000 = 1,782,000 จุด + 3,000 event, CSV+Parquet+Sportscode **19.5 วินาที**, working set 189 MiB ก่อน → peak **318 MiB** (+129), CSV 231 MiB, Parquet 43 MiB, 27 ไฟล์ · โหลดทั้งเครื่องช่วงรัน ~19% (รวม CPU ทุกโปรเซส 57.8 วินาที / 19.5 วินาที / 16 คอร์) |
+| `ExportPerfTests` Release (แยกรันเดี่ยว) | เหมือนกัน | PASS: **13.1 วินาที**, peak **302 MiB** (+127) · ตัวเลข "โหลดเครื่อง" รอบนี้ **ใช้ไม่ได้** (ติดลบ เพราะโปรเซสบางตัวจบระหว่างวัด) ดูจาก CPU ของโปรเซสนี้ 16.1 วินาที |
+| Mutation check (แก้โค้ดให้ผิดแล้วดูว่าเทสต์ล้ม แล้วคืนโค้ด) | | M1 ไม่หมุนพิกัดบุก → ล้ม 5; M2 เขียน 0 แทนว่างตอนไม่รู้ตำแหน่ง → ล้ม 4; M3 ไม่ลบโฟลเดอร์ชั่วคราวตอนยกเลิก → ล้ม 6; M4 ปิดโปรแกรมไม่นับ data export → ล้ม 1; M5 shutdown ไม่ยกเลิก → ล้ม 2 |
+| UIA บนแอปจริง (เปิด exe แล้วอ่านต้นไม้ UIA) | | **NOT RUN** เหตุผล: ไม่ได้เปิดแอปเต็ม · ตรวจแทนด้วยเทสต์ที่แสดง AnalyzePage จริงในหน้าต่างและอ่าน AutomationPeer ทุก control ของแผง (id ตรงค่าคงที่, ชื่อไม่ว่างทั้งไทยและอังกฤษ) + AutomationIdPolicyTests |
+
+## เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 | ทำแล้ว | verify.ps1 PASSED, 0 Warning(s) Debug+Release |
+| 2 | ทำแล้ว (ข้อควรรู้: ดูหัวข้อ red-first) | ExportDataTests: โปรเจกต์สังเคราะห์ (2 ทีม, ผู้เล่น, 2 วิดีโอ รวม VFR, 3 ครึ่ง, event ทุกชนิดรวมที่ลบ, แทร็ก, ลูกบอล, calibration 2 แถว, CV run, ทุกชนิดของ UNKNOWN) ทุกไฟล์มีแถวและค่าตรง DB |
+| 3 | ทำแล้ว | `Unknown_values_are_empty_with_a_reason_and_never_zero_or_minus_one`, `In_every_file_a_value_is_empty_exactly_when_its_reason_is_filled...` อ่านกลับด้วย CSV reader อิสระและ Parquet.Net |
+| 4 | ทำแล้ว | `Csv_and_parquet_hold_the_same_rows_and_columns...` |
+| 5 | ทำแล้ว | พจนานุกรมครบไทย+อังกฤษ ไม่ขาดไม่เกิน ตรงกับ `DataDictionary.Markdown()` และสัญญาข้อ 7 |
+| 6 | ทำแล้ว | ส่งออก 2 ครั้ง hash ไฟล์ข้อมูลเท่ากัน, hash ใน manifest ตรงไฟล์จริง, เท่ากันใน th-TH/de-DE/ar-SA |
+| 7 | ทำแล้ว ยกเว้นเปิดใน Sportscode จริง = **NOT RUN** | XML ถูกต้อง, start/end ตรงเฟรม/เฟรมเรต/ออฟเซ็ตครึ่ง (ตรวจแบบตัวเลขเต็ม ไม่ใช้ double), code+ป้ายตรง event · NOT RUN เพราะไม่มี Hudl Sportscode ในเครื่อง |
+| 8 | ทำแล้ว | เทสต์ยกเลิก 4 แบบ (ก่อนเริ่ม, กลางตารางใหญ่, หลังเขียนตาราง, ทับการส่งออกเดิม) ไม่เหลือไฟล์ในปลายทาง/โฟลเดอร์ชั่วคราว · ปิดโปรแกรมระหว่างส่งออกถาม: `Closing_the_window_during_a_data_export_asks_first...` |
+| 9 | ทำแล้ว | ตัวเลขข้างบน: 19.5 วินาที Debug / 13.1 วินาที Release (เกณฑ์ ≤ 60), memory peak 318 / 302 MiB (เกณฑ์ ≤ ~1 GB) |
+| 10 | ทำแล้ว ยกเว้น UIA แอปจริง = **NOT RUN** | ข้อความไทย+อังกฤษใน resource, AutomationIds 14 ตัวอยู่ในบล็อกเดียวและผ่าน AutomationIdPolicyTests/TextResourceTests |
+
+## Red-first: ต้องบอกตรง ๆ
+**เขียนโค้ด Storage ก่อนเทสต์** (บริบทหลุดกลางงาน) จึง **ไม่เคยเห็นเทสต์ล้มกับโค้ดที่ยังไม่มี** ตามกฎ red-first · ใช้ mutation check 5 แบบข้างบนแสดงว่าเทสต์ล้มได้จริงเมื่อโค้ดผิด (ครอบคลุมการหมุนพิกัด, ค่าว่าง vs 0, ลบโฟลเดอร์ชั่วคราว, คำถามตอนปิด, shutdown) แต่ไม่ได้ทำ mutation กับทุกเทสต์ · เทสต์ที่ผ่านตั้งแต่ครั้งแรกที่รันมี 37/41 ส่วนอีก 4 ที่ล้มเป็นความผิดของเทสต์ (แก้เทสต์ ไม่ใช่โค้ด)
+
+## คำถามถึง Claude/บลู / ข้อที่ไม่แน่ใจ
+1. **เวลาใน Sportscode นับจากต้นไฟล์วิดีโอ** (ไม่ใช่จากต้นครึ่ง; ป้าย Half บอกครึ่ง) คือการตีความ "ออฟเซ็ตของครึ่ง" ของผม ถ้าต้องการนับจากต้นครึ่งต้องบอก
+2. ข้อมูลระดับวิดีโอ (tracks, ball, calibrations, cv_runs, videos) ส่งออกของ**ทุกวิดีโอในโปรเจกต์** ไม่ใช่เฉพาะวิดีโอของแมตช์ที่เลือก (โมเดลข้อมูลไม่ผูกแทร็กกับแมตช์) · `videos` ไม่ส่ง `original_path` (กันชื่อคน/เครื่องหลุด)
+3. CSV ไม่กันสูตร Excel (`=`, `+`, `-`, `@` ต้นข้อความ) เพื่อให้ข้อมูลดิบไม่เพี้ยน — เขียนเตือนไว้ในสัญญาข้อ 3
+4. ชื่อแมตช์ตั้งต้น `__sptb_default_match__` ส่งออกตามที่เก็บ · ไม่มีส่วนสี/แถว (`ROWS`) ใน XML เพราะไม่รู้ว่า Sportscode ต้องการหรือไม่ · dictionary และ manifest เขียนเสมอแม้เลือก Parquet อย่างเดียว · event ที่ลบไม่ถูกส่งออก (นับใน manifest)
+5. ถ้าปิดโปรเจกต์ขณะส่งออกกำลังวิ่ง ยังไม่ได้ทำให้ปุ่มปิดโปรเจกต์ถามหรือรอ (ขอบเขตแค่ปิดหน้าต่างตามแคปซูล)
+6. ตัวเลขโหลดเครื่องรอบ Release วัดไม่ได้ (ติดลบ) ใช้ตัวเลข Debug และ CPU ของโปรเซสแทน
+7. รวมกับ T16p: คาดว่า Strings.cs/.resx/.th.resx และ AutomationIds จะชนกัน ผมเพิ่มทุกอย่างเป็นบล็อกเดียวท้ายไฟล์ (AutomationIds แยกไฟล์ `AutomationIds.DataExport.cs`)
+
+## งานถัดไปที่ทำได้
+1. รีวิว Opus ของ `docs/contracts/export-v1.md` (โดยเฉพาะข้อ 9 รูปแบบ Sportscode และข้อ 11)
+2. ลองเปิด `sportscode.xml` ใน Hudl Sportscode จริงแล้วแก้รูปแบบตามผล
+3. เพิ่มคอลัมน์ xG ต่อท้าย `events` เมื่อมีโมเดล (F-38)
+
+---
+
 # Handoff — 2026-12-10 (รอบแก้หลังรีวิว) — T20b Analyze — Claude Sonnet 5.5 (subagent)
 
 ## F-39 (บลูยอมรับแล้ว)

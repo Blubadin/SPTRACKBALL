@@ -71,6 +71,7 @@ public sealed class KitPrimaryUnknownTests
         using var command = raw.CreateCommand();
         command.CommandText = """
             pragma foreign_keys = off;
+            drop table if exists pitch_projection;
             create table teams_v3 (
                 id                 text primary key,
                 name               text not null,
@@ -144,7 +145,7 @@ public sealed class KitPrimaryUnknownTests
 
         using (var migrated = ProjectStore.Open(path))
         {
-            Assert.Equal(4, migrated.GetProjectInfo().SchemaVersion);
+            Assert.Equal(5, migrated.GetProjectInfo().SchemaVersion);
             Assert.Equal(path + ".bak-3", migrated.MigrationBackupPath);
             Assert.True(migrated.CheckIntegrity().IsOk);
 

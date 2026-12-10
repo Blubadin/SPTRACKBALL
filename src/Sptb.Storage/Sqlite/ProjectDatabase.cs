@@ -140,7 +140,7 @@ internal sealed class ProjectDatabase : IDisposable
     /// resends the same command id (commands are idempotent by command id) or reopens and checks.</item>
     /// </list>
     /// </summary>
-    public T Write<T>(Func<SqliteConnection, SqliteTransaction, T> work)
+    public T Write<T>(Func<SqliteConnection, SqliteTransaction, T> work, Action? afterCommit = null)
     {
         ArgumentNullException.ThrowIfNull(work);
         lock (_gate)
@@ -179,6 +179,7 @@ internal sealed class ProjectDatabase : IDisposable
                         rollbackError is null ? commitError : new AggregateException(commitError, rollbackError), (commitError as SqliteException)?.SqliteErrorCode);
                 }
 
+                afterCommit?.Invoke(); // still inside the write lock: no other writer can slip in between the commit and this
                 AfterCommit?.Invoke();
                 return result;
             }

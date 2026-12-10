@@ -10,6 +10,7 @@ using Sptb.Desktop.Mvvm;
 using Sptb.Desktop.Pages;
 using Sptb.Desktop.Resources;
 using Sptb.Desktop.Project;
+using Sptb.Desktop.Projection;
 using Sptb.Desktop.Review;
 using Sptb.Desktop.Shell;
 using Sptb.Desktop.Theming;
@@ -713,6 +714,208 @@ public sealed class ReviewTracksViewModelTests : IDisposable
         Assert.Equal(300, Assert.Single(video.Overlays).X);
         Assert.DoesNotContain(200.0, everDrawn); // the box of B was never drawn
         Assert.DoesNotContain(100.0, everDrawn); // nor was the box of A drawn again
+    });
+
+    // ---------------------------------------------------------------- T16m: the pitch map is fed from the same frame windows as the boxes
+
+    private sealed class MapSource(Guid trackId, Guid homeTeamId) : ITrackOverlaySource
+    {
+        private int _range;
+        private int _tracks;
+
+        public Known<PitchPoint> Frame0Position { get; set; } = Known.Of(new PitchPoint(10, 20));
+
+        public bool SizeConfirmed { get; set; } = true;
+
+        public Action? OnRangeRead { get; set; }
+
+        public Track? Listed { get; init; }
+
+        public int RangeCalls => Volatile.Read(ref _range);
+
+        public int TrackCalls => Volatile.Read(ref _tracks);
+
+        public IReadOnlyList<Track> ListTracks(VideoId videoId)
+        {
+            Interlocked.Increment(ref _tracks);
+            return Listed is null ? [] : [Listed];
+        }
+
+        public IReadOnlyList<Sptb.Domain.CvRun> ListCvRuns(VideoId videoId) => [];
+
+        public IReadOnlyList<Domain.Match> ListMatches() =>
+        [
+            new Domain.Match
+            {
+                Id = Guid.NewGuid(), Title = "M", Date = Known.Unknown<DateOnly>(UnknownReason.NotTagged), Competition = Known.Unknown<string>(UnknownReason.NotTagged),
+                Venue = Known.Unknown<string>(UnknownReason.NotTagged), PitchLength = SizeConfirmed ? Known.Of(105.0) : Known.Unknown<double>(UnknownReason.NotTagged), PitchWidth = SizeConfirmed ? Known.Of(68.0) : Known.Unknown<double>(UnknownReason.NotTagged), HomeTeamId = homeTeamId, AwayTeamId = Guid.NewGuid(),
+            },
+        ];
+
+        public IReadOnlyList<TrackPoint> ListTrackPointsInRange(VideoId videoId, long startFrame, long endFrame)
+        {
+            Interlocked.Increment(ref _range);
+            OnRangeRead?.Invoke();
+            var points = new List<TrackPoint>();
+            for (var frame = startFrame; frame <= Math.Min(endFrame, 59); frame++)
+            {
+                var position = frame == 0 ? Frame0Position : Known.Unknown<PitchPoint>(UnknownReason.NoCalibration);
+                points.Add(MakePoint(trackId, frame, 100 + frame) with { Pitch = position, InPitch = position.IsKnown ? Known.Of(true) : Known.Unknown<bool>(UnknownReason.NoCalibration) });
+            }
+
+            return points;
+        }
+    }
+
+    [Fact]
+    public Task The_pitch_map_shows_the_dots_of_the_presented_frame_from_the_window_the_boxes_use_and_scrubbing_reads_nothing_more() => Sta.RunAsync(async () =>
+    {
+        var (project, video, player, bound, _) = await SetupOpenProjectWithVideoAsync();
+        var info = await player.OpenAsync(bound.PathText, null, CancellationToken.None);
+        await video.OnOpenedAsync(info);
+        await Sta.DrainAsync();
+
+        using var vm = new ReviewTracksViewModel(video, project);
+        var trackId = Guid.NewGuid();
+        var source = new MapSource(trackId, Guid.NewGuid()) { Listed = MakeTrack(trackId, bound.VideoId, Guid.NewGuid(), 1, Known.Unknown<Guid>(UnknownReason.NotApplicable)) };
+        vm.OverlaySourceOverride = source;
+        Assert.Equal(MiniMapState.NoVideo, vm.MiniMap.State);
+
+        vm.SetActive(false);
+        vm.SetActive(true);
+        await WaitUntilAsync(() => vm.MiniMap.State == MiniMapState.Ready, "the map of frame 0");
+        Assert.Equal(new PitchPoint(10, 20), Assert.Single(vm.MiniMap.Marks).Position);
+        Assert.Equal(0, vm.MiniMap.UnknownCount);
+        Assert.Single(video.Overlays);
+
+        await player.SeekAsync(30, CancellationToken.None);
+        await Sta.DrainAsync();
+        await WaitUntilAsync(() => video.PresentedFrame == 30 && vm.MiniMap.Marks.Count == 0 && vm.MiniMap.State == MiniMapState.Ready, "the map of frame 30");
+        Assert.Equal(1, vm.MiniMap.UnknownCount); // the track is on the frame but has no known position: counted, not drawn
+        Assert.Equal(1, source.RangeCalls); // one read of the window served boxes and dots of both frames
+        Assert.Equal(1, source.TrackCalls);
+
+        vm.IsOverlayVisible = false;
+        Assert.Equal(MiniMapState.Hidden, vm.MiniMap.State);
+        Assert.Empty(vm.MiniMap.Marks);
+        vm.IsOverlayVisible = true;
+        await WaitUntilAsync(() => vm.MiniMap.State == MiniMapState.Ready, "the map after showing the tracks again");
+    });
+
+    [Fact]
+    public Task When_the_positions_of_the_shown_frame_are_rewritten_the_map_changes_without_clearing_the_boxes_or_showing_loading() => Sta.RunAsync(async () =>
+    {
+        var (project, video, player, bound, _) = await SetupOpenProjectWithVideoAsync();
+        var info = await player.OpenAsync(bound.PathText, null, CancellationToken.None);
+        await video.OnOpenedAsync(info);
+        await Sta.DrainAsync();
+
+        using var vm = new ReviewTracksViewModel(video, project);
+        var trackId = Guid.NewGuid();
+        var source = new MapSource(trackId, Guid.NewGuid()) { Listed = MakeTrack(trackId, bound.VideoId, Guid.NewGuid(), 1, Known.Unknown<Guid>(UnknownReason.NotApplicable)) };
+        vm.OverlaySourceOverride = source;
+        vm.SetActive(false);
+        vm.SetActive(true);
+        await WaitUntilAsync(() => vm.MiniMap.State == MiniMapState.Ready, "the map of frame 0");
+        var states = new List<MiniMapState>();
+        var statuses = new List<string>();
+        vm.MiniMap.PropertyChanged += (_, _) => states.Add(vm.MiniMap.State);
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ReviewTracksViewModel.OverlayStatusText))
+            {
+                statuses.Add(vm.OverlayStatusText);
+            }
+        };
+
+        source.Frame0Position = Known.Of(new PitchPoint(50, 30)); // the background calculation rewrote the positions of frames 0..1999
+        vm.OnPitchFramesWritten(this, new PitchFramesWrittenEventArgs(bound.VideoId, 0, 1999));
+
+        await WaitUntilAsync(() => vm.MiniMap.Marks.Count == 1 && vm.MiniMap.Marks[0].Position == new PitchPoint(50, 30), "the new position on the map");
+        Assert.DoesNotContain(MiniMapState.Loading, states);
+        Assert.DoesNotContain(statuses, t => t == Loc.Instance.Format(Strings.ReviewOverlayStatusLoading, "0"));
+        Assert.Single(video.Overlays);
+        Assert.Equal(2, source.RangeCalls); // the window was read again, once
+    });
+
+    [Fact]
+    public Task After_the_pitch_size_is_confirmed_elsewhere_the_map_is_ready_as_soon_as_the_page_is_shown_again() => Sta.RunAsync(async () =>
+    {
+        var (project, video, player, bound, _) = await SetupOpenProjectWithVideoAsync();
+        var info = await player.OpenAsync(bound.PathText, null, CancellationToken.None);
+        await video.OnOpenedAsync(info);
+        await Sta.DrainAsync();
+
+        using var vm = new ReviewTracksViewModel(video, project);
+        var trackId = Guid.NewGuid();
+        var source = new MapSource(trackId, Guid.NewGuid()) { Listed = MakeTrack(trackId, bound.VideoId, Guid.NewGuid(), 1, Known.Unknown<Guid>(UnknownReason.NotApplicable)), SizeConfirmed = false };
+        vm.OverlaySourceOverride = source;
+        vm.SetActive(false);
+        vm.SetActive(true);
+        await WaitUntilAsync(() => vm.MiniMap.State == MiniMapState.NoPitchSize, "the map without a confirmed size");
+
+        source.SizeConfirmed = true; // the person confirmed 105 x 68 on the Calibrate page and comes back
+        vm.SetActive(false);
+        vm.SetActive(true);
+
+        await WaitUntilAsync(() => vm.MiniMap.State == MiniMapState.Ready, "the map with the confirmed size");
+        Assert.Single(vm.MiniMap.Marks);
+    });
+
+    [Fact]
+    public Task A_read_that_lost_the_race_with_an_invalidation_again_and_again_is_tried_again_quietly_and_never_shown_as_failed() => Sta.RunAsync(async () =>
+    {
+        var (project, video, player, bound, _) = await SetupOpenProjectWithVideoAsync();
+        var info = await player.OpenAsync(bound.PathText, null, CancellationToken.None);
+        await video.OnOpenedAsync(info);
+        await Sta.DrainAsync();
+
+        using var vm = new ReviewTracksViewModel(video, project);
+        var trackId = Guid.NewGuid();
+        var source = new MapSource(trackId, Guid.NewGuid()) { Listed = MakeTrack(trackId, bound.VideoId, Guid.NewGuid(), 1, Known.Unknown<Guid>(UnknownReason.NotApplicable)) };
+        var lost = 0;
+        source.OnRangeRead = () =>
+        {
+            if (Interlocked.Increment(ref lost) <= 3)
+            {
+                vm.OverlayCache.Invalidate(); // the project changed under the read, three times in a row: the cache gives up after its three attempts
+            }
+        };
+        vm.OverlaySourceOverride = source;
+        var states = new List<MiniMapState>();
+        vm.MiniMap.PropertyChanged += (_, _) => states.Add(vm.MiniMap.State);
+        vm.SetActive(false);
+        vm.SetActive(true);
+
+        await WaitUntilAsync(() => vm.MiniMap.State == MiniMapState.Ready, "the map after the quiet retry");
+
+        Assert.DoesNotContain(MiniMapState.Failed, states);
+        Assert.Single(vm.MiniMap.Marks);
+        Assert.Single(video.Overlays);
+    });
+
+    [Fact]
+    public Task A_write_that_does_not_touch_the_shown_frame_does_not_read_anything_again() => Sta.RunAsync(async () =>
+    {
+        var (project, video, player, bound, _) = await SetupOpenProjectWithVideoAsync(frames: 600);
+        var info = await player.OpenAsync(bound.PathText, null, CancellationToken.None);
+        await video.OnOpenedAsync(info);
+        await Sta.DrainAsync();
+
+        using var vm = new ReviewTracksViewModel(video, project);
+        var trackId = Guid.NewGuid();
+        var source = new MapSource(trackId, Guid.NewGuid()) { Listed = MakeTrack(trackId, bound.VideoId, Guid.NewGuid(), 1, Known.Unknown<Guid>(UnknownReason.NotApplicable)) };
+        vm.OverlaySourceOverride = source;
+        vm.SetActive(false);
+        vm.SetActive(true);
+        await WaitUntilAsync(() => vm.MiniMap.State == MiniMapState.Ready, "the map of frame 0");
+
+        vm.OnPitchFramesWritten(this, new PitchFramesWrittenEventArgs(bound.VideoId, 2000, 3999));
+        await Sta.DrainAsync();
+        await Task.Delay(150);
+
+        Assert.Equal(1, source.RangeCalls);
+        Assert.True(vm.OverlayCache.TryGetCached(bound.VideoId, 0, out _)); // the window of the shown frame is still cached
     });
 
     // ---------------------------------------------------------------- T18a: read-ahead while playing

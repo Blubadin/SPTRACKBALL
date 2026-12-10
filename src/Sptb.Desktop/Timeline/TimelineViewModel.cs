@@ -1315,7 +1315,8 @@ public sealed class TimelineViewModel : LocalizedObject, IDisposable
     /// </summary>
     private static SolidColorBrush TeamRowBrush(Known<Rgb> kit) => CreateFrozenBrush(kit.TryGetValue(out var rgb) ? rgb : NeutralRowGrey);
 
-    private static readonly Rgb NeutralRowGrey = new(140, 140, 140);
+    /// <summary>The grey of a row or a dot whose team colour is not known (shared with the mini map of the Review Tracks page).</summary>
+    internal static readonly Rgb NeutralRowGrey = new(140, 140, 140);
 
     private static SolidColorBrush CreateFrozenBrush(Rgb rgb)
     {

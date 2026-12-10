@@ -602,6 +602,47 @@ public sealed class CalibratePageViewModelTests : IDisposable
     });
 
     [Fact]
+    public Task Confirming_the_size_saving_and_deleting_a_calibration_each_ask_for_the_pitch_positions_to_be_worked_out_again_and_a_refused_save_does_not() => Sta.RunAsync(async () =>
+    {
+        var rig = await SetupAsync();
+        using var vm = await ActiveAsync(rig);
+        var asked = 0;
+        vm.ProjectionInputsChanged = () => asked++;
+        vm.SetG1(ImageSide.Left);
+
+        await ConfirmSizeAsync(vm);
+        Assert.Equal(1, asked);
+
+        foreach (var id in UsedIds)
+        {
+            Add(vm, id);
+        }
+
+        vm.SpanStartText = "0";
+        vm.SpanEndText = "29";
+        await vm.SaveCommand.ExecuteAsync();
+        await vm.FlushAsync();
+        Assert.Equal(2, asked);
+
+        vm.NewCommand.Execute(null);
+        foreach (var id in UsedIds)
+        {
+            Add(vm, id);
+        }
+
+        vm.SpanStartText = "29";
+        vm.SpanEndText = "45";
+        await vm.SaveCommand.ExecuteAsync(); // overlaps the first one: refused, nothing was written
+        await vm.FlushAsync();
+        Assert.Equal(2, asked);
+
+        vm.SelectedSaved = vm.Saved[0];
+        await vm.DeleteCommand.ExecuteAsync();
+        await vm.FlushAsync();
+        Assert.Equal(3, asked);
+    });
+
+    [Fact]
     public Task Confirming_the_size_writes_it_to_the_active_match_and_a_new_page_sees_it() => Sta.RunAsync(async () =>
     {
         var rig = await SetupAsync();

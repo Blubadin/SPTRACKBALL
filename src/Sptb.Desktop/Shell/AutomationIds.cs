@@ -535,6 +535,27 @@ public static partial class AutomationIds
     /// <summary>Context menu item id: soft delete event.</summary>
     public static readonly string TagTimelineCtxDelete = "Tag.Timeline.CtxDelete";
 
+    /// <summary>Review: the pitch map (mini map) drawing.</summary>
+    public const string ReviewMiniMap = "Review.MiniMap";
+
+    /// <summary>Review: the pitch map status text.</summary>
+    public const string ReviewMiniMapStatus = "Review.MiniMap.Status";
+
+    /// <summary>Review: the pitch map line about the selected track.</summary>
+    public const string ReviewMiniMapSelected = "Review.MiniMap.Selected";
+
+    /// <summary>Review: the pitch position calculation status text.</summary>
+    public const string ReviewProjectionStatus = "Review.Projection.Status";
+
+    /// <summary>Review: the pitch position calculation progress bar.</summary>
+    public const string ReviewProjectionProgress = "Review.Projection.Progress";
+
+    /// <summary>Review: stop the pitch position calculation button.</summary>
+    public const string ReviewProjectionCancel = "Review.Projection.Cancel";
+
+    /// <summary>Review: run the pitch position calculation again button.</summary>
+    public const string ReviewProjectionRetry = "Review.Projection.Retry";
+
     /// <summary>Review: side panel scroll viewer.</summary>
     public const string ReviewScroll = "Review.Scroll";
 

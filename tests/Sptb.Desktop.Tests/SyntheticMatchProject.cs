@@ -17,8 +17,21 @@ internal sealed class SyntheticMatchProject : IDisposable
 
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "sptb-t18a-" + Guid.NewGuid().ToString("N"));
 
-    public SyntheticMatchProject(int trackCount = TrackCount, long frameCount = FrameCount)
+    private readonly double _footYOffset;
+    private readonly int _imageWidth;
+    private readonly int _imageHeight;
+    private int _nextTrackOffset;
+
+    /// <param name="trackCount">Tracks.</param>
+    /// <param name="frameCount">Frames per track.</param>
+    /// <param name="imageWidth">Picture width of the bound video.</param>
+    /// <param name="imageHeight">Picture height of the bound video.</param>
+    /// <param name="footYOffset">Added to the picture row of every box (T16m: keeps the feet below the horizon of a synthetic camera).</param>
+    public SyntheticMatchProject(int trackCount = TrackCount, long frameCount = FrameCount, int imageWidth = 1920, int imageHeight = 1080, double footYOffset = 100)
     {
+        _footYOffset = footYOffset;
+        _imageWidth = imageWidth;
+        _imageHeight = imageHeight;
         TrackCountUsed = trackCount;
         FrameCountUsed = frameCount;
         Directory.CreateDirectory(_dir);
@@ -27,13 +40,13 @@ internal sealed class SyntheticMatchProject : IDisposable
         var timer = System.Diagnostics.Stopwatch.StartNew();
         using (var store = ProjectStore.Create(ProjectPath))
         {
-            var verified = ReviewTracksConfigAndCacheTests.MakeVerified(VideoId.Hex, frameCount, cfr: true, decoded: frameCount, width: 1920, height: 1080);
+            var verified = ReviewTracksConfigAndCacheTests.MakeVerified(VideoId.Hex, frameCount, cfr: true, decoded: frameCount, width: imageWidth, height: imageHeight);
             store.BindVideo(verified, @"C:\video\full-match.mp4", "test");
             store.SaveTeam(Team(TeamA, "Home Synthetic"), "test");
             store.SaveTeam(Team(TeamB, "Away Synthetic"), "test");
         }
 
-        BulkInsert(trackCount, frameCount);
+        BulkInsert(VideoId, RunId, 0, trackCount, frameCount, checkpoint: true);
         GenerationTime = timer.Elapsed;
         Store = ProjectStore.Open(ProjectPath);
     }
@@ -82,8 +95,25 @@ internal sealed class SyntheticMatchProject : IDisposable
         IsSavedForReuse = false,
     };
 
-    private void BulkInsert(int trackCount, long frameCount)
+    /// <summary>
+    /// Binds a second video to the project and gives it tracks (test code only: raw rows next to the open store). The track ids continue after the first video's, so they stay unique.
+    /// </summary>
+    /// <param name="idDigit">The hex digit the video id is made of (64 times).</param>
+    /// <param name="trackCount">Tracks.</param>
+    /// <param name="frameCount">Frames per track.</param>
+    /// <returns>The new video's id.</returns>
+    public VideoId AddVideo(char idDigit, int trackCount, long frameCount)
     {
+        var id = VideoId.Parse(new string(idDigit, 64));
+        var verified = ReviewTracksConfigAndCacheTests.MakeVerified(id.Hex, frameCount, cfr: true, decoded: frameCount, width: _imageWidth, height: _imageHeight);
+        Store.BindVideo(verified, @"C:\video\second-" + idDigit + ".mp4", "test");
+        BulkInsert(id, Guid.NewGuid(), _nextTrackOffset, trackCount, frameCount, checkpoint: false);
+        return id;
+    }
+
+    private void BulkInsert(VideoId video, Guid runId, int trackOffset, int trackCount, long frameCount, bool checkpoint)
+    {
+        _nextTrackOffset = trackOffset + trackCount;
         var connectionString = new SqliteConnectionStringBuilder { DataSource = ProjectPath, Mode = SqliteOpenMode.ReadWrite, Pooling = false }.ToString();
         using var connection = new SqliteConnection(connectionString);
         connection.Open();
@@ -96,8 +126,8 @@ internal sealed class SyntheticMatchProject : IDisposable
                 run.Transaction = transaction;
                 run.CommandText = "insert into cv_runs(id, video_id, manifest_json, contract_version, imported_at, imported_by, status, frames_start, frames_end, team_a, team_a_unk, team_b, team_b_unk) "
                     + "values ($id, $video, '{}', 'cv-io-v1', $at, 'test', 'Completed', 0, $end, $a, null, $b, null)";
-                run.Parameters.AddWithValue("$id", RunId.ToString("D"));
-                run.Parameters.AddWithValue("$video", VideoId.Hex);
+                run.Parameters.AddWithValue("$id", runId.ToString("D"));
+                run.Parameters.AddWithValue("$video", video.Hex);
                 run.Parameters.AddWithValue("$at", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
                 run.Parameters.AddWithValue("$end", frameCount - 1);
                 run.Parameters.AddWithValue("$a", TeamA.ToString("D"));
@@ -111,8 +141,8 @@ internal sealed class SyntheticMatchProject : IDisposable
                 + "kit_l, kit_a, kit_b, kit_unk, player_id, player_id_unk, identity_source, source, confidence, confidence_unk) "
                 + "values ($id, $video, $run, $cv, 0, 0, 'Player', null, $team, null, 0.9, null, null, null, null, 'NotTagged', null, 'NotTagged', 'Cv', 'Cv', null, 'NotApplicable')";
             var tId = insertTrack.Parameters.Add("$id", SqliteType.Text);
-            insertTrack.Parameters.AddWithValue("$video", VideoId.Hex);
-            insertTrack.Parameters.AddWithValue("$run", RunId.ToString("D"));
+            insertTrack.Parameters.AddWithValue("$video", video.Hex);
+            insertTrack.Parameters.AddWithValue("$run", runId.ToString("D"));
             var tCv = insertTrack.Parameters.Add("$cv", SqliteType.Integer);
             var tTeam = insertTrack.Parameters.Add("$team", SqliteType.Text);
 
@@ -131,7 +161,7 @@ internal sealed class SyntheticMatchProject : IDisposable
 
             for (var i = 0; i < trackCount; i++)
             {
-                var id = TrackId(i).ToString("D");
+                var id = TrackId(trackOffset + i).ToString("D");
                 tId.Value = id;
                 tCv.Value = i + 1;
                 tTeam.Value = (i % 2 == 0 ? TeamA : TeamB).ToString("D");
@@ -140,7 +170,7 @@ internal sealed class SyntheticMatchProject : IDisposable
                 for (long f = 0; f < frameCount; f++)
                 {
                     var x = 60.0 + (i * 80) + (20.0 * Math.Sin(f / 50.0));
-                    var y = 100.0 + ((i % 11) * 40) + (10.0 * Math.Cos(f / 70.0));
+                    var y = _footYOffset + ((i % 11) * 40) + (10.0 * Math.Cos(f / 70.0));
                     pFrame.Value = f;
                     pX1.Value = x;
                     pY1.Value = y;
@@ -155,7 +185,10 @@ internal sealed class SyntheticMatchProject : IDisposable
             transaction.Commit();
         }
 
-        Exec(connection, null, "pragma wal_checkpoint(truncate)");
+        if (checkpoint)
+        {
+            Exec(connection, null, "pragma wal_checkpoint(truncate)");
+        }
     }
 
     /// <summary>The id of synthetic track <paramref name="index"/> (stable across the project).</summary>

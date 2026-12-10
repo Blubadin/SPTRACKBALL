@@ -1,5 +1,92 @@
 # Handoffs — lane cv (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-10 — T16m (พิกัดสนามที่คำนวณจาก Foot + มินิแมป 2D ในหน้า Review Tracks) — Claude Sonnet 5.5 sub-agent
+
+**พร้อมให้ Claude ตรวจ T16m** · ข้อ 1–9 ทำแล้ว (ข้อ 1 ดูผล verify ในตาราง) · ข้อ 10 NOT RUN (ต้องให้บลูคลิกจุดตรวจบนคลิปจริง และไม่ได้เปิดแอปจริงเพื่อทำ UIA) · ไม่ได้ประกาศว่างานผ่านแทนบลู · เทสต์ฝั่ง Desktop เขียนหลังโค้ด (ไม่ใช่ red-first) ดูหัวข้อความไม่แน่ใจ
+
+## แก้ตามรีวิว R1 (รอบ 2 บน task/t16m-pitch-minimap)
+
+**ผลทดสอบรอบนี้:** Analytics 115/115 · Storage 190/190 · Desktop (กรอง Projection/MiniMap/ReviewTracksViewModel/TextResource/AutomationIdPolicy/CalibratePage, ไม่รวม PerfTests) ผ่านหมด · **verify.ps1 เต็มรอบสุดท้าย** (log `C:\Users\sport\AppData\Local\Temp\sptb-verify-20261210-113655.log`, เครื่องโหลด CPU 55–85% จากงานอื่น ไม่ใช่ช่วงโหลดต่ำ): build 0 Warning 0 Error · Analytics 115, Foundation 3, Input 354, CvHost 70 (ข้าม 5), Storage 190, Media 101 (ข้าม 2) ผ่านหมด · Desktop 513/514 **FAIL 1 ข้อ: `TimelineRenderPerfTests` p95 = 28.6 ms (เกณฑ์ 16 ms)** เป็นเทสต์เวลาที่ไวต่อโหลดและรู้ว่าเสี่ยง · รันซ้ำเดี่ยวหนึ่งครั้ง (Release): PASS, p95 = 3.74 ms · จึง **verify.ps1 ยังไม่เขียวในรอบเดียวเต็ม** (รอบก่อนหน้าก่อนแก้รอบนี้ VERIFY PASSED) ขอให้ Claude รันซ้ำตอนเครื่องว่าง
+
+| ข้อ | การแก้ | เทสต์ที่พิสูจน์ |
+|---|---|---|
+| M1 claim ค้าง | revision เพิ่มหลัง commit (ภายในล็อกเขียน ผ่านพารามิเตอร์ `afterCommit` ของ `ProjectDatabase.Write`) แทนก่อน commit ทั้ง `SetTrackPoint` และนำเข้า CV | `A_revision_read_in_the_middle_of_a_person_edit…` และ `…cv_import…` (อ่านใน hook `BeforeCommit` แล้วพิสูจน์ว่า claim ถูกปฏิเสธ) **รันแล้วล้มก่อนแก้ ผ่านหลังแก้** |
+| M2 คำขอหาย | `InputsChanged` ไม่ล้าง `_requested` อีก ตรวจเฉพาะเมื่อมีคำขอใหม่ (ลำดับคำขอ `_requestSeq`) ถ้าวิดีโอปัจจุบันไม่เปลี่ยนก็ปล่อยให้ผ่านรอบจนจบแล้วรอบถัดไปตรวจ fingerprint ทุกวิดีโอ (ข้ามอันที่ตรง) | `A_calibration_of_another_video_saved_while_one_video_is_calculated…` (2 วิดีโอ, แก้คาลิเบรตของอีกวิดีโอกลางรัน → ค่าใหม่ถูกต้องและ claim ตรง fingerprint ปัจจุบัน) **ล้มก่อนแก้ (12,000 แถวผิด) ผ่านหลังแก้** · `SyntheticMatchProject.AddVideo` เพิ่มสำหรับเทสต์ |
+| M3 บริบทเก่า | `ReviewTracksViewModel.SetActive(true)` เรียก `OverlayCache.Invalidate()` (ทิ้ง looks + context + หน้าต่างทั้งหมด) | `After_the_pitch_size_is_confirmed_elsewhere_the_map_is_ready…` **ล้มก่อนแก้ ผ่านหลังแก้** |
+| S1 | `ShellViewModel.Select` เรียก `RequestRecompute()` เมื่อสลับไป Review หรือ Calibrate (ถูก: ข้ามวิดีโอที่ fingerprint ตรง) | `ProjectionTriggerTests` (Review/Calibrate เรียก, Import ไม่เรียก) |
+| S2 | revision แยกต่อวิดีโอ: `GetTrackDataRevision(VideoId)` (แทน `TrackDataRevision` เดิม) | `An_edit_or_an_import_of_one_video_never_refuses_the_claim_of_another_video` |
+| S3 | รายละเอียดความล้มเหลวเขียนลง `%LOCALAPPDATA%\SPTRACKBALL\logs\pitch-projection.log` (`ProjectionLog`, ไม่โยน exception, ตัดไฟล์เมื่อเกิน 512 KiB) ผ่านพารามิเตอร์ `log` ของ service | ข้อความล้มเหลวใน `A_failure_shows_the_failed_text…` มี `StorageException` |
+| S4 | `PitchProjectionService.Stop()` สำหรับปิดโปรเจกต์: ไม่ตั้งสถานะ "ผู้ใช้ยกเลิก" กลับเป็น Idle · Shell ใช้ `Stop()` แทน `Cancel()` | `Stopping_for_a_closing_project_ends_the_run_quietly…` |
+| N1 | วงกลมกลวงใช้ `InPitch` ที่เก็บไว้ (`MiniMapDot.InPitch`) ไม่คำนวณใหม่ | `The_hollow_mark_follows_the_InPitch_answer_that_is_stored…` |
+| N2 | ข้อความสถานะเมื่อไม่มีตำแหน่ง: ตามเหตุผลหลักจริง (ไม่มีคาลิเบรต / กำกวม / อื่น ๆ) และตามสถานะการคำนวณ (กำลังคำนวณ x% / หยุดไว้ / ล้มเหลว) · คีย์ใหม่ 4 ตัว TH+EN (`MiniMap_Status_AllAmbiguous/AllOther/UnknownCancelled/UnknownFailed`) | `When_no_track_has_a_position_the_status_names…`, `The_status_says_when_the_calculation_is_running_stopped_or_failed…` |
+| N3 | สีจุดใช้การแยกทีมแบบเดียวกับกล่อง (`ResolveTeamKind`): ถ้ากล่องเป็น UNKNOWN จุดเป็นเทา | `A_track_whose_team_the_boxes_cannot_resolve_gets_the_neutral_dot…` |
+| N4 | `NeutralGrey` ของมินิแมปใช้ค่าเดียวกับ `TimelineViewModel.NeutralRowGrey` (เปลี่ยน `private` เป็น `internal` ในไฟล์นั้น 1 บรรทัด นอกรายการไฟล์ที่แคปซูลอนุญาต ตามคำสั่ง coordinator) | `The_grey_of_an_unknown_team_colour_is_the_one_of_the_timeline_rows` |
+| N5 | แพ้การแข่งกับ invalidate: หน้าลองอ่านซ้ำเงียบ ๆ (6 ครั้ง) แล้วเว้นรอบละ 0.5 วินาที สูงสุด 3 รอบ จึงจะแสดง "อ่านไม่ได้" (เทสต์ T18a เดิมที่ต้องการ Failed เมื่อล้มต่อเนื่องยังผ่าน) | `A_read_that_lost_the_race_with_an_invalidation_again_and_again_is_tried_again_quietly…` |
+
+**ซื่อสัตย์เรื่อง red-first:** M1, M2, M3 รันล้มก่อนแก้จริง · S2 ล้มตั้งแต่คอมไพล์ (API ใหม่) · S1, S3, S4, N1–N5 เขียนเทสต์ก่อนโค้ด แต่ **ไม่ได้รันให้เห็นว่าล้มก่อน** (เขียนโค้ดต่อทันที) · มีเทสต์เดิมเปลี่ยน: `While_the_positions_are_being_calculated…` แทนด้วยเทสต์ `SetProjection`; `State_changes_reach_the_ui…` ปรับแล้วในรอบก่อน
+
+**ที่เปลี่ยนใน API:** `ProjectStore.TrackDataRevision` ถูกแทนด้วย `GetTrackDataRevision(VideoId)` · `ProjectDatabase.Write` มีพารามิเตอร์ `afterCommit` · `MiniMapDot` มี `InPitch` เป็นพารามิเตอร์สุดท้าย · `MiniMapViewModel.SetProjectionProgress` → `SetProjection(phase, percent)`
+
+**หมายเหตุ merge:** ตามคำสั่ง ไม่ได้ merge/rebase main (T20a เพิ่ม ProjectReference ใน `tests/Sptb.Storage.Tests` และไฟล์ lock) ตอน merge ต้องตรวจจุดชนใน `tests/Sptb.Storage.Tests/*.csproj` และ `packages.lock.json`
+
+## ทำแล้ว
+- **คณิต (`src/Sptb.Analytics/Projection/TrackPitchProjector.cs`, pure ไม่มี dependency ใหม่):** รับคาลิเบรต + ขนาดสนามที่ยืนยัน → ประเมินซ้ำด้วย `CalibrationEvaluator` กับขนาดปัจจุบัน ใช้เฉพาะที่ valid และสร้างเมทริกซ์ด้วย `Homography.FromValues` เท่านั้น · `Project(frame, foot)` → `Pitch` (เมตร) + `InPitch` (0 ≤ X ≤ L, 0 ≤ Y ≤ W, บนเส้นนับว่าใน, พิกัดนอกสนามเก็บตามจริง) · ไม่มีคาลิเบรต/นอกช่วง/ขนาดสนาม UNKNOWN = `NoCalibration` · w ≤ 0, ไม่ใช่ตัวเลข, หรือช่วงคาลิเบรตที่ valid ซ้อนกัน = `Ambiguous` · fingerprint = SHA-256 ของ (id, ช่วงเฟรม, เมทริกซ์ ของคาลิเบรตที่ valid + ขนาดสนาม + `pitch-projection-v1`) คงที่ข้ามการรัน
+- **Storage:** migration `0005_pitch_projection.sql` (ตาราง `pitch_projection(video_id, fingerprint, row_count, completed_at)`, strict) · `UpdatePitchPositions` เขียนเฉพาะ 5 คอลัมน์ pitch/in_pitch ของ `track_points` โดยเช็กว่า `foot_x/foot_y` ยังเท่าเดิม (ถ้าคนแก้จุดระหว่างทางจะข้ามแถวนั้น) แบ่ง ≤ 50,000 แถวต่อ transaction · `CompletePitchProjection` เขียน fingerprint **หลังเขียนครบเท่านั้น** และปฏิเสธถ้าข้อมูลแทร็กเปลี่ยนระหว่างคำนวณ (`TrackDataRevision`) + audit 1 แถวต่อรอบ (`ComputePitchProjection`) · `SetTrackPoint` และ `WriteImport` (นำเข้า CV) ลบแถว `pitch_projection` ของวิดีโอและเพิ่ม revision
+- **Desktop:** `PitchProjectionService` (`src/Sptb.Desktop/Projection/`) ทำงานเบื้องหลังเธรดเดียว ไม่แตะ UI thread · อ่านทีละหน้าต่าง 2,000 เฟรมด้วย `ListTrackPointsInRange` · ข้ามเมื่อ fingerprint ตรง · งานใหม่ที่อินพุตเปลี่ยนจริงยกเลิกรอบเก่าแล้วเริ่มใหม่ · ยกเลิกได้ · % ความคืบหน้า + ข้อความ TH/EN + ปุ่ม Cancel/Retry · `PrepareForShutdownAsync` (รอ ≤ 10 วินาที ไม่โยน exception) ต่อเข้า `MainWindow.PrepareAndCloseAsync` (ไม่เรียก `Close()` ใน `OnClosing`) · ตัวกระตุ้นคิดใหม่: เปิดโปรเจกต์ (Shell), บันทึก/ลบคาลิเบรต/ยืนยันขนาดสนาม (`CalibratePageViewModel.ProjectionInputsChanged`), นำเข้า CV (`ReviewTracksViewModel`) · ปิดโปรเจกต์ = `Cancel`
+- **แคช T18a (`TrackOverlayCache`):** ให้ `FrameOverlay`/`MiniMapDot`/`MiniMapContext` มาจากหน้าต่างเฟรมเดียวกับกล่อง, เพิ่ม `InvalidateFrames` (ล้างเฉพาะหน้าต่างที่ถูกเขียน + กันการอ่านที่เริ่มก่อนเขียนไม่ให้ถูกเก็บ), `TryGetCachedFrame`/`GetFrameAsync`, `ITrackOverlaySource.ListTeams()` (default method)
+- **มินิแมป (`MiniMapViewModel`/`MiniMapView`, การ์ดบนสุดของ Review Tracks):** วาดสนามด้วย `PitchModel`/`PitchDiagramMapper` โดย G1 อยู่ซ้ายเสมอ · สถานะ NoVideo/Hidden/Loading/Failed/NoPitchSize/Ready · จุดสีทีมจาก `Team.KitPrimary` ถ้า UNKNOWN = เทา (140,140,140) (F-33: ไม่เดาสี) · รูปทรง: ผู้เล่น/ผู้รักษาประตู/บทบาท UNKNOWN = วงกลม, กรรมการ = ข้าวหลามตัด, อื่น ๆ = สี่เหลี่ยม · จุดนอกเส้นสนามวาดกลวง · **คลิกจุด = เลือกแทร็ก** (วงแหวนรอบจุด + ข้อความตำแหน่ง/เหตุผลที่ไม่มี; การเลือกตามแทร็กข้ามเฟรม) · ข้อความ "n แทร็กไม่มีตำแหน่งสนาม" และ "กำลังคำนวณ x%" · ซ่อน/แสดงตามสวิตช์แทร็กเดิม · อ่านจากแคชหน้าต่างเท่านั้น ไม่อ่าน Storage เอง · ล้างจุดเมื่อแคชพลาด/กำลังโหลด/อ่านไม่ได้ (ไม่ค้างจุดเฟรมก่อน)
+- ข้อความ TH+EN 24 คีย์ (`MiniMap_*`, `Projection_*`), AutomationId ใหม่ลงทะเบียนใน `AutomationIds` (`Review.MiniMap`, `.Status`, `.Selected`, `Review.Projection.Status/Progress/Cancel/Retry`)
+
+## ไฟล์ที่เปลี่ยน
+- ใหม่: `src/Sptb.Analytics/Projection/TrackPitchProjector.cs` · `src/Sptb.Storage/ProjectStore.PitchProjection.cs`, `src/Sptb.Storage/Schema/Migrations/0005_pitch_projection.sql` · `src/Sptb.Desktop/Projection/PitchProjectionService.cs`, `src/Sptb.Desktop/Pages/MiniMapView.cs`, `src/Sptb.Desktop/Pages/MiniMapViewModel.cs` · เทสต์: `tests/Sptb.Analytics.Tests/Projection/TrackPitchProjectorTests.cs`, `tests/Sptb.Storage.Tests/PitchProjectionStorageTests.cs`, `tests/Sptb.Desktop.Tests/Projection/{ProjectionKit,PitchProjectionServiceTests,MiniMapTests,ProjectionCloseTests,PitchProjectionPerfTests}.cs`
+- แก้: `src/Sptb.Storage/{ProjectStore.Tracks.cs,ProjectStore.CvImport.cs}` (เพิ่ม revision + ลบ claim) · `src/Sptb.Desktop/Review/TrackOverlayCache.cs` · `src/Sptb.Desktop/Pages/{ReviewTracksViewModel.cs,ReviewTracksPage.xaml,CalibratePageViewModel.cs}` · `src/Sptb.Desktop/Shell/{ShellViewModel.cs,AutomationIds.cs}` · `src/Sptb.Desktop/MainWindow.xaml.cs` (เงื่อนไข `OnClosing` + `PrepareAndCloseAsync` เท่านั้น) · `src/Sptb.Desktop/Resources/{Strings.cs,Strings.resx,Strings.th.resx}` · เทสต์: `tests/Sptb.Desktop.Tests/{CalibratePageViewModelTests,ReviewTracksViewModelTests,SyntheticMatchProject}.cs`, `tests/Sptb.Storage.Tests/{MigrationAndOpenTests,KitPrimaryUnknownTests,PlaylistTests,ProjectStoreTests}.cs` (เลขเวอร์ชัน schema 5→6 และ `drop table pitch_projection` ในสคริปต์ downgrade) · `docs/plan/handoffs/cv.md`
+- ไม่แตะ: `docs/contracts/**`, `cv/**`, `src/Sptb.CvHost/**`, `Tagging/**`, กฎ `IsValid` ของ T16, dependency/`docs/licenses.md` (ไม่มี dependency ใหม่)
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| Perf (Debug, รันเดี่ยว): `dotnet test tests/Sptb.Desktop.Tests --filter PitchProjectionPerfTests` | เครื่องบลู 16 โปรเซสเซอร์ ใช้ร่วมกับงานอื่น (โหลดก่อนเริ่ม 13% / 8%) | PASS 2/2 · ดูตัวเลขข้อ 6 |
+| ทดลองทำให้เสีย (mutation) ใน `PitchProjectionService`: เขียน claim ก่อนเขียนแถว + ไม่ตรวจว่าอินพุตเปลี่ยน | เครื่องบลู | เทสต์ที่ควรล้มล้ม 4 ข้อ (`Closing_the_window…`, `Closing_during_the_calculation…`, `A_run_that_was_cancelled_and_then_run_again…`, `A_calibration_saved_while_the_calculation_runs…`) แล้วคืนโค้ดเดิม (diff ว่าง) |
+| `dotnet test` ชุด MiniMap/ReviewTracksViewModel/TextResource/AutomationIdPolicy หลังเพิ่มคลิกเลือก | เครื่องบลู | PASS 65/65 |
+| `powershell -NoProfile -File scripts/verify.ps1` รอบ 1 (log `C:\Users\sport\AppData\Local\Temp\sptb-verify-20261210-100936.log`) | เครื่องบลู | build Debug+Release 0 Warning 0 Error · Analytics 115, Foundation 3, Input 354, CvHost 70 (ข้าม 5), Storage 187, Media 101 (ข้าม 2) ผ่านหมด · Desktop 500/501 **FAIL 1: `ReviewTracksFullMatchPerfTests.A_cache_miss_on_a_full_match_has_p95_within_150_ms` (p95 = 219.3 ms)** · รันซ้ำเดี่ยว (Release): PASS, p95 = 137.1 ms (median 98.6, max 229.7) |
+| verify.ps1 รอบ 2 (log `C:\Users\sport\AppData\Local\Temp\sptb-verify-20261210-103247.log`, หลังเพิ่มคลิกเลือก/รูปทรง) | เครื่องบลู | Desktop 504/505 **FAIL 1: `PitchProjectionServiceTests.The_status_is_in_thai_and_in_english_and_follows_the_language`** (InvalidOperationException: เปลี่ยนภาษาจากเธรดอื่นขณะมี MainWindow ของเทสต์อื่นค้างฟังเหตุการณ์ภาษาอยู่) เป็นข้อบกพร่องของเทสต์ผมเอง แก้โดยให้เปลี่ยนภาษาบนเธรด STA กลาง (`Sta.Run`) ทั้งใน `PitchProjectionServiceTests` และ `MiniMapTests.WithLanguage` · ระหว่างแก้พบอีกข้อที่ไม่เสถียร `State_changes_reach_the_ui_only_through_the_dispatcher…` (นับเหตุการณ์บนเธรดที่เรียก แต่เธรดเทสต์ทำหน้าที่ UI ตอน Drain และเธรดเปลี่ยนหลัง `await`) แก้เป็นนับเฉพาะเหตุการณ์ที่เกิดนอกการ Drain คิว · เทสต์ 3 คลาสนี้รัน 3 ครั้งติดผ่านหมด 32/32 |
+| verify.ps1 รอบสุดท้าย (log `C:\Users\sport\AppData\Local\Temp\sptb-verify-20261210-104449.log`) | เครื่องบลู | **VERIFY PASSED**: build Debug+Release 0 Warning 0 Error · Analytics 115, Foundation 3, Input 354, Storage 187, CvHost 70 (ข้าม 5), Media 101 (ข้าม 2), Desktop 505/505 ผ่านหมด |
+| คลิปจริง: ค่าคลาดเป็นเมตรของจุดตรวจ / UIA แอปจริง | — | NOT RUN (ต้องให้บลูคลิกจุดตรวจ; ไม่ได้เปิดแอปจริงใน session นี้) |
+
+## เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 verify.ps1 ผ่าน ไม่มี warning | ทำแล้ว (รอบที่ 3 หลังแก้เทสต์ของตัวเอง 2 ข้อ) | `VERIFY PASSED`, 0 Warning 0 Error, Desktop 505/505 (รอบ 1 ล้ม perf T18a 1 ข้อ, รอบ 2 ล้มเทสต์ภาษาของผม 1 ข้อ ดูตาราง) |
+| 2 ความแม่นยำ 1e-6 ม. | ทำแล้ว | `TrackPitchProjectorTests` กล้องเสาสูง/เสาต่ำ แบบ T16 ทุกจุดในสนามตรงคำตอบภายใน 1e-6 ม. |
+| 3 UNKNOWN ถูกต้อง | ทำแล้ว | `TrackPitchProjectorTests` + `PitchProjectionServiceTests`: invalid / เมทริกซ์ศูนย์ / valid กับขนาดเดิมแต่ไม่ valid กับขนาดใหม่ / นอกช่วง / ขนาดสนาม UNKNOWN → `NoCalibration`; w ≤ 0, NaN/∞, ช่วงซ้อน → `Ambiguous` |
+| 4 ไม่แตะข้อมูลอื่น | ทำแล้ว | `PitchProjectionStorageTests` (9) + `PitchProjectionServiceTests`: box/foot/source/confidence/pin/identity เหมือนเดิมทุกไบต์, `foreign_key_check` ว่าง, migration จาก schema เวอร์ชันก่อนหน้า |
+| 5 คิดใหม่เมื่ออินพุตเปลี่ยน | ทำแล้ว | `PitchProjectionServiceTests` (17): บันทึก/ลบคาลิเบรต, เปลี่ยนขนาดสนาม, นำเข้า CV, คนแก้จุด; fingerprint เท่าเดิม = ไม่คิดซ้ำ (นับ `SkippedVideoCount`); ยกเลิกแล้วรันใหม่ได้แถวเหมือนรันตรง ๆ |
+| 6 แมตช์เต็ม 22 × 81,000 | ทำแล้ว (ตัวเลขจริง) | คำนวณครบ **47.7 วินาที** (รัน cold จาก UNKNOWN) และ **48.7 วินาที** (รันซ้ำหลังหยุดกลางทาง) เทียบเกณฑ์ ≤ 120 วินาที · **Cancel() คืนใน 0.5 ms; งานจบจริงหลังสั่ง 397 ms** (เกณฑ์ ≤ 1 วินาที) · **UI tick แย่สุด 8.03 ms** จาก 4,159 tick (เกณฑ์ ≤ 50 ms; "UI thread" ในเทสต์คือเธรดเทสต์ที่จำลอง ไม่ใช่เธรด WPF จริง) · 16 โปรเซสเซอร์ โหลดเครื่องก่อนเริ่ม 13% / 8% (เครื่องใช้ร่วมกับงานอื่น) |
+| 7 เทสต์มินิแมป | ทำแล้ว | `MiniMapTests` (13) + 3 ข้อใน `ReviewTracksViewModelTests`: จุดตรงกับ `Pitch` ของเฟรม, ไม่ค้างจุดเฟรมก่อนเมื่อแคชพลาด, คลิกจุด = เลือกแทร็ก, ข้อความนับ/สถานะถูกต้อง, ไม่มีขนาดสนาม → ข้อความแทนสนาม, G1 ซ้ายเสมอ, อ่านจากแคชเท่านั้น |
+| 8 ปิดระหว่างคำนวณ | ทำแล้ว | `ProjectionCloseTests` (2) + `PitchProjectionServiceTests`: ไม่มี exception, งานหยุด, ไม่มี fingerprint, เปิดใหม่คำนวณต่อจนจบ |
+| 9 TH/EN + AutomationId | ทำแล้ว | `TextResourceTests` (คีย์ครบสองภาษา ไม่มีคีย์ไม่ใช้) และ `AutomationIdPolicyTests` ผ่าน |
+| 10 คลิปจริง/UIA | **NOT RUN** | ต้องให้บลูคลิกจุดตรวจ ≥ 6 จุด (MASTER §7 เฉลี่ย ≤ 1.0 ม.); ไม่ได้เปิดแอปจริง |
+
+## Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี
+
+## คำถามถึง Claude/บลู
+1. **บอลยังไม่ได้ฉายลงสนาม:** แคปซูลบอก "(และ `BallPoint`)" แต่ข้อ Storage เขียน "`ball_points` ถ้าทำ" · รอบนี้ทำเฉพาะ `track_points` ต้องการให้ทำ `ball_points` ต่อเป็นงานถัดไปหรือไม่
+2. **ค่า `in_pitch` ที่ CV ส่งมาถูกเขียนทับ** ด้วยค่าที่คำนวณจาก Foot (ตามสัญญา v1.6 ที่ว่าเป็นค่า derived) · ถ้าต้องเก็บค่าของ CV ไว้เทียบ ต้องเพิ่มคอลัมน์
+3. **ช่วงคาลิเบรตที่ valid ซ้อนกัน = `Ambiguous` ทั้งช่วงที่ซ้อน** (หน้า Calibrate ห้ามบันทึกซ้อนอยู่แล้ว แต่ไฟล์ที่แก้มือหรือขนาดสนามเปลี่ยนอาจทำให้ซ้อนได้) ยืนยันว่ายอมรับ
+4. **`SetTrackPoint` crash window:** ถ้าแอปล้มระหว่าง `SetTrackPoint` กับ `RecomputePointAsync` จุดนั้นเป็น `NoCalibration` จนกว่ารอบถัดไป (การลบ claim ทำให้เปิดโปรเจกต์ใหม่คำนวณครบเอง) · ตอนนี้ยังไม่มีหน้า Desktop ไหนเรียก `SetTrackPoint`/`RecomputePointAsync` (เตรียมไว้สำหรับหน้าแก้จุด)
+5. **ขอบเขตที่เกินแคปซูลเล็กน้อย:** `InvalidateFrames` แบบรายหน้าต่าง + `ITrackOverlaySource.ListTeams()` ใน `TrackOverlayCache` (อยู่ใน `Review/**` ที่อนุญาต), ปุ่ม Retry/Cancel, และเงื่อนไขใน `MainWindow.xaml.cs` (ตามแคปซูล: ต่อเข้า `PrepareAndCloseAsync`)
+6. `GetFrameAsync` ถ้าเสียการแข่งกับ invalidate 3 ครั้งติดจะโยน `OperationCanceledException` หน้าจะแสดงเป็น "อ่านไม่ได้" (Failed) ไม่ใช่จุดผิด
+7. **ความไม่แน่ใจ:** เทสต์ฝั่ง Desktop เขียนหลังโค้ด ส่วน Analytics/Storage ผู้ส่งงานไม่มีบันทึกยืนยันรอบล้มก่อนแก้ในมือ จึงไม่ขอรับรองว่า red-first · ชดเชยด้วยการทดลองทำให้เสีย 1 ชุด (ดูตารางทดสอบ) · เทสต์ perf ของ T18a (`ReviewTracksFullMatchPerfTests` p95 ≤ 150 ms) ใกล้เพดาน (รันเดี่ยว 137.1 ms; ล้มเมื่อรันพร้อมงานอื่น 219.3 ms) ไม่ได้วัดว่าโค้ด T16m ทำให้ช้าลงเทียบกับ main · เทสต์เวลาอื่นที่เคยไวต่อโหลด (Timeline/TagLatency/Gamepad) ไม่ล้มในรอบนี้
+
+## งานถัดไปที่ทำได้
+1. บลูคลิกจุดตรวจบนคลิปจริงในหน้า Calibrate แล้ววัดค่าคลาดเป็นเมตร (ข้อ 10)
+2. ฉาย `BallPoint` ลงสนาม (คำถามข้อ 1) ด้วย `TrackPitchProjector` ตัวเดิม
+3. ต่อหน้าแก้จุดแทร็กให้เรียก `RecomputePointAsync` หลัง `SetTrackPoint`
+4. T20a (สถิติจากแท็ก) ใช้ `Pitch` ที่คำนวณแล้วนี้ได้ทันที
+
+---
+
 # Handoff — 2026-12-10 — T16 (คาลิเบรตด้วยการคลิก: หน้า Calibrate + คณิต homography + กฎ IsValid) — Claude Sonnet 5.5 sub-agent
 
 **พร้อมให้ Claude ตรวจ T16: ข้อ 1–7 ทำแล้ว (ข้อ 1 ดูผล verify ในตาราง); ข้อ 8 NOT RUN (ต้องให้บลูคลิกจุดบนคลิปจริงเอง, ขั้นตอนอยู่ด้านล่าง)** · ไม่ได้ประกาศว่างานผ่านแทนบลู

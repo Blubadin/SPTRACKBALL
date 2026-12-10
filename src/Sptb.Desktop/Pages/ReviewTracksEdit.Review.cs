@@ -10,11 +10,11 @@ namespace Sptb.Desktop.Pages;
 /// <summary>One row of the "needs review" list (T18b): a track flagged for review, or a proposal to move a person's edit to a track of a newer CV run.</summary>
 public sealed class TrackReviewItem : ObservableObject
 {
-    internal TrackReviewItem(int index, bool isProposal, string text, Guid trackId, long jumpFrame, RelayCommand jump, RelayCommand primary, RelayCommand? secondary)
+    internal TrackReviewItem(int index, bool isProposal, Func<string> text, Guid trackId, long jumpFrame, RelayCommand jump, RelayCommand primary, RelayCommand? secondary)
     {
         Index = index;
         IsProposal = isProposal;
-        Text = text;
+        _text = text;
         TrackId = trackId;
         JumpFrame = jumpFrame;
         JumpCommand = jump;
@@ -29,6 +29,8 @@ public sealed class TrackReviewItem : ObservableObject
         }
     }
 
+    private readonly Func<string> _text;
+
     /// <summary>Gets the position in the list (0-based; the AutomationIds are built from it).</summary>
     public int Index { get; }
 
@@ -38,8 +40,11 @@ public sealed class TrackReviewItem : ObservableObject
     /// <summary>Gets whether the row is a flagged track.</summary>
     public bool IsFlag => !IsProposal;
 
-    /// <summary>Gets what the row says, in the language of the moment it was made.</summary>
-    public string Text { get; }
+    /// <summary>Gets what the row says, in the language of the moment it is read.</summary>
+    public string Text => _text();
+
+    /// <summary>Tells the list the text changed (the language was switched). The rows are not rebuilt, so the bound collection is never changed from the thread that switched the language.</summary>
+    internal void RaiseText() => OnPropertyChanged(nameof(Text));
 
     /// <summary>Gets the track the row is about (selected when the row is used).</summary>
     public Guid TrackId { get; }
@@ -141,6 +146,21 @@ public sealed partial class TrackEditViewModel
         return entries;
     }
 
+    /// <summary>
+    /// The language was switched (on any thread: tests do it from a pool thread): the rows say their new text through property changes, which WPF marshals to the UI thread; the collection itself is only ever changed
+    /// by <see cref="RebuildReviewRows"/>, which runs on the UI thread after a read.
+    /// </summary>
+    private void RaiseReviewTexts()
+    {
+        foreach (var item in ReviewItems.ToArray())
+        {
+            item.RaiseText();
+        }
+
+        OnPropertyChanged(nameof(ReviewCountText));
+        OnPropertyChanged(nameof(ReviewEmptyText));
+    }
+
     private void RebuildReviewRows()
     {
         ReviewItems.Clear();
@@ -153,14 +173,13 @@ public sealed partial class TrackEditViewModel
             TrackReviewItem item;
             if (entry.Kind is ReviewKind.Flagged or ReviewKind.FlaggedDeleted)
             {
-                var text = Text.Format(entry.Kind == ReviewKind.FlaggedDeleted ? Strings.TrackEditReviewFlaggedDeleted : Strings.TrackEditReviewFlagged, entry.Label, FrameText(entry.First), FrameText(entry.Last));
-                item = new TrackReviewItem(index, false, text, entry.TrackId, entry.JumpFrame, jump, new RelayCommand(_ => _ = DismissAsync(entry), _ => !HasPendingWork), null);
+                var key = entry.Kind == ReviewKind.FlaggedDeleted ? Strings.TrackEditReviewFlaggedDeleted : Strings.TrackEditReviewFlagged;
+                item = new TrackReviewItem(index, false, () => Text.Format(key, entry.Label, FrameText(entry.First), FrameText(entry.Last)), entry.TrackId, entry.JumpFrame, jump, new RelayCommand(_ => _ = DismissAsync(entry), _ => !HasPendingWork), null);
             }
             else
             {
                 var key = entry.Kind == ReviewKind.ProposalDeleted ? Strings.TrackEditReviewProposalDeleted : Strings.TrackEditReviewProposal;
-                var text = Text.Format(key, entry.Label, entry.OtherLabel, entry.OverlapFrames.ToString(CultureInfo.InvariantCulture), entry.MeanIou.ToString("0.00", Text.Culture));
-                item = new TrackReviewItem(index, true, text, entry.NewTrackId, entry.JumpFrame, jump,
+                item = new TrackReviewItem(index, true, () => Text.Format(key, entry.Label, entry.OtherLabel, entry.OverlapFrames.ToString(CultureInfo.InvariantCulture), entry.MeanIou.ToString("0.00", Text.Culture)), entry.NewTrackId, entry.JumpFrame, jump,
                     new RelayCommand(_ => _ = ResolveAsync(entry, accept: true), _ => !HasPendingWork), new RelayCommand(_ => _ = ResolveAsync(entry, accept: false), _ => !HasPendingWork));
             }
 

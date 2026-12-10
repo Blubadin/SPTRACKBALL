@@ -378,12 +378,17 @@ public sealed partial class TrackEditViewModel : LocalizedObject, IDisposable
     protected override void OnLanguageChanged()
     {
         base.OnLanguageChanged();
-        foreach (var choice in _roleChoices.Concat(TeamChoices).Concat(GroupTeamChoices))
+        if (_disposed)
+        {
+            return; // the subscription of a LocalizedObject is never removed: a disposed editor must not touch its (possibly still bound) lists
+        }
+
+        foreach (var choice in _roleChoices.Concat(TeamChoices.ToArray()).Concat(GroupTeamChoices.ToArray()))
         {
             choice.RaiseLabel();
         }
 
-        RebuildReviewRows();
+        RaiseReviewTexts();
     }
 
     // ---------------------------------------------------------------- selection

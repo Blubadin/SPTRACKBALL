@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Windows.Data;
 using Microsoft.Data.Sqlite;
 using Sptb.Desktop.Localization;
 using Sptb.Desktop.Pages;
@@ -192,6 +194,34 @@ public sealed class TrackEditViewModelTests : IDisposable
         await WaitUntilAsync(() => !_edit.HasPendingWork && _edit.ReviewItems.Count == 1, "dismissed");
         Assert.False(Track(Id(2)).NeedsReview);
         Assert.True(Track(Id(2)).IsDeleted);
+    }
+
+    [Fact]
+    public async Task Switching_the_language_on_another_thread_never_changes_a_list_a_window_is_bound_to()
+    {
+        Raw($"update tracks set is_deleted = 1, is_pinned = 1, needs_review = 1 where id = '{Id(2):D}'; update tracks set is_pinned = 1, needs_review = 1 where id = '{Id(3):D}';");
+        ICollectionView? view = null;
+        await Sta.RunAsync(async () =>
+        {
+            await _edit.RefreshAsync(); // the continuation runs on the dispatcher thread: the rows are made there
+            view = CollectionViewSource.GetDefaultView(_edit.ReviewItems); // a window binds the list: from now on it may only change on that thread
+            Assert.Equal(2, _edit.ReviewItems.Count);
+        });
+        var old = Loc.Instance.Language;
+        try
+        {
+            var other = old == AppLanguage.Thai ? AppLanguage.English : AppLanguage.Thai;
+            Loc.Instance.Language = other; // this test runs on a pool thread, like the second case of a theory
+
+            Assert.NotNull(view);
+            Assert.Equal(2, _edit.ReviewItems.Count);
+            var deleted = Assert.Single(_edit.ReviewItems, i => i.TrackId == Id(2));
+            Assert.Equal(Loc.Instance.Format(Strings.TrackEditReviewFlaggedDeleted, "#3", "0", "299"), deleted.Text); // the rows follow the language without being rebuilt
+        }
+        finally
+        {
+            Loc.Instance.Language = old;
+        }
     }
 
     [Fact]

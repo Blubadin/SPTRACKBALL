@@ -42,6 +42,7 @@ from sptb_cv.team.accumulate import MAX_SAMPLES, OVERLAP_SKIP, SAMPLE_EVERY
 from sptb_cv.team.features import describe_colour_rule
 from sptb_cv.track.pitch import PitchOnlineTracker
 from sptb_cv.track.runners import OnlineTracker, TrackerConfig
+from sptb_cv.track.v2 import TrackerV2, params_from_run_config, remap_ids, remap_team_samples
 
 RESULT_DIRS = ("detections", "tracks", "teams", "camera", "ball", "checkpoint")
 CHECKPOINT_VERSION = 2
@@ -159,6 +160,7 @@ class RunState:
     team: TeamAccumulator | None = None  # shirt-colour samples (cv-io-v1 `teams/`), only when team.enabled
     camera: Any = None  # CameraTracker (cv-io-v1 section 10), only when camera.mode = "moving"
     camera_pending: list = dataclasses.field(default_factory=list)  # camera rows not yet written
+    merged: bool = False  # tracker v2: the offline merge of broken tracks has been applied to the written parts
     cam_recent: dict = dataclasses.field(default_factory=dict)  # frame -> (H image->pitch | None, state, residual_px)
 
 
@@ -503,9 +505,14 @@ class Run:
                 "low_conf_threshold": cfg.tracker.low_conf_threshold,
                 "lost_buffer": cfg.tracker.lost_buffer,
                 "min_consec": cfg.tracker.min_consec,
-                "library": f"trackers=={_version('trackers')}",
-                "internal": dataclasses.asdict(tcfg),
+                "library": "sptb_cv.track.v2 (NumPy/SciPy, own code)" if cfg.tracker.name == "v2" else f"trackers=={_version('trackers')}",
+                "internal": dataclasses.asdict(tcfg) if cfg.tracker.name != "v2" else self._v2_params(cfg, tcfg).as_dict(),
                 "time_mode": "timestamp (PTS seconds)" if stride > 1 else "fixed_rate (one step per frame)",
+                "offline_merge": (
+                    "after the last frame (completed runs only) tracks of the same person that were broken by occlusion or "
+                    "missed detections are given one ID; frames in between stay without rows"
+                    if cfg.tracker.name == "v2" else None
+                ),
                 "output_rule": (
                     "a row per detection matched to a confirmed track in that frame (box and score of the "
                     "detection); frames before confirmation and lost-track predictions are not written"
@@ -599,11 +606,18 @@ class Run:
                              orientation_heading_deg=self.orientation_heading)
 
     def _make_tracker(self, cfg: RunConfig, tcfg: TrackerConfig, stride: int):
+        if cfg.tracker.name == "v2":
+            return TrackerV2(self._v2_params(cfg, tcfg), timestamp_mode=stride > 1)
         if self.moving and cfg.camera.tracking == "pitch":
             return PitchOnlineTracker(tcfg, timestamp_mode=stride > 1, box_m=cfg.camera.pitch_box_m)
         if self.moving and cfg.camera.tracking == "botsort_cmc":
             return OnlineTracker(dataclasses.replace(tcfg, enable_cmc=True), timestamp_mode=stride > 1)
         return OnlineTracker(tcfg, timestamp_mode=stride > 1)
+
+    @staticmethod
+    def _v2_params(cfg: RunConfig, tcfg: TrackerConfig):
+        t = cfg.tracker
+        return params_from_run_config(tcfg.fps, t.op_threshold, t.low_conf_threshold, t.lost_buffer, t.min_consec)
 
     def _camera_effective(self, cfg: RunConfig) -> dict[str, Any]:
         if not self.moving:
@@ -680,6 +694,7 @@ class Run:
             return (f - start) % stride == 0 or f == end
 
         if state.next_frame > end:
+            self._merge_tracks(index, start, end)
             self._write_teams(end)
             return self._finish(index, start, end, "completed")
 
@@ -699,7 +714,7 @@ class Run:
                         item = (f, None, img)  # camera registration needs every frame, the detector only the stride ones
                     else:
                         item = (f, prepare_batch(img, spec, regions, layout=self.layout),
-                                img if (cfg.team_enabled or moving) else None)
+                                img if (cfg.team_enabled or moving or cfg.tracker.name == "v2") else None)
                     if not put(q, item):
                         return
                 put(q, ("eof", reader.reached_clean_eof))
@@ -800,6 +815,7 @@ class Run:
         producer.join(timeout=5)
         inferer.join(timeout=5)
         self._flush(index, start, end)
+        self._merge_tracks(index, start, end)
         self._write_teams(end)
         if state.decoded_through_eof and start == 0 and end == last:
             self.manifest["video"]["decoded_frame_count"] = index.index_frame_count
@@ -810,7 +826,14 @@ class Run:
         n = len(boxes)
         self.pending_det.append((np.full((n,), f, dtype=np.int64), boxes, scores))
         timestamp = (int(self.index_pts[f]) - pts0) * tb_num / tb_den if state.tracker.timestamp_mode else None
-        if self.moving and self.cam_cfg.tracking == "pitch":
+        if isinstance(state.tracker, TrackerV2):
+            h = state.cam_recent[f][0] if (self.moving and self.cam_cfg.tracking == "pitch") else None
+            if self.moving and self.cam_cfg.tracking == "pitch" and h is None:
+                # UNKNOWN camera: no pitch position, nothing to track (tracks age), as for PitchOnlineTracker
+                ids, tboxes, tconf = state.tracker.update(np.empty((0, 4)), np.empty((0,)), timestamp=timestamp, frame_index=f)
+            else:
+                ids, tboxes, tconf = state.tracker.update(boxes, scores, timestamp=timestamp, frame=frame_img, h_img2pitch=h, frame_index=f)
+        elif self.moving and self.cam_cfg.tracking == "pitch":
             ids, tboxes, tconf = state.tracker.update(boxes, scores, timestamp=timestamp, h_img2pitch=state.cam_recent[f][0])
         elif self.moving:
             ids, tboxes, tconf = state.tracker.update(boxes, scores, timestamp=timestamp, frame=frame_img)
@@ -882,6 +905,39 @@ class Run:
         self._write_manifest()
         if previous and previous != name:
             (out / "checkpoint" / previous).unlink(missing_ok=True)
+
+    def _merge_tracks(self, index, start, end) -> None:
+        """Tracker v2, completed runs only: give broken tracks of one person a single ID in every written `tracks/` part
+        (and in the colour samples behind `teams/`). New part files are written first; the manifest then switches to
+        them in one atomic write together with a new checkpoint, so a kill in between leaves the earlier, consistent
+        state (unlisted files are removed on resume)."""
+        state = self.state
+        if state is None or self.out is None or state.merged or not isinstance(state.tracker, TrackerV2):
+            return
+        mapping = state.tracker.merge_map()
+        changed = {k: v for k, v in mapping.items() if k != v}
+        if changed:
+            import pyarrow as pa
+            import pyarrow.parquet as pq
+
+            old_parts = list(state.parts["tracks"])
+            writer = PartWriter(self.out, "tracks", old_parts)
+            new_parts: list[str] = []
+            for name in old_parts:
+                table = pq.read_table(self.out / "tracks" / name)
+                col = remap_ids(table.column("track_id").to_numpy(zero_copy_only=False), changed)
+                idx = table.schema.get_field_index("track_id")
+                table = table.set_column(idx, table.schema.field(idx), pa.array(col, type=table.schema.field(idx).type))
+                new_parts.append(writer.write(table))
+            state.parts["tracks"] = new_parts
+            if state.team is not None:
+                remap_team_samples(state.team, changed)
+            state.merged = True
+            self._flush(index, start, end)
+            for name in old_parts:
+                (self.out / "tracks" / name).unlink(missing_ok=True)
+        else:
+            state.merged = True
 
     def _write_teams(self, end: int) -> None:
         """Classify every track seen so far and write the single `teams/` part (replaces a part from a cancelled run)."""

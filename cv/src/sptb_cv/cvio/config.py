@@ -8,6 +8,7 @@ from typing import Any
 
 from sptb_cv.cvio.errors import usage
 from sptb_cv.detect.tiling import compute_pitch_tiles
+from sptb_cv.track.v2 import V2_RUN_DEFAULTS
 
 CONTRACT = "cv-io-v1"
 
@@ -267,9 +268,9 @@ def parse_config(raw: Any) -> RunConfig:
     if not isinstance(t_raw, dict):
         raise usage("config.tracker must be an object")
     _check_keys("tracker", t_raw, set(DEFAULTS["tracker"]))
-    t = {**DEFAULTS["tracker"], **t_raw}
-    if t["name"] not in ("bytetrack", "botsort"):
-        raise usage(f"tracker.name must be 'bytetrack' or 'botsort', got {t['name']!r}")
+    t = {**DEFAULTS["tracker"], **(V2_RUN_DEFAULTS if t_raw.get("name") == "v2" else {}), **t_raw}
+    if t["name"] not in ("bytetrack", "botsort", "v2"):
+        raise usage(f"tracker.name must be 'bytetrack', 'botsort' or 'v2', got {t['name']!r}")
     tracker = TrackerSettings(
         name=t["name"],
         op_threshold=_num("tracker", "op_threshold", t["op_threshold"], 0.0, 1.0),

@@ -1,5 +1,60 @@
 # Handoffs — lane ana (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-10 — T20a (ตัวคำนวณสถิติจากแท็ก ไม่มี UI) — Claude Sonnet 5.5 (subagent)
+
+## ทำแล้ว
+- ไลบรารี pure ใน `src/Sptb.Analytics/Tagging/`: `TagStatsCalculator.Compute(TagStatsInput, IXgModel?)` คืน `TagStatsResult` (ตารางเหตุการณ์, แผนที่ยิง, แผนที่ส่ง, เครือข่ายส่ง, Diagnostics, `Summarize(filter)`, `ByPeriod()`, `ByTeam(period)` พร้อมรายผู้เล่น)
+- แยกประเภทด้วย `CodeButton.SpadlType` ของ (TemplateId, TemplateVersion) ตารางแมปที่เดียว `SpadlTypeMap` (22 ชนิด) ปุ่มไม่มี SpadlType = กลุ่มทั่วไปตาม Code · ชนิดที่ไม่อยู่ในตาราง = `UnmappedByType` · หาปุ่มไม่เจอ = `ButtonMissingByCode` (ทุกแบบนับรวมใน EventCount)
+- ครึ่ง: จาก VideoId + Span.Start ใน Period.Span ที่ Known ทั้งสองปลาย · มีครึ่งของวิดีโอเดียวกันที่ขอบไม่รู้และอาจครอบเฟรมนั้น หรือครอบหลายครึ่ง = Unknown(Ambiguous) · ไม่มีครึ่งครอบ = Unknown(NotApplicable)
+- `AttackNormalizer` (TowardG2 คงเดิม, TowardG1 = (L-X, W-Y), ทิศไม่รู้ = Unknown(NotTagged)) คืน `PitchPointPair` (ดิบ + ปรับ) ไม่แก้อินพุต · `ShotGeometry` ระยะถึงกลางประตูและมุมกรอบประตู (atan2 ของเวกเตอร์ไปเสา 2 ต้น กว้าง 7.32 ม.)
+- xG: `IXgModel`, `XgFeatures`, `NoXgModel` (Unknown(NotApplicable) ทุกการยิง) ไม่มีค่าสัมประสิทธิ์ในโค้ด
+- เครือข่ายส่ง: `Edges = Unknown(NotTagged)` พร้อม `PassCount` ไม่เดาผู้รับ
+- ลำดับแถว: ตามวิดีโอ (วิดีโอที่มีครึ่งเลขน้อยสุดก่อน, ไม่มีครึ่งไว้ท้าย, แล้วตาม hex) → เฟรม → เฟรมจบ → id
+- ที่ตัดสินใจเอง (ดูคำถามด้านล่าง): shot outcome `success` ของเทมเพลต Research ถือเป็นประตู, `fail`/`offside` = ไม่เข้าแต่ไม่รู้ว่าตรงกรอบ (`NoGoalUnspecified`), body part อ่านจากชื่อ descriptor `foot`/`head`/`other` (สองตัวพร้อมกัน = Ambiguous), `throw_in` และ `goalkick` ไม่นับเป็น "การส่ง" ส่วน `freekick_*`/`corner_*` นับ
+
+## ไฟล์ที่เปลี่ยน
+- src/Sptb.Analytics/Tagging/{TagStatsInput,SpadlTypeMap,AttackNormalizer,Xg,Selectors,StatsBlock,TagStatsOutputs,TagStatsResult,TagStatsCalculator}.cs (ใหม่)
+- tests/Sptb.Analytics.Tests/Tagging/{TagFixtures,SyntheticMatch,AttackNormalizerTests,SpadlTypeMapTests,TagStatsSyntheticMatchTests,TagStatsUnknownTests,TagStatsDeterminismAndPerfTests}.cs (ใหม่)
+- docs/plan/handoffs/ana.md (บนสุด)
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| `dotnet test tests/Sptb.Analytics.Tests --filter Tagging` | เครื่องบลู | PASS (133 เทสต์ใหม่) |
+| `powershell -NoProfile -File scripts/verify.ps1` | เครื่องบลู | PASS (Analytics 219, Input 354, CvHost 70 ข้าม 5, Storage 177, Desktop 467, Media 101 ข้าม 2, Foundation 3; 0 คำเตือน/ข้อผิดพลาด build) |
+| Mutation check (แก้โค้ดชั่วคราวแล้วคืน): สูตร TowardG1, ธง IsPass ของ cross, ขอบครึ่งแบบรวมปลาย, Edges ของเครือข่ายส่ง, ลำดับ tie-break id | เครื่องบลู | เทสต์ล้มตามคาดทั้ง 5 แบบ (5/5/1/1/3 เทสต์) |
+| ประสิทธิภาพ 3,000 event (Compute + ByPeriod + ByTeam x3) 7 รอบ | เครื่องบลู | 37.9, 41.3, 27.9, 38.7, 45.4, 37.2, 36.1 ms (เกณฑ์ 200 ms) |
+| red-first ตามลำดับจริง | – | NOT RUN แบบเคร่งครัด: เขียนโค้ดก่อนแล้วเขียนเทสต์ตามหลัง ใช้ mutation check แทนเพื่อยืนยันว่าเทสต์จับความผิดได้ |
+| drift test กับ `BuiltInTemplates` จริง | – | NOT RUN: โปรเจกต์เทสต์ไม่ได้อ้าง Sptb.Storage (แก้ csproj ไม่ได้ตามแคปซูล) ใช้ fixture ที่ก็อปรายการ SpadlType แทน |
+
+## เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 verify.ps1 | ทำแล้ว | VERIFY PASSED ไม่มีคำเตือน |
+| 2 แมตช์สังเคราะห์ ~60 event | ทำแล้ว | `SyntheticMatch` 56 event (+ลบแล้ว 1 + แมตช์อื่น 1 ที่ต้องถูกข้าม) ครึ่ง 40/13/3 ทีม 35/18/3 เลขรายทีม/ผู้เล่น/ครึ่งตรงที่นับมือ |
+| 3 UNKNOWN + property | ทำแล้ว | 20 seed x 300 event สุ่มค่าไม่รู้ทุกฟิลด์ ผลรวมทุกการจัดกลุ่ม = จำนวน event |
+| 4 ปรับทิศ | ทำแล้ว | AttackNormalizerTests + เทียบ dump อินพุตก่อน/หลัง |
+| 5 ระยะ/มุม 5 จุด | ทำแล้ว | หน้าประตู, จุดโทษ, มุมสนาม, กลางสนาม, นอกเสา ภายใน 1e-9 |
+| 6 แผนที่ครอบทุก SpadlType | ทำแล้ว (ด้วย fixture) | SpadlTypeMapTests ครอบ 3 ระดับ (ดู NOT RUN ด้านบน) |
+| 7 กำหนดแน่นอน | ทำแล้ว | รันซ้ำ + สลับลำดับ event และลิสต์อื่นของอินพุต dump เท่ากันทุกค่า |
+| 8 เครือข่ายส่ง/xG | ทำแล้ว | Edges Unknown(NotTagged), Xg Unknown(NotApplicable) ทุกการยิง |
+| 9 ประสิทธิภาพ | ทำแล้ว | 28-45 ms ต่อรอบ |
+
+## Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี
+
+## คำถามถึง Claude/บลู
+1. `success` ของการยิงในเทมเพลต Research (SPADL) ถือเป็นประตู ถูกไหม (ตอนนี้ทำแบบนั้น)
+2. ชื่อ descriptor ส่วนของร่างกายใน `Event.Descriptors` ยังไม่มีสัญญา (UI ยังเขียนเป็นว่าง) ตอนนี้อ่านจากชื่อคีย์ `foot`/`head`/`other` ควรกำหนดคีย์/ค่าให้ชัด
+3. ปุ่ม CORNER/FREE_KICK ของ Basic/Standard มี SpadlType = Unknown(Ambiguous) จึงไปอยู่กลุ่มทั่วไปตาม Code ไม่ถูกนับในตารางลูกตั้งเตะ ถ้าต้องการนับ ต้องให้ Claude ตัดสินว่าจะแมปตาม Code หรือแก้เทมเพลต
+4. ควรมีเทสต์กันลืมแมปที่อ่าน `BuiltInTemplates` จริงในโปรเจกต์ที่อ้าง Storage (เช่น Storage.Tests) เพราะที่นี่ใช้รายการก็อป
+5. event ที่ผู้เล่นอยู่คนละทีมกับ event หรือไม่อยู่ใน roster นับตามค่าที่แท็กและแจ้งใน `Diagnostics` ไม่แก้ให้
+
+## งานถัดไปที่ทำได้
+1. T20b หน้า Analyze ใช้ `TagStatsCalculator.Compute` (Desktop ประกอบ `TagStatsInput` เอง)
+2. T23 ส่งออกใช้ `Rows`/`Shots`/`Passes`
+3. เพิ่มโมเดล xG ที่ไลเซนส์ผ่านเป็น `IXgModel` (Claude)
+
 # Handoff — 2026-12-03 — T30b review fixes — Claude Sonnet 5.5 (subagent)
 
 ## ทำแล้ว

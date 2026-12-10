@@ -1,5 +1,130 @@
 # Handoffs — lane ana (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-10 — T20a รอบแก้ตามรีวิว (5 ข้อ) — Claude Sonnet 5.5 (subagent)
+
+## ทำแล้ว
+1. **การส่ง:** ผลที่รู้แต่ไม่ใช่ `success` และไม่ใช่ความล้มเหลว (`fail`, `offside` นับเป็นล้มเหลวตาม SPADL) ไม่นับเป็นส่งพลาดอีกต่อไป เพิ่มถัง `PassStats.Other` · `Total = Successful + NotSuccessful + Other + OutcomeUnknown` · `SuccessRate` ยังเป็น Successful/(Successful+NotSuccessful) · แผนที่ส่ง `Success` ของผลกลุ่ม Other = `Unknown(Ambiguous)` (เดิมเป็น false)
+2. **ช่องว่างเทสต์:** synthetic match เพิ่ม 6 event (60 `freekick_crossed`, 61 foul ผล `success`, 65 pass ผล `offside`, 62 shot ผล `fail`, 63 shot ผล `owngoal`, 64 pass ผล `yellow_card`) รวม 63 event; ยืนยันค่าบวกที่นับมือ: `Fouls.OtherOutcome` = 1, `Shots.NoGoalUnspecified` = 1, `Shots.Other` = 1, `Passes.Other` = 1, `Passes.NotSuccessful` รวม 4 (มี offside), `freekick_crossed` เป็นทั้งการส่งและลูกตั้งเตะ · ครึ่ง 44/16/3 ทีม 39/21/3
+3. **perf:** เทสต์ยังเช็ก best-of-7 ≤ 200 ms แต่พิมพ์ min/median/max · รอบนี้ **วัดขณะเครื่องโหลดหนัก** (CPU ~96%, มีโปรเซส dotnet/testhost/MSBuild ประมาณ 53 ตัวจากงานอื่น): min 71.5 / median 91.9 / max 105.7 ms (รอบแรกตอนเครื่องว่างกว่า 27.9-45.4 ms) · ไม่ได้ทำ optional เรื่องลดการสร้าง dictionary ใน `Summarize` (ยังไม่จำเป็น)
+4. **AttackNormalizer / ShotGeometry:** เมื่อขนาดสนามไม่รู้ จะส่งเหตุผลของขนาดสนามเอง (ความยาวก่อน ถ้าความยาวรู้แล้วใช้ของความกว้าง) แทน NotTagged · ทิศไม่รู้ยังเป็น NotTagged
+5. **xG guard:** ค่าจากโมเดลที่นอก [0,1], NaN หรือ infinity → `Unknown(Ambiguous)` · ค่า Unknown จากโมเดลคงเหตุผลเดิม · ทดสอบด้วยโมเดลปลอม
+
+## ไฟล์ที่เปลี่ยน (รอบนี้)
+- src/Sptb.Analytics/Tagging/{AttackNormalizer,StatsBlock,TagStatsCalculator}.cs
+- tests/Sptb.Analytics.Tests/Tagging/{SyntheticMatch,TagStatsSyntheticMatchTests,TagStatsUnknownTests,AttackNormalizerTests,TagStatsDeterminismAndPerfTests}.cs
+- docs/plan/handoffs/ana.md
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| red-first: เขียนเทสต์/ตัวเลขใหม่ก่อน + stub `PassStats.Other` | เครื่องบลู | FAIL ตามคาด 12 เทสต์ ก่อนแก้โค้ด |
+| `dotnet test tests/Sptb.Analytics.Tests` (หลังแก้) | เครื่องบลู | PASS 236 |
+| `dotnet test tests/Sptb.Storage.Tests --filter SpadlMapDrift` | เครื่องบลู | PASS 4 |
+| perf 3,000 event (7 รอบ ขณะโหลด ~96%) | เครื่องบลู | min 71.5 / median 91.9 / max 105.7 ms (เกณฑ์ 200 ms) |
+| `scripts/verify.ps1` | – | NOT RUN รอบนี้ (Claude รันเอง ตามคำสั่ง) · รอบก่อนหน้า 2 ครั้งล้มที่เทสต์ Desktop ที่แกว่งตามโหลดคนละตัว ดูหัวข้อถัดลงไป |
+
+## คำถามถึง Claude/บลู
+- ไม่มีใหม่ (สัญญา body part descriptor ใน domain-v1 ยังเปิดอยู่ตามหัวข้อถัดลงไป)
+
+---
+
+# Handoff — 2026-12-10 — T20a รอบแก้ตามคำตัดสินของ Claude (4 ข้อ) — Claude Sonnet 5.5 (subagent)
+
+## ทำแล้ว
+1. `success` ของการยิง = ประตู: คงเดิม เพิ่มคอมเมนต์อ้างอิงธรรมเนียม SPADL ใน `OutcomeText.ClassifyShot`
+2. body part: ตรวจแล้ว **ไม่มีโค้ดส่วนไหนเขียน body part ลง `Event.Descriptors`** (หน้าแท็กเขียน dictionary ว่าง; Storage แค่เก็บ/อ่าน JSON; `CodeButton.Descriptors` ของ Research เป็นแค่รายชื่อ foot/head/other) จึงคงตัวอ่านเดิม: อ่านจากชื่อคีย์ `foot`/`head`/`other` ไม่มี = `Unknown(NotTagged)` สองตัวพร้อมกัน = `Unknown(Ambiguous)` · **สัญญาที่ต้องเพิ่มใน domain-v1 (เปิดอยู่):** รูปแบบคีย์/ค่าของ descriptor ใน `Event.Descriptors` (ตอนนี้สมมติว่า "ชื่อ descriptor เป็นคีย์ ค่าอะไรก็ได้")
+3. ปุ่ม CORNER / FREE_KICK ที่ SpadlType = `Unknown(Ambiguous)`: นับเป็นลูกตั้งเตะชนิด `corner_unspecified` / `freekick_unspecified` (เลือกจาก Code เฉพาะเมื่อเหตุผลคือ Ambiguous เท่านั้น; `NotApplicable` หรือปุ่มที่มี SPADL จริงไม่เข้ากฎนี้) ไม่นับเป็นการส่ง/การยิง · อยู่ใน `ByCategory[SetPiece]`, `ByType` (24 ชนิด), `SetPieces` (10 ชนิด) · `EventRow.SpadlType` ยังแสดงค่าที่เก็บจริง (`Unknown(Ambiguous)`) และเพิ่ม `EventRow.ActionKind` บอกชนิดที่นับ · `SpadlTypeMap.All` ยังเป็น 22 ชนิด SPADL (เพิ่ม `UnspecifiedSetPieces`, `TryGetUnspecifiedSetPiece`) · หมายเหตุ: Analytics ไม่อ้าง Storage จึงไม่ได้เช็กว่าปุ่มเป็นของเทมเพลตในตัวจริง ๆ (สำเนา Custom ของเทมเพลตในตัวที่คง Code เดิมก็ถูกนับแบบเดียวกัน)
+4. drift test ใหม่ `tests/Sptb.Storage.Tests/SpadlMapDriftTests.cs` อ่าน `BuiltInTemplates.Definitions` จริงทั้ง 3 ระดับ: ทุก SpadlType ต้องมีแถวใน `SpadlTypeMap`, ปุ่ม Ambiguous ต้องมี Code ที่แมปได้, ที่เหลือต้องเป็น `NotApplicable`, และ SPADL รวม 3 ระดับ = 22 ชนิดของตาราง · เพิ่ม ProjectReference ไป Sptb.Analytics 1 บรรทัดใน `Sptb.Storage.Tests.csproj` (ไม่มีแพ็กเกจใหม่) และ `packages.lock.json` ของโปรเจกต์นั้นอัปเดตเองเพิ่มรายการ project 1 รายการ
+- synthetic match: เพิ่มปุ่ม FREE_KICK และ event 59 (ทีมเยือน ครึ่งแรก) → นับ 57 event; ครึ่ง 41/13/3, ทีม 35/19/3; CORNER (event 22) ย้ายจาก "ทั่วไป" ไปเป็น `corner_unspecified`
+
+## ไฟล์ที่เปลี่ยน (รอบนี้)
+- src/Sptb.Analytics/Tagging/{SpadlTypeMap,StatsBlock,TagStatsCalculator,TagStatsOutputs}.cs
+- tests/Sptb.Analytics.Tests/Tagging/{TagFixtures,SyntheticMatch,SpadlTypeMapTests,TagStatsSyntheticMatchTests,TagStatsUnknownTests}.cs
+- tests/Sptb.Storage.Tests/{SpadlMapDriftTests.cs (ใหม่),Sptb.Storage.Tests.csproj,packages.lock.json}
+- docs/plan/handoffs/ana.md
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| red-first ข้อ 3: แก้เทสต์/ตัวเลขที่คาดก่อน แล้วใส่ stub API ว่าง ๆ | เครื่องบลู | FAIL ตามคาด 8 เทสต์ (ก่อนเขียนโค้ดจริง) |
+| หลังเขียนโค้ดข้อ 3: `dotnet test tests/Sptb.Analytics.Tests --filter Tagging` | เครื่องบลู | PASS 137 |
+| `dotnet test tests/Sptb.Storage.Tests --filter SpadlMapDrift` | เครื่องบลู | PASS 4 |
+| `scripts/verify.ps1` รอบที่ 1 (หลังแก้) | เครื่องบลู | FAIL 1 เทสต์ที่แกว่งตามโหลด: `Desktop.Tests.VideoViewModelTests.Presented_frame_changes_only_after_the_ui_thread_paints` (Expected 0 Actual 57); build 0 คำเตือน 0 ข้อผิดพลาด; Analytics 223, Storage 181, Media 101 ผ่าน |
+| `scripts/verify.ps1` รอบที่ 2 | เครื่องบลู | FAIL 1 เทสต์ที่แกว่งตามโหลด คนละตัว: `Desktop.Tests.ReviewTracksFullMatchPerfTests.A_cache_miss_on_a_full_match_has_p95_within_150_ms` (p95 250.7 ms เกณฑ์ 150) ตัวอื่นผ่านหมด (Desktop 466/467) · เครื่องมีงานอื่นรันคู่ |
+| รันเทสต์ 2 ตัวข้างบนแยกเดี่ยว | เครื่องบลู | PASS ทั้งคู่ (2 passed) · ทั้งสองไม่เกี่ยวกับโค้ด Tagging (Desktop ไม่ได้อ้าง) · ดังนั้น verify ยัง **ไม่เคยเขียวทั้งชุดในรอบแก้นี้** รายงานตามจริง |
+| red-first ของงานรอบแรก (ก่อนรอบแก้นี้) | – | **ไม่ได้ทำตามลำดับ**: เขียนโค้ดก่อนแล้วเขียนเทสต์ตามหลัง ใช้ mutation check 5 แบบแทน (ล้มตามคาด 5/5/1/1/3 เทสต์) · เฉพาะข้อ 3 ของรอบแก้นี้ที่ทำ red-first จริง |
+| ประสิทธิภาพ 3,000 event (รอบแรก) | เครื่องบลู | 27.9-45.4 ms ต่อรอบ (เกณฑ์ 200 ms) วัดซ้ำใน verify รอบนี้ผ่านเกณฑ์เดิม |
+
+## เกณฑ์ผ่านในแคปซูล
+ไม่เปลี่ยนจากรอบแรกยกเว้นข้อ 6: ตอนนี้ตรวจกับ `BuiltInTemplates` จริงด้วย drift test (เดิมใช้ fixture ที่ก็อปรายการ)
+
+## Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี
+
+## คำถามถึง Claude/บลู
+1. สัญญา descriptor body part ใน domain-v1 (ดูข้อ 2 ด้านบน) ยังเปิดอยู่
+2. event ที่ผู้เล่นอยู่คนละทีมกับ event หรือไม่อยู่ใน roster ยังนับตามค่าที่แท็กและแจ้งใน `Diagnostics` ไม่แก้ให้
+
+## งานถัดไปที่ทำได้
+1. T20b หน้า Analyze · 2. T23 ส่งออกใช้ `Rows`/`Shots`/`Passes`/`ActionKind` · 3. โมเดล xG ที่ไลเซนส์ผ่าน
+
+---
+
+# Handoff — 2026-12-10 — T20a (ตัวคำนวณสถิติจากแท็ก ไม่มี UI) — Claude Sonnet 5.5 (subagent)
+
+## ทำแล้ว
+- ไลบรารี pure ใน `src/Sptb.Analytics/Tagging/`: `TagStatsCalculator.Compute(TagStatsInput, IXgModel?)` คืน `TagStatsResult` (ตารางเหตุการณ์, แผนที่ยิง, แผนที่ส่ง, เครือข่ายส่ง, Diagnostics, `Summarize(filter)`, `ByPeriod()`, `ByTeam(period)` พร้อมรายผู้เล่น)
+- แยกประเภทด้วย `CodeButton.SpadlType` ของ (TemplateId, TemplateVersion) ตารางแมปที่เดียว `SpadlTypeMap` (22 ชนิด) ปุ่มไม่มี SpadlType = กลุ่มทั่วไปตาม Code · ชนิดที่ไม่อยู่ในตาราง = `UnmappedByType` · หาปุ่มไม่เจอ = `ButtonMissingByCode` (ทุกแบบนับรวมใน EventCount)
+- ครึ่ง: จาก VideoId + Span.Start ใน Period.Span ที่ Known ทั้งสองปลาย · มีครึ่งของวิดีโอเดียวกันที่ขอบไม่รู้และอาจครอบเฟรมนั้น หรือครอบหลายครึ่ง = Unknown(Ambiguous) · ไม่มีครึ่งครอบ = Unknown(NotApplicable)
+- `AttackNormalizer` (TowardG2 คงเดิม, TowardG1 = (L-X, W-Y), ทิศไม่รู้ = Unknown(NotTagged)) คืน `PitchPointPair` (ดิบ + ปรับ) ไม่แก้อินพุต · `ShotGeometry` ระยะถึงกลางประตูและมุมกรอบประตู (atan2 ของเวกเตอร์ไปเสา 2 ต้น กว้าง 7.32 ม.)
+- xG: `IXgModel`, `XgFeatures`, `NoXgModel` (Unknown(NotApplicable) ทุกการยิง) ไม่มีค่าสัมประสิทธิ์ในโค้ด
+- เครือข่ายส่ง: `Edges = Unknown(NotTagged)` พร้อม `PassCount` ไม่เดาผู้รับ
+- ลำดับแถว: ตามวิดีโอ (วิดีโอที่มีครึ่งเลขน้อยสุดก่อน, ไม่มีครึ่งไว้ท้าย, แล้วตาม hex) → เฟรม → เฟรมจบ → id
+- ที่ตัดสินใจเอง (ดูคำถามด้านล่าง): shot outcome `success` ของเทมเพลต Research ถือเป็นประตู, `fail`/`offside` = ไม่เข้าแต่ไม่รู้ว่าตรงกรอบ (`NoGoalUnspecified`), body part อ่านจากชื่อ descriptor `foot`/`head`/`other` (สองตัวพร้อมกัน = Ambiguous), `throw_in` และ `goalkick` ไม่นับเป็น "การส่ง" ส่วน `freekick_*`/`corner_*` นับ
+
+## ไฟล์ที่เปลี่ยน
+- src/Sptb.Analytics/Tagging/{TagStatsInput,SpadlTypeMap,AttackNormalizer,Xg,Selectors,StatsBlock,TagStatsOutputs,TagStatsResult,TagStatsCalculator}.cs (ใหม่)
+- tests/Sptb.Analytics.Tests/Tagging/{TagFixtures,SyntheticMatch,AttackNormalizerTests,SpadlTypeMapTests,TagStatsSyntheticMatchTests,TagStatsUnknownTests,TagStatsDeterminismAndPerfTests}.cs (ใหม่)
+- docs/plan/handoffs/ana.md (บนสุด)
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| `dotnet test tests/Sptb.Analytics.Tests --filter Tagging` | เครื่องบลู | PASS (133 เทสต์ใหม่) |
+| `powershell -NoProfile -File scripts/verify.ps1` | เครื่องบลู | PASS (Analytics 219, Input 354, CvHost 70 ข้าม 5, Storage 177, Desktop 467, Media 101 ข้าม 2, Foundation 3; 0 คำเตือน/ข้อผิดพลาด build) |
+| Mutation check (แก้โค้ดชั่วคราวแล้วคืน): สูตร TowardG1, ธง IsPass ของ cross, ขอบครึ่งแบบรวมปลาย, Edges ของเครือข่ายส่ง, ลำดับ tie-break id | เครื่องบลู | เทสต์ล้มตามคาดทั้ง 5 แบบ (5/5/1/1/3 เทสต์) |
+| ประสิทธิภาพ 3,000 event (Compute + ByPeriod + ByTeam x3) 7 รอบ | เครื่องบลู | 37.9, 41.3, 27.9, 38.7, 45.4, 37.2, 36.1 ms (เกณฑ์ 200 ms) |
+| red-first ตามลำดับจริง | – | NOT RUN แบบเคร่งครัด: เขียนโค้ดก่อนแล้วเขียนเทสต์ตามหลัง ใช้ mutation check แทนเพื่อยืนยันว่าเทสต์จับความผิดได้ |
+| drift test กับ `BuiltInTemplates` จริง | – | NOT RUN: โปรเจกต์เทสต์ไม่ได้อ้าง Sptb.Storage (แก้ csproj ไม่ได้ตามแคปซูล) ใช้ fixture ที่ก็อปรายการ SpadlType แทน |
+
+## เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 verify.ps1 | ทำแล้ว | VERIFY PASSED ไม่มีคำเตือน |
+| 2 แมตช์สังเคราะห์ ~60 event | ทำแล้ว | `SyntheticMatch` 56 event (+ลบแล้ว 1 + แมตช์อื่น 1 ที่ต้องถูกข้าม) ครึ่ง 40/13/3 ทีม 35/18/3 เลขรายทีม/ผู้เล่น/ครึ่งตรงที่นับมือ |
+| 3 UNKNOWN + property | ทำแล้ว | 20 seed x 300 event สุ่มค่าไม่รู้ทุกฟิลด์ ผลรวมทุกการจัดกลุ่ม = จำนวน event |
+| 4 ปรับทิศ | ทำแล้ว | AttackNormalizerTests + เทียบ dump อินพุตก่อน/หลัง |
+| 5 ระยะ/มุม 5 จุด | ทำแล้ว | หน้าประตู, จุดโทษ, มุมสนาม, กลางสนาม, นอกเสา ภายใน 1e-9 |
+| 6 แผนที่ครอบทุก SpadlType | ทำแล้ว (ด้วย fixture) | SpadlTypeMapTests ครอบ 3 ระดับ (ดู NOT RUN ด้านบน) |
+| 7 กำหนดแน่นอน | ทำแล้ว | รันซ้ำ + สลับลำดับ event และลิสต์อื่นของอินพุต dump เท่ากันทุกค่า |
+| 8 เครือข่ายส่ง/xG | ทำแล้ว | Edges Unknown(NotTagged), Xg Unknown(NotApplicable) ทุกการยิง |
+| 9 ประสิทธิภาพ | ทำแล้ว | 28-45 ms ต่อรอบ |
+
+## Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี
+
+## คำถามถึง Claude/บลู
+1. `success` ของการยิงในเทมเพลต Research (SPADL) ถือเป็นประตู ถูกไหม (ตอนนี้ทำแบบนั้น)
+2. ชื่อ descriptor ส่วนของร่างกายใน `Event.Descriptors` ยังไม่มีสัญญา (UI ยังเขียนเป็นว่าง) ตอนนี้อ่านจากชื่อคีย์ `foot`/`head`/`other` ควรกำหนดคีย์/ค่าให้ชัด
+3. ปุ่ม CORNER/FREE_KICK ของ Basic/Standard มี SpadlType = Unknown(Ambiguous) จึงไปอยู่กลุ่มทั่วไปตาม Code ไม่ถูกนับในตารางลูกตั้งเตะ ถ้าต้องการนับ ต้องให้ Claude ตัดสินว่าจะแมปตาม Code หรือแก้เทมเพลต
+4. ควรมีเทสต์กันลืมแมปที่อ่าน `BuiltInTemplates` จริงในโปรเจกต์ที่อ้าง Storage (เช่น Storage.Tests) เพราะที่นี่ใช้รายการก็อป
+5. event ที่ผู้เล่นอยู่คนละทีมกับ event หรือไม่อยู่ใน roster นับตามค่าที่แท็กและแจ้งใน `Diagnostics` ไม่แก้ให้
+
+## งานถัดไปที่ทำได้
+1. T20b หน้า Analyze ใช้ `TagStatsCalculator.Compute` (Desktop ประกอบ `TagStatsInput` เอง)
+2. T23 ส่งออกใช้ `Rows`/`Shots`/`Passes`
+3. เพิ่มโมเดล xG ที่ไลเซนส์ผ่านเป็น `IXgModel` (Claude)
+
 # Handoff — 2026-12-03 — T30b review fixes — Claude Sonnet 5.5 (subagent)
 
 ## ทำแล้ว

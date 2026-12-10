@@ -69,6 +69,7 @@ events <- read_csv("events.csv", na = "", locale = locale(encoding = "UTF-8"))
 
 - **ค่าหลายคอลัมน์ที่รู้หรือไม่รู้พร้อมกัน** (เช่น `location_x_m`+`location_y_m`, `h00`..`h22`, `kit_lab_l/a/b`) ใช้คอลัมน์เหตุผลเดียวต่อกลุ่ม ชื่อ `<กลุ่ม>_unknown_reason` อยู่ท้ายกลุ่ม · ค่าเดี่ยวมีคอลัมน์เหตุผลของตัวเองอยู่**ถัดจากค่านั้น**
 - **เฟรมที่ไม่มีแถว:** ใน `track_points` และ `ball_points` เฟรมที่ไม่มีแถวคือ "ไม่รู้" ไม่ใช่ "ไม่เจอ" (สำหรับบอล "ไม่เจอที่ตัวตรวจยืนยัน" คือแถวที่ `state = NotVisible`; ตัวตรวจไม่เจอและไม่รู้เป็น `state` ว่างพร้อมเหตุผล) เฟรมนอกช่วง `frames_start..frames_end` ของรอบ CV (`cv_runs`) ยิ่งไม่รู้
+- **ข้อความที่ผู้ใช้ปล่อยว่างหรือมีแต่ช่องว่าง = "ไม่ได้กรอก" ไม่ทำให้การส่งออกล้ม:** ก่อนเขียน ตัวส่งออกแปลงข้อความว่าง/ช่องว่างล้วนเป็น null: คอลัมน์ที่มี `_unknown_reason` (`competition`, `venue`, `position`, `outcome`, `confirmed_by`, ป้ายปุ่ม `label_th`/`label_en`) ได้เหตุผล `NotTagged` ส่วนคอลัมน์ข้อความที่ปกติต้องมีค่าแต่ฐานข้อมูลเก็บเป็นว่างได้ (`match.title`, `teams.name`, `teams.short_name`, `players.display_name`) เป็น `structural` ว่าง = ไม่ได้กรอก · ข้อความที่มีตัวอักษรจริงส่งออกตามที่เก็บทุกตัวอักษร (ไม่ตัดช่องว่างหัวท้าย) · ป้าย Sportscode ที่ไม่มีข้อความจะไม่ถูกเขียน · ค่าในรายการโมเดล/อุปกรณ์/provider ของ manifest CV ที่ว่างนับเป็น "ไม่มีข้อมูล" (`MissingData`) · `TableOutput.Text("")` ยังปฏิเสธด้วย `Corrupt` เป็นด่านสุดท้ายเท่านั้น (ไม่ควรเกิดแล้ว)
 - **ผลที่คำนวณจากค่าที่ไม่รู้ก็ไม่รู้:** เช่น `location_attack_*` เป็น UNKNOWN เมื่อไม่รู้ตำแหน่ง ไม่รู้ทิศบุก หรือ (ถ้าต้องกลับด้าน) ไม่รู้ขนาดสนาม โดยใช้เหตุผลเดียวกับ `AttackNormalizer` ของหน้า Analyze (ตำแหน่งไม่รู้ = เหตุผลของตำแหน่ง, ไม่รู้ทิศ = `NotTagged`, ไม่รู้ขนาดสนาม = เหตุผลของขนาดสนาม)
 - **`events.location_track_id` อาจชี้ไปยังแทร็กที่ไม่อยู่ในไฟล์:** ตำแหน่งที่ CV เติม (`location_source = Inferred`) อ้างแทร็กที่ใช้เติม ถ้าแทร็กนั้นถูกลบภายหลังและเลือกไม่รวมแทร็กที่ลบ จะไม่มีแถวใน `tracks.csv` ที่มี `track_id` นั้น (ตำแหน่งที่เติมแล้วยังอยู่ตามเดิม) · ส่งออกแบบรวมแทร็กที่ลบจะมีแถวนั้น (`is_deleted = true`)
 - **ค่าที่ทำให้ห้ามเดา:** `half_index` ใช้กฎเดียวกับหน้า Analyze (ครึ่งเดียวของวิดีโอนั้นที่ช่วงเฟรมที่รู้ครบทั้งสองปลายครอบ `start_frame`; ไม่มี = `NotApplicable`; มีหลายครึ่ง หรือมีครึ่งที่รู้ปลายไม่ครบซึ่งอาจครอบ = `Ambiguous`)
@@ -115,7 +116,7 @@ Format / รูปแบบ: sptb-export-v1
 | # | column | type | unit | null | reason column | TH | EN | values |
 |---|---|---|---|---|---|---|---|---|
 | 1 | match_id | string | guid | never |  | รหัสแมตช์ | Match id |  |
-| 2 | title | string |  | never |  | ชื่อแมตช์ (แมตช์ที่เกิดจากการแท็กก่อนตั้งแมตช์ในหน้า Match Setup ชื่อ __sptb_default_match__) | Match title (a match made by tagging before Match Setup is titled __sptb_default_match__) |  |
+| 2 | title | string |  | structural |  | ชื่อแมตช์ (แมตช์ที่เกิดจากการแท็กก่อนตั้งแมตช์ในหน้า Match Setup ชื่อ __sptb_default_match__; ว่าง = ไม่ได้กรอก) | Match title (a match made by tagging before Match Setup is titled __sptb_default_match__; empty = not entered) |  |
 | 3 | match_date | string | yyyy-MM-dd | unknown | match_date_unknown_reason | วันที่แข่ง | Match date |  |
 | 4 | match_date_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ match_date (ว่างเมื่อรู้ค่า) | Why match_date is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
 | 5 | competition | string |  | unknown | competition_unknown_reason | รายการแข่งขัน | Competition |  |
@@ -139,8 +140,8 @@ Format / รูปแบบ: sptb-export-v1
 |---|---|---|---|---|---|---|---|---|
 | 1 | team_id | string | guid | never |  | รหัสทีม | Team id |  |
 | 2 | side | string |  | never |  | ฝั่งในแมตช์ | Side in the match | home \| away |
-| 3 | name | string |  | never |  | ชื่อทีม | Team name |  |
-| 4 | short_name | string |  | never |  | ชื่อย่อทีม | Short name |  |
+| 3 | name | string |  | structural |  | ชื่อทีม (ว่าง = ไม่ได้กรอก) | Team name (empty = not entered) |  |
+| 4 | short_name | string |  | structural |  | ชื่อย่อทีม (ว่าง = ไม่ได้กรอก) | Short name (empty = not entered) |  |
 | 5 | kit_primary_hex | string | #RRGGBB | unknown | kit_primary_hex_unknown_reason | สีเสื้อหลัก (UNKNOWN = ผู้ใช้ไม่ได้เลือก) | Main kit colour (UNKNOWN = the user did not pick one) |  |
 | 6 | kit_primary_hex_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ kit_primary_hex (ว่างเมื่อรู้ค่า) | Why kit_primary_hex is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
 | 7 | kit_secondary_hex | string | #RRGGBB | unknown | kit_secondary_hex_unknown_reason | สีเสื้อรอง | Second kit colour |  |
@@ -159,7 +160,7 @@ Format / รูปแบบ: sptb-export-v1
 | 1 | player_id | string | guid | never |  | รหัสผู้เล่น | Player id |  |
 | 2 | team_id | string | guid | never |  | รหัสทีม | Team id |  |
 | 3 | team_side | string |  | never |  | ฝั่งของทีม | Side of the team | home \| away |
-| 4 | display_name | string |  | never |  | ชื่อที่แสดง | Display name |  |
+| 4 | display_name | string |  | structural |  | ชื่อที่แสดง (ว่าง = ไม่ได้กรอก) | Display name (empty = not entered) |  |
 | 5 | shirt_number | int64 |  | unknown | shirt_number_unknown_reason | เบอร์เสื้อ | Shirt number |  |
 | 6 | shirt_number_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ shirt_number (ว่างเมื่อรู้ค่า) | Why shirt_number is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
 | 7 | position | string |  | unknown | position_unknown_reason | ตำแหน่ง | Position |  |
@@ -226,8 +227,8 @@ Format / รูปแบบ: sptb-export-v1
 | 5 | template_id | string | guid | never |  | รหัสแม่แบบแผงปุ่มที่ใช้แท็ก | Id of the button template used to tag |  |
 | 6 | template_version | int64 |  | never |  | เวอร์ชันของแม่แบบที่ใช้แท็ก | Version of the template used to tag |  |
 | 7 | code | string |  | never |  | รหัสปุ่ม (เช่น SHOT) | Button code (for example SHOT) |  |
-| 8 | label_th | string |  | unknown | label_unknown_reason | ชื่อปุ่มภาษาไทย · ชื่อปุ่ม (จากแม่แบบเวอร์ชันที่ใช้แท็ก) | Thai label - Button label (from the template version used to tag) |  |
-| 9 | label_en | string |  | unknown | label_unknown_reason | ชื่อปุ่มภาษาอังกฤษ · ชื่อปุ่ม (จากแม่แบบเวอร์ชันที่ใช้แท็ก) | English label - Button label (from the template version used to tag) |  |
+| 8 | label_th | string |  | unknown | label_unknown_reason | ชื่อปุ่มภาษาไทย · ชื่อปุ่ม (จากแม่แบบเวอร์ชันที่ใช้แท็ก) UNKNOWN MissingData = ปุ่มไม่อยู่ในแม่แบบ, NotTagged = ผู้ใช้ปล่อยชื่อว่าง (อีกภาษาหนึ่งที่กรอกไว้ยังอยู่) | Thai label - Button label (from the template version used to tag). UNKNOWN: MissingData = the button is not in the template, NotTagged = the user left the label empty (the other language, if filled in, is still there) |  |
+| 9 | label_en | string |  | unknown | label_unknown_reason | ชื่อปุ่มภาษาอังกฤษ · ชื่อปุ่ม (จากแม่แบบเวอร์ชันที่ใช้แท็ก) UNKNOWN MissingData = ปุ่มไม่อยู่ในแม่แบบ, NotTagged = ผู้ใช้ปล่อยชื่อว่าง (อีกภาษาหนึ่งที่กรอกไว้ยังอยู่) | English label - Button label (from the template version used to tag). UNKNOWN: MissingData = the button is not in the template, NotTagged = the user left the label empty (the other language, if filled in, is still there) |  |
 | 10 | label_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ label_th, label_en (ว่างเมื่อรู้ค่า) | Why label_th, label_en is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
 | 11 | spadl_type | string |  | unknown | spadl_type_unknown_reason | ชนิด SPADL ของปุ่ม (ไม่ผูกกับชื่อ code) UNKNOWN: Ambiguous = ปุ่มบอกไม่ได้ (เช่น เตะมุมที่ไม่ได้แท็กว่าเปิดโด่งหรือสั้น), NotApplicable = ปุ่มไม่ใช่การกระทำ SPADL | SPADL type of the button (not tied to the code name). UNKNOWN: Ambiguous = the button cannot say (for example a corner whose kind was not tagged), NotApplicable = the button is not a SPADL action |  |
 | 12 | spadl_type_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ spadl_type (ว่างเมื่อรู้ค่า) | Why spadl_type is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |

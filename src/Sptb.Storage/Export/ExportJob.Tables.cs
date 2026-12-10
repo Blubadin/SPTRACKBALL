@@ -20,10 +20,10 @@ public sealed partial class ProjectStore
             var spec = ExportSchema.Match;
             using var o = Open(spec);
             o.Text(Sql.Id(_match.Id));
-            o.Text(_match.Title);
+            o.FreeText(_match.Title);
             o.Unk(Map(_match.Date, d => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
-            o.Unk(_match.Competition);
-            o.Unk(_match.Venue);
+            o.Unk(Free(_match.Competition));
+            o.Unk(Free(_match.Venue));
             o.Unk(_match.PitchLength);
             o.Unk(_match.PitchWidth);
             o.Text(Sql.Id(_match.HomeTeamId));
@@ -41,8 +41,8 @@ public sealed partial class ProjectStore
             {
                 o.Text(Sql.Id(team.Id));
                 o.Text(side);
-                o.Text(team.Name);
-                o.Text(team.ShortName);
+                o.FreeText(team.Name);
+                o.FreeText(team.ShortName);
                 o.Unk(Map(team.KitPrimary, Hex));
                 o.Unk(Map(team.KitSecondary, Hex));
                 o.Unk(Map(team.GoalkeeperKit, Hex));
@@ -62,9 +62,9 @@ public sealed partial class ProjectStore
                 o.Text(Sql.Id(p.Id));
                 o.Text(Sql.Id(p.TeamId));
                 o.Text(SideText(p.TeamId));
-                o.Text(p.DisplayName);
+                o.FreeText(p.DisplayName);
                 o.Unk(Map(p.ShirtNumber, n => (long)n));
-                o.Unk(p.Position);
+                o.Unk(Free(p.Position));
                 o.EndRow();
                 RowDone(spec.Name);
             }
@@ -194,9 +194,10 @@ public sealed partial class ProjectStore
                 }
                 else
                 {
-                    o.Text(button.LabelTh);
-                    o.Text(button.LabelEn);
-                    o.Reason(null);
+                    // A label the user left empty is "not entered": null, and the group says NotTagged.
+                    o.FreeText(button.LabelTh);
+                    o.FreeText(button.LabelEn);
+                    o.Reason(string.IsNullOrWhiteSpace(button.LabelTh) || string.IsNullOrWhiteSpace(button.LabelEn) ? UnknownReason.NotTagged : null);
                 }
 
                 o.Unk(spadl);
@@ -222,7 +223,7 @@ public sealed partial class ProjectStore
                 o.Unk(TextOf(e.TeamId));
                 o.Unk(Map(e.TeamId, SideText));
                 o.Unk(TextOf(e.PlayerId));
-                o.Unk(e.Outcome);
+                o.Unk(Free(e.Outcome));
                 o.Text(DescriptorsJson(e.Descriptors));
                 o.Unk(Name(e.TimeQuality));
                 o.KnownPoint(e.Location);
@@ -454,7 +455,7 @@ public sealed partial class ProjectStore
                 o.Unk(c.CheckErrorM);
                 o.Long(c.Pairs.Count);
                 o.Long(c.Pairs.Count(p => p.IsCheck));
-                o.Unk(c.ConfirmedBy);
+                o.Unk(Free(c.ConfirmedBy));
                 o.EndRow();
                 RowDone(spec.Name);
             }
@@ -565,7 +566,7 @@ public sealed partial class ProjectStore
                             var o = Str(m, "onnx_sha256");
                             var s = Str(m, "source_sha256");
                             var l = Str(m, "weights_license");
-                            if (name is null || o is null || s is null || l is null)
+                            if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(o) || string.IsNullOrWhiteSpace(s) || string.IsNullOrWhiteSpace(l))
                             {
                                 complete = false;
                                 break;
@@ -584,7 +585,8 @@ public sealed partial class ProjectStore
                         device = Str(runtime, "device");
                         if (runtime.TryGetProperty("providers", out var p) && p.ValueKind == JsonValueKind.Array && p.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String))
                         {
-                            providers = string.Join(';', p.EnumerateArray().Select(x => x.GetString()!));
+                            var named = p.EnumerateArray().Select(x => x.GetString()!).Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
+                            providers = named.Count == 0 ? null : string.Join(';', named);
                         }
                     }
 
@@ -598,7 +600,7 @@ public sealed partial class ProjectStore
             }
 
             private static string? Str(JsonElement element, string name) =>
-                element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+                element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString()) ? value.GetString() : null;
         }
 
         /// <summary>One model of a CV run, as the CV manifest names it.</summary>

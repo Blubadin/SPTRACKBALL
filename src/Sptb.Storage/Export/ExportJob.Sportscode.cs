@@ -112,6 +112,7 @@ public sealed partial class ProjectStore
 
         private static void Label(XmlWriter xml, string group, string text)
         {
+            if (string.IsNullOrWhiteSpace(text)) return; // a label with no text says nothing
             xml.WriteStartElement("label");
             xml.WriteElementString("group", Clean(group));
             xml.WriteElementString("text", Clean(text));

@@ -300,4 +300,100 @@ public sealed class ExportHardeningTests(ExportFixture fixture) : IClassFixture<
             if (allowed.Exact) Assert.True(values.SetEquals(allowed.Names), $"{table}.{column.Name} does not list {string.Join(", ", allowed.Names.Except(values))}");
         }
     }
+
+    // ------------------------------------------------------------------ an empty text field must never stop an export
+
+    [Fact]
+    public async Task Text_a_user_left_empty_or_blank_exports_as_null_in_csv_and_parquet_and_never_fails_the_export()
+    {
+        using var project = await ExportProject.CreateAsync();
+        var store = project.Store;
+        var blankTemplate = Guid.Parse("00000000-0000-0000-0000-0000000000f3");
+        var blankPlayer = Guid.Parse("00000000-0000-0000-0000-00000000d0aa");
+        var blankEvent = Guid.Parse("00000000-0000-0000-0000-00000000e0aa");
+        store.SaveMatch(store.GetMatch(Kit.MatchId)! with { Title = "   ", Competition = Known.Of(string.Empty), Venue = Known.Of("  ") }, Actor);
+        store.SaveTeam(store.GetTeam(Kit.Away)! with { Name = string.Empty, ShortName = " " }, Actor);
+        store.SavePlayer(new Player { Id = blankPlayer, TeamId = Kit.Home, DisplayName = string.Empty, ShirtNumber = Known.Of(77), Position = Known.Of(string.Empty) }, Actor);
+        store.SaveTemplate(new CodeTemplate { Id = blankTemplate, Name = "Blank", Level = TemplateLevel.Basic, Version = 1 },
+        [
+            new CodeButton
+            {
+                TemplateId = blankTemplate, Code = "BLANK", LabelTh = " ", LabelEn = string.Empty, Kind = ButtonKind.Instant, LeadMs = 1000, LagMs = 1000, RequiresLocation = false, AllowsEndLocation = false,
+                Outcomes = [], Descriptors = ["note"], SpadlType = Known.Unknown<string>(UnknownReason.NotApplicable), Hotkey = null, PadBinding = null,
+            },
+        ], Actor);
+        var e = Kit.Event(blankEvent, frame: 300) with
+        {
+            TemplateId = blankTemplate, Code = "BLANK", Outcome = Known.Of(" "), PlayerId = Known.Of(blankPlayer), TeamId = Known.Of(Kit.Home), Descriptors = new Dictionary<string, string> { ["note"] = string.Empty },
+        };
+        Assert.Equal(CommandOutcome.Applied, store.CreateEvent(Kit.Create(e)));
+        var calibration = store.ListCalibrations(Kit.VideoId)[0];
+        store.SaveCalibration(calibration with { ConfirmedBy = Known.Of(string.Empty) }, Actor);
+
+        project.Export("blank"); // must not throw
+
+        var folder = project.Folder("blank");
+        foreach (var spec in ExportSchema.All)
+        {
+            var csv = CsvReader.Read(Path.Combine(folder, spec.Name + ".csv"), spec);
+            var parquet = await ParquetTableReader.ReadAsync(Path.Combine(folder, spec.Name + ".parquet"));
+            Assert.Equal(csv.Rows.Count, parquet.Rows.Count);
+            for (var r = 0; r < csv.Rows.Count; r++)
+            {
+                for (var c = 0; c < csv.Columns.Length; c++)
+                {
+                    Assert.True(Equals(csv.Rows[r][c], parquet.Rows[r][c]), $"{spec.Name} row {r} column {csv.Columns[c]}: CSV and Parquet differ");
+                    if (spec.Columns[c].Type == ColType.String) Assert.False(csv.Rows[r][c] is string s && string.IsNullOrWhiteSpace(s), $"{spec.Name}.{csv.Columns[c]} row {r} holds blank text");
+                }
+            }
+        }
+
+        var match = CsvReader.Read(Path.Combine(folder, "match.csv"), ExportSchema.Match);
+        Assert.Null(match.Cell(0, "title"));
+        Assert.Null(match.Cell(0, "competition"));
+        Assert.Equal("NotTagged", match.Cell(0, "competition_unknown_reason"));
+        Assert.Null(match.Cell(0, "venue"));
+        Assert.Equal("NotTagged", match.Cell(0, "venue_unknown_reason"));
+        var teams = CsvReader.Read(Path.Combine(folder, "teams.csv"), ExportSchema.Teams);
+        var away = teams.Rows.Single(r => (string)r[Array.IndexOf(teams.Columns, "team_id")]! == Kit.Away.ToString("D"));
+        Assert.Null(away[Array.IndexOf(teams.Columns, "name")]);
+        Assert.Null(away[Array.IndexOf(teams.Columns, "short_name")]);
+        var players = CsvReader.Read(Path.Combine(folder, "players.csv"), ExportSchema.Players);
+        var nameless = players.Rows.Single(r => (string)r[Array.IndexOf(players.Columns, "player_id")]! == blankPlayer.ToString("D"));
+        Assert.Null(nameless[Array.IndexOf(players.Columns, "display_name")]);
+        Assert.Null(nameless[Array.IndexOf(players.Columns, "position")]);
+        Assert.Equal("NotTagged", nameless[Array.IndexOf(players.Columns, "position_unknown_reason")]);
+        var events = CsvReader.Read(Path.Combine(folder, "events.csv"), ExportSchema.Events);
+        var row = events.Rows.Single(r => (string)r[Array.IndexOf(events.Columns, "event_id")]! == blankEvent.ToString("D"));
+        Assert.Null(row[Array.IndexOf(events.Columns, "label_th")]);
+        Assert.Null(row[Array.IndexOf(events.Columns, "label_en")]);
+        Assert.Equal("NotTagged", row[Array.IndexOf(events.Columns, "label_unknown_reason")]);
+        Assert.Null(row[Array.IndexOf(events.Columns, "outcome")]);
+        Assert.Equal("NotTagged", row[Array.IndexOf(events.Columns, "outcome_unknown_reason")]);
+        var calibrations = CsvReader.Read(Path.Combine(folder, "calibrations.csv"), ExportSchema.Calibrations);
+        Assert.Null(calibrations.Rows.Select(r => r[Array.IndexOf(calibrations.Columns, "confirmed_by")]).First());
+        Assert.DoesNotContain("<text></text>", File.ReadAllText(Directory.GetFiles(folder, "sportscode*.xml")[0]), StringComparison.Ordinal); // no empty Sportscode label
+    }
+
+    [Fact]
+    public async Task A_cv_manifest_with_blank_model_fields_or_no_providers_is_missing_data_and_not_a_failed_export()
+    {
+        using var temp = new TempFolder();
+        using var store = ProjectStore.Create(temp.File("p.sptb"));
+        Kit.Seed(store);
+        var run = new CvRunBuilder
+        {
+            Tracks = [.. CvRunBuilder.Walk(1, 0, 9, 1, 1)],
+            Teams = [new TeamRow(1, "player", "a")],
+            Models = [new Dictionary<string, object> { ["name"] = " ", ["onnx_sha256"] = "a", ["source_sha256"] = "b", ["weights_license"] = "MIT" }],
+            Runtime = new Dictionary<string, object> { ["device"] = string.Empty, ["providers"] = Array.Empty<string>() },
+        };
+        await store.ImportCvRunAsync(Kit.Verified(), await run.WriteAsync(temp.File("run")), new CvTeamMapping(Known.Of(Kit.Home), Known.Of(Kit.Away)), Actor);
+        store.ExportData(ExportKit.Request(temp.File("out")));
+        var cv = CsvReader.Read(temp.File("out/cv_runs.csv"), ExportSchema.CvRuns);
+        Assert.Null(cv.Cell(0, "model_names"));
+        Assert.Equal("MissingData", cv.Cell(0, "models_unknown_reason"));
+        Assert.Null(cv.Cell(0, "device"));
+        Assert.Equal("MissingData", cv.Cell(0, "runtime_unknown_reason"));
+    }
 }

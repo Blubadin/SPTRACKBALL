@@ -291,6 +291,10 @@ public sealed partial class ProjectStore
         private static Known<string> Name<TEnum>(Known<TEnum> value)
             where TEnum : struct, Enum => Map(value, v => v.ToString());
 
+        /// <summary>Free text a person typed: a known value that is empty or only white space is "not entered", that is UNKNOWN(NotTagged), never the empty string.</summary>
+        private static Known<string> Free(Known<string> value) =>
+            value.TryGetValue(out var text) && string.IsNullOrWhiteSpace(text) ? Known.Unknown<string>(UnknownReason.NotTagged) : value;
+
         private static Known<string> TextOf(Known<Guid> id) => Map(id, Sql.Id);
 
         private static Known<double> TimeSeconds(long frame, Video? video) =>

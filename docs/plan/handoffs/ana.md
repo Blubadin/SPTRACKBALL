@@ -16,6 +16,12 @@
 - **Nits:** แทนที่โฟลเดอร์เก่าได้เมื่อรายการข้างในเป็น manifest.json + ไฟล์ใน `files[]` เท่านั้น · โฟลเดอร์ซ้ำวินาทีเดียวกันต่อท้าย `_2`, `_3` · โฟลเดอร์ชั่วคราว Hidden (ล้างก่อนย้าย) · แก้ข้อความ `tracks.is_deleted` · เทสต์ว่ารายการ `values` ของพจนานุกรมตรงกับ enum ของโดเมน · อธิบาย `cv_team_label = unknown` · สัญญา: `location_track_id` ชี้แทร็กที่ถูกลบได้, ตัวอย่าง pandas/R, `video_id` ใน `files[]` ของ Sportscode (ใน `ExportFile` และ manifest) · เวลาใน Sportscode ยังนับจากต้นไฟล์วิดีโอ
 - ไม่ได้ทำ (ตามสั่ง): ปิดโปรเจกต์ระหว่างส่งออก (ติดตามต่อ)
 
+## ตรวจข้อความว่างทุกจุด (ติดตามจาก R1, red-first)
+- ตรวจทุกจุดที่เรียก `TableOutput.Text`: ข้อความอิสระที่ฐานข้อมูลเก็บ `""` หรือช่องว่างล้วนได้ คือ `match.title`, `competition`, `venue`, `teams.name/short_name`, `players.display_name/position`, ป้ายปุ่ม `label_th/label_en`, `outcome`, `calibrations.confirmed_by` (Storage ตรวจชื่อแมตช์/ทีมเฉพาะทาง SaveMatchSetup; SavePlayer/SaveTeam/SaveMatch/SaveTemplate ไม่ตรวจ) และค่าใน manifest ของ CV (ชื่อโมเดล/ไลเซนส์ ว่าง, device ว่าง, providers `[]`)
+- แก้ที่ตัวแปลงก่อนเข้า `TableOutput`: เมธอดใหม่ `FreeText` (ว่าง/ช่องว่างล้วน = null) และ `Free(Known<string>)` (ว่าง = UNKNOWN `NotTagged`) · คอลัมน์ที่มี `_unknown_reason` ได้ `NotTagged` · `match.title`, `teams.name`, `teams.short_name`, `players.display_name` เปลี่ยนจาก `never` เป็น `structural` (ว่าง = ไม่ได้กรอก; ตำแหน่งคอลัมน์ไม่เปลี่ยน) · ป้ายปุ่มที่ว่างได้ `NotTagged` ในคอลัมน์เหตุผลของกลุ่ม · ค่าว่างใน manifest ของ CV นับเป็น `MissingData` · ป้าย Sportscode ที่ไม่มีข้อความไม่ถูกเขียน · `TableOutput.Text("")` ยังปฏิเสธเป็นด่านสุดท้าย · บันทึกในสัญญา §3 แล้ว (สร้างบล็อกใหม่ด้วย `SPTB_WRITE_CONTRACT=1`)
+- เทสต์ red ก่อนแก้ (ล้มด้วย `ST-CORRUPT ... match.competition got empty text` และ `cv_runs.device got empty text`) แล้วผ่านหลังแก้: `Text_a_user_left_empty_or_blank_exports_as_null_in_csv_and_parquet_...` (แมตช์/ทีม/ผู้เล่น/ปุ่ม/ผล/คาลิเบรตว่างทั้งหมด, CSV = Parquet) และ `A_cv_manifest_with_blank_model_fields_...`
+- ผลรัน: Storage `Export` (รวม Perf) **PASS 59/59** · Desktop `DataExport|AutomationIdPolicy|TextResource|Shell|ExportCloseConfirm|ThaiText` **PASS 90/90**
+
 ## ทดสอบ (รอบนี้)
 | คำสั่ง | ผล |
 |---|---|

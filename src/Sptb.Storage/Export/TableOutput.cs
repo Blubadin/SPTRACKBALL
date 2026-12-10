@@ -133,6 +133,16 @@ internal sealed class TableOutput : IDisposable
         else Null();
     }
 
+    /// <summary>
+    /// Text a person typed that may have been left empty: null or only white space is written as null (the cell is empty, "not entered"), any other text is written as it is. Use this for every column that holds free text.
+    /// <see cref="Text"/> stays strict (it refuses "") as the last guard.
+    /// </summary>
+    public void FreeText(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) Null();
+        else Text(value);
+    }
+
     public void Val(Known<long> value)
     {
         if (value.TryGetValue(out var v)) Long(v);

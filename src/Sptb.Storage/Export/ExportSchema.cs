@@ -86,7 +86,7 @@ internal static class ExportSchema
 
     public static TableSpec Match { get; } = Build("match", "แมตช์ที่ส่งออก (1 แถว)", "The exported match (1 row)", "single row", b => b
         .Req("match_id", ColType.String, GuidUnit, "รหัสแมตช์", "Match id")
-        .Req("title", ColType.String, "", "ชื่อแมตช์ (แมตช์ที่เกิดจากการแท็กก่อนตั้งแมตช์ในหน้า Match Setup ชื่อ __sptb_default_match__)", "Match title (a match made by tagging before Match Setup is titled __sptb_default_match__)")
+        .Opt("title", ColType.String, "", "ชื่อแมตช์ (แมตช์ที่เกิดจากการแท็กก่อนตั้งแมตช์ในหน้า Match Setup ชื่อ __sptb_default_match__; ว่าง = ไม่ได้กรอก)", "Match title (a match made by tagging before Match Setup is titled __sptb_default_match__; empty = not entered)")
         .Unk("match_date", ColType.String, "yyyy-MM-dd", "วันที่แข่ง", "Match date")
         .Unk("competition", ColType.String, "", "รายการแข่งขัน", "Competition")
         .Unk("venue", ColType.String, "", "สนามแข่ง", "Venue")
@@ -98,8 +98,8 @@ internal static class ExportSchema
     public static TableSpec Teams { get; } = Build("teams", "ทีมของแมตช์ (เหย้า แล้วเยือน)", "The two teams of the match (home, then away)", "home, away", b => b
         .Req("team_id", ColType.String, GuidUnit, "รหัสทีม", "Team id")
         .Req("side", ColType.String, "", "ฝั่งในแมตช์", "Side in the match", "home | away")
-        .Req("name", ColType.String, "", "ชื่อทีม", "Team name")
-        .Req("short_name", ColType.String, "", "ชื่อย่อทีม", "Short name")
+        .Opt("name", ColType.String, "", "ชื่อทีม (ว่าง = ไม่ได้กรอก)", "Team name (empty = not entered)")
+        .Opt("short_name", ColType.String, "", "ชื่อย่อทีม (ว่าง = ไม่ได้กรอก)", "Short name (empty = not entered)")
         .Unk("kit_primary_hex", ColType.String, "#RRGGBB", "สีเสื้อหลัก (UNKNOWN = ผู้ใช้ไม่ได้เลือก)", "Main kit colour (UNKNOWN = the user did not pick one)")
         .Unk("kit_secondary_hex", ColType.String, "#RRGGBB", "สีเสื้อรอง", "Second kit colour")
         .Unk("goalkeeper_kit_hex", ColType.String, "#RRGGBB", "สีเสื้อผู้รักษาประตู", "Goalkeeper kit colour"));
@@ -108,7 +108,7 @@ internal static class ExportSchema
         .Req("player_id", ColType.String, GuidUnit, "รหัสผู้เล่น", "Player id")
         .Req("team_id", ColType.String, GuidUnit, "รหัสทีม", "Team id")
         .Req("team_side", ColType.String, "", "ฝั่งของทีม", "Side of the team", "home | away")
-        .Req("display_name", ColType.String, "", "ชื่อที่แสดง", "Display name")
+        .Opt("display_name", ColType.String, "", "ชื่อที่แสดง (ว่าง = ไม่ได้กรอก)", "Display name (empty = not entered)")
         .Unk("shirt_number", ColType.Int64, "", "เบอร์เสื้อ", "Shirt number")
         .Unk("position", ColType.String, "", "ตำแหน่ง", "Position"));
 
@@ -146,7 +146,7 @@ internal static class ExportSchema
         .Req("template_id", ColType.String, GuidUnit, "รหัสแม่แบบแผงปุ่มที่ใช้แท็ก", "Id of the button template used to tag")
         .Req("template_version", ColType.Int64, "", "เวอร์ชันของแม่แบบที่ใช้แท็ก", "Version of the template used to tag")
         .Req("code", ColType.String, "", "รหัสปุ่ม (เช่น SHOT)", "Button code (for example SHOT)")
-        .Group("label", "", "ชื่อปุ่ม (จากแม่แบบเวอร์ชันที่ใช้แท็ก)", "Button label (from the template version used to tag)",
+        .Group("label", "", "ชื่อปุ่ม (จากแม่แบบเวอร์ชันที่ใช้แท็ก) UNKNOWN MissingData = ปุ่มไม่อยู่ในแม่แบบ, NotTagged = ผู้ใช้ปล่อยชื่อว่าง (อีกภาษาหนึ่งที่กรอกไว้ยังอยู่)", "Button label (from the template version used to tag). UNKNOWN: MissingData = the button is not in the template, NotTagged = the user left the label empty (the other language, if filled in, is still there)",
             ("label_th", ColType.String, "ชื่อปุ่มภาษาไทย", "Thai label"), ("label_en", ColType.String, "ชื่อปุ่มภาษาอังกฤษ", "English label"))
         .Unk("spadl_type", ColType.String, "", "ชนิด SPADL ของปุ่ม (ไม่ผูกกับชื่อ code) UNKNOWN: Ambiguous = ปุ่มบอกไม่ได้ (เช่น เตะมุมที่ไม่ได้แท็กว่าเปิดโด่งหรือสั้น), NotApplicable = ปุ่มไม่ใช่การกระทำ SPADL", "SPADL type of the button (not tied to the code name). UNKNOWN: Ambiguous = the button cannot say (for example a corner whose kind was not tagged), NotApplicable = the button is not a SPADL action")
         .Unk("spadl_category", ColType.String, "", "กลุ่มของชนิด SPADL ตามตารางของหน้า Analyze (T20a)", "Group of the SPADL type, from the table of the Analyze page (T20a)", "Shot | Pass | SetPiece | Foul | Tackle | Interception | Clearance | Keeper | Dribble | BadTouch")

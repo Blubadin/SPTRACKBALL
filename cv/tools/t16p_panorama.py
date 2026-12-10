@@ -205,11 +205,52 @@ FIT_SETS: dict[str, list[str]] = {
         "bigL-top", "bigL-bot", "bigR-top", "bigR-bot",
         "touch-top#2", "touch-top#4", "touch-bot#2", "touch-bot#4", "postL-top", "postR-bot",
     ],
+    # the 13 ready-made points of the .NET app (PitchModel has no goal posts) on a pitch fixed to 105 x 68: the set behind the .NET test figure
+    "NET13": [
+        "c-ctl", "c-ctr", "c-cbl", "c-cbr", "mid-top", "mid-bot", "spot", "circ-top", "circ-bot",
+        "bigL-top", "bigL-bot", "bigR-top", "bigR-bot",
+    ],
     "S12": [
         "c-ctl", "c-ctr", "c-cbl", "c-cbr", "mid-top", "mid-bot", "spot", "circ-top", "circ-bot",
         "bigL-top", "bigR-bot", "touch-bot#2",
     ],
 }
+
+
+# Sets whose pitch size is known and fixed (the app asks the person for it) instead of fitted, and landmark families left out of the held-out check.
+FIXED_AB: dict[str, tuple[float, float]] = {"NET13": (52.5, 34.0)}
+HELDOUT_EXCLUDE: dict[str, tuple[str, ...]] = {"NET13": ("post",)}  # PitchModel (.NET) has no goal-post landmarks
+
+# The clicked picture points of the clip 117093_1st (4096 x 1080) behind the NET13 figure, as numbers so that the figure can be rerun with no dataset:
+# fit points (13) and the held-out landmarks (12); the same numbers are the test data of tests/Sptb.Analytics.Tests/PanoramaClipData.cs.
+NET13_SIZE = (4096, 1080)
+NET13_FIT_PIXELS: dict[str, tuple[float, float]] = {
+    "c-ctl": (1156.007, 219.623), "c-cbl": (111.399, 598.321), "c-ctr": (2895.986, 198.894), "c-cbr": (3935.257, 552.040),
+    "mid-top": (2033.257, 156.373), "mid-bot": (2129.340, 714.498), "spot": (2050.104, 245.278),
+    "circ-top": (2043.104, 211.278), "circ-bot": (2059.104, 297.778),
+    "bigL-top": (1293.819, 225.561), "bigL-bot": (711.569, 455.561), "bigR-top": (2770.278, 208.811), "bigR-bot": (3364.111, 423.227),
+}
+NET13_HELDOUT_PIXELS: dict[str, tuple[float, float]] = {
+    "bigLg-top": (1034.319, 258.436), "bigLg-bot": (434.819, 475.561), "bigRg-top": (3017.319, 234.249), "bigRg-bot": (3619.069, 437.477),
+    "smL-top": (991.069, 289.311), "smL-bot": (730.819, 386.311), "smR-top": (3067.944, 265.811), "smR-bot": (3333.944, 355.561),
+    "smLg-top": (913.319, 299.186), "smLg-bot": (646.944, 395.686), "smRg-top": (3143.694, 274.311), "smRg-bot": (3412.944, 364.311),
+}
+
+
+def net13_reference() -> dict:
+    """Held-out landmark errors (metres) of the cylinder and of a geometric-fit homography, from the 13 fit points on a 105 x 68 pitch.
+
+    Needs no dataset.  Reference figures: cylinder median 0.560 / max 1.108, homography median 4.539 (12 held-out landmarks).
+    """
+    a, b = FIXED_AB["NET13"]
+    clicks = Clicks(known=[(v, k) for k, v in NET13_FIT_PIXELS.items()], online=[])
+    out: dict = {"n_fit": len(NET13_FIT_PIXELS), "n_heldout": len(NET13_HELDOUT_PIXELS), "pitch": [2 * a, 2 * b]}
+    for kind in ("cylinder", "homography"):
+        model, _, info = fit(kind, clicks, NET13_SIZE, fixed_ab=(a, b))
+        errs = np.array([float(np.linalg.norm(model.backward(np.array([p]))[0] - np.array(landmark(k, a, b))))
+                         for k, p in NET13_HELDOUT_PIXELS.items()])
+        out[kind] = {"rms_px": info["rms_px"], "median": float(np.median(errs)), "max": float(errs.max()), "params": model.params()}
+    return out
 
 
 def _online_line(k: str) -> str:
@@ -390,12 +431,13 @@ def evaluate(model: Model, players: np.ndarray, a: float, b: float, inpitch_marg
     return res
 
 
-def heldout_landmarks(model: Model, lines: dict, size: tuple[int, int], used: set[str], a: float, b: float) -> dict:
+def heldout_landmarks(model: Model, lines: dict, size: tuple[int, int], used: set[str], a: float, b: float,
+                      exclude: tuple[str, ...] = ()) -> dict:
     """Metres of error at labelled landmarks the fit did not use (same human labelling, different points)."""
     allc = clicks_from_labels(lines, size)
     errs = {}
     for p, k in allc.known:
-        if k not in used:
+        if k not in used and not k.startswith(exclude):
             q = model.backward(np.array([p]))[0]
             errs[k] = float(np.linalg.norm(q - np.array(landmark(k, a, b))))
     v = np.array(list(errs.values()))
@@ -410,7 +452,9 @@ def phase_a(clip: str = "117093_1st", step: int = 5, set_name: str = "S19") -> d
     clicks = clicks_from_labels(lines, d["size"], used)
     out: dict = {"fit_set": set_name, "fit_points": sorted(used), "n_clicks": len(clicks.known) + len(clicks.online),
                  "frames_gsr_box": int(len(np.unique(d["players"][:, 0]))), "models": {}}
-    cyl, (a, b), info = fit("cylinder", clicks, d["size"])
+    fixed = FIXED_AB.get(set_name)
+    exclude = HELDOUT_EXCLUDE.get(set_name, ())
+    cyl, (a, b), info = fit("cylinder", clicks, d["size"], fixed_ab=fixed)
     variants = {
         "cylinder": (cyl, a, b, info),
         "homography (same a,b as cylinder)": (*fit("homography", clicks, d["size"], fixed_ab=(a, b))[:1], a, b, None),
@@ -422,7 +466,7 @@ def phase_a(clip: str = "117093_1st", step: int = 5, set_name: str = "S19") -> d
             "a": aa, "b": bb, "fit": inf, "params": m.params(),
             "gsr_box_protocol": evaluate(m, d["players"], aa, bb),
             "mot_feet_matched": {"n": int(len(e_mot)), "zones": zone_stats(e_mot, g_mot, aa)},
-            "heldout_landmarks": heldout_landmarks(m, lines, d["size"], used, aa, bb),
+            "heldout_landmarks": heldout_landmarks(m, lines, d["size"], used, aa, bb, exclude),
         }
     return out
 
@@ -433,7 +477,11 @@ def main() -> int:
     ap.add_argument("--step", type=int, default=5)
     ap.add_argument("--set", default="S19", choices=sorted(FIT_SETS))
     ap.add_argument("--out", default=None, help="JSON report path (default: <data>/reports/t16p/phaseA_<set>.json)")
+    ap.add_argument("--net13", action="store_true", help="only print the dataset-free NET13 reference figure and exit")
     a = ap.parse_args()
+    if a.net13:
+        print(json.dumps(net13_reference(), indent=1))
+        return 0
     rep = phase_a(a.clip, a.step, a.set)
     out = Path(a.out) if a.out else paths.get_data_dir() / "reports" / "t16p" / f"phaseA_{a.set}.json"
     out.parent.mkdir(parents=True, exist_ok=True)

@@ -43,6 +43,15 @@ public enum CalibrationIssue
 
     /// <summary>The curved (cylinder) model could not be fitted to the clicks: the iteration did not settle (T16p).</summary>
     ModelNotConverged,
+
+    /// <summary>The clicks of the curved (cylinder) model span less than half the picture width, so the curve cannot be measured (T16p).</summary>
+    ClicksTooNarrow,
+
+    /// <summary>The curved model settled on a focal length that cannot be right (T16p).</summary>
+    ModelImplausible,
+
+    /// <summary>Some clicks lie outside the field of view of the curved model, about 160 degrees across (T16p).</summary>
+    OutsideFieldOfView,
 }
 
 /// <summary>What <see cref="CalibrationEvaluator"/> works from.</summary>
@@ -241,6 +250,9 @@ public static class CalibrationEvaluator
                     HomographyErrorCode.CollinearPoints => CalibrationIssue.DegeneratePoints,
                     HomographyErrorCode.PointBehindCamera => CalibrationIssue.PointBehindCamera,
                     HomographyErrorCode.NoConvergence => CalibrationIssue.ModelNotConverged,
+                    HomographyErrorCode.ClicksTooNarrow => CalibrationIssue.ClicksTooNarrow,
+                    HomographyErrorCode.ModelImplausible => CalibrationIssue.ModelImplausible,
+                    HomographyErrorCode.OutsideFieldOfView => CalibrationIssue.OutsideFieldOfView,
                     _ => CalibrationIssue.NearSingular,
                 });
             }

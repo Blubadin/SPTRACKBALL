@@ -3,6 +3,40 @@
 ## สถานะ: ทำระยะ B ครบตามที่บลูเลือก (F-40) · ผมไม่ประกาศว่า "ผ่าน" แทนบลู
 ระยะ A (ตัวเลขด้านล่างส่วน "ระยะ A") รายงานไปแล้ว รอบนี้ทำระยะ B: แบบ cylinder ใน .NET, migration 0007, ตัวฉาย T16m ตามชนิด, หน้า Calibrate เลือกชนิด/เส้นโค้ง/ค่าคลาดจุดตรวจ
 
+## รอบแก้ตามรีวิว R1 (S1-S5 + nits) · เพิ่มบนสาขาเดิม ไม่แตะ export (รอ T23 merge)
+**S1** ชุดจุด 13 จุด/สนาม 105x68 คงที่ เป็น `FIT_SETS["NET13"]` ใน `cv/tools/t16p_panorama.py` พร้อมพิกเซลที่คลิกไว้ในไฟล์เป็นตัวเลข (ไม่ต้องใช้ dataset): `python -I cv/tools/t16p_panorama.py --net13` ได้ cylinder median **0.5601** / max 1.1084 ม., homography (ฟิตแบบลด reprojection) median 4.5386 ม. · เทสต์ pytest `test_net13_reference_figure_reruns_...` (10/10 ผ่านในไฟล์นี้) · คอมเมนต์ใน `CylinderModelTests.cs` ชี้ไปที่คำสั่งนี้แล้ว (เป็นจริง)
+
+**S2 สองตัวเลข สองฐาน (ห้ามเทียบกันตรง ๆ)**
+| | S19 (ฐานของ F-40) | NET13 (เทสต์ .NET) |
+|---|---|---|
+| จุดฟิต | 19 คลิก (รวมจุดเสาประตูและจุดบนเส้นข้าง) | 13 จุดสำเร็จรูปของแอป |
+| ขนาดสนาม | ฟิต L/W ด้วย | 105x68 คงที่ |
+| จุดวัดที่ไม่ใช้ฟิต | 14 | 12 (จุดเสาประตูไม่มีใน `PitchModel` จึงตัดออก) |
+| cylinder / homography (median) | 0.917 / 3.806 ม. = **4.2 เท่า** | 0.560 / 4.539 ม. = **8.1 เท่า** |
+เทสต์ .NET ตรวจ "ดีกว่า >= 3 เท่า" กับ homography แบบ **DLT** (7.07 ม. ซึ่งอ่อนกว่าฐานที่ลด reprojection) จึงผ่านง่ายกว่า; ฐาน geometric-fit อยู่ใน pytest ข้างบน (ไม่ได้เขียนตัวฟิต homography แบบลด reprojection ใน C# เพิ่ม: ไม่ถูก ต้องเขียน LM อีกชุด) · ตัวเลขที่ F-40 ใช้คือ S19 (4.2 เท่า)
+
+**S3 เหตุผลที่ล้มบอกตรงขึ้น** (red-first: เทสต์เขียนก่อนโค้ด แดงแบบคอมไพล์ไม่ผ่าน; ข้อ "คอลัมน์ระหว่างขอบ" ผมถอดการแก้ชั่วคราวเพื่อดูว่าแดงจริง: FAIL แล้วใส่คืน PASS)
+- จุดคลิกครอบคลุม < ครึ่งความกว้าง -> `HomographyErrorCode.ClicksTooNarrow` / `CalibrationIssue.ClicksTooNarrow` (เดิมใช้ NearSingular) · ตรวจก่อนทำ DLT
+- ค่า f/cy นอกช่วงหรือไม่ใช่ตัวเลข -> `ModelImplausible`; มุมจุดคลิกเกิน 1.4 rad -> `OutsideFieldOfView` (เดิมทั้งคู่เป็น NoConvergence)
+- DLT เริ่มต้นล้ม (PointBehindCamera) หรือไม่มีค่าเริ่มต้นใดนิ่งเลย -> ลองจุดเริ่มต้นที่ 2: "ทำจุดคลิกให้ตรง" ด้วย f เดา (7 ค่า) แล้วฟิต homography จากจุดที่ตรงแล้ว (`StraightenedStart`) · **ไม่ลองซ้ำ** หลังได้คำตอบที่นิ่งแต่ถูกปฏิเสธ (ไม่ได้อะไรและเสียเวลา) · **ข้อจำกัดที่บอกตรง:** สุ่มกล้องสังเคราะห์ 20,000 ตัว (f 150-650, ภาพกว้าง 800-2600, เปอร์สเปกทีฟแรง) ไม่เจอกรณีที่ DLT เริ่มต้นล้มแล้วเส้นทางใหม่ช่วยได้ จึง**ไม่มีตัวอย่างธรรมชาติ**; เทสต์ของเส้นทางที่ 2 ใช้โหมดบังคับ (`CylinderStart.StraightenedOnly`, internal) ยืนยันว่าได้กล้องเดิม (f 1500) จากจุดแม่นและได้ rms เดียวกับทางปกติบนคลิปจริง
+- ข้อความ TH+EN 3 ข้อใหม่ท้าย `Strings.cs`/`.resx`/`.th.resx` (`Calibrate_Issue_ClicksTooNarrow/ModelImplausible/OutsideFieldOfView`) และแมปใน `IssueText` ของหน้า Calibrate
+
+**S4 ขีดจำกัดมุมมอง:** `MaxAngle` = 1.4 rad ต่อข้างจากแกน -> รวมประมาณ **160 องศา** ตลอดภาพ จุดที่ไกลกว่านั้นถูกถือว่าใช้ไม่ได้ (ทั้ง ภาพ->สนาม และ สนาม->ภาพ ตอนนี้ตรงกันแล้ว) · หน้า Calibrate แสดงเหตุผล `OutsideFieldOfView` เมื่อมีจุดคลิกเกินมุมนี้ (ผลลัพธ์ของฟิตที่นิ่งแต่ไม่รับ)
+
+**S5 อัตราส่วนความเร็ว:** ตัวเลขเดียวที่ถูกคือ Release median **1.26 เท่า** (ดีที่สุด cylinder 12.7 ms / homography 10.1 ms; แย่สุด 1.85) · 1.36 ในรายงานแรกเป็นตัวเลขของ Debug ฉบับแรกที่ถูกแทนที่แล้ว
+
+**Nits**
+- ตัวแปร `pitchToPlane` ใน `Fit` เป็นค่า plane->pitch จริง ๆ: เปลี่ยนชื่อเป็น `planeToPitchValues` (และ `pitchToPlane` สำหรับผกผัน)
+- `PitchToImage` บังคับ `MaxAngle` เหมือนทิศกลับ (เทสต์ `A_pitch_point_that_lands_past_...`)
+- เศษ NaN ข้างคอลัมน์สุดท้ายก่อน `MaxAngle`: ถ้าคอลัมน์ข้างเคียงในตารางเป็น NaN ใช้สูตรตรง (เทสต์ `A_column_between_...` แดงก่อนแก้จริง)
+- `FromStored` จำกัดความกว้างภาพ <= 16,384 px (`MaxImageWidthPx`) กันแถวเสียขอตารางใหญ่
+- จุดปรับสเกลค่าเริ่มต้น: เดิมหาร `w` ที่จุดกำเนิดสนาม ตอนนี้ใช้ `w` ที่จุดกึ่งกลางของจุดที่คลิก (`NormalisedStart`)
+- เวลา `Recompute` (7 รอบ LM, Release, เครื่องมีโหลดจาก T23): ฟิตจุดดี 13 จุด median ~10 ms (ครั้งแรกรวม JIT ~45 ms, ช่วงโหลดหนักเห็นถึง ~30 ms median/100 ms max); ป้ายสลับกัน/จุดผิดมาก ~1 ms (DLT ล้มเร็ว); จุดมีสัญญาณรบกวน ~8 ms · ต่ำกว่าเกณฑ์ ~50 ms **จึงไม่ย้ายออกจาก UI thread** · ข้อยกเว้นที่วัดได้: คลิกที่อยู่นอกภาพ (ไม่เกิดจริง) ทำให้ LM วนไม่นิ่งถึง ~250-770 ms; ไม่ได้แก้ (ย้ายออก UI thread ต้องแก้ผู้เรียก `Recompute` ทั้งหมดและเทสต์ที่ถือว่าผลพร้อมทันที)
+
+**ทดสอบรอบแก้ (จริงที่รัน)**
+- Analytics Debug 301/301 PASS, Release 301/301 PASS (รวมเทสต์ความเร็ว) · Desktop Debug กรอง (CalibratePage/TextResource/AutomationId/ThaiText/PitchProjection) 95/95 PASS · pytest `cv/tests/test_t16p_panorama.py` 10/10 PASS (ใช้ python ระบบ `-I`; ไม่มี `cv\.venv`)
+- `verify.ps1` 1 รอบเต็ม: **exit 1 ที่ขั้น Debug (ยังไม่ถึง Release)**: Foundation 3, Analytics 301, Input 354, CvHost 70 (+5 skip), Media 101 (+2 skip) PASS · FAIL 3 เทสต์ **วัดเวลา** ที่ไม่เกี่ยวกับงานนี้ (ไม่แตะโค้ดที่เทสต์ใช้): `TrackEditPerfTests...81000_points...` (split median 1077 ms, เกณฑ์ 1000), `ReviewTracksFullMatchPerfTests...p95_within_150_ms` (173.6 ms), `TimelineRenderPerfTests...p95_frame_render_within_16_ms` · เครื่องแชร์กับ T23 และโหลดหนักตลอด (Media ใช้ 8 นาที 40 วินาที) · รันซ้ำเดี่ยว ๆ ตอนเครื่องยังโหลด: TrackEditPerf ได้ split 2759 ms (แย่กว่า) แสดงว่าเป็นโหลดเครื่อง ไม่ใช่โค้ด · NOT RUN: verify ขั้น Release (หยุดที่ Debug)
+
 ## ทำแล้ว (ระยะ B)
 - `CylinderModel` (`src/Sptb.Analytics/Calibration/CylinderModel.cs`): สนาม -> homography 8 ตัว -> ระนาบอุดมคติ -> ทรงกระบอก (`u = cx + f*atan(x/f)`, `v = cy + f*y/hypot(x,f)`, cx = กว้าง/2) พารามิเตอร์ f, cy · ทั้ง 2 ทิศ (`ImageToPitch`, `PitchToImage`) · ฟิตด้วย Levenberg-Marquardt เขียนเอง (ไม่มี dependency ใหม่) เริ่มจาก `Homography.Fit` และลอง f เริ่มต้น 7 ค่า เลือกค่าที่ error ต่ำสุด · `MinPairs = 8`
 - กฎเสื่อม (ไม่เดา คืน "ไม่ valid" พร้อมเหตุผล): จุดน้อยกว่า 8, ค่าไม่ใช่ตัวเลข/ขนาดภาพไม่เป็นบวก, จุดร่วมเส้นตรง (`CollinearPoints`), จุดคลิกครอบคลุมน้อยกว่าครึ่งความกว้างภาพ (วัดความโค้งไม่ได้), จุดอยู่หลังกล้อง/เกินหนึ่งในสี่รอบทรงกระบอก, ไม่ลู่เข้า (`NoConvergence` ใหม่ -> `CalibrationIssue.ModelNotConverged` ใหม่ ต่อท้าย enum)
@@ -20,7 +54,7 @@
 | rms บนจุดฟิต 13 จุด | 2.58 px (ระยะทาง; Python รายงาน 1.82 px ต่อแกน) | 1.82 px | 166 px (DLT .NET) |
 | จุดป้ายที่ไม่ใช้ฟิต 12 จุด median | **0.56 ม.** | 0.560 ม. | 4.54 ม. (Python) / 7.07 ม. ค่าเฉลี่ย (.NET DLT) |
 | max | 1.108 ม. | 1.108 ม. | - |
-| อัตราส่วน homography/cylinder | >= 3 (เทสต์ยืนยัน: 8.1 เท่า จาก median) | | |
+| อัตราส่วน homography/cylinder | >= 3 (เทสต์ .NET ยืนยัน: 7.07/0.56 ใช้ DLT ซึ่งอ่อนกว่า; ชุด NET13 ที่ฟิต homography แบบลด reprojection ได้ 4.539 ม. = **8.1 เท่า** จาก `python -I cv/tools/t16p_panorama.py --net13`) | | |
 f = 1519.3, cy = 511.1 · เทสต์: `CylinderModelTests.Real_clip_117093_held_out_landmarks_...` · **ผลนี้ยังเป็น "ผ่านบางส่วน" ตาม F-40**: ตัวเลขเท้าจริงเป็นเมตร **NOT RUN** (ต้องคนคลิกจุดตรวจบนเฟรมจริง) และตัวเลขเทียบผู้เล่น gsr (1.60/8.77 ม., กล่อง gsr; 1.54/3.17 ม., MOT) เป็นการรายงาน ไม่ใช่เกณฑ์
 
 ## Red-first (บอกตามจริง)
@@ -63,7 +97,7 @@ f = 1519.3, cy = 511.1 · เทสต์: `CylinderModelTests.Real_clip_117093_
 | 2 ระยะ A (ตาม F-40) | ผ่านบางส่วน (ผู้ตัดสินคือบลู) | จุดป้ายที่ไม่ใช้ฟิต median 0.56 ม. (<= 1.0) และดีกว่า homography 8.1 เท่า (>= 3); เท้าจริงเป็นเมตร NOT RUN (รอคนคลิกจุดตรวจ); เทียบ gsr รายงานอย่างเดียว |
 | 3 คณิตศาสตร์ red-first | ทำแล้ว | ภาพ->สนาม->ภาพกลับ <= 0.5 px (เทสต์ round-trip), เส้นข้างโค้งจริง (sagitta > 5 px), ฟิตคืน f/cy จากกล้องสังเคราะห์, ข้อมูลเสื่อม (น้อย/ร่วมเส้น/NaN/ไม่ลู่เข้า) = ไม่ valid |
 | 4 homography เดิมตรงทุกบิต + migration | ทำแล้ว | `HomographyGoldenTests` (ค่าเท่าเดิมทุกบิตกับ main); เทสต์ T16/T16m เดิมผ่าน; โปรเจกต์ v6 เปิดได้ `foreign_key_check` ว่าง (`A_v6_project_opens_...`) |
-| 5 ตัวฉายใช้แบบจำลองใหม่, fingerprint, ความเร็ว | ทำแล้ว | เปลี่ยนชนิด/พารามิเตอร์ -> fingerprint เปลี่ยน -> คำนวณใหม่ (เทสต์ตัวฉาย + บริการ); 1.36 เท่า (<= 2) |
+| 5 ตัวฉายใช้แบบจำลองใหม่, fingerprint, ความเร็ว | ทำแล้ว | เปลี่ยนชนิด/พารามิเตอร์ -> fingerprint เปลี่ยน -> คำนวณใหม่ (เทสต์ตัวฉาย + บริการ); Release median **1.26 เท่า** (ดีที่สุด 12.7 เทียบ 10.1 ms; 1.36 ที่เคยเขียนเป็นตัวเลขของ Debug ฉบับแรก ตัดทิ้งแล้ว) (<= 2) |
 | 6 TH+EN, AutomationId, UIA บนแอปจริง | ทำบางส่วน | TH+EN ใน resx และเทสต์ภาษา; AutomationId 2 ตัวผ่าน `AutomationIdPolicyTests`; **UIA บนแอปจริง NOT RUN** (ไม่ได้เปิดแอปเดสก์ท็อปจริงในรอบนี้ ตรวจผ่านเทสต์ view model เท่านั้น) |
 
 ## Dependency ใหม่

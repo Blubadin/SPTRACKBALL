@@ -929,6 +929,9 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
         CalibrationIssue.ReprojectionTooLarge => Strings.CalibrateIssueReproj,
         CalibrationIssue.MirroredPairs => Strings.CalibrateIssueMirrored,
         CalibrationIssue.ModelNotConverged => Strings.CalibrateIssueNotConverged,
+        CalibrationIssue.ClicksTooNarrow => Strings.CalibrateIssueClicksTooNarrow,
+        CalibrationIssue.ModelImplausible => Strings.CalibrateIssueModelImplausible,
+        CalibrationIssue.OutsideFieldOfView => Strings.CalibrateIssueOutsideFieldOfView,
         _ => Strings.CalibrateIssueCheck,
     }];
 

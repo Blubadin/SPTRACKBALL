@@ -175,8 +175,8 @@ public sealed class CylinderModelTests
         var cylinderMedian = (cylinderErrors[5] + cylinderErrors[6]) / 2;
         var homographyMedian = (homographyErrors[5] + homographyErrors[6]) / 2;
         Assert.True(cylinderMedian <= 1.0, $"cylinder median {cylinderMedian}");
-        Assert.Equal(0.56, cylinderMedian, 0.02); // the number reported by the Python phase-A tool for the same points
-        Assert.True(cylinderMedian <= 0.65, $"cylinder median {cylinderMedian}"); // phase A (Python, same points): 0.56
+        Assert.Equal(0.56, cylinderMedian, 0.02); // the number of `python -I cv/tools/t16p_panorama.py --net13` (FIT_SETS["NET13"]: these 13 points, 105 x 68 fixed, these 12 held-out landmarks)
+        Assert.True(cylinderMedian <= 0.65, $"cylinder median {cylinderMedian}"); // same Python run: 0.560
         Assert.True(cylinderErrors[^1] <= 1.3, $"cylinder max {cylinderErrors[^1]}"); // phase A: 1.11
         Assert.True(homographyMedian >= 3 * cylinderMedian, $"homography {homographyMedian} vs cylinder {cylinderMedian}");
     }
@@ -274,7 +274,8 @@ public sealed class CylinderModelTests
         var pairs = middle.Concat(middle.Select(p => (p.Id, p.X + 1, p.Y + 1))).ToArray();
         var fit = CylinderModel.Fit(PanoramaClipData.Correspondences(pairs), PanoramaClipData.Width, PanoramaClipData.Height);
         Assert.Null(fit.Model);
-        Assert.NotNull(fit.Error);
+        Assert.Equal(HomographyErrorCode.ClicksTooNarrow, fit.Error);
+        Assert.Contains(CalibrationIssue.ClicksTooNarrow, CalibrationEvaluator.Evaluate(CylinderInput(PanoramaClipData.Pairs(pairs))).Issues);
     }
 
     [Fact]
@@ -293,6 +294,119 @@ public sealed class CylinderModelTests
         Assert.Null(CylinderModel.FromStored(new double[9], [1500, 500], 4096));
         Assert.Null(CylinderModel.FromStored(values[..8], [1500, 500], 4096));
         Assert.Null(CylinderModel.FromStored(null, [1500, 500], 4096));
+    }
+
+    // ---------------------------------------------------------------- follow-up (R1 review): reasons, other starts, limits
+
+    /// <summary>A made-up camera whose clicks reach a given angle: plane = pitch scaled about the pitch centre, then the cylinder of focal length <paramref name="focal"/> (row 500).</summary>
+    private static PointCorrespondence[] CurvedPairs(double focal, double width, double scale)
+    {
+        var cx = width / 2;
+        return
+        [
+            .. PanoramaClipData.Fit.Select(p =>
+            {
+                var t = PanoramaClipData.Pitch.Find(p.Id)!.Point;
+                var x = (t.X - 52.5) * scale;
+                var y = (t.Y - 34) * 9;
+                return new PointCorrespondence(cx + (focal * Math.Atan(x / focal)), 500 + (focal * y / Math.Sqrt((x * x) + (focal * focal))), t.X, t.Y);
+            }),
+        ];
+    }
+
+    [Fact]
+    public void Clicks_past_the_field_of_view_say_so_and_are_not_reported_as_a_fit_that_did_not_settle()
+    {
+        // f = 500, clicks out to 1.44 rad from the axis: past the 1.4 rad (about 160 degrees across) the model can use
+        var fit = CylinderModel.Fit(CurvedPairs(500, 1800, 70), 1800, 1080);
+        Assert.Null(fit.Model);
+        Assert.Equal(HomographyErrorCode.OutsideFieldOfView, fit.Error);
+        var result = CalibrationEvaluator.Evaluate(CylinderInput(CurvedPairs(500, 1800, 70).Select((p, i) => new CalibrationPair(new ImagePoint(p.X, p.Y), new PitchPoint(p.U, p.V), false)), 1800, 1080));
+        Assert.Contains(CalibrationIssue.OutsideFieldOfView, result.Issues);
+        Assert.DoesNotContain(CalibrationIssue.ModelNotConverged, result.Issues);
+    }
+
+    [Fact]
+    public void A_focal_length_that_makes_no_sense_gets_its_own_reason_and_an_angle_past_the_limit_another()
+    {
+        var pairs = CurvedPairs(1500, 4096, 28);
+        double[] ok = [1, 0, 0, 0, 1, 0, 0, 0, 1500, 500];
+        Assert.Null(CylinderModel.Implausibility(ok, pairs, 2048));
+        Assert.Equal(HomographyErrorCode.ModelImplausible, CylinderModel.Implausibility([1, 0, 0, 0, 1, 0, 0, 0, 50, 500], pairs, 2048));
+        Assert.Equal(HomographyErrorCode.ModelImplausible, CylinderModel.Implausibility([1, 0, 0, 0, 1, 0, 0, 0, 30_000, 500], pairs, 2048));
+        Assert.Equal(HomographyErrorCode.ModelImplausible, CylinderModel.Implausibility([1, 0, 0, 0, 1, 0, 0, 0, 1500, double.NaN], pairs, 2048));
+        Assert.Equal(HomographyErrorCode.OutsideFieldOfView, CylinderModel.Implausibility([1, 0, 0, 0, 1, 0, 0, 0, 500, 500], pairs, 2048)); // the click at x = 3935 is 3.8 rad away
+    }
+
+    [Fact]
+    public void The_other_start_built_from_the_straightened_clicks_finds_the_same_camera_as_the_usual_start()
+    {
+        var truth = TrueModel();
+        var exact = CylinderModel.Fit(SyntheticPairs(truth), PanoramaClipData.Width, PanoramaClipData.Height, CylinderStart.StraightenedOnly);
+        Assert.Null(exact.Error);
+        Assert.Equal(TrueFocal, exact.Model!.FocalPx, 0.5);
+        Assert.True(exact.RmsPx < 0.01, $"rms {exact.RmsPx}");
+
+        var usual = CylinderModel.Fit(PanoramaClipData.Correspondences(PanoramaClipData.Fit), PanoramaClipData.Width, PanoramaClipData.Height);
+        var other = CylinderModel.Fit(PanoramaClipData.Correspondences(PanoramaClipData.Fit), PanoramaClipData.Width, PanoramaClipData.Height, CylinderStart.StraightenedOnly);
+        Assert.Null(other.Error);
+        Assert.Equal(usual.RmsPx, other.RmsPx, 0.01);
+        Assert.Equal(usual.Model!.FocalPx, other.Model!.FocalPx, 1.0);
+    }
+
+    [Fact]
+    public void A_start_that_cannot_be_built_is_not_a_guess()
+    {
+        // a click further round than the focal length allows has no straightened position: no start, so no model by this route
+        var far = CurvedPairs(500, 1800, 70);
+        Assert.Null(CylinderModel.StraightenedStart(far, 500, 1800, 1080));
+        Assert.NotNull(CylinderModel.StraightenedStart(CurvedPairs(1500, 4096, 28), 1500, 4096, 1080));
+    }
+
+    [Fact]
+    public void A_stored_picture_width_that_would_need_a_huge_table_is_refused()
+    {
+        var values = TrueModel().PlaneToPitch.Values.ToArray();
+        Assert.NotNull(CylinderModel.FromStored(values, [1500, 500], CylinderModel.MaxImageWidthPx));
+        Assert.Null(CylinderModel.FromStored(values, [1500, 500], CylinderModel.MaxImageWidthPx + 1));
+        Assert.Null(CylinderModel.FromStored(values, [1500, 500], 1e12));
+        Assert.Null(CylinderModel.FromStored(values, [1500, 500], double.PositiveInfinity));
+    }
+
+    [Fact]
+    public void A_pitch_point_that_lands_past_the_usable_angle_gives_no_picture_point_like_the_other_direction()
+    {
+        var model = TrueModel();
+        var inside = model.PlaneToPitch.Apply(TrueFocal * Math.Tan(1.3), 0)!.Value;
+        var outside = model.PlaneToPitch.Apply(TrueFocal * Math.Tan(1.45), 0)!.Value;
+        var there = model.PitchToImage(inside.X, inside.Y);
+        Assert.NotNull(there);
+        Assert.Equal(model.CentreXPx + (TrueFocal * 1.3), there!.Value.X, 1e-6);
+        Assert.Null(model.PitchToImage(outside.X, outside.Y));
+    }
+
+    [Fact]
+    public void A_column_between_the_last_usable_one_and_the_first_unusable_one_is_still_worked_out()
+    {
+        // f = 800: the usable angle ends at 1.4 * 800 = 1120 px from the axis column, which is not a whole column; the sliver between the last whole usable column and the limit has to follow the exact formula
+        var values = TrueModel().PlaneToPitch.Values.ToArray();
+        var model = CylinderModel.FromStored(values, [800, 500], PanoramaClipData.Width)!;
+        var x = model.CentreXPx + (CylinderModel.MaxAngle * 800) - 0.4; // 3167.6: column 3167 is usable, column 3168 is not
+        var seen = 0;
+        for (double y = 100; y < 900; y += 25)
+        {
+            var plane = model.ToPlane(x, y)!.Value;
+            var exact = model.PlaneToPitch.W(plane.X, plane.Y) > 0 ? model.PlaneToPitch.Apply(plane.X, plane.Y) : null;
+            var fast = model.ImageToPitch(x, y);
+            Assert.Equal(exact is null, fast is null);
+            if (exact is not null)
+            {
+                seen++;
+                Assert.True(double.Hypot(fast!.Value.X - exact.Value.X, fast.Value.Y - exact.Value.Y) < 1e-4);
+            }
+        }
+
+        Assert.True(seen > 0, "no row of the sliver was in front of the camera: the test says nothing");
     }
 
     // ---------------------------------------------------------------- the evaluator with the cylinder kind

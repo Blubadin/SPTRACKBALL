@@ -115,3 +115,13 @@ def test_foot_point_is_bottom_middle_of_the_box() -> None:
     row[0, 7:9] = [1.5, -2.5]
     px, gt = T.foot_points(row)
     assert px.tolist() == [[120.0, 243.0]] and gt.tolist() == [[1.5, -2.5]]
+
+
+def test_net13_reference_figure_reruns_from_committed_numbers_with_no_dataset() -> None:
+    """The figure that tests/Sptb.Analytics.Tests/CylinderModelTests.cs checks: 13 fit points, 105 x 68 fixed, 12 held-out landmarks."""
+    ref = T.net13_reference()
+    assert (ref["n_fit"], ref["n_heldout"]) == (13, 12)
+    assert ref["cylinder"]["median"] == pytest.approx(0.560, abs=0.005)
+    assert ref["cylinder"]["max"] == pytest.approx(1.108, abs=0.005)
+    assert ref["homography"]["median"] == pytest.approx(4.539, abs=0.01)  # geometric (reprojection-minimising) fit, not the DLT start
+    assert ref["homography"]["median"] >= 3 * ref["cylinder"]["median"]

@@ -2099,4 +2099,13 @@ public static class Strings
 
     /// <summary>Key of "the curved model did not settle" (a reason a calibration is not valid).</summary>
     public const string CalibrateIssueNotConverged = "Calibrate_Issue_NotConverged";
+
+    /// <summary>Key of "the clicks span less than half the picture width, the curve cannot be measured" (a reason a curved-model calibration is not valid).</summary>
+    public const string CalibrateIssueClicksTooNarrow = "Calibrate_Issue_ClicksTooNarrow";
+
+    /// <summary>Key of "the curved model settled on a focal length that cannot be right".</summary>
+    public const string CalibrateIssueModelImplausible = "Calibrate_Issue_ModelImplausible";
+
+    /// <summary>Key of "some clicks are outside the field of view (about 160 degrees across) of the curved model".</summary>
+    public const string CalibrateIssueOutsideFieldOfView = "Calibrate_Issue_OutsideFieldOfView";
 }

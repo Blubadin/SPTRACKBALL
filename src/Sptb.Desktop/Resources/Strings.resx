@@ -2537,4 +2537,13 @@
   <data name="Calibrate_Issue_NotConverged" xml:space="preserve">
     <value>The curved model could not be fitted to these points (the fit did not settle). Check the clicked points, or use the straight-picture model.</value>
   </data>
+  <data name="Calibrate_Issue_ClicksTooNarrow" xml:space="preserve">
+    <value>The clicked points cover less than half the width of the picture, so the curve cannot be measured. Click ready-made points across the whole picture, left to right.</value>
+  </data>
+  <data name="Calibrate_Issue_ModelImplausible" xml:space="preserve">
+    <value>The curved model settled on a bend that cannot be right (the focal length is outside the accepted range). Check the clicked points, or use the straight-picture model.</value>
+  </data>
+  <data name="Calibrate_Issue_OutsideFieldOfView" xml:space="preserve">
+    <value>Some clicked points are further round the curve than the curved model can use (about 160 degrees across the picture). Check that the points are on the right marks, or use the straight-picture model.</value>
+  </data>
 </root>

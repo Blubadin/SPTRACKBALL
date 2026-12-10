@@ -24,12 +24,15 @@ public sealed partial class ProjectStore
                         o.Long(i + 1);
                         o.Text(c.Name);
                         o.Text(c.TypeName);
-                        o.Text(c.Unit);
+                        if (c.Unit.Length == 0) o.Null();
+                        else o.Text(c.Unit);
                         o.Text(c.NullabilityName);
-                        o.Text(c.ReasonColumn ?? string.Empty);
+                        if (string.IsNullOrEmpty(c.ReasonColumn)) o.Null();
+                        else o.Text(c.ReasonColumn);
                         o.Text(c.Th);
                         o.Text(c.En);
-                        o.Text(c.Values);
+                        if (c.Values.Length == 0) o.Null();
+                        else o.Text(c.Values);
                         o.EndRow();
                         rows++;
                     }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -492,7 +493,8 @@ public sealed partial class ProjectStore
             using var o = Open(spec);
             foreach (var run in _cvRuns)
             {
-                var facts = CvManifestFacts.Read(run.ManifestJson);
+                var cleaned = CvManifestPrivacy.Sanitize(run.ManifestJson); // no path of the user's machine leaves the project
+                var facts = CvManifestFacts.Read(cleaned);
                 o.Text(Sql.Id(run.Id));
                 o.Text(run.VideoId.Hex);
                 o.Text(run.ContractVersion);
@@ -532,7 +534,8 @@ public sealed partial class ProjectStore
 
                 o.Unk(facts.CreatedAt is { } created ? Known.Of(created) : Known.Unknown<string>(UnknownReason.MissingData));
                 o.Unk(facts.ConfigEffectiveJson is { } config ? Known.Of(config) : Known.Unknown<string>(UnknownReason.MissingData));
-                o.Text(run.ManifestJson);
+                o.Text(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(run.ManifestJson))));
+                o.Text(cleaned);
                 o.EndRow();
                 RowDone(spec.Name);
             }
@@ -554,10 +557,7 @@ public sealed partial class ProjectStore
                     ModelFacts? models = null;
                     if (root.TryGetProperty("models", out var list) && list.ValueKind == JsonValueKind.Array && list.GetArrayLength() > 0)
                     {
-                        var names = new List<string>();
-                        var onnx = new List<string>();
-                        var source = new List<string>();
-                        var licenses = new List<string>();
+                        var items = new List<ModelEntry>();
                         var complete = true;
                         foreach (var m in list.EnumerateArray())
                         {
@@ -571,13 +571,10 @@ public sealed partial class ProjectStore
                                 break;
                             }
 
-                            names.Add(name);
-                            onnx.Add(o);
-                            source.Add(s);
-                            licenses.Add(l);
+                            items.Add(new ModelEntry(name, o, s, l));
                         }
 
-                        if (complete) models = new ModelFacts(string.Join(';', names), string.Join(';', onnx), string.Join(';', source), string.Join(';', licenses));
+                        if (complete) models = new ModelFacts(items);
                     }
 
                     string? device = null;
@@ -604,6 +601,18 @@ public sealed partial class ProjectStore
                 element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
         }
 
-        private sealed record ModelFacts(string Names, string OnnxSha256s, string SourceSha256s, string Licenses);
+        /// <summary>One model of a CV run, as the CV manifest names it.</summary>
+        private sealed record ModelEntry(string Name, string OnnxSha256, string SourceSha256, string WeightsLicense);
+
+        private sealed record ModelFacts(IReadOnlyList<ModelEntry> Items)
+        {
+            public string Names => string.Join(';', Items.Select(m => m.Name));
+
+            public string OnnxSha256s => string.Join(';', Items.Select(m => m.OnnxSha256));
+
+            public string SourceSha256s => string.Join(';', Items.Select(m => m.SourceSha256));
+
+            public string Licenses => string.Join(';', Items.Select(m => m.WeightsLicense));
+        }
     }
 }

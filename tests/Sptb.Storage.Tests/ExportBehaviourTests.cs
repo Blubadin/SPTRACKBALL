@@ -116,8 +116,8 @@ public sealed class ExportBehaviourTests(ExportFixture fixture) : IClassFixture<
         var xml = XDocument.Load(path);
         Assert.Equal("file", xml.Root!.Name.LocalName);
         var instances = xml.Root.Element("ALL_INSTANCES")!.Elements("instance").ToList();
-        Assert.Equal(8, instances.Count); // 9 events, the one on the variable-frame-rate video has no exact time
-        Assert.Equal(Enumerable.Range(1, 8).Select(i => i.ToString(CultureInfo.InvariantCulture)), instances.Select(i => i.Element("ID")!.Value));
+        Assert.Equal(9, instances.Count); // 10 events, the one on the variable-frame-rate video has no exact time
+        Assert.Equal(Enumerable.Range(1, 9).Select(i => i.ToString(CultureInfo.InvariantCulture)), instances.Select(i => i.Element("ID")!.Value));
 
         XElement Instance(string code, string start, string? player = null) => instances.Single(i => i.Element("code")!.Value == code && i.Element("start")!.Value == start
             && (player is null || i.Elements("label").Any(l => l.Element("group")!.Value == "Player" && l.Element("text")!.Value == player)));

@@ -38,6 +38,7 @@ public sealed partial class ProjectStore
         try
         {
             Directory.CreateDirectory(temp);
+            File.SetAttributes(temp, FileAttributes.Directory | FileAttributes.Hidden); // an unfinished export is not shown in the folder window; Place makes the finished folder normal again
             var sink = new ExportProgressSink(progress);
             var now = Now;
             var result = _db.Read((c, t) => new ExportJob(c, t, request, now, sink, temp, cancellationToken).Run());
@@ -63,6 +64,10 @@ public sealed partial class ProjectStore
             throw new StorageException(ExportErrorCodes.DestinationNotEmpty, "The destination folder is not empty and is not an earlier export of this program; nothing was written. Choose an empty or new folder.");
     }
 
+    /// <summary>
+    /// True when the folder is an earlier export of this program and holds nothing else: its manifest says so, and every entry in the folder is <c>manifest.json</c> or one of the files that manifest lists. A person's own file
+    /// (or a sub-folder) in it makes it NOT an earlier export, so it is never deleted with the old export.
+    /// </summary>
     private static bool IsEarlierExport(string folder)
     {
         var manifest = Path.Combine(folder, ExportConstants.ManifestFileName);
@@ -70,10 +75,24 @@ public sealed partial class ProjectStore
         try
         {
             using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(manifest));
-            return document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
-                && document.RootElement.TryGetProperty("export_format", out var format)
-                && format.ValueKind == System.Text.Json.JsonValueKind.String
-                && (format.GetString() ?? string.Empty).StartsWith("sptb-export-", StringComparison.Ordinal);
+            var root = document.RootElement;
+            if (root.ValueKind != System.Text.Json.JsonValueKind.Object
+                || !root.TryGetProperty("export_format", out var format)
+                || format.ValueKind != System.Text.Json.JsonValueKind.String
+                || !(format.GetString() ?? string.Empty).StartsWith("sptb-export-", StringComparison.Ordinal)
+                || !root.TryGetProperty("files", out var files)
+                || files.ValueKind != System.Text.Json.JsonValueKind.Array)
+            {
+                return false;
+            }
+
+            var own = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ExportConstants.ManifestFileName };
+            foreach (var file in files.EnumerateArray())
+            {
+                if (file.ValueKind == System.Text.Json.JsonValueKind.Object && file.TryGetProperty("name", out var name) && name.ValueKind == System.Text.Json.JsonValueKind.String) own.Add(name.GetString() ?? string.Empty);
+            }
+
+            return Directory.EnumerateFileSystemEntries(folder).All(entry => File.Exists(entry) && own.Contains(Path.GetFileName(entry)));
         }
         catch (System.Text.Json.JsonException)
         {
@@ -89,6 +108,7 @@ public sealed partial class ProjectStore
     private static void Place(string temp, string destination, string parent)
     {
         CheckDestination(destination);
+        File.SetAttributes(temp, FileAttributes.Normal); // the finished folder is a normal, visible folder
         string? aside = null;
         if (Directory.Exists(destination))
         {

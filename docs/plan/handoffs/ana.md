@@ -1,5 +1,30 @@
 # Handoffs — lane ana (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-10 (รอบแก้หลังรีวิว R1) — T23 ส่งออกข้อมูลดิบ — Claude Sonnet 5.5 (subagent)
+
+## ข้อที่ไม่ตรงกับแคปซูล (บันทึกไว้ตามที่ขอ)
+- **`src/Sptb.Desktop/Analyze/AnalyzeViewModel.cs` แก้ 4 บรรทัด** (เพิ่ม `using Sptb.Desktop.Export;` และ property `public DataExportViewModel? Export { get; set; }`) ซึ่งอยู่นอกรายการไฟล์ที่แคปซูลอนุญาต · เหตุผล: DataContext ของหน้า Analyze คือ AnalyzeViewModel และแผงส่งออกต้องเข้าถึง VM ของมันผ่านตัวนี้ (Shell เป็นคนสร้างและใส่ให้)
+- `src/Sptb.Desktop/Export/ProjectionCurrency.cs` ใหม่ทำ fingerprint ด้วย `TrackPitchProjector.Create(...)` ของ Analytics (สูตรเดียวกับ `PitchProjectionService.CreateProjector` ซึ่งเป็น private ในโค้ดของ T16p เลยไม่แตะ) · ถ้า T16p เปลี่ยนลายเซ็น `TrackPitchProjector.Create` ต้องแก้ที่นี่ตาม
+
+## แก้ตามรีวิว R1 (red-first: เขียนเทสต์ก่อน รันให้ล้ม แล้วค่อยแก้โค้ด)
+- **MUST 1 ความเป็นส่วนตัว:** `cv_runs.manifest_json` และ `config_effective_json` ตัด `video.path` เป็น `null` และข้อความที่เป็นพาธเต็มทุกตัว (Windows ไดรฟ์/UNC, Unix) เหลือเฉพาะชื่อไฟล์ (`CvManifestPrivacy`) · เพิ่มคอลัมน์ `cv_runs.manifest_sha256` = SHA-256 ของ manifest ต้นฉบับ · manifest ที่ไม่ใช่ JSON object → ปฏิเสธส่งออก (`Corrupt`) · เทสต์: ไม่มีไฟล์ใดมี `C:\video\match.mp4`/`C:\video\b.mp4` ทุกรูปแบบการสะกด (อ่านไบต์ทุกไฟล์ + อ่านเซลล์ Parquet), config ที่มีพาธซ้อน/อาร์เรย์/UNC/Unix, hash ตรงต้นฉบับ · `ExportDataTests` เดิมแก้ให้ตรง
+- **S2:** `AnalyzePage.xaml` ผูก `Visibility` กับ `IsPanelOpen` (เดิมผูก `Export.IsPanelOpen` บน element ที่ DataContext คือ Export อยู่แล้ว จึงไม่เคยซ่อน) · เทสต์ยืนยันว่าแผงซ่อนอยู่ก่อนกดปุ่ม
+- **S3:** ปฏิเสธส่งออกขณะ `HasPendingProjectionWork` (ข้อความไทย+อังกฤษ `Export_Error_ProjectionPending`) · manifest บอกต่อวิดีโอ `pitch_projection_current` (true/false/null) จาก fingerprint ปัจจุบันที่ Desktop คำนวณก่อนเรียก Storage (`ExportRequest.CurrentProjectionFingerprints`)
+- **S4:** `ExpectedEvents()` สร้างจาก `Store.ListEvents`/`GetButton` เทียบทุกคอลัมน์ของ events รวมเส้นทาง label=MissingData (เพิ่ม event `Ghost` ที่ปุ่มไม่อยู่ในแม่แบบ) · ใช้ `ExpectedCvRuns()` ที่เคยตายแล้ว (ตรวจ team_a_id/team_b_id)
+- **S5:** manifest ต่อ CV run มี `models[{name, onnx_sha256, source_sha256, weights_license}]` (null ถ้าไม่มี)
+- **S6:** `TableOutput.Double` ปฏิเสธ NaN/Infinity และ `Text` ปฏิเสธ `""` ด้วย `StorageException(Corrupt)` · พจนานุกรม: `unit`/`reason_column`/`values` เป็น `structural` เขียน null แทนสตริงว่าง
+- **Nits:** แทนที่โฟลเดอร์เก่าได้เมื่อรายการข้างในเป็น manifest.json + ไฟล์ใน `files[]` เท่านั้น · โฟลเดอร์ซ้ำวินาทีเดียวกันต่อท้าย `_2`, `_3` · โฟลเดอร์ชั่วคราว Hidden (ล้างก่อนย้าย) · แก้ข้อความ `tracks.is_deleted` · เทสต์ว่ารายการ `values` ของพจนานุกรมตรงกับ enum ของโดเมน · อธิบาย `cv_team_label = unknown` · สัญญา: `location_track_id` ชี้แทร็กที่ถูกลบได้, ตัวอย่าง pandas/R, `video_id` ใน `files[]` ของ Sportscode (ใน `ExportFile` และ manifest) · เวลาใน Sportscode ยังนับจากต้นไฟล์วิดีโอ
+- ไม่ได้ทำ (ตามสั่ง): ปิดโปรเจกต์ระหว่างส่งออก (ติดตามต่อ)
+
+## ทดสอบ (รอบนี้)
+| คำสั่ง | ผล |
+|---|---|
+| Storage `FullyQualifiedName~Export` (Debug, รวม Perf) | **PASS 57/57** |
+| Desktop `DataExport\|AutomationIdPolicy\|TextResource\|Shell\|ExportCloseConfirm\|ThaiText` (Debug) | **PASS 90/90** |
+| `verify.ps1` เต็ม | NOT RUN (Claude รัน) |
+| Red-first | เขียนเทสต์ใหม่ก่อน: Storage ล้ม 14 ข้อ (ตัวเขียนไม่ปฏิเสธ, path รั่ว, ไม่มี manifest_sha256/models/video_id/pitch_projection_current, โฟลเดอร์ชั่วคราวไม่ซ่อน, แทนโฟลเดอร์ที่มีไฟล์คนอื่น, drift ของ values) · Desktop ล้ม 5 ข้อ (แผงไม่ซ่อน, ไม่มี hook จาก Shell, ไม่ปฏิเสธ, ไม่มี fingerprint, โฟลเดอร์ซ้ำ) · แล้วแก้ให้ผ่านทั้งหมด |
+| **ข้อควรรู้** | `Every_column_of_every_event_equals_what_the_store_holds` (S4) **ผ่านตั้งแต่ครั้งแรก** ไม่เคยเห็นล้ม แปลว่าโค้ด events ถูกตามที่เทสต์ใหม่คาดแล้ว ไม่ใช่ว่าเทสต์จับบั๊กได้ · เทสต์ที่ล้มก่อนแก้เพราะ Sportscode instance 8→9 เป็นผลจาก event Ghost ใหม่ (แก้ตัวเลขในเทสต์) |
+
 # Handoff — 2026-12-10 — T23 ส่งออกข้อมูลดิบ (CSV/Parquet/พจนานุกรม/Sportscode XML) — Claude Sonnet 5.5 (subagent)
 
 ## ทำแล้ว

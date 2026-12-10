@@ -2618,4 +2618,7 @@
   <data name="DataExport_CloseWithCv_Body" xml:space="preserve">
     <value>A data export and a CV run are going on. If you close now both are cancelled (the export leaves nothing in the destination folder). Close anyway?</value>
   </data>
+  <data name="Export_Error_ProjectionPending" xml:space="preserve">
+    <value>The pitch positions are still being calculated after a calibration change. Wait until the status says it is done and export again, or the pitch positions in the files would be out of date.</value>
+  </data>
 </root>

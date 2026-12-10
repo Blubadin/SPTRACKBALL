@@ -54,7 +54,7 @@ public sealed partial class ProjectStore
             {
                 var name = staged.Count == 1 ? ExportConstants.SportscodeFileName : "sportscode_" + staged[i].Video.Id.Hex[..12] + ".xml";
                 WriteSportscodeFile(name, staged[i].Instances);
-                AddFile(name, "sportscode", "xml", null, staged[i].Instances.Count);
+                AddFile(name, "sportscode", "xml", null, staged[i].Instances.Count, staged[i].Video.Id.Hex);
             }
         }
 

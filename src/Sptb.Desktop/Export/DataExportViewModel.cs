@@ -93,6 +93,12 @@ public sealed class DataExportViewModel : LocalizedObject
         set => _runner = value ?? throw new ArgumentNullException(nameof(value));
     }
 
+    /// <summary>
+    /// Gets or sets what says that the pitch positions of the track points are being worked out again (the shell gives it <c>HasPendingProjectionWork</c>). While it says yes, the export is refused: the positions
+    /// would be out of date.
+    /// </summary>
+    public Func<bool>? ProjectionPending { get; set; }
+
     /// <summary>Gets the command that shows or hides the panel.</summary>
     public RelayCommand ToggleCommand { get; }
 
@@ -299,6 +305,12 @@ public sealed class DataExportViewModel : LocalizedObject
             return;
         }
 
+        if (ProjectionPending?.Invoke() == true)
+        {
+            SetError(Strings.ExportProjectionPending);
+            return;
+        }
+
         var parent = _folder.Trim();
         if (!Path.IsPathFullyQualified(parent))
         {
@@ -385,7 +397,7 @@ public sealed class DataExportViewModel : LocalizedObject
         var request = new ExportRequest
         {
             MatchId = match.Id,
-            DestinationFolder = Path.Combine(parent, FolderNameFor(match.Title, at)),
+            DestinationFolder = FreeFolder(Path.Combine(parent, FolderNameFor(match.Title, at))),
             Derivations = ExportDerivationsFactory.Create(),
             Csv = options.Csv,
             Parquet = options.Parquet,
@@ -393,8 +405,29 @@ public sealed class DataExportViewModel : LocalizedObject
             IncludeDeletedTracks = options.Deleted,
             AppVersion = _appVersion,
             GitCommit = _gitCommit,
+            CurrentProjectionFingerprints = ProjectionCurrency.Fingerprints(store),
         };
         return _runner(store, request, progress, token);
+    }
+
+    /// <summary>The folder itself when nothing is there; otherwise it with _2, _3, ... so that two exports started in the same second never replace each other.</summary>
+    private static string FreeFolder(string folder)
+    {
+        if (!Directory.Exists(folder) && !File.Exists(folder))
+        {
+            return folder;
+        }
+
+        for (var n = 2; n < 1000; n++)
+        {
+            var candidate = string.Create(CultureInfo.InvariantCulture, $"{folder}_{n}");
+            if (!Directory.Exists(candidate) && !File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return folder;
     }
 
     private string StageText(string stage) => stage switch

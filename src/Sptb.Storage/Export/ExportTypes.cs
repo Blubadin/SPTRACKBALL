@@ -88,6 +88,12 @@ public sealed record ExportRequest
 
     /// <summary>Git commit of the program when known, written to the manifest; null: not known (written as null).</summary>
     public string? GitCommit { get; init; }
+
+    /// <summary>
+    /// The fingerprint of the calibration inputs as they are NOW, by video id (hex), worked out by the caller (the application owns the projector that makes it). The manifest says per video whether the stored pitch
+    /// projection (the pitch positions of the track points) was computed from exactly these inputs. Null: not checked (the manifest says so with null).
+    /// </summary>
+    public IReadOnlyDictionary<string, string>? CurrentProjectionFingerprints { get; init; }
 }
 
 /// <summary>Where the export is. <see cref="RowsTotal"/> is counted before writing starts, so <see cref="Fraction"/> is real progress of the table rows.</summary>
@@ -109,7 +115,8 @@ public sealed record ExportProgress(string Stage, string? Table, long RowsDone, 
 /// <param name="Rows">Data rows (not counting a header); instances for Sportscode; null for Markdown.</param>
 /// <param name="Bytes">Size of the file.</param>
 /// <param name="Sha256">SHA-256 of the file, lower-case hex.</param>
-public sealed record ExportFile(string Name, string Kind, string Format, string? Table, long? Rows, long Bytes, string Sha256);
+/// <param name="VideoId">The video a Sportscode file is about (its times count from the start of that video); null for every other file.</param>
+public sealed record ExportFile(string Name, string Kind, string Format, string? Table, long? Rows, long Bytes, string Sha256, string? VideoId = null);
 
 /// <summary>What an export produced.</summary>
 /// <param name="Folder">The destination folder (now complete).</param>

@@ -220,6 +220,7 @@ internal sealed class ExportProject : IDisposable
     public static readonly Guid ByOtherTeam = Guid.Parse("00000000-0000-0000-0000-00000000e008");
     public static readonly Guid Deleted = Guid.Parse("00000000-0000-0000-0000-00000000e009");
     public static readonly Guid Tricky = Guid.Parse("00000000-0000-0000-0000-00000000e00a");
+    public static readonly Guid Ghost = Guid.Parse("00000000-0000-0000-0000-00000000e00b");
     public static readonly Guid PlaylistId = Guid.Parse("00000000-0000-0000-0000-00000000a0a0");
 
     private ExportProject(TempFolder temp, ProjectStore store)
@@ -313,6 +314,8 @@ internal sealed class ExportProject : IDisposable
             Outcome = Known.Of("a,b \"q\"\r\nline ไทย"),
             Descriptors = new Dictionary<string, string> { ["zone"] = "<left>", ["note"] = "x & y \u0001 ok", ["foot"] = "ซ้าย" },
         });
+
+        Create(Make(Ghost, "GHOST", 80, team: Kit.Home)); // its button is not in the template version it names: label and category become UNKNOWN(MissingData)
 
         Assert.Equal(CommandOutcome.Applied, Store.CreatePlaylist(new CreatePlaylistCommand(Guid.NewGuid(), Guid.NewGuid(), actor, PlaylistId, "Highlights")));
         Assert.Equal(CommandOutcome.Applied, Store.AddPlaylistItems(new AddPlaylistItemsCommand(Guid.NewGuid(), Guid.NewGuid(), actor, PlaylistId, [ShotA, PassAway])));

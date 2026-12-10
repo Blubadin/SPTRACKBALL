@@ -225,14 +225,100 @@ public sealed class ExportDataTests(ExportFixture fixture) : IClassFixture<Expor
     private List<List<object?>> ExpectedPairs() => [.. Store.ListVideos().SelectMany(v => Store.ListCalibrations(v.Id).SelectMany(c => c.Pairs.Select((p, i) =>
         new List<object?> { Id(c.Id), (long)i, p.Image.X, p.Image.Y, p.Pitch.X, p.Pitch.Y, p.IsCheck })))];
 
+    private static string Sha256Of(string text) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
+
+    /// <summary>The manifest as the export writes it: the path of the video is gone (everything else of the fixture has no path).</summary>
+    private static string SanitisedManifest(string stored)
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse(stored)!.AsObject();
+        node["video"]!.AsObject()["path"] = null;
+        return node.ToJsonString(new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+    }
+
     private List<List<object?>> ExpectedCvRuns() => [.. Store.ListVideos().SelectMany(v => Store.ListCvRuns(v.Id).Select(r =>
     {
         var row = new List<object?> { Id(r.Id), r.VideoId.Hex, r.ContractVersion, r.Status.ToString(), Iso(r.ImportedAt), Actor, r.FramesDone.Start, r.FramesDone.End };
         Unk(row, r.TeamA, Id);
         Unk(row, r.TeamB, Id);
-        row.AddRange(["yolox-m", new string('a', 64), new string('b', 64), "Apache-2.0", null, "dml", "DmlExecutionProvider;CPUExecutionProvider", null, "2026-12-02T00:00:00Z", null, "{\"detector\":\"synthetic\"}", null, r.ManifestJson]);
+        row.AddRange(["yolox-m", new string('a', 64), new string('b', 64), "Apache-2.0", null, "dml", "DmlExecutionProvider;CPUExecutionProvider", null, "2026-12-02T00:00:00Z", null, "{\"detector\":\"synthetic\"}", null, Sha256Of(r.ManifestJson), SanitisedManifest(r.ManifestJson)]);
         return row;
     }))];
+
+    private static readonly System.Text.Json.JsonSerializerOptions Relaxed = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    /// <summary>The events table, built from the store's own events and buttons with the rules of the contract (never from the export code).</summary>
+    private List<List<object?>> ExpectedEvents()
+    {
+        var match = Store.GetMatch(Kit.MatchId)!;
+        var periods = Store.ListPeriods(Kit.MatchId);
+        var dirs = Store.ListAttackingDirections(Kit.MatchId);
+
+        (Known<int> Half, Period? Period) HalfOf(Event e)
+        {
+            var mine = periods.Where(p => p.VideoId == e.VideoId).ToList();
+            var frame = e.Span.Start;
+            var definite = mine.Where(p => p.Span.Start.TryGetValue(out var s) && p.Span.End.TryGetValue(out var en) && frame >= s && frame <= en).ToList();
+            var possible = mine.Where(p => !(p.Span.Start.IsKnown && p.Span.End.IsKnown)
+                && (!p.Span.Start.TryGetValue(out var s) || frame >= s) && (!p.Span.End.TryGetValue(out var en) || frame <= en)).ToList();
+            if (definite.Count == 1 && possible.Count == 0) return (Known.Of(definite[0].Index), definite[0]);
+            return (Known.Unknown<int>(mine.Count == 0 || definite.Count + possible.Count == 0 ? UnknownReason.NotApplicable : UnknownReason.Ambiguous), null);
+        }
+
+        return [.. Store.ListEvents(Kit.MatchId)
+            .OrderBy(e => e.VideoId.Hex, StringComparer.Ordinal).ThenBy(e => e.Span.Start).ThenBy(e => e.Span.End).ThenBy(e => Id(e.Id), StringComparer.Ordinal)
+            .Select(e =>
+            {
+                var video = Store.GetVideo(e.VideoId)!;
+                var button = Store.GetButton(e.TemplateId, e.TemplateVersion, e.Code);
+                var spadl = button?.SpadlType ?? Known.Unknown<string>(UnknownReason.MissingData);
+                var (half, period) = HalfOf(e);
+                var row = new List<object?> { Id(e.Id), Id(e.CommandId), Id(e.MatchId), e.VideoId.Hex, Id(e.TemplateId), (long)e.TemplateVersion, e.Code };
+                if (button is null) row.AddRange([null, null, "MissingData"]);
+                else row.AddRange([button.LabelTh, button.LabelEn, null]);
+                Unk(row, spadl, s => s);
+                Unk(row, ExportKit.Derivations.SpadlCategory(spadl, e.Code), s => s);
+                row.Add(e.Span.Start);
+                row.Add(e.Span.End);
+                Unk(row, Seconds(e.Span.Start, video), x => x);
+                Unk(row, Seconds(e.Span.End, video), x => x);
+                Unk(row, half, h => (long)h);
+                if (period is not null)
+                {
+                    var inHalf = e.Span.Start - period.Span.Start.Value;
+                    Unk(row, Known.Of(inHalf), x => x);
+                    Unk(row, Seconds(inHalf, video), x => x);
+                }
+                else
+                {
+                    Unk(row, Known.Unknown<long>(half.Reason!.Value), x => x);
+                    Unk(row, Known.Unknown<double>(half.Reason!.Value), x => x);
+                }
+
+                Unk(row, e.TeamId, Id);
+                Unk(row, e.TeamId.TryGetValue(out var team) ? Known.Of(team == match.HomeTeamId ? "home" : team == match.AwayTeamId ? "away" : "other") : Known.Unknown<string>(e.TeamId.Reason!.Value), s => s);
+                Unk(row, e.PlayerId, Id);
+                Unk(row, e.Outcome, s => s);
+                row.Add(System.Text.Json.JsonSerializer.Serialize(new SortedDictionary<string, string>(e.Descriptors.ToDictionary(k => k.Key, k => k.Value), StringComparer.Ordinal), Relaxed));
+                Unk(row, e.TimeQuality, q => q.ToString());
+                Point(row, e.Location);
+                Point(row, e.EndLocation);
+                Known<PlayDirection> direction = half.TryGetValue(out var h) && e.TeamId.TryGetValue(out var t)
+                    ? dirs.FirstOrDefault(d => d.PeriodIndex == h && d.TeamId == t)?.Direction ?? Known.Unknown<PlayDirection>(UnknownReason.NotTagged)
+                    : Known.Unknown<PlayDirection>(UnknownReason.NotTagged);
+                Unk(row, direction, d => d.ToString());
+                Point(row, ExportKit.Derivations.AttackNormalize(e.Location, direction, match.PitchLength, match.PitchWidth));
+                Point(row, ExportKit.Derivations.AttackNormalize(e.EndLocation, direction, match.PitchLength, match.PitchWidth));
+                Unk(row, e.LocationSource, s => s.ToString());
+                Unk(row, e.LocationTrackId, Id);
+                Unk(row, e.LocationFrame, x => x);
+                Unk(row, e.LocationConfidence, x => x);
+                row.Add(e.Source.ToString());
+                Unk(row, e.Confidence, x => x);
+                row.Add(e.CreatedBy);
+                row.Add(Iso(e.CreatedAt));
+                return row;
+            })];
+    }
 
     // ------------------------------------------------------------------ acceptance 2: every file has rows and the values equal the database
 
@@ -284,7 +370,9 @@ public sealed class ExportDataTests(ExportFixture fixture) : IClassFixture<Expor
         Assert.Equal("DmlExecutionProvider;CPUExecutionProvider", cv.Cell(0, "providers"));
         Assert.Equal("2026-12-02T00:00:00Z", cv.Cell(0, "cv_created_at"));
         Assert.Equal("{\"detector\":\"synthetic\"}", cv.Cell(0, "config_effective_json"));
-        Assert.Equal(run.ManifestJson, cv.Cell(0, "manifest_json"));
+        Assert.Equal(Sha256Of(run.ManifestJson), cv.Cell(0, "manifest_sha256"));
+        Assert.Equal(SanitisedManifest(run.ManifestJson), cv.Cell(0, "manifest_json"));
+        AssertRows(ExportSchema.CvRuns, ExpectedCvRuns(), cv); // including team_a_id / team_b_id
         Assert.Equal(Actor, cv.Cell(0, "imported_by"));
     }
 
@@ -305,11 +393,20 @@ public sealed class ExportDataTests(ExportFixture fixture) : IClassFixture<Expor
     }
 
     [Fact]
+    public void Every_column_of_every_event_equals_what_the_store_holds()
+    {
+        var expected = ExpectedEvents();
+        Assert.Equal(10, expected.Count); // the nine events of the fixture and the one whose button is not in the template (deleted event left out)
+        AssertRows(ExportSchema.Events, expected, fixture.Csv("events"));
+        Assert.Contains(expected, row => Equals(row[9], "MissingData")); // the label=MissingData path is really in the comparison
+    }
+
+    [Fact]
     public void Events_are_in_the_documented_order_without_the_deleted_event()
     {
         var events = fixture.Csv("events");
         var ids = Enumerable.Range(0, events.Rows.Count).Select(i => (string)events.Cell(i, "event_id")!).ToList();
-        Guid[] expected = [ExportProject.ByOtherTeam, ExportProject.Tricky, ExportProject.ShotA, ExportProject.Possession, ExportProject.PassAway, ExportProject.CornerHome, ExportProject.ShotB, ExportProject.Inferred, ExportProject.OnVideoB];
+        Guid[] expected = [ExportProject.ByOtherTeam, ExportProject.Tricky, ExportProject.Ghost, ExportProject.ShotA, ExportProject.Possession, ExportProject.PassAway, ExportProject.CornerHome, ExportProject.ShotB, ExportProject.Inferred, ExportProject.OnVideoB];
         Assert.Equal(expected.Select(Id), ids);
         Assert.DoesNotContain(Id(ExportProject.Deleted), ids);
     }

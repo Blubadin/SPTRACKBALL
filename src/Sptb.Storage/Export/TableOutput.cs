@@ -73,6 +73,7 @@ internal sealed class TableOutput : IDisposable
     public void Double(double value)
     {
         Expect(ColType.Float64);
+        if (!double.IsFinite(value)) throw new StorageException(StorageErrorCodes.Corrupt, $"Column {_spec.Name}.{_spec.Columns[_col].Name} got a number that is not finite ({value.ToString(CultureInfo.InvariantCulture)}); the export has no NaN or Infinity.");
         _csv?.WriteNumber(value);
         if (_buffers is not null)
         {
@@ -100,6 +101,7 @@ internal sealed class TableOutput : IDisposable
     {
         ArgumentNullException.ThrowIfNull(value);
         Expect(ColType.String);
+        if (value.Length == 0) throw new StorageException(StorageErrorCodes.Corrupt, $"Column {_spec.Name}.{_spec.Columns[_col].Name} got empty text; an empty cell means null in the export, so a value is never the empty string.");
         _csv?.Write(Csv(value));
         if (_buffers is not null) ((string?[])_buffers[_col])[_batch] = value;
         Advance();

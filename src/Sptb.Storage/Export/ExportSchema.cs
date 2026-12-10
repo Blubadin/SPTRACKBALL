@@ -188,7 +188,7 @@ internal static class ExportSchema
         .Opt("cv_track_id", ColType.Int64, "", "track_id ภายในรอบ CV (ว่าง = คนสร้างเอง)", "track_id inside that CV run (empty = made by a person)")
         .Req("is_pinned", ColType.Bool, "", "true = คนแตะแทร็กนี้แล้ว นำเข้า CV รอบใหม่จะไม่ทับ", "true = a person touched the track, so a new CV import keeps it", "true | false")
         .Req("needs_review", ColType.Bool, "", "true = ระบบติดธงให้คนตรวจ", "true = flagged for a person to check", "true | false")
-        .Req("is_deleted", ColType.Bool, "", "true = คนลบแทร็กนี้ (T18b) ส่งออกเฉพาะเมื่อเลือกรวมที่ลบ", "true = a person deleted the track (T18b); present only when deleted tracks are included", "true | false")
+        .Req("is_deleted", ColType.Bool, "", "true = คนลบแทร็กนี้ใน Review Tracks (T18b) · แทร็กที่ลบจะอยู่ในไฟล์เฉพาะเมื่อเลือกรวมแทร็กที่ลบ (ไม่เช่นนั้นไม่มีแถวนี้เลย จึงไม่มีแถวที่เป็น true)", "true = a person deleted the track in Review Tracks (T18b) · a deleted track is in the file only when 'include deleted tracks' was chosen (otherwise its row is not there at all, so no row is true)", "true | false")
         .Unk("role", ColType.String, "", "บทบาท", "Role", "Player | Goalkeeper | Referee | Other")
         .Unk("team_id", ColType.String, GuidUnit, "ทีมของแทร็ก", "Team of the track")
         .Unk("team_side", ColType.String, "", "ฝั่งของทีม", "Side of the team", "home | away | other")
@@ -199,7 +199,7 @@ internal static class ExportSchema
         .Req("identity_source", ColType.String, "", "ที่มาของบทบาท ทีม และผู้เล่น (Human เมื่อคนตั้งแล้ว)", "Where role, team and player came from (Human once a person set them)", SourceValues)
         .Req("source", ColType.String, "", "ที่มาของแทร็ก", "Where the track came from", SourceValues)
         .Unk("confidence", ColType.Float64, "0-1", "ความมั่นใจของแทร็ก", "Confidence of the track")
-        .Unk("cv_team_label", ColType.String, "", "กลุ่มสีเสื้อที่ CV ให้ (a, b, none, unknown = CV แยกไม่ได้) UNKNOWN MissingData = ข้อมูลเก่าหรือคนสร้าง", "Colour group the CV gave (a, b, none, unknown = the CV could not tell). UNKNOWN MissingData = older data or made by a person", "a | b | none | unknown")
+        .Unk("cv_team_label", ColType.String, "", "กลุ่มสีเสื้อที่ CV ให้ (a, b, none = ไม่ใช่ทั้งสองทีม เช่น กรรมการ, unknown = CV ตอบว่าแยกไม่ได้ ซึ่งเป็นคำตอบของ CV ไม่ใช่ค่าที่ขาด จึงเป็นข้อความ unknown ในคอลัมน์นี้ ไม่ใช่ UNKNOWN ว่าง) ว่าง + MissingData = ข้อมูลเก่าหรือคนสร้างแทร็ก", "Colour group the CV gave (a, b, none = neither team, for example a referee, unknown = the CV answered that it could not tell: that is an answer of the CV, not a missing value, so it is the text unknown in this column and not an empty UNKNOWN). Empty + MissingData = older data or a track made by a person", "a | b | none | unknown")
         .Req("point_count", ColType.Int64, "", "จำนวนจุดของแทร็กใน track_points", "Number of points of the track in track_points")
         .Opt("first_frame", ColType.Int64, "frame", "เฟรมแรกที่มีจุด (ว่าง = แทร็กไม่มีจุด)", "First frame with a point (empty = the track has no points)")
         .Opt("last_frame", ColType.Int64, "frame", "เฟรมสุดท้ายที่มีจุด (ว่าง = แทร็กไม่มีจุด)", "Last frame with a point (empty = the track has no points)"));
@@ -277,8 +277,9 @@ internal static class ExportSchema
         .Group("runtime", "", "เครื่องที่รัน CV: อุปกรณ์และ provider ของ ONNX Runtime (provider คั่นด้วย ;)", "Where the CV ran: device and ONNX Runtime providers (providers joined with ;)",
             ("device", ColType.String, "อุปกรณ์ (dml, cuda, cpu)", "Device (dml, cuda, cpu)"), ("providers", ColType.String, "provider", "Providers"))
         .Unk("cv_created_at", ColType.String, "UTC ISO-8601", "เวลาที่ CV เขียน manifest", "When the CV process wrote its manifest")
-        .Unk("config_effective_json", ColType.String, "JSON", "ค่าตั้งที่ CV ใช้จริงทั้งหมด (config_effective ใน manifest)", "Every setting the CV really used (config_effective of the manifest)")
-        .Req("manifest_json", ColType.String, "JSON", "manifest.json ของ CV ทั้งก้อนตามที่เก็บไว้ตอนนำเข้า", "The whole CV manifest.json as stored at import"));
+        .Unk("config_effective_json", ColType.String, "JSON", "ค่าตั้งที่ CV ใช้จริงทั้งหมด (config_effective ใน manifest; พาธเต็มเหลือเฉพาะชื่อไฟล์เหมือน manifest_json)", "Every setting the CV really used (config_effective of the manifest; full paths are reduced to file names, as in manifest_json)")
+        .Req("manifest_sha256", ColType.String, "sha256 hex", "SHA-256 ของข้อความ manifest.json ของ CV ตามที่เก็บไว้ในโปรเจกต์ก่อนตัดพาธออก (ไว้ตรวจที่มา)", "SHA-256 of the text of the CV manifest.json as stored in the project, before the paths were taken out (to check where manifest_json came from)")
+        .Req("manifest_json", ColType.String, "JSON", "manifest.json ของ CV ทั้งก้อน แต่ตัดพาธของเครื่องผู้ใช้ออก: video.path เป็น null และข้อความที่เป็นพาธเต็มเหลือเฉพาะชื่อไฟล์", "The whole CV manifest.json with the paths of the user's machine taken out: video.path is null and every text that is a full path is reduced to its file name"));
 
     /// <summary>Every table in the order of the files of the export.</summary>
     public static IReadOnlyList<TableSpec> All { get; } = [Match, Teams, Players, Videos, Halves, Events, Tracks, TrackPoints, BallPoints, Calibrations, CalibrationPairs, CvRuns];
@@ -289,12 +290,12 @@ internal static class ExportSchema
         .Req("position", ColType.Int64, "", "ลำดับคอลัมน์ในไฟล์ เริ่มที่ 1", "Column position in the file, from 1")
         .Req("column", ColType.String, "", "ชื่อคอลัมน์", "Column name")
         .Req("type", ColType.String, "", "ชนิด: int64, float64, bool หรือ string (ใน Parquet คือ INT64, DOUBLE, BOOLEAN, UTF-8)", "Type: int64, float64, bool or string (in Parquet: INT64, DOUBLE, BOOLEAN, UTF-8)", "int64 | float64 | bool | string")
-        .Req("unit", ColType.String, "", "หน่วยหรือรูปแบบ (ว่าง = ไม่มี)", "Unit or format (empty = none)")
+        .Opt("unit", ColType.String, "", "หน่วยหรือรูปแบบ (ว่าง = ไม่มี)", "Unit or format (empty = none)")
         .Req("nullability", ColType.String, "", "ค่าว่างหมายถึงอะไร: never = ไม่เคยว่าง, unknown = ว่าง = UNKNOWN (ดูคอลัมน์ reason_column), structural = ว่างเพราะโครงสร้าง, reason = คอลัมน์เหตุผล", "What empty means: never = never empty, unknown = empty = UNKNOWN (see reason_column), structural = empty by construction, reason = a reason column", "never | unknown | structural | reason")
-        .Req("reason_column", ColType.String, "", "ชื่อคอลัมน์ที่บอกเหตุผลเมื่อค่านี้ว่าง (ว่างถ้าไม่มี)", "Name of the column that says why this one is empty (empty if none)")
+        .Opt("reason_column", ColType.String, "", "ชื่อคอลัมน์ที่บอกเหตุผลเมื่อค่านี้ว่าง (ว่างถ้าไม่มี)", "Name of the column that says why this one is empty (empty if none)")
         .Req("description_th", ColType.String, "", "คำอธิบายภาษาไทย", "Description in Thai")
         .Req("description_en", ColType.String, "", "คำอธิบายภาษาอังกฤษ", "Description in English")
-        .Req("values", ColType.String, "", "ค่าที่เป็นไปได้ (ว่าง = ค่าอิสระ)", "Possible values (empty = free value)"));
+        .Opt("values", ColType.String, "", "ค่าที่เป็นไปได้ (ว่าง = ค่าอิสระ)", "Possible values (empty = free value)"));
 
     /// <summary>The table of a name, or null.</summary>
     public static TableSpec? Find(string name) => All.FirstOrDefault(t => string.Equals(t.Name, name, StringComparison.Ordinal));

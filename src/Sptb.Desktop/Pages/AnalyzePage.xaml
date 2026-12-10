@@ -93,7 +93,7 @@
             <StackPanel Margin="16">
                 <!-- Raw data export (T23): shown when the Export button is pressed -->
                 <export:DataExportPanel AutomationProperties.AutomationId="Analyze.Export.Panel" AutomationProperties.Name="{loc:Tr Export_Title}"
-                                        DataContext="{Binding Export}" Visibility="{Binding Export.IsPanelOpen, Converter={StaticResource Visible}}"/>
+                                        DataContext="{Binding Export}" Visibility="{Binding IsPanelOpen, Converter={StaticResource Visible}}"/>
                 <!-- Messages: nothing to show, a failure, progress -->
                 <TextBlock AutomationProperties.AutomationId="Analyze.Empty" Text="{Binding EmptyText}" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,8"
                            Visibility="{Binding HasEmptyText, Converter={StaticResource Visible}}"/>

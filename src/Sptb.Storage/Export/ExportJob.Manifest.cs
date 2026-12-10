@@ -78,6 +78,16 @@ public sealed partial class ProjectStore
                         json.WriteNull("pitch_projection");
                     }
 
+                    // Were the pitch positions of the track points computed from the calibration as it is now? true / false, or null when the caller did not say (not checked).
+                    if (_request.CurrentProjectionFingerprints is { } current && current.TryGetValue(v.Id.Hex, out var now))
+                    {
+                        json.WriteBoolean("pitch_projection_current", _projections.TryGetValue(v.Id, out var stored) && stored is not null && string.Equals(stored.Fingerprint, now, StringComparison.Ordinal));
+                    }
+                    else
+                    {
+                        json.WriteNull("pitch_projection_current");
+                    }
+
                     json.WriteEndObject();
                 }
 
@@ -92,6 +102,26 @@ public sealed partial class ProjectStore
                     json.WriteString("contract_version", run.ContractVersion);
                     json.WriteString("status", run.Status.ToString());
                     json.WriteString("imported_at", Iso(run.ImportedAt));
+                    if (CvManifestFacts.Read(CvManifestPrivacy.Sanitize(run.ManifestJson)).Models is { } models)
+                    {
+                        json.WriteStartArray("models");
+                        foreach (var m in models.Items)
+                        {
+                            json.WriteStartObject();
+                            json.WriteString("name", m.Name);
+                            json.WriteString("onnx_sha256", m.OnnxSha256);
+                            json.WriteString("source_sha256", m.SourceSha256);
+                            json.WriteString("weights_license", m.WeightsLicense);
+                            json.WriteEndObject();
+                        }
+
+                        json.WriteEndArray();
+                    }
+                    else
+                    {
+                        json.WriteNull("models");
+                    }
+
                     json.WriteEndObject();
                 }
 
@@ -110,6 +140,8 @@ public sealed partial class ProjectStore
                     else json.WriteNull("rows");
                     json.WriteNumber("bytes", f.Bytes);
                     json.WriteString("sha256", f.Sha256);
+                    if (f.VideoId is { } fileVideo) json.WriteString("video_id", fileVideo);
+                    else json.WriteNull("video_id");
                     json.WriteEndObject();
                 }
 

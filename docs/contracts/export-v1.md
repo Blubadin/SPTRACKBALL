@@ -26,11 +26,12 @@
 
 - **ขอบเขตของข้อมูล:** `events`, `players`, `teams`, `halves` เป็นของแมตช์ที่เลือก ส่วน `videos`, `tracks`, `track_points`, `ball_points`, `calibrations`, `calibration_pairs`, `cv_runs` เป็นของ**ทุกวิดีโอที่ผูกกับโปรเจกต์** (โมเดลข้อมูลปัจจุบันไม่มีการผูกแทร็กกับแมตช์ ถ้าโปรเจกต์มีหลายแมตช์ต้องกรองตาม `video_id` ที่อยู่ใน `halves`)
 - **สิ่งที่ไม่ส่งออก:** เหตุการณ์ที่ถูกลบ (นับไว้ใน `manifest.left_out.deleted_events`) · แทร็กที่ถูกลบ (นับไว้ใน `left_out.deleted_tracks`; ส่งออกเมื่อเลือก "รวมแทร็กที่ลบ" โดยมี `is_deleted = true`) · พาธไฟล์วิดีโอ (`original_path`: อาจมีชื่อคนหรือเครื่อง; ใช้ `video_id` ซึ่งเป็น SHA-256 ของไฟล์ระบุวิดีโอแทน) · audit log, playlist (ยกเว้นชื่อ playlist ที่ไปอยู่ในป้ายของ Sportscode)
+- **พาธของเครื่องผู้ใช้ใน manifest ของ CV:** `cv_runs.manifest_json` และ `config_effective_json` มาจาก manifest ที่ CV เขียนซึ่งมีพาธวิดีโอและอาจมีพาธอื่นใน config จึง**ตัดออกก่อนส่งออก**: `video.path` เป็น `null` และข้อความใด ๆ ที่เป็นพาธเต็ม (`C:\...`, `\\server\...`, `/home/...`) เหลือเฉพาะชื่อไฟล์ (ส่วนอื่นเหมือนเดิมทุกตัวอักษร) · `cv_runs.manifest_sha256` คือ SHA-256 ของข้อความ manifest **ต้นฉบับที่เก็บในโปรเจกต์** (ก่อนตัดพาธ) เพื่อให้คนที่มีโปรเจกต์ตรวจที่มาของสำเนาที่ตัดแล้วได้ · manifest ที่ไม่ใช่ JSON object อ่านไม่ได้จึงปฏิเสธการส่งออกทั้งหมด (`Corrupt`) ไม่ส่งออกดิบ
 - **ชื่อแมตช์ตั้งต้น:** แมตช์ที่เกิดจากการแท็กก่อนตั้งแมตช์ในหน้า Match Setup มี `title = __sptb_default_match__` ส่งออกตามที่เก็บ ไม่แปลง
 
 ## 3. รูปแบบไฟล์
-**CSV:** UTF-8 **มี BOM** (Excel บน Windows เปิดภาษาไทยถูก) · ตัวคั่น `,` · ขึ้นบรรทัดใหม่ `\r\n` ทุกบรรทัดรวมบรรทัดสุดท้าย · RFC 4180: ช่องที่มี `,` `"` `\r` หรือ `\n` ครอบด้วย `"` และ `"` ซ้อนเป็น `""` · บรรทัดแรกคือชื่อคอลัมน์ · **ช่องว่างคือ null เสมอ** (คอลัมน์ข้อความที่มีค่าเป็นสตริงว่างไม่มีในรูปแบบนี้ ยกเว้นคอลัมน์ `unit`, `reason_column`, `values` ของ `data_dictionary` ที่ว่างหมายถึง "ไม่มี")
-- ตัวเลข: ไม่ขึ้นกับภาษาของเครื่อง (`InvariantCulture`) · จำนวนเต็มไม่มีตัวคั่นหลักพัน · ทศนิยมใช้จุด ใช้ตัวอักษรสั้นที่สุดที่อ่านกลับได้ค่าเดิมทุกบิต (round-trip) เช่น `0.1`, `1E-05` ห้ามใช้ `NaN`/`Infinity` (ไม่มีในข้อมูล)
+**CSV:** UTF-8 **มี BOM** (Excel บน Windows เปิดภาษาไทยถูก) · ตัวคั่น `,` · ขึ้นบรรทัดใหม่ `\r\n` ทุกบรรทัดรวมบรรทัดสุดท้าย · RFC 4180: ช่องที่มี `,` `"` `\r` หรือ `\n` ครอบด้วย `"` และ `"` ซ้อนเป็น `""` · บรรทัดแรกคือชื่อคอลัมน์ · **ช่องว่างคือ null เสมอ** (ไม่มีค่าที่เป็นสตริงว่างในรูปแบบนี้ ตัวเขียนปฏิเสธ `""` ด้วยข้อผิดพลาด `Corrupt` · คอลัมน์ `unit`, `reason_column`, `values` ของ `data_dictionary` เป็น `structural` ว่าง = ไม่มี)
+- ตัวเลข: ไม่ขึ้นกับภาษาของเครื่อง (`InvariantCulture`) · จำนวนเต็มไม่มีตัวคั่นหลักพัน · ทศนิยมใช้จุด ใช้ตัวอักษรสั้นที่สุดที่อ่านกลับได้ค่าเดิมทุกบิต (round-trip) เช่น `0.1`, `1E-05` ไม่มี `NaN`/`Infinity` (ตัวเขียนปฏิเสธด้วยข้อผิดพลาด `Corrupt` แทนที่จะเขียนเป็นค่าอื่น)
 - บูลีน: `true` / `false` เท่านั้น · เวลาแบบ ISO-8601 UTC (`2026-12-10T08:30:00.0000000+00:00`; ตามที่ Storage เก็บ)
 
 **Parquet:** ชนิด INT64, DOUBLE, BOOLEAN, UTF-8 string (ตรงกับ `int64`, `float64`, `bool`, `string` ใน `data_dictionary`) · คอลัมน์ที่เป็น `never` เป็น required ที่เหลือ optional (ว่าง = null) · row group ละไม่เกิน 50,000 แถว · ไม่มี dictionary ภายนอกหรือ metadata พิเศษ · อ่านกลับด้วย pandas, pyarrow, R arrow, Parquet.Net ได้
@@ -38,6 +39,21 @@
 **CSV กับ Parquet ต้องตรงกัน:** ทุกแถว ทุกคอลัมน์ ทุกค่า ลำดับแถวและคอลัมน์เหมือนกัน (เทสต์ตรวจ)
 
 **ข้อควรระวังของผู้ใช้ไฟล์:** ช่องข้อความที่ผู้ใช้พิมพ์เอง (ชื่อผู้เล่น ผลของเหตุการณ์ คำบรรยาย) ส่งออกตามที่เก็บ ไม่ได้กรองอักขระที่ขึ้นต้นด้วย `=`, `+`, `-`, `@` ซึ่ง Excel อาจตีเป็นสูตร (CSV formula injection) เพื่อไม่ให้ข้อมูลดิบเพี้ยน ถ้าจะเปิดไฟล์ที่มาจากคนอื่นใน Excel ให้นำเข้าเป็นข้อความ
+
+**อ่านไฟล์ให้ถูก (ช่องว่าง = null ไม่ใช่ข้อความ "NA"):**
+```python
+# pandas: อย่าให้ "NA", "None", "null" ที่เป็นข้อความจริง (เช่น ชื่อผู้เล่น) กลายเป็น NaN; ช่องว่างเท่านั้นคือ null
+import pandas as pd
+events = pd.read_csv("events.csv", encoding="utf-8-sig", keep_default_na=False, na_values=[""])
+events_parquet = pd.read_parquet("events.parquet")   # null อยู่แล้ว
+```
+```r
+# R (readr): ช่องว่างเท่านั้นคือ NA
+library(readr)
+events <- read_csv("events.csv", na = "", locale = locale(encoding = "UTF-8"))
+# R (arrow): arrow::read_parquet("events.parquet")
+```
+ค่าเดียวกันในคอลัมน์ `<ชื่อ>_unknown_reason` บอกว่าทำไมจึงว่าง ใช้กรองหรือแยกประเภท UNKNOWN ได้
 
 ## 4. UNKNOWN: ว่าง + เหตุผล (กฎสำคัญที่สุดของสัญญานี้)
 คอลัมน์แต่ละตัวมี `nullability` ใน `data_dictionary` เป็นอย่างใดอย่างหนึ่ง:
@@ -54,6 +70,7 @@
 - **ค่าหลายคอลัมน์ที่รู้หรือไม่รู้พร้อมกัน** (เช่น `location_x_m`+`location_y_m`, `h00`..`h22`, `kit_lab_l/a/b`) ใช้คอลัมน์เหตุผลเดียวต่อกลุ่ม ชื่อ `<กลุ่ม>_unknown_reason` อยู่ท้ายกลุ่ม · ค่าเดี่ยวมีคอลัมน์เหตุผลของตัวเองอยู่**ถัดจากค่านั้น**
 - **เฟรมที่ไม่มีแถว:** ใน `track_points` และ `ball_points` เฟรมที่ไม่มีแถวคือ "ไม่รู้" ไม่ใช่ "ไม่เจอ" (สำหรับบอล "ไม่เจอที่ตัวตรวจยืนยัน" คือแถวที่ `state = NotVisible`; ตัวตรวจไม่เจอและไม่รู้เป็น `state` ว่างพร้อมเหตุผล) เฟรมนอกช่วง `frames_start..frames_end` ของรอบ CV (`cv_runs`) ยิ่งไม่รู้
 - **ผลที่คำนวณจากค่าที่ไม่รู้ก็ไม่รู้:** เช่น `location_attack_*` เป็น UNKNOWN เมื่อไม่รู้ตำแหน่ง ไม่รู้ทิศบุก หรือ (ถ้าต้องกลับด้าน) ไม่รู้ขนาดสนาม โดยใช้เหตุผลเดียวกับ `AttackNormalizer` ของหน้า Analyze (ตำแหน่งไม่รู้ = เหตุผลของตำแหน่ง, ไม่รู้ทิศ = `NotTagged`, ไม่รู้ขนาดสนาม = เหตุผลของขนาดสนาม)
+- **`events.location_track_id` อาจชี้ไปยังแทร็กที่ไม่อยู่ในไฟล์:** ตำแหน่งที่ CV เติม (`location_source = Inferred`) อ้างแทร็กที่ใช้เติม ถ้าแทร็กนั้นถูกลบภายหลังและเลือกไม่รวมแทร็กที่ลบ จะไม่มีแถวใน `tracks.csv` ที่มี `track_id` นั้น (ตำแหน่งที่เติมแล้วยังอยู่ตามเดิม) · ส่งออกแบบรวมแทร็กที่ลบจะมีแถวนั้น (`is_deleted = true`)
 - **ค่าที่ทำให้ห้ามเดา:** `half_index` ใช้กฎเดียวกับหน้า Analyze (ครึ่งเดียวของวิดีโอนั้นที่ช่วงเฟรมที่รู้ครบทั้งสองปลายครอบ `start_frame`; ไม่มี = `NotApplicable`; มีหลายครึ่ง หรือมีครึ่งที่รู้ปลายไม่ครบซึ่งอาจครอบ = `Ambiguous`)
 
 ## 5. หน่วยและระบบพิกัด
@@ -281,7 +298,7 @@ Format / รูปแบบ: sptb-export-v1
 | 4 | cv_track_id | int64 |  | structural |  | track_id ภายในรอบ CV (ว่าง = คนสร้างเอง) | track_id inside that CV run (empty = made by a person) |  |
 | 5 | is_pinned | bool |  | never |  | true = คนแตะแทร็กนี้แล้ว นำเข้า CV รอบใหม่จะไม่ทับ | true = a person touched the track, so a new CV import keeps it | true \| false |
 | 6 | needs_review | bool |  | never |  | true = ระบบติดธงให้คนตรวจ | true = flagged for a person to check | true \| false |
-| 7 | is_deleted | bool |  | never |  | true = คนลบแทร็กนี้ (T18b) ส่งออกเฉพาะเมื่อเลือกรวมที่ลบ | true = a person deleted the track (T18b); present only when deleted tracks are included | true \| false |
+| 7 | is_deleted | bool |  | never |  | true = คนลบแทร็กนี้ใน Review Tracks (T18b) · แทร็กที่ลบจะอยู่ในไฟล์เฉพาะเมื่อเลือกรวมแทร็กที่ลบ (ไม่เช่นนั้นไม่มีแถวนี้เลย จึงไม่มีแถวที่เป็น true) | true = a person deleted the track in Review Tracks (T18b) · a deleted track is in the file only when 'include deleted tracks' was chosen (otherwise its row is not there at all, so no row is true) | true \| false |
 | 8 | role | string |  | unknown | role_unknown_reason | บทบาท | Role | Player \| Goalkeeper \| Referee \| Other |
 | 9 | role_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ role (ว่างเมื่อรู้ค่า) | Why role is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
 | 10 | team_id | string | guid | unknown | team_id_unknown_reason | ทีมของแทร็ก | Team of the track |  |
@@ -300,7 +317,7 @@ Format / รูปแบบ: sptb-export-v1
 | 23 | source | string |  | never |  | ที่มาของแทร็ก | Where the track came from | Human \| Cv \| Interpolated \| Inferred \| Imported |
 | 24 | confidence | float64 | 0-1 | unknown | confidence_unknown_reason | ความมั่นใจของแทร็ก | Confidence of the track |  |
 | 25 | confidence_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ confidence (ว่างเมื่อรู้ค่า) | Why confidence is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
-| 26 | cv_team_label | string |  | unknown | cv_team_label_unknown_reason | กลุ่มสีเสื้อที่ CV ให้ (a, b, none, unknown = CV แยกไม่ได้) UNKNOWN MissingData = ข้อมูลเก่าหรือคนสร้าง | Colour group the CV gave (a, b, none, unknown = the CV could not tell). UNKNOWN MissingData = older data or made by a person | a \| b \| none \| unknown |
+| 26 | cv_team_label | string |  | unknown | cv_team_label_unknown_reason | กลุ่มสีเสื้อที่ CV ให้ (a, b, none = ไม่ใช่ทั้งสองทีม เช่น กรรมการ, unknown = CV ตอบว่าแยกไม่ได้ ซึ่งเป็นคำตอบของ CV ไม่ใช่ค่าที่ขาด จึงเป็นข้อความ unknown ในคอลัมน์นี้ ไม่ใช่ UNKNOWN ว่าง) ว่าง + MissingData = ข้อมูลเก่าหรือคนสร้างแทร็ก | Colour group the CV gave (a, b, none = neither team, for example a referee, unknown = the CV answered that it could not tell: that is an answer of the CV, not a missing value, so it is the text unknown in this column and not an empty UNKNOWN). Empty + MissingData = older data or a track made by a person | a \| b \| none \| unknown |
 | 27 | cv_team_label_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ cv_team_label (ว่างเมื่อรู้ค่า) | Why cv_team_label is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
 | 28 | point_count | int64 |  | never |  | จำนวนจุดของแทร็กใน track_points | Number of points of the track in track_points |  |
 | 29 | first_frame | int64 | frame | structural |  | เฟรมแรกที่มีจุด (ว่าง = แทร็กไม่มีจุด) | First frame with a point (empty = the track has no points) |  |
@@ -439,9 +456,10 @@ Format / รูปแบบ: sptb-export-v1
 | 20 | runtime_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ device, providers (ว่างเมื่อรู้ค่า) | Why device, providers is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
 | 21 | cv_created_at | string | UTC ISO-8601 | unknown | cv_created_at_unknown_reason | เวลาที่ CV เขียน manifest | When the CV process wrote its manifest |  |
 | 22 | cv_created_at_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ cv_created_at (ว่างเมื่อรู้ค่า) | Why cv_created_at is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
-| 23 | config_effective_json | string | JSON | unknown | config_effective_json_unknown_reason | ค่าตั้งที่ CV ใช้จริงทั้งหมด (config_effective ใน manifest) | Every setting the CV really used (config_effective of the manifest) |  |
+| 23 | config_effective_json | string | JSON | unknown | config_effective_json_unknown_reason | ค่าตั้งที่ CV ใช้จริงทั้งหมด (config_effective ใน manifest; พาธเต็มเหลือเฉพาะชื่อไฟล์เหมือน manifest_json) | Every setting the CV really used (config_effective of the manifest; full paths are reduced to file names, as in manifest_json) |  |
 | 24 | config_effective_json_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ config_effective_json (ว่างเมื่อรู้ค่า) | Why config_effective_json is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
-| 25 | manifest_json | string | JSON | never |  | manifest.json ของ CV ทั้งก้อนตามที่เก็บไว้ตอนนำเข้า | The whole CV manifest.json as stored at import |  |
+| 25 | manifest_sha256 | string | sha256 hex | never |  | SHA-256 ของข้อความ manifest.json ของ CV ตามที่เก็บไว้ในโปรเจกต์ก่อนตัดพาธออก (ไว้ตรวจที่มา) | SHA-256 of the text of the CV manifest.json as stored in the project, before the paths were taken out (to check where manifest_json came from) |  |
+| 26 | manifest_json | string | JSON | never |  | manifest.json ของ CV ทั้งก้อน แต่ตัดพาธของเครื่องผู้ใช้ออก: video.path เป็น null และข้อความที่เป็นพาธเต็มเหลือเฉพาะชื่อไฟล์ | The whole CV manifest.json with the paths of the user's machine taken out: video.path is null and every text that is a full path is reduced to its file name |  |
 
 ## data_dictionary
 
@@ -455,12 +473,12 @@ Format / รูปแบบ: sptb-export-v1
 | 2 | position | int64 |  | never |  | ลำดับคอลัมน์ในไฟล์ เริ่มที่ 1 | Column position in the file, from 1 |  |
 | 3 | column | string |  | never |  | ชื่อคอลัมน์ | Column name |  |
 | 4 | type | string |  | never |  | ชนิด: int64, float64, bool หรือ string (ใน Parquet คือ INT64, DOUBLE, BOOLEAN, UTF-8) | Type: int64, float64, bool or string (in Parquet: INT64, DOUBLE, BOOLEAN, UTF-8) | int64 \| float64 \| bool \| string |
-| 5 | unit | string |  | never |  | หน่วยหรือรูปแบบ (ว่าง = ไม่มี) | Unit or format (empty = none) |  |
+| 5 | unit | string |  | structural |  | หน่วยหรือรูปแบบ (ว่าง = ไม่มี) | Unit or format (empty = none) |  |
 | 6 | nullability | string |  | never |  | ค่าว่างหมายถึงอะไร: never = ไม่เคยว่าง, unknown = ว่าง = UNKNOWN (ดูคอลัมน์ reason_column), structural = ว่างเพราะโครงสร้าง, reason = คอลัมน์เหตุผล | What empty means: never = never empty, unknown = empty = UNKNOWN (see reason_column), structural = empty by construction, reason = a reason column | never \| unknown \| structural \| reason |
-| 7 | reason_column | string |  | never |  | ชื่อคอลัมน์ที่บอกเหตุผลเมื่อค่านี้ว่าง (ว่างถ้าไม่มี) | Name of the column that says why this one is empty (empty if none) |  |
+| 7 | reason_column | string |  | structural |  | ชื่อคอลัมน์ที่บอกเหตุผลเมื่อค่านี้ว่าง (ว่างถ้าไม่มี) | Name of the column that says why this one is empty (empty if none) |  |
 | 8 | description_th | string |  | never |  | คำอธิบายภาษาไทย | Description in Thai |  |
 | 9 | description_en | string |  | never |  | คำอธิบายภาษาอังกฤษ | Description in English |  |
-| 10 | values | string |  | never |  | ค่าที่เป็นไปได้ (ว่าง = ค่าอิสระ) | Possible values (empty = free value) |  |
+| 10 | values | string |  | structural |  | ค่าที่เป็นไปได้ (ว่าง = ค่าอิสระ) | Possible values (empty = free value) |  |
 
 <!-- END GENERATED: data-dictionary -->
 
@@ -476,9 +494,9 @@ UTF-8 ไม่มี BOM, JSON จัดย่อหน้า 2 ช่อง, �
 | `match.match_id`, `match.title` | แมตช์ที่ส่งออก |
 | `options` | `csv`, `parquet`, `sportscode`, `include_deleted_tracks` ที่ผู้ใช้เลือก |
 | `left_out` | `deleted_events`, `deleted_tracks` (ที่ไม่ส่งออก), `sportscode_events_without_exact_time` (เหตุการณ์ที่ไม่มีเวลาแม่นพอสำหรับ Sportscode §9) |
-| `videos[]` | `video_id`, `frame_count`, `frame_rate_num/den`, `is_constant_frame_rate`, `pts_sha256`, `pitch_projection` (`fingerprint`, `row_count`, `completed_at` ของการคำนวณตำแหน่งสนามของจุดแทร็ก หรือ null ถ้ายังไม่เคยคำนวณครบ) |
-| `cv_runs[]` | `cv_run_id`, `video_id`, `contract_version`, `status`, `imported_at` (รายละเอียดโมเดลและ hash อยู่ใน `cv_runs.csv`) |
-| `files[]` | ทุกไฟล์ยกเว้น manifest เอง: `name`, `kind` (`table`/`dictionary`/`sportscode`), `format` (`csv`/`parquet`/`md`/`xml`), `table`, `rows` (จำนวนแถวข้อมูล ไม่นับหัวตาราง; จำนวน instance สำหรับ Sportscode; null สำหรับ `md`), `bytes`, `sha256` (ตัวพิมพ์เล็ก) |
+| `videos[]` | `video_id`, `frame_count`, `frame_rate_num/den`, `is_constant_frame_rate`, `pts_sha256`, `pitch_projection` (`fingerprint`, `row_count`, `completed_at` ของการคำนวณตำแหน่งสนามของจุดแทร็ก หรือ null ถ้ายังไม่เคยคำนวณครบ), `pitch_projection_current` (`true` = ตำแหน่งสนามของจุดแทร็กคำนวณจากคาลิเบรตตามที่เป็นอยู่ตอนส่งออก, `false` = คาลิเบรตเปลี่ยนไปหรือยังไม่เคยคำนวณ จึงอาจเป็นค่าเก่า, `null` = ไม่ได้ตรวจ) |
+| `cv_runs[]` | `cv_run_id`, `video_id`, `contract_version`, `status`, `imported_at`, `models` (รายการ `{name, onnx_sha256, source_sha256, weights_license}` ตามลำดับใน manifest ของ CV, หรือ `null` ถ้า manifest ของ CV ไม่มีข้อมูลโมเดลครบ) |
+| `files[]` | ทุกไฟล์ยกเว้น manifest เอง: `name`, `kind` (`table`/`dictionary`/`sportscode`), `format` (`csv`/`parquet`/`md`/`xml`), `table`, `rows` (จำนวนแถวข้อมูล ไม่นับหัวตาราง; จำนวน instance สำหรับ Sportscode; null สำหรับ `md`), `bytes`, `sha256` (ตัวพิมพ์เล็ก), `video_id` (วิดีโอที่ไฟล์ Sportscode อ้างถึง เวลาในไฟล์นับจากต้นวิดีโอนั้น; `null` สำหรับไฟล์อื่น) |
 
 ผู้รับตรวจไฟล์ได้ด้วย `sha256` ใน `files[]` (ต้องตรงกับไฟล์จริง) และเทียบ `project.*`, `videos[].pts_sha256` กับโปรเจกต์ต้นทาง
 
@@ -510,7 +528,9 @@ UTF-8 ไม่มี BOM, JSON จัดย่อหน้า 2 ช่อง, �
 
 ## 10. การผ่านเกณฑ์และความทนทาน
 - **เขียนแบบ atomic:** เขียนลงโฟลเดอร์ซ่อนข้างโฟลเดอร์ปลายทาง (`.sptb-export-<guid>`) แล้วเปลี่ยนชื่อเป็นปลายทางตอนท้ายสุด · **ยกเลิกหรือล้มกลางทางไม่ทิ้งไฟล์ครึ่ง ๆ ในปลายทาง** (โฟลเดอร์ซ่อนถูกลบ) · ยกเลิกได้จนถึงก่อนขั้นเปลี่ยนชื่อสุดท้าย
-- **โฟลเดอร์ปลายทาง:** ต้องไม่มีอยู่ หรือว่าง หรือเป็นการส่งออกครั้งก่อนของรูปแบบนี้ (มี `manifest.json` ที่ `export_format` ขึ้นต้น `sptb-export-`) ซึ่งจะถูกแทนทั้งโฟลเดอร์ (ไม่ผสมไฟล์เก่าใหม่) ปลายทางอื่นที่ไม่ว่างถูกปฏิเสธก่อนเริ่มงาน (รหัส `ST-EXPORT-DEST`)
+- **โฟลเดอร์ปลายทาง:** ต้องไม่มีอยู่ หรือว่าง หรือเป็นการส่งออกครั้งก่อนของรูปแบบนี้ **และไม่มีอะไรอื่นอยู่ข้างใน**: `manifest.json` ที่ `export_format` ขึ้นต้น `sptb-export-` และทุกรายการในโฟลเดอร์ต้องเป็น `manifest.json` หรือไฟล์ที่ manifest นั้นลงรายการไว้ใน `files[]` (ไฟล์หรือโฟลเดอร์ของคนที่วางไว้ทำให้ไม่นับเป็นการส่งออกครั้งก่อน จึงไม่ถูกลบ) ซึ่งจะถูกแทนทั้งโฟลเดอร์ (ไม่ผสมไฟล์เก่าใหม่) ปลายทางอื่นที่ไม่ว่างถูกปฏิเสธก่อนเริ่มงาน (รหัส `ST-EXPORT-DEST`)
+- **โฟลเดอร์ชั่วคราวเป็นโฟลเดอร์ซ่อน** (`FileAttributes.Hidden`) จนกว่าจะเปลี่ยนชื่อ แล้วโฟลเดอร์ที่เสร็จเป็นโฟลเดอร์ปกติ
+- **หน้า Analyze:** โฟลเดอร์ย่อยชื่อ `sptb-export_<แมตช์>_<วันเวลา>` ถ้าชื่อซ้ำ (ส่งออกสองครั้งในวินาทีเดียวกัน) ต่อท้าย `_2`, `_3` ... ไม่เขียนทับ · **ปฏิเสธการส่งออกขณะโปรแกรมยังคำนวณตำแหน่งบนสนามของจุดแทร็กอยู่** (หลังแก้คาลิเบรต) เพราะ `track_points.pitch_*` จะเป็นค่าเก่า · ถ้าคาลิเบรตเปลี่ยนแล้วแต่ยังไม่ได้คำนวณใหม่ manifest บอกด้วย `videos[].pitch_projection_current = false`
 - **ขนาด:** แมตช์เต็ม (แทร็ก 22 × 81,000 จุด + 3,000 event) ส่งออก CSV+Parquet ได้ภายใน 60 วินาทีและหน่วยความจำไม่เกินราว 1 GB (ตัวเลขจริงอยู่ใน handoff ของ T23)
 
 ## 11. สิ่งที่เลือกไว้และควรรู้
@@ -519,3 +539,4 @@ UTF-8 ไม่มี BOM, JSON จัดย่อหน้า 2 ช่อง, �
 3. `halves.start_frame` เป็นออฟเซ็ตของครึ่ง; ไม่มีตารางแยกสำหรับ "ลูกอยู่ในการเล่น" (`ball_in_play`) ใน v1 (ยังไม่มีเครื่องมือกรอกข้อมูลนี้ในโปรแกรม)
 4. `calibrations.model` ตอนนี้มีค่าเดียวคือ `homography` (T16) ค่าอื่นจะเพิ่มเมื่อมีโมเดลกล้องแบบใหม่ (T16p) โดยคอลัมน์ที่ใช้ไม่ได้กับโมเดลนั้นเป็น UNKNOWN (`NotApplicable`) และคอลัมน์ใหม่ต่อท้าย
 5. xG ยังไม่อยู่ในไฟล์ (F-38: ยังไม่มีโมเดล; จะเพิ่มเป็นคอลัมน์ต่อท้ายพร้อมเหตุผลเมื่อมี)
+6. คอลัมน์ `cv_runs.manifest_sha256` อยู่ก่อน `manifest_json` (สัญญายังเป็นร่างแรกที่ยังไม่มีใครใช้ จึงไม่ต่อท้าย) ต่อไปคอลัมน์ใหม่ต้องต่อท้ายเสมอ

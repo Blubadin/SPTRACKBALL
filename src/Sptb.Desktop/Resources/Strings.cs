@@ -2180,4 +2180,7 @@ public static class Strings
 
     /// <summary>Key of "A data export and a CV run are going on. If you close now both are ...".</summary>
     public const string DataExportCloseWithCvBody = "DataExport_CloseWithCv_Body";
+
+    /// <summary>Key of "Pitch positions still being calculated".</summary>
+    public const string ExportProjectionPending = "Export_Error_ProjectionPending";
 }

@@ -271,13 +271,13 @@ public sealed partial class ProjectStore
             if (_request.Parquet) AddFile(spec.Name + ".parquet", "table", "parquet", spec.Name, output.RowCount);
         }
 
-        private void AddFile(string name, string kind, string format, string? table, long? rows)
+        private void AddFile(string name, string kind, string format, string? table, long? rows, string? videoId = null)
         {
             var path = Path.Combine(_temp, name);
             var info = new FileInfo(path);
             using var stream = File.OpenRead(path);
             var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(stream));
-            _files.Add(new ExportFile(name, kind, format, table, rows, info.Length, hash));
+            _files.Add(new ExportFile(name, kind, format, table, rows, info.Length, hash, videoId));
         }
 
         private void RowDone(string table)

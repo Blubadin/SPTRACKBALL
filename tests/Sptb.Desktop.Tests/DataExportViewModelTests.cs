@@ -119,6 +119,78 @@ public sealed class DataExportViewModelTests : IDisposable
     });
 
     [Fact]
+    public Task The_export_is_refused_while_the_pitch_positions_are_still_being_calculated() => Sta.RunAsync(async () =>
+    {
+        var project = await OpenProjectAsync();
+        var calls = 0;
+        var pending = true;
+        var vm = new DataExportViewModel(project, null, (s, r, p, t) =>
+        {
+            calls++;
+            return Fake(r);
+        }, Path.Combine(_dir, "out")) { ProjectionPending = () => pending };
+
+        await vm.StartCommand.ExecuteAsync();
+        Assert.Equal(0, calls);
+        Assert.True(vm.HasError);
+        Assert.Equal(Loc.Instance[Sptb.Desktop.Resources.Strings.ExportProjectionPending], vm.ErrorText);
+        var old = Loc.Instance.Language;
+        try
+        {
+            Loc.Instance.Language = AppLanguage.Thai;
+            Assert.Matches("[\u0E00-\u0E7F]", vm.ErrorText);
+        }
+        finally
+        {
+            Loc.Instance.Language = old;
+        }
+
+        pending = false;
+        await vm.StartCommand.ExecuteAsync();
+        Assert.Equal(1, calls);
+        Assert.False(vm.HasError);
+    });
+
+    [Fact]
+    public Task The_request_carries_the_fingerprint_of_the_calibration_inputs_of_every_video() => Sta.RunAsync(async () =>
+    {
+        var project = await OpenProjectAsync();
+        var video = VideoId.Parse(new string('9', 64));
+        await Task.Run(() => project.Store!.BindVideo(ReviewTracksConfigAndCacheTests.MakeVerified(video.Hex, 600, cfr: true, decoded: 600, width: 1280, height: 720), @"C:\video\v.mp4", "test"));
+        ExportRequest? seen = null;
+        var vm = new DataExportViewModel(project, null, (s, r, p, t) =>
+        {
+            seen = r;
+            return Fake(r);
+        }, Path.Combine(_dir, "out"));
+        await vm.StartCommand.ExecuteAsync();
+
+        Assert.NotNull(seen?.CurrentProjectionFingerprints);
+        var expected = Sptb.Analytics.Projection.TrackPitchProjector.Create([], Known.Unknown<double>(UnknownReason.NotTagged), Known.Unknown<double>(UnknownReason.NotTagged), 1280, 720).Fingerprint;
+        Assert.Equal(expected, Assert.Single(seen!.CurrentProjectionFingerprints!)!.Value);
+        Assert.Equal(video.Hex, seen.CurrentProjectionFingerprints!.Keys.Single());
+    });
+
+    [Fact]
+    public Task Two_exports_started_in_the_same_second_do_not_share_a_folder() => Sta.RunAsync(async () =>
+    {
+        var project = await OpenProjectAsync();
+        var folders = new List<string>();
+        var vm = new DataExportViewModel(project, null, (s, r, p, t) =>
+        {
+            folders.Add(r.DestinationFolder);
+            Directory.CreateDirectory(r.DestinationFolder); // what a real export leaves behind
+            return Fake(r);
+        }, Path.Combine(_dir, "out"), () => new DateTime(2026, 12, 10, 9, 5, 7));
+        await vm.StartCommand.ExecuteAsync();
+        await vm.StartCommand.ExecuteAsync();
+        await vm.StartCommand.ExecuteAsync();
+        Assert.Equal(
+            [Path.Combine(_dir, "out", "sptb-export_match_20261210-090507"), Path.Combine(_dir, "out", "sptb-export_match_20261210-090507_2"), Path.Combine(_dir, "out", "sptb-export_match_20261210-090507_3")],
+            folders);
+    });
+
+    [Fact]
     public Task Progress_reaches_the_page_while_the_export_runs_and_cancel_stops_it_without_an_error() => Sta.RunAsync(async () =>
     {
         var project = await OpenProjectAsync();
@@ -316,6 +388,7 @@ public sealed class DataExportViewModelTests : IDisposable
         await Task.Run(() => ActiveMatchResolver.EnsureActiveMatch(store, "test"));
 
         var export = shell.AnalyzePage.Export!;
+        Assert.NotNull(export.ProjectionPending); // the shell tells the panel when the pitch positions are being recalculated
         var inside = new ManualResetEventSlim();
         var cancelledSeen = false;
         export.ExportRunner = (s, request, progress, token) =>
@@ -395,6 +468,8 @@ public sealed class DataExportViewModelTests : IDisposable
             var toggle = ids(page).Single(x => x.Id == AutomationIds.AnalyzeExportToggle).Element;
             Assert.Equal(Visibility.Visible, toggle.Visibility);
             Assert.False(analyze.Export!.IsPanelOpen);
+            Assert.Equal(Visibility.Collapsed, ids(page).Single(x => x.Id == AutomationIds.AnalyzeExportPanel).Element.Visibility); // closed until the button is pressed
+            Assert.False(ids(page).Single(x => x.Id == AutomationIds.AnalyzeExportPanel).Element.IsVisible);
             Assert.True(analyze.Export.ToggleCommand.CanExecute(null));
             analyze.Export.ToggleCommand.Execute(null);
             await Sta.DrainAsync();

@@ -24,13 +24,14 @@
 | ทดลองทำให้เสีย (mutation) ใน `PitchProjectionService`: เขียน claim ก่อนเขียนแถว + ไม่ตรวจว่าอินพุตเปลี่ยน | เครื่องบลู | เทสต์ที่ควรล้มล้ม 4 ข้อ (`Closing_the_window…`, `Closing_during_the_calculation…`, `A_run_that_was_cancelled_and_then_run_again…`, `A_calibration_saved_while_the_calculation_runs…`) แล้วคืนโค้ดเดิม (diff ว่าง) |
 | `dotnet test` ชุด MiniMap/ReviewTracksViewModel/TextResource/AutomationIdPolicy หลังเพิ่มคลิกเลือก | เครื่องบลู | PASS 65/65 |
 | `powershell -NoProfile -File scripts/verify.ps1` รอบ 1 (log `C:\Users\sport\AppData\Local\Temp\sptb-verify-20261210-100936.log`) | เครื่องบลู | build Debug+Release 0 Warning 0 Error · Analytics 115, Foundation 3, Input 354, CvHost 70 (ข้าม 5), Storage 187, Media 101 (ข้าม 2) ผ่านหมด · Desktop 500/501 **FAIL 1: `ReviewTracksFullMatchPerfTests.A_cache_miss_on_a_full_match_has_p95_within_150_ms` (p95 = 219.3 ms)** · รันซ้ำเดี่ยว (Release): PASS, p95 = 137.1 ms (median 98.6, max 229.7) |
-| verify.ps1 รอบสุดท้าย (หลังเพิ่มคลิกเลือก/รูปทรง) | เครื่องบลู | VERIFY_RESULT_PLACEHOLDER |
+| verify.ps1 รอบ 2 (log `C:\Users\sport\AppData\Local\Temp\sptb-verify-20261210-103247.log`, หลังเพิ่มคลิกเลือก/รูปทรง) | เครื่องบลู | Desktop 504/505 **FAIL 1: `PitchProjectionServiceTests.The_status_is_in_thai_and_in_english_and_follows_the_language`** (InvalidOperationException: เปลี่ยนภาษาจากเธรดอื่นขณะมี MainWindow ของเทสต์อื่นค้างฟังเหตุการณ์ภาษาอยู่) เป็นข้อบกพร่องของเทสต์ผมเอง แก้โดยให้เปลี่ยนภาษาบนเธรด STA กลาง (`Sta.Run`) ทั้งใน `PitchProjectionServiceTests` และ `MiniMapTests.WithLanguage` · ระหว่างแก้พบอีกข้อที่ไม่เสถียร `State_changes_reach_the_ui_only_through_the_dispatcher…` (นับเหตุการณ์บนเธรดที่เรียก แต่เธรดเทสต์ทำหน้าที่ UI ตอน Drain และเธรดเปลี่ยนหลัง `await`) แก้เป็นนับเฉพาะเหตุการณ์ที่เกิดนอกการ Drain คิว · เทสต์ 3 คลาสนี้รัน 3 ครั้งติดผ่านหมด 32/32 |
+| verify.ps1 รอบสุดท้าย (log `C:\Users\sport\AppData\Local\Temp\sptb-verify-20261210-104449.log`) | เครื่องบลู | **VERIFY PASSED**: build Debug+Release 0 Warning 0 Error · Analytics 115, Foundation 3, Input 354, Storage 187, CvHost 70 (ข้าม 5), Media 101 (ข้าม 2), Desktop 505/505 ผ่านหมด |
 | คลิปจริง: ค่าคลาดเป็นเมตรของจุดตรวจ / UIA แอปจริง | — | NOT RUN (ต้องให้บลูคลิกจุดตรวจ; ไม่ได้เปิดแอปจริงใน session นี้) |
 
 ## เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
 | ข้อ | ผล | หลักฐาน |
 |---|---|---|
-| 1 verify.ps1 ผ่าน ไม่มี warning | ดูตารางทดสอบ | build 0 Warning; ดูผลรอบสุดท้ายด้านบน |
+| 1 verify.ps1 ผ่าน ไม่มี warning | ทำแล้ว (รอบที่ 3 หลังแก้เทสต์ของตัวเอง 2 ข้อ) | `VERIFY PASSED`, 0 Warning 0 Error, Desktop 505/505 (รอบ 1 ล้ม perf T18a 1 ข้อ, รอบ 2 ล้มเทสต์ภาษาของผม 1 ข้อ ดูตาราง) |
 | 2 ความแม่นยำ 1e-6 ม. | ทำแล้ว | `TrackPitchProjectorTests` กล้องเสาสูง/เสาต่ำ แบบ T16 ทุกจุดในสนามตรงคำตอบภายใน 1e-6 ม. |
 | 3 UNKNOWN ถูกต้อง | ทำแล้ว | `TrackPitchProjectorTests` + `PitchProjectionServiceTests`: invalid / เมทริกซ์ศูนย์ / valid กับขนาดเดิมแต่ไม่ valid กับขนาดใหม่ / นอกช่วง / ขนาดสนาม UNKNOWN → `NoCalibration`; w ≤ 0, NaN/∞, ช่วงซ้อน → `Ambiguous` |
 | 4 ไม่แตะข้อมูลอื่น | ทำแล้ว | `PitchProjectionStorageTests` (9) + `PitchProjectionServiceTests`: box/foot/source/confidence/pin/identity เหมือนเดิมทุกไบต์, `foreign_key_check` ว่าง, migration จาก schema เวอร์ชันก่อนหน้า |

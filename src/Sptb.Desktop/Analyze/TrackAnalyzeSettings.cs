@@ -22,6 +22,9 @@ public sealed record TrackAnalyzeSettingsValues
     /// <summary>A person whose observed share of the window is below this is drawn faded on the mean-position map (0 to 1).</summary>
     public double CoverageMinFraction { get; init; } = TrackAnalyzeSettings.DefaultCoverageMinFraction;
 
+    /// <summary>The settings keys whose stored value could not be read, so the default was used instead (empty when everything stored was readable). The tab says so and the export manifest records it.</summary>
+    public IReadOnlyList<string> UnreadableKeys { get; init; } = [];
+
     /// <summary>True when the zones are not the default ones.</summary>
     public bool ZonesChanged => !TrackAnalyzeSettings.Format(Zones).Equals(TrackAnalyzeSettings.Format(TrackStatsOptions.DefaultSpeedZones), StringComparison.Ordinal);
 
@@ -51,51 +54,81 @@ public static class TrackAnalyzeSettings
     /// <summary>The number of speed zones (the export tables have one column for each).</summary>
     public static int ZoneCount => TrackStatsOptions.DefaultSpeedZones.Count;
 
-    /// <summary>Reads the settings; a missing or unreadable value is the default.</summary>
+    /// <summary>Reads the settings. A value that was never set is the default. A value that is stored but cannot be read (not five valid zones, not a fraction from 0 to 1) is also the default, but it is named in <see cref="TrackAnalyzeSettingsValues.UnreadableKeys"/>, never dropped silently.</summary>
     /// <param name="store">The open project (blocks while it reads: call off the UI thread).</param>
     /// <returns>The values.</returns>
     public static TrackAnalyzeSettingsValues Load(ProjectStore store)
     {
         ArgumentNullException.ThrowIfNull(store);
-        var zones = TryParseZones(store.GetSetting(ZonesKey)) ?? TrackStatsOptions.DefaultSpeedZones;
-        var coverage = TryParseFraction(store.GetSetting(CoverageKey)) ?? DefaultCoverageMinFraction;
-        return new TrackAnalyzeSettingsValues { Zones = zones, CoverageMinFraction = coverage };
+        var unreadable = new List<string>();
+        var zonesText = store.GetSetting(ZonesKey);
+        var zones = TryParseZones(zonesText);
+        if (zones is null && !string.IsNullOrWhiteSpace(zonesText))
+        {
+            unreadable.Add(ZonesKey);
+        }
+
+        var coverageText = store.GetSetting(CoverageKey);
+        var coverage = TryParseFraction(coverageText);
+        if (coverage is null && !string.IsNullOrWhiteSpace(coverageText))
+        {
+            unreadable.Add(CoverageKey);
+        }
+
+        return new TrackAnalyzeSettingsValues { Zones = zones ?? TrackStatsOptions.DefaultSpeedZones, CoverageMinFraction = coverage ?? DefaultCoverageMinFraction, UnreadableKeys = unreadable };
     }
 
-    /// <summary>Writes the lower bounds of the zones (the names stay the default names). The bounds must pass <see cref="ValidateZones"/>.</summary>
+    /// <summary>Writes the speed zones and the coverage threshold in ONE transaction: both are stored or neither is. The values must be valid (<see cref="ValidateZones"/>, 0 to 1).</summary>
     /// <param name="store">The open project.</param>
     /// <param name="lowerKmh">The five lower bounds in km/h.</param>
-    public static void SaveZones(ProjectStore store, IReadOnlyList<double> lowerKmh)
+    /// <param name="coverageFraction">The threshold, 0 to 1.</param>
+    public static void Save(ProjectStore store, IReadOnlyList<double> lowerKmh, double coverageFraction)
     {
         ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(lowerKmh);
         if (ValidateZones([.. lowerKmh.Select(v => (double?)v)]) is { } error)
         {
             throw new ArgumentException("The speed zones are not valid: " + error.Key);
         }
 
-        store.SetSetting(ZonesKey, Format(WithBounds(lowerKmh)), Actor);
-    }
-
-    /// <summary>Forgets the zones the project has set, so it uses the default ones again.</summary>
-    /// <param name="store">The open project.</param>
-    public static void ResetZones(ProjectStore store)
-    {
-        ArgumentNullException.ThrowIfNull(store);
-        store.DeleteSetting(ZonesKey, Actor);
-    }
-
-    /// <summary>Writes the coverage threshold (0 to 1).</summary>
-    /// <param name="store">The open project.</param>
-    /// <param name="fraction">The threshold.</param>
-    public static void SaveCoverage(ProjectStore store, double fraction)
-    {
-        ArgumentNullException.ThrowIfNull(store);
-        if (!double.IsFinite(fraction) || fraction < 0 || fraction > 1)
+        if (!double.IsFinite(coverageFraction) || coverageFraction < 0 || coverageFraction > 1)
         {
-            throw new ArgumentOutOfRangeException(nameof(fraction), "The coverage threshold is from 0 to 1.");
+            throw new ArgumentOutOfRangeException(nameof(coverageFraction), "The coverage threshold is from 0 to 1.");
         }
 
-        store.SetSetting(CoverageKey, fraction.ToString("R", CultureInfo.InvariantCulture), Actor);
+        store.SetSettings([(ZonesKey, Format(WithBounds(lowerKmh))), (CoverageKey, coverageFraction.ToString("R", CultureInfo.InvariantCulture))], Actor);
+    }
+
+    /// <summary>Forgets the zones and the coverage threshold in ONE transaction, so the defaults apply again.</summary>
+    /// <param name="store">The open project.</param>
+    public static void ResetAll(ProjectStore store)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        store.DeleteSettings([ZonesKey, CoverageKey], Actor);
+    }
+
+    /// <summary>
+    /// Reads a number a person typed. A comma alone is a decimal point (<c>12,5</c> is 12.5). A text with both a comma and a point (<c>1,234.5</c>), more than one comma, or more than one point is refused: it could be a
+    /// thousands separator or a decimal point and the page does not guess. Spaces around the number are ignored.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The number, or null.</returns>
+    public static double? ParseNumber(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        var trimmed = text.Trim();
+        var commas = trimmed.Count(ch => ch == ',');
+        var points = trimmed.Count(ch => ch == '.');
+        if (commas + points > 1)
+        {
+            return null;
+        }
+
+        return double.TryParse(trimmed.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && double.IsFinite(value) ? value : null;
     }
 
     /// <summary>Checks the lower bounds a person typed.</summary>

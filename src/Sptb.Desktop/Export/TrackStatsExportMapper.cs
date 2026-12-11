@@ -20,6 +20,9 @@ public static class TrackStatsExportMapper
     /// <summary>The version of the engine named in the manifest: the capsule that last changed its output (the library has no version number of its own).</summary>
     public const string EngineVersion = "T21a";
 
+    /// <summary>Name of the extra entry in <c>track_stats_options</c> of the manifest that lists the stored settings that could not be read, so the defaults were used (absent when all were readable).</summary>
+    public const string UnreadableSettingsOption = "stored_settings_unreadable_default_used";
+
     /// <summary>Makes the request that adds the three tables to an export: the statistics are calculated inside the export's own read transaction, with these options.</summary>
     /// <param name="settings">The settings of the project (the speed zones).</param>
     /// <returns>The request.</returns>
@@ -27,7 +30,17 @@ public static class TrackStatsExportMapper
     {
         ArgumentNullException.ThrowIfNull(settings);
         var options = settings.ToOptions();
-        return new ExportTrackStatsRequest { Compute = source => Compute(source, options) };
+        return new ExportTrackStatsRequest
+        {
+            Compute = source =>
+            {
+                var data = Compute(source, options);
+                // A stored setting that could not be read was replaced by the default: the manifest says so (it is never done silently).
+                return settings.UnreadableKeys.Count == 0
+                    ? data
+                    : data with { Options = [.. data.Options, new KeyValuePair<string, string>(UnreadableSettingsOption, string.Join(",", settings.UnreadableKeys))] };
+            },
+        };
     }
 
     /// <summary>Calculates the statistics of what Storage read and maps them.</summary>

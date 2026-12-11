@@ -132,6 +132,9 @@ public static partial class AutomationIds
     /// <summary>Analyze (tracks tab): Track Sort Zone5.</summary>
     public const string AnalyzeTrackSortZone5 = "Analyze.Track.Sort.Zone5";
 
+    /// <summary>Analyze (tracks tab): the note that pitch positions are being recalculated.</summary>
+    public const string AnalyzeTrackProjectionNote = "Analyze.Track.ProjectionNote";
+
     /// <summary>Analyze (tracks tab): Track Status.</summary>
     public const string AnalyzeTrackStatus = "Analyze.Track.Status";
 

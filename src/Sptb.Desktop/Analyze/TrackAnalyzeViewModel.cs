@@ -46,14 +46,18 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
     {
         Rebuild = 0,
         Compute = 1,
-        Reload = 2,
+
+        /// <summary>Ask the project for its cheap change token and read the points only when it changed since the data in memory was read.</summary>
+        Check = 2,
+        Reload = 3,
     }
 
     private static readonly FilterOption<int> AllPeriods = new("all", string.Empty, Selector.Any<int>());
     private static readonly FilterOption<Guid> AllGuids = new("all", string.Empty, Selector.Any<Guid>());
 
     private readonly ProjectViewModel? _project;
-    private readonly Func<TrackAnalyzeLoaded?>? _loaderOverride;
+    private readonly Func<CancellationToken, TrackAnalyzeLoaded?>? _loaderOverride;
+    private readonly Func<string?>? _tokenProbe;
     private readonly Func<TrackStatsInput, TrackStatsOptions, TrackStatsResult> _compute;
     private readonly SynchronizationContext? _context = SynchronizationContext.Current;
     private readonly ObservableCollection<FilterOption<int>> _periodOptions = [];
@@ -63,6 +67,7 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
     private readonly ObservableCollection<ChoiceItem> _metricChoices = [];
 
     private TrackStatsInput? _input;
+    private string? _token;
     private TrackAnalyzeSettingsValues _settings = TrackAnalyzeSettingsValues.Default;
     private TrackStatsResult? _result;
     private TrackAnalyzeView _view = TrackAnalyzeView.Empty;
@@ -106,15 +111,36 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
     private int _dirty;
     private int _scheduled;
     private Task _pendingNotify = Task.CompletedTask;
+    private CancellationTokenSource? _runCts;
+    private Level _runLevel = Level.Rebuild;
+    private bool _projectionBusy;
+    private bool _reloadAfterProjection;
+    private bool _stale;
+    private Timer? _dropTimer;
+    private int _loadCount;
+    private int _computeCount;
+    private WorkTimes _workTimes = WorkTimes.None;
+    private IReadOnlyList<string> _unreadableKeys = [];
 
     /// <summary>Creates the tab.</summary>
     /// <param name="project">The project the tab reads; null: the tab is empty.</param>
-    /// <param name="loader">Reads the input on a worker thread; null: the active match of the project's store (tests give their own).</param>
+    /// <param name="loader">Reads the input on a worker thread; null: the active match of the project's store (tests give their own). With this form the data is read again every time the tab is shown.</param>
     /// <param name="compute">Calculates the statistics; null: <see cref="TrackStatsCalculator.Compute"/>.</param>
     public TrackAnalyzeViewModel(ProjectViewModel? project, Func<TrackAnalyzeLoaded?>? loader = null, Func<TrackStatsInput, TrackStatsOptions, TrackStatsResult>? compute = null)
+        : this(project, loader is null ? null : _ => loader(), null, compute)
+    {
+    }
+
+    /// <summary>Creates the tab with a loader that can be cancelled and a cheap probe of the data's change token (the shell and the tests).</summary>
+    /// <param name="project">The project the tab reads.</param>
+    /// <param name="loader">Reads the input on a worker thread and stops when the token is cancelled; null: the active match of the project's store.</param>
+    /// <param name="tokenProbe">Gives the token that <see cref="TrackAnalyzeLoaded.Token"/> will have while the data is unchanged; null: the project store's token, or (with a loader of your own) none, so the data is always read again.</param>
+    /// <param name="compute">Calculates the statistics; null: the library.</param>
+    public TrackAnalyzeViewModel(ProjectViewModel? project, Func<CancellationToken, TrackAnalyzeLoaded?>? loader, Func<string?>? tokenProbe, Func<TrackStatsInput, TrackStatsOptions, TrackStatsResult>? compute = null)
     {
         _project = project;
         _loaderOverride = loader;
+        _tokenProbe = tokenProbe;
         _compute = compute ?? ((input, options) => TrackStatsCalculator.Compute(input, options));
         RefreshCommand = new RelayCommand(_ => _ = RefreshAsync());
         ClearFiltersCommand = new RelayCommand(_ => ClearFilters());
@@ -155,17 +181,35 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
     /// <summary>Gets how many views have been shown since the tab was made (a run whose result was overtaken is not counted).</summary>
     public int AppliedCount => _appliedCount;
 
-    /// <summary>Gets how many times the statistics were calculated (for tests).</summary>
-    public int ComputeCount { get; private set; }
+    /// <summary>Gets how many times the statistics were calculated (for tests). Written on a pool thread, so it is read with a memory barrier.</summary>
+    public int ComputeCount => Volatile.Read(ref _computeCount);
 
-    /// <summary>Gets how many times the project was read (for tests).</summary>
-    public int LoadCount { get; private set; }
+    /// <summary>Gets how many times the project was read (for tests). Written on a pool thread, so it is read with a memory barrier.</summary>
+    public int LoadCount => Volatile.Read(ref _loadCount);
+
+    /// <summary>Gets or sets how long the tab keeps the data it read (about 340 MB for a whole match) after it was left; then it is dropped and read again when the tab is shown.</summary>
+    public TimeSpan CacheLifetime { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>Gets a value indicating whether the tab holds the data it read (it is dropped after <see cref="CacheLifetime"/>, when the project or the match changes). For tests.</summary>
+    public bool HasCachedData => Volatile.Read(ref _input) is not null;
+
+    private sealed record WorkTimes(double Read, double Compute, double Build)
+    {
+        public static WorkTimes None { get; } = new(0, 0, 0);
+    }
 
     /// <summary>Gets how long the UI thread spent putting the last view on the tab (swap the view and tell the bindings; WPF's layout that follows is not included).</summary>
     public double LastApplyMilliseconds { get; private set; }
 
     /// <summary>Milliseconds the last run spent on its worker thread reading the project, calculating, and building the view (0: the step was not needed). For the speed measurements.</summary>
-    public (double Read, double Compute, double Build) LastWorkMilliseconds { get; private set; }
+    public (double Read, double Compute, double Build) LastWorkMilliseconds
+    {
+        get
+        {
+            var t = Volatile.Read(ref _workTimes);
+            return (t.Read, t.Compute, t.Build);
+        }
+    }
 
     /// <summary>Gets the result of the last calculation that was kept (for tests and the export of the screen's numbers).</summary>
     public TrackStatsResult? LastResult => _result;
@@ -458,10 +502,12 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
     public string ZoneMessageText => _zoneError is { } e
         ? e.Zone > 0 ? Text.Format(e.Key, e.Zone.ToString(CultureInfo.InvariantCulture)) : Text[e.Key]
         : _settingsFailedDetail is not null ? Text.Format(Strings.TrackZonesSaveFailed, _settingsFailedDetail)
-        : _zonesSavedNote ? Text[Strings.TrackZonesSaved] : string.Empty;
+        : _zonesSavedNote ? Text[Strings.TrackZonesSaved]
+        : _unreadableKeys.Count > 0 ? Text.Format(Strings.TrackZonesStoredUnreadable, string.Join(", ", _unreadableKeys))
+        : string.Empty;
 
     /// <summary>Gets a value indicating whether <see cref="ZoneMessageText"/> is an error.</summary>
-    public bool ZoneMessageIsError => _zoneError is not null || _settingsFailedDetail is not null;
+    public bool ZoneMessageIsError => _zoneError is not null || _settingsFailedDetail is not null || (_unreadableKeys.Count > 0 && !_zonesSavedNote);
 
     /// <summary>Gets a value indicating whether <see cref="ZoneMessageText"/> has text.</summary>
     public bool HasZoneMessage => ZoneMessageText.Length > 0;
@@ -508,8 +554,7 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
         OnPropertyChanged(nameof(HasZoneMessage));
     }
 
-    private static double? ParseNumber(string text) =>
-        double.TryParse(text.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && double.IsFinite(value) ? value : null;
+    private static double? ParseNumber(string text) => TrackAnalyzeSettings.ParseNumber(text);
 
     /// <summary>Checks the boxes; when they are fine saves the zones and the threshold in the project and calculates again with them. A bad value is refused with a message and nothing is saved.</summary>
     /// <returns>A task that ends when the numbers are up to date (or the values were refused).</returns>
@@ -554,21 +599,21 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
         {
             await Task.Run(() =>
             {
+                // One transaction for both values: they are stored together or not at all.
                 if (zonesAreDefault)
                 {
-                    TrackAnalyzeSettings.ResetZones(store);
-                    store.DeleteSetting(TrackAnalyzeSettings.CoverageKey, TrackAnalyzeSettings.Actor);
+                    TrackAnalyzeSettings.ResetAll(store);
                 }
                 else
                 {
-                    TrackAnalyzeSettings.SaveZones(store, [.. values.Zones.Select(z => z.LowerKmh)]);
-                    TrackAnalyzeSettings.SaveCoverage(store, values.CoverageMinFraction);
+                    TrackAnalyzeSettings.Save(store, [.. values.Zones.Select(z => z.LowerKmh)], values.CoverageMinFraction);
                 }
             }).ConfigureAwait(true);
         }
 
         _settingsVersion++;
         _settings = values;
+        _unreadableKeys = [];
         _zonesSavedNote = true;
         FillZoneTexts(values);
         RaiseZoneMessage();
@@ -581,31 +626,88 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
         _zoneError = null;
         _zonesSavedNote = false;
         _settingsFailedDetail = error.Message;
+        FillZoneTexts(_settings); // nothing was stored: the boxes show what the project (and the numbers on the screen) still have, not what was typed
         RaiseZoneMessage();
     }
 
     // ------------------------------------------------------------------ requests
 
-    /// <summary>The tab is shown: reads the project and calculates.</summary>
+    /// <summary>
+    /// The tab is shown. When the tab still holds the data it read and the project's cheap change token is the same, nothing is read (the numbers are there at once); otherwise the project is read and the
+    /// statistics are calculated again. A change that reached the tab while it was hidden is never missed (the data is then read).
+    /// </summary>
     /// <returns>A task that ends when the tab is up to date.</returns>
     public Task ActivateAsync()
     {
         IsActive = true;
         _jumpKey = null;
+        StopDropTimer();
         RaiseTexts();
-        return Request(Level.Reload);
+        var level = _stale || _input is null ? Level.Reload : Level.Check;
+        _stale = false;
+        return Request(level);
     }
 
-    /// <summary>The tab is left.</summary>
-    public void Deactivate() => IsActive = false;
+    /// <summary>The tab is left: a read or a calculation that is still going is abandoned, and the data is dropped after <see cref="CacheLifetime"/>.</summary>
+    public void Deactivate()
+    {
+        IsActive = false;
+        if (_running && _runLevel >= Level.Check)
+        {
+            _runCts?.Cancel();
+        }
 
-    /// <summary>Reads the project and calculates again.</summary>
+        StartDropTimer();
+    }
+
+    /// <summary>Reads the project and calculates again (always: this is the person's wish).</summary>
     /// <returns>A task that ends when no run is going and none is waiting.</returns>
     public Task RefreshAsync() => Request(Level.Reload);
 
     /// <summary>
+    /// Tells the tab that a pitch projection (the calculation of pitch positions after a calibration change) is running or has ended. While it runs the points in the project change batch by batch, so the tab does
+    /// not read them again (a read then could hold old and new positions of different tracks); it says so, and reads once when the projection ends. Call it on the UI thread.
+    /// </summary>
+    /// <param name="busy">True while a projection is running.</param>
+    public void SetProjectionBusy(bool busy)
+    {
+        if (_disposed || _projectionBusy == busy)
+        {
+            return;
+        }
+
+        _projectionBusy = busy;
+        if (busy && _running && _runLevel == Level.Reload)
+        {
+            _reloadAfterProjection = true; // a read that started before the projection did may have caught it half way
+        }
+
+        OnPropertyChanged(nameof(HasProjectionNote));
+        OnPropertyChanged(nameof(ProjectionNoteText));
+        if (!busy && _reloadAfterProjection)
+        {
+            _reloadAfterProjection = false;
+            if (IsActive)
+            {
+                _ = Request(Level.Reload);
+            }
+            else
+            {
+                _stale = true;
+            }
+        }
+    }
+
+    /// <summary>Gets a value indicating whether the note "positions are being recalculated" is shown.</summary>
+    public bool HasProjectionNote => _projectionBusy;
+
+    /// <summary>Gets the note that the pitch positions are being recalculated and the numbers will be read again when that ends.</summary>
+    public string ProjectionNoteText => _projectionBusy ? Text[Strings.TrackAnalyzeProjectionBusy] : string.Empty;
+
+    /// <summary>
     /// Tells the tab that the data changed (pitch positions written after a calibration change, a CV import, an edit of tracks, a change of halves or directions). Safe to call from any thread, as often as needed: the
-    /// calls are merged, and after <see cref="DataChangeDebounce"/> the tab reads the project again if it is shown (a tab that is not shown reads when it is shown next).
+    /// calls are merged, and after <see cref="DataChangeDebounce"/> the tab reads the project again if it is shown (a tab that is not shown reads when it is shown next). While a pitch projection runs
+    /// (<see cref="SetProjectionBusy"/>) the read waits until it has ended.
     /// </summary>
     /// <param name="kind">What changed (every kind is handled the same way).</param>
     /// <returns>A task that ends when the change was handed to the tab (not when the numbers are calculated: use <see cref="WhenIdleAsync"/> for that).</returns>
@@ -651,10 +753,19 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
             return;
         }
 
-        if (IsActive)
+        if (!IsActive)
         {
-            _ = Request(Level.Reload);
+            _stale = true; // the data in memory (if any) is older than the project now: it is read again when the tab is shown
+            return;
         }
+
+        if (_projectionBusy)
+        {
+            _reloadAfterProjection = true; // positions are being written: read once when that has ended, not after every batch
+            return;
+        }
+
+        _ = Request(Level.Reload);
     }
 
     private Task Request(Level level)
@@ -670,6 +781,11 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
             _needLevel = level;
         }
 
+        if (_running && level >= _runLevel && _runLevel >= Level.Check)
+        {
+            _runCts?.Cancel(); // a newer request that needs at least as much makes the read that is going stale: abandon it (the loop starts again at once)
+        }
+
         if (!_running)
         {
             _running = true;
@@ -679,7 +795,7 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
         return _loop;
     }
 
-    private sealed record Run(Level Level, int SettingsVersion, TrackStatsInput? Input, TrackAnalyzeSettingsValues Settings, TrackStatsResult? Result, TrackAnalyzeView? View, string? WindowErrorKey);
+    private sealed record Run(Level Level, int SettingsVersion, TrackStatsInput? Input, TrackAnalyzeSettingsValues Settings, TrackStatsResult? Result, TrackAnalyzeView? View, string? WindowErrorKey, string? Token = null);
 
     private sealed record FilterSnapshot(Selector<int> Period, Selector<Guid> Team, Selector<Guid> Player, string Start, string End, bool IncludeReferees);
 
@@ -697,6 +813,11 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
                 {
                     level = Level.Reload;
                 }
+                else if (level == Level.Check && _projectionBusy)
+                {
+                    level = Level.Rebuild; // positions are being written: show what is in memory, and read once when the projection has ended
+                    _reloadAfterProjection = true;
+                }
 
                 _needLevel = Level.Rebuild;
                 var settingsVersion = _settingsVersion;
@@ -704,15 +825,50 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
                 var filter = new FilterSnapshot(_selectedPeriod.Selector, _selectedTeam.Selector, _selectedPlayer.Selector, _windowStart, _windowEnd, _includeReferees);
                 var spec = new TrackViewSpec(_sortKey, _sortDescending, _heatmapKey, _metric, settings.CoverageMinFraction, _selectedTeam.Key);
                 var culture = Text.Culture;
-                var loader = _loaderOverride ?? (store is null ? null : () => TrackAnalyzeDataSource.Load(store));
+                var token = _token;
                 var input = _input;
                 var result = _result;
+                using var cts = new CancellationTokenSource();
+                _runCts = cts;
+                _runLevel = level;
+                var ct = cts.Token;
+                Func<string?>? probe = _tokenProbe ?? (_loaderOverride is null && store is not null ? () => TrackAnalyzeDataSource.ReadToken(store) : null);
+                Func<CancellationToken, TrackAnalyzeLoaded?>? loader = _loaderOverride ?? (store is null ? null : c => TrackAnalyzeDataSource.Load(store, c));
                 Run? run = null;
                 string? failure = null;
                 string? failureDetail = null;
+                var abandoned = false;
                 try
                 {
-                    run = await Task.Run(() => Work(level, settingsVersion, loader, input, settings, result, filter, spec, culture)).ConfigureAwait(true);
+                    if (level == Level.Check)
+                    {
+                        // A few small queries, no points: is the data in memory still the data of the project?
+                        var now = probe is null ? null : await Task.Run(probe, ct).ConfigureAwait(true);
+                        level = now is not null && now == token && input is not null && result is not null ? Level.Rebuild : Level.Reload;
+                        _runLevel = level;
+                    }
+
+                    if (level == Level.Reload)
+                    {
+                        // The old data is let go BEFORE the new is read: both at once would be 700 MB for a whole match.
+                        if (_projectionBusy)
+                        {
+                            _reloadAfterProjection = true;
+                        }
+
+                        _input = null;
+                        _result = null;
+                        _token = null;
+                        input = null;
+                        result = null;
+                        token = null;
+                    }
+
+                    run = await Task.Run(() => WorkAtLowLatency(level, settingsVersion, loader, token, input, settings, result, filter, spec, culture, ct)).ConfigureAwait(true);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    abandoned = true; // nobody waits for this run any more (the tab was left, or a newer request replaced it)
                 }
                 catch (Exception error) when (error is not (OperationCanceledException or OutOfMemoryException))
                 {
@@ -721,22 +877,30 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
                     failureDetail = error.Message;
                 }
 
+                _runCts = null;
+                _doneSeq = seq;
+                if (abandoned)
+                {
+                    continue; // the loop runs again when there is a newer request; the data of a Reload that was abandoned is gone, so the next run reads again
+                }
+
                 if (failure is not null)
                 {
                     // The cache may be older than the project now: the next run, whatever asked for it, must read again, or it would show old numbers.
                     _needLevel = Level.Reload;
                 }
 
-                _doneSeq = seq;
                 if (run is not null)
                 {
                     // The data of a run is newer than the cache even when its view is overtaken, and runs end in order, so the cache never goes back in time.
                     if (run.Level == Level.Reload)
                     {
                         _input = run.Input;
+                        _token = run.Token;
                         if (run.SettingsVersion == _settingsVersion)
                         {
                             _settings = run.Settings;
+                            _unreadableKeys = run.Settings.UnreadableKeys;
                         }
                     }
 
@@ -768,25 +932,54 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
         finally
         {
             _running = false;
+            _runLevel = Level.Rebuild;
             IsBusy = false;
         }
     }
 
-    private Run Work(Level level, int settingsVersion, Func<TrackAnalyzeLoaded?>? loader, TrackStatsInput? input, TrackAnalyzeSettingsValues settings, TrackStatsResult? result, FilterSnapshot filter, TrackViewSpec spec, CultureInfo culture)
+    /// <summary>
+    /// Reading a whole match makes about 340 MB of small objects that all stay alive, and the collector stops every thread (the UI thread too) to go through them while they pile up. While a read or a calculation runs, the
+    /// collector is asked for <see cref="GCLatencyMode.SustainedLowLatency"/> (no blocking full collections while that is possible; the mode is the process's, so it is put back in all cases). This is a first try whose
+    /// effect on the stops has not been measured yet (the mode is not <see cref="GCLatencyMode.LowLatency"/>, which was measured and made things worse).
+    /// </summary>
+    private Run WorkAtLowLatency(Level level, int settingsVersion, Func<CancellationToken, TrackAnalyzeLoaded?>? loader, string? knownToken, TrackStatsInput? input, TrackAnalyzeSettingsValues settings, TrackStatsResult? result, FilterSnapshot filter, TrackViewSpec spec, CultureInfo culture, CancellationToken ct)
+    {
+        if (level < Level.Compute)
+        {
+            return Work(level, settingsVersion, loader, knownToken, input, settings, result, filter, spec, culture, ct);
+        }
+
+        var before = System.Runtime.GCSettings.LatencyMode;
+        try
+        {
+            System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
+            return Work(level, settingsVersion, loader, knownToken, input, settings, result, filter, spec, culture, ct);
+        }
+        finally
+        {
+            System.Runtime.GCSettings.LatencyMode = before;
+        }
+    }
+
+    private Run Work(Level level, int settingsVersion, Func<CancellationToken, TrackAnalyzeLoaded?>? loader, string? knownToken, TrackStatsInput? input, TrackAnalyzeSettingsValues settings, TrackStatsResult? result, FilterSnapshot filter, TrackViewSpec spec, CultureInfo culture, CancellationToken ct)
     {
         double readMs = 0, computeMs = 0;
         var clock = System.Diagnostics.Stopwatch.StartNew();
+        string? token = knownToken;
+        ct.ThrowIfCancellationRequested();
         if (level == Level.Reload)
         {
-            LoadCount++;
-            var loaded = loader?.Invoke();
-            readMs = clock.Elapsed.TotalMilliseconds;
-            clock.Restart();
+            Interlocked.Increment(ref _loadCount);
+            var loaded = loader?.Invoke(ct);
             input = loaded?.Input;
+            token = loaded?.Token;
             if (loaded is not null && settingsVersion == _settingsVersion)
             {
                 settings = loaded.Settings;
             }
+
+            readMs = clock.Elapsed.TotalMilliseconds;
+            clock.Restart();
         }
 
         if (input is null)
@@ -794,30 +987,32 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
             return new Run(level, settingsVersion, null, settings, null, TrackAnalyzeView.Empty, null);
         }
 
+        ct.ThrowIfCancellationRequested();
         if (level >= Level.Compute)
         {
             var (built, errorKey) = BuildFilter(input, filter.Period, filter.Team, filter.Player, filter.Start, filter.End, filter.IncludeReferees);
             if (built is null)
             {
                 // The time window is not valid: nothing is calculated, the old numbers stay, and the tab says why.
-                return new Run(level, settingsVersion, input, settings, null, null, errorKey);
+                return new Run(level, settingsVersion, input, settings, null, null, errorKey, token);
             }
 
-            ComputeCount++;
+            Interlocked.Increment(ref _computeCount);
             clock.Restart();
             result = _compute(input with { Filter = built }, settings.ToOptions());
             computeMs = clock.Elapsed.TotalMilliseconds;
+            ct.ThrowIfCancellationRequested(); // the library cannot be stopped half way: an abandoned run ends here and its result is thrown away
         }
 
         if (result is null)
         {
-            return new Run(level, settingsVersion, input, settings, null, TrackAnalyzeView.Empty, null);
+            return new Run(level, settingsVersion, input, settings, null, TrackAnalyzeView.Empty, null, token);
         }
 
         clock.Restart();
         var view = TrackAnalyzeViewBuilder.Build(input, result, spec with { CoverageMin = settings.CoverageMinFraction }, key => Loc.Instance.Get(key), culture);
-        LastWorkMilliseconds = (readMs, computeMs, clock.Elapsed.TotalMilliseconds);
-        return new Run(level, settingsVersion, input, settings, result, view, null);
+        Volatile.Write(ref _workTimes, new WorkTimes(readMs, computeMs, clock.Elapsed.TotalMilliseconds));
+        return new Run(level, settingsVersion, input, settings, result, view, null, token);
     }
 
     /// <summary>
@@ -1179,11 +1374,11 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
             return;
         }
 
+        // Another project or another set of videos can mean another match: what was read is not the data of this project any more.
+        DropCache();
         if (_project?.IsOpen != true)
         {
             // The store is gone: show an empty tab at once (no store call is made).
-            _input = null;
-            _result = null;
             _emptyKey = Strings.AnalyzeNoProject;
             _errorKey = null;
             _applying = true;
@@ -1207,6 +1402,53 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
         {
             _ = Request(Level.Reload);
         }
+        else
+        {
+            _stale = true;
+        }
+    }
+
+    private void DropCache()
+    {
+        if (_running && _runLevel >= Level.Check)
+        {
+            _runCts?.Cancel(); // a read of the old project is of no use
+        }
+
+        _input = null;
+        _result = null;
+        _token = null;
+        _stale = true;
+    }
+
+    private void StartDropTimer()
+    {
+        StopDropTimer();
+        var life = CacheLifetime;
+        if (life <= TimeSpan.Zero || _input is null)
+        {
+            return;
+        }
+
+        _dropTimer = new Timer(_ => Post(DropCacheIfLeft), null, life, Timeout.InfiniteTimeSpan);
+    }
+
+    private void StopDropTimer()
+    {
+        _dropTimer?.Dispose();
+        _dropTimer = null;
+    }
+
+    private void DropCacheIfLeft()
+    {
+        if (_disposed || IsActive || _running)
+        {
+            return;
+        }
+
+        _input = null; // the numbers on the page stay (they are small); the points are what take the memory
+        _result = null;
+        _token = null;
     }
 
     /// <inheritdoc/>
@@ -1253,6 +1495,8 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
         }
 
         _disposed = true;
+        _runCts?.Cancel();
+        StopDropTimer();
         if (_project is not null)
         {
             _project.PropertyChanged -= OnProjectChanged;

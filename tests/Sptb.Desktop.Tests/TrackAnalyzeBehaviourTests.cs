@@ -259,6 +259,423 @@ public sealed class TrackAnalyzeBehaviourTests(ITestOutputHelper output)
         Assert.True(track.IsActive);
     });
 
+    // ------------------------------------------------------------------ pitch projection, cache, cancellation (R1 review of T21b)
+
+    private sealed class Probe
+    {
+        public string Token = "t1";
+
+        public int Loads;
+
+        public int Probes;
+    }
+
+    private static TrackAnalyzeViewModel WithProbe(Probe probe, TrackStatsInput input, Func<CancellationToken, TrackAnalyzeLoaded?>? loader = null)
+    {
+        var vm = new TrackAnalyzeViewModel(
+            null,
+            loader ?? (_ =>
+            {
+                Interlocked.Increment(ref probe.Loads);
+                return new TrackAnalyzeLoaded(input, TrackAnalyzeSettingsValues.Default, probe.Token);
+            }),
+            () =>
+            {
+                Interlocked.Increment(ref probe.Probes);
+                return probe.Token;
+            }) { DataChangeDebounce = TimeSpan.Zero };
+        return vm;
+    }
+
+    [Fact]
+    public Task While_pitch_positions_are_recalculated_changes_do_not_read_the_points_the_note_is_shown_and_one_read_follows_the_end() => Sta.RunAsync(async () =>
+    {
+        var probe = new Probe();
+        using var vm = WithProbe(probe, TrackAnalyzeViewModelTests.Data());
+        await vm.ActivateAsync();
+        Assert.Equal(1, probe.Loads);
+        Assert.False(vm.HasProjectionNote);
+
+        vm.SetProjectionBusy(true);
+        Assert.True(vm.HasProjectionNote);
+        Assert.Equal(Loc.Instance.Get(Strings.TrackAnalyzeProjectionBusy), vm.ProjectionNoteText);
+        for (var i = 0; i < 20; i++)
+        {
+            await vm.NotifyDataChanged(TrackDataChange.PitchPositions); // a projection writes batch after batch
+            await Sta.DrainAsync();
+        }
+
+        await vm.WhenIdleAsync();
+        Assert.Equal(1, probe.Loads); // nothing was read while the positions were being written
+        Assert.True(vm.HasData); // the numbers that were read before stay on the screen
+
+        vm.SetProjectionBusy(false);
+        await vm.WhenIdleAsync();
+        Assert.Equal(2, probe.Loads); // one read, not twenty
+        Assert.False(vm.HasProjectionNote);
+        Assert.Equal(string.Empty, vm.ProjectionNoteText);
+    });
+
+    [Fact]
+    public Task A_projection_that_changed_nothing_does_not_make_the_tab_read_again() => Sta.RunAsync(async () =>
+    {
+        var probe = new Probe();
+        using var vm = WithProbe(probe, TrackAnalyzeViewModelTests.Data());
+        await vm.ActivateAsync();
+        vm.SetProjectionBusy(true);
+        vm.SetProjectionBusy(false);
+        await vm.WhenIdleAsync();
+        Assert.Equal(1, probe.Loads);
+    });
+
+    [Fact]
+    public Task Entering_the_tab_during_a_projection_shows_the_numbers_from_memory_and_reads_once_after_it() => Sta.RunAsync(async () =>
+    {
+        var probe = new Probe();
+        using var vm = WithProbe(probe, TrackAnalyzeViewModelTests.Data());
+        await vm.ActivateAsync();
+        vm.Deactivate();
+        vm.SetProjectionBusy(true);
+        await vm.ActivateAsync(); // the data is in memory: no read that could meet half written positions
+        Assert.Equal(1, probe.Loads);
+        Assert.True(vm.HasData);
+        vm.SetProjectionBusy(false);
+        await vm.WhenIdleAsync();
+        Assert.Equal(2, probe.Loads);
+
+        // A tab that has nothing in memory must read (it would be empty otherwise), and then reads once more when the projection has ended.
+        using var fresh = WithProbe(new Probe(), TrackAnalyzeViewModelTests.Data());
+        fresh.SetProjectionBusy(true);
+        await fresh.ActivateAsync();
+        Assert.True(fresh.HasData);
+        Assert.True(fresh.HasProjectionNote);
+        fresh.SetProjectionBusy(false);
+        await fresh.WhenIdleAsync();
+        Assert.False(fresh.HasProjectionNote);
+        Assert.True(fresh.HasData);
+    });
+
+    [Fact]
+    public Task A_change_while_the_tab_is_hidden_is_read_when_it_is_shown_even_when_the_token_has_not_moved() => Sta.RunAsync(async () =>
+    {
+        var probe = new Probe();
+        using var vm = WithProbe(probe, TrackAnalyzeViewModelTests.Data());
+        await vm.ActivateAsync();
+        vm.Deactivate();
+        await vm.NotifyDataChanged(TrackDataChange.PitchPositions); // one point recalculated by hand: the token does not move for that
+        await Sta.DrainAsync();
+        await vm.ActivateAsync();
+        Assert.Equal(2, probe.Loads);
+    });
+
+    [Fact]
+    public Task Entering_the_tab_again_with_the_same_token_reads_nothing_and_a_new_token_reads() => Sta.RunAsync(async () =>
+    {
+        var probe = new Probe();
+        using var vm = WithProbe(probe, TrackAnalyzeViewModelTests.Data());
+        await vm.ActivateAsync();
+        var applied = vm.AppliedCount;
+        vm.Deactivate();
+        await vm.ActivateAsync();
+        Assert.Equal(1, probe.Loads); // instant: nothing but a few small queries
+        Assert.Equal(1, probe.Probes);
+        Assert.Equal(1, vm.ComputeCount);
+        Assert.True(vm.AppliedCount > applied);
+        Assert.True(vm.HasData);
+
+        vm.Deactivate();
+        probe.Token = "t2";
+        await vm.ActivateAsync();
+        Assert.Equal(2, probe.Loads);
+        Assert.Equal(2, vm.ComputeCount);
+    });
+
+    [Fact]
+    public Task The_data_is_dropped_after_the_cache_lifetime_and_read_again_when_the_tab_is_shown() => Sta.RunAsync(async () =>
+    {
+        var probe = new Probe();
+        using var vm = WithProbe(probe, TrackAnalyzeViewModelTests.Data());
+        vm.CacheLifetime = TimeSpan.FromMilliseconds(80);
+        await vm.ActivateAsync();
+        Assert.True(vm.HasCachedData);
+        vm.Deactivate();
+        for (var i = 0; i < 100 && vm.HasCachedData; i++)
+        {
+            await Task.Delay(50);
+            await Sta.DrainAsync();
+        }
+
+        Assert.False(vm.HasCachedData);
+        Assert.True(vm.HasData); // the numbers already on the page are small and stay
+        await vm.ActivateAsync();
+        Assert.Equal(2, probe.Loads); // the token is the same but there is nothing to compare it with
+        Assert.True(vm.HasCachedData);
+    });
+
+    [Fact]
+    public Task A_tab_that_is_shown_again_in_time_keeps_its_data() => Sta.RunAsync(async () =>
+    {
+        var probe = new Probe();
+        using var vm = WithProbe(probe, TrackAnalyzeViewModelTests.Data());
+        vm.CacheLifetime = TimeSpan.FromMinutes(5);
+        await vm.ActivateAsync();
+        vm.Deactivate();
+        await vm.ActivateAsync();
+        Assert.True(vm.HasCachedData);
+        Assert.Equal(1, probe.Loads);
+    });
+
+    [Fact]
+    public Task The_old_data_is_let_go_before_the_new_is_read() => Sta.RunAsync(async () =>
+    {
+        var probe = new Probe();
+        TrackAnalyzeViewModel? vm = null;
+        var heldDuringRead = new List<bool>();
+        vm = WithProbe(probe, TrackAnalyzeViewModelTests.Data(), _ =>
+        {
+            heldDuringRead.Add(vm!.HasCachedData);
+            Interlocked.Increment(ref probe.Loads);
+            return new TrackAnalyzeLoaded(TrackAnalyzeViewModelTests.Data(), TrackAnalyzeSettingsValues.Default, probe.Token);
+        });
+        using var _ = vm;
+        await vm.ActivateAsync();
+        await vm.RefreshAsync();
+        Assert.Equal([false, false], heldDuringRead); // the second read began with nothing in memory (not the first data plus the new)
+        Assert.True(vm.HasCachedData);
+    });
+
+    [Fact]
+    public Task Leaving_the_tab_abandons_a_read_that_is_going_and_nothing_is_shown_from_it() => Sta.RunAsync(async () =>
+    {
+        var probe = new Probe();
+        using var entered = new ManualResetEventSlim(false);
+        var sawCancel = 0;
+        using var vm = WithProbe(probe, TrackAnalyzeViewModelTests.Data(), ct =>
+        {
+            entered.Set();
+            try
+            {
+                Task.Delay(Timeout.Infinite, ct).GetAwaiter().GetResult();
+            }
+            catch (OperationCanceledException)
+            {
+                Interlocked.Exchange(ref sawCancel, 1);
+                throw;
+            }
+
+            return null;
+        });
+        var run = vm.ActivateAsync();
+        await Task.Run(() => Assert.True(entered.Wait(TimeSpan.FromSeconds(10))));
+        vm.Deactivate();
+        await run;
+        Assert.Equal(1, Volatile.Read(ref sawCancel)); // the read was told to stop
+        Assert.Equal(0, vm.AppliedCount); // and nothing from it reached the page
+        Assert.False(vm.IsBusy);
+        Assert.False(vm.HasError); // abandoning is not a failure
+        Assert.Equal(0, vm.ComputeCount); // the calculation never started
+    });
+
+    [Fact]
+    public Task A_newer_request_that_needs_a_read_abandons_the_read_that_is_going_and_only_the_newer_one_is_shown() => Sta.RunAsync(async () =>
+    {
+        var probe = new Probe();
+        using var entered = new ManualResetEventSlim(false);
+        var calls = 0;
+        var cancelled = 0;
+        using var vm = WithProbe(probe, TrackAnalyzeViewModelTests.Data(), ct =>
+        {
+            if (Interlocked.Increment(ref calls) == 1)
+            {
+                entered.Set();
+                try
+                {
+                    Task.Delay(Timeout.Infinite, ct).GetAwaiter().GetResult();
+                }
+                catch (OperationCanceledException)
+                {
+                    Interlocked.Increment(ref cancelled);
+                    throw;
+                }
+            }
+
+            return new TrackAnalyzeLoaded(TrackAnalyzeViewModelTests.Data(), TrackAnalyzeSettingsValues.Default, "t9");
+        });
+        var first = vm.ActivateAsync();
+        await Task.Run(() => Assert.True(entered.Wait(TimeSpan.FromSeconds(10))));
+        var second = vm.RefreshAsync(); // asks for a read too: the first is of no use any more
+        await Task.WhenAll(first, second);
+        await vm.WhenIdleAsync();
+        Assert.Equal(2, calls);
+        Assert.Equal(1, cancelled);
+        Assert.Equal(1, vm.AppliedCount);
+        Assert.True(vm.HasData);
+    });
+
+    [Fact]
+    public Task A_filter_change_during_a_read_does_not_abandon_the_read() => Sta.RunAsync(async () =>
+    {
+        var probe = new Probe();
+        using var entered = new ManualResetEventSlim(false);
+        using var release = new ManualResetEventSlim(false);
+        var cancelled = 0;
+        using var vm = WithProbe(probe, TrackAnalyzeViewModelTests.Data(), ct =>
+        {
+            entered.Set();
+            release.Wait(CancellationToken.None);
+            if (ct.IsCancellationRequested) Interlocked.Increment(ref cancelled);
+            return new TrackAnalyzeLoaded(TrackAnalyzeViewModelTests.Data(), TrackAnalyzeSettingsValues.Default, "t1");
+        });
+        var run = vm.ActivateAsync();
+        await Task.Run(() => Assert.True(entered.Wait(TimeSpan.FromSeconds(10))));
+        vm.IncludeReferees = true; // a calculation only: the read in flight is still the read that is needed
+        release.Set();
+        await run;
+        await vm.WhenIdleAsync();
+        Assert.Equal(0, Volatile.Read(ref cancelled));
+        Assert.Equal(1, vm.LoadCount);
+    });
+
+    [Fact]
+    public Task The_counters_that_the_pool_threads_write_are_exact_under_many_requests() => Sta.RunAsync(async () =>
+    {
+        var probe = new Probe();
+        using var vm = WithProbe(probe, TrackAnalyzeViewModelTests.Data());
+        await vm.ActivateAsync();
+        for (var i = 0; i < 25; i++)
+        {
+            vm.IncludeReferees = i % 2 == 0;
+            await vm.WhenIdleAsync();
+        }
+
+        Assert.Equal(26, vm.ComputeCount);
+        Assert.Equal(1, vm.LoadCount);
+        var work = vm.LastWorkMilliseconds;
+        Assert.True(work.Compute >= 0 && work.Build >= 0);
+    });
+
+    // ------------------------------------------------------------------ numbers a person types
+
+    [Theory]
+    [InlineData("12.5", 12.5)]
+    [InlineData("12,5", 12.5)]
+    [InlineData(" 7 ", 7.0)]
+    [InlineData("0", 0.0)]
+    [InlineData("1e1", 10.0)]
+    [InlineData("1,234.5", null)]
+    [InlineData("1.234,5", null)]
+    [InlineData("1,234,5", null)]
+    [InlineData("1.2.3", null)]
+    [InlineData("1 234", null)]
+    [InlineData("abc", null)]
+    [InlineData("", null)]
+    [InlineData("   ", null)]
+    [InlineData("NaN", null)]
+    [InlineData("Infinity", null)]
+    public void A_number_with_both_separators_or_more_than_one_is_refused_not_guessed(string text, double? expected)
+    {
+        var parsed = TrackAnalyzeSettings.ParseNumber(text);
+        if (expected is null)
+        {
+            Assert.Null(parsed);
+        }
+        else
+        {
+            Assert.Equal(expected.Value, parsed!.Value, 9);
+        }
+    }
+
+    [Theory]
+    [InlineData("1,234.5")]
+    [InlineData("1.234,5")]
+    public Task A_zone_typed_with_both_separators_is_refused_with_the_message_of_that_zone(string typed) => Sta.RunAsync(async () =>
+    {
+        using var rig = await OpenRigAsync(2, 1500);
+        using var vm = new TrackAnalyzeViewModel(rig.Project);
+        await vm.ActivateAsync();
+        vm.Zone2Text = typed;
+        await vm.ApplySettingsAsync();
+        Assert.True(vm.ZoneMessageIsError);
+        Assert.Equal(Loc.Instance.Format(Strings.TrackZonesErrorNumber, "2"), vm.ZoneMessageText);
+        Assert.Null(rig.Store.GetSetting(TrackAnalyzeSettings.ZonesKey));
+        await rig.Project.CloseAsync();
+    });
+
+    // ------------------------------------------------------------------ settings: one transaction, a failure leaves the boxes as stored, a stored value that cannot be read is said
+
+    [Fact]
+    public Task A_failed_save_leaves_the_boxes_and_the_numbers_as_the_project_has_them() => Sta.RunAsync(async () =>
+    {
+        using var rig = await OpenRigAsync(2, 1500);
+        using var vm = new TrackAnalyzeViewModel(rig.Project);
+        await vm.ActivateAsync();
+        var before = vm.Settings;
+        var zone2Before = vm.Zone2Text;
+        var view = vm.View;
+        vm.Zone2Text = "3";
+        vm.Zone3Text = "6";
+        vm.Zone4Text = "9";
+        vm.Zone5Text = "12";
+        rig.Store.Dispose(); // the file can no longer be written: the save fails
+        await vm.ApplySettingsCommand.ExecuteAsync(); // the command is what the button runs: it turns the failure into a message
+        await Sta.DrainAsync();
+        Assert.True(vm.ZoneMessageIsError, vm.ZoneMessageText);
+        Assert.Contains(Loc.Instance.Format(Strings.TrackZonesSaveFailed, string.Empty).TrimEnd(), vm.ZoneMessageText, StringComparison.Ordinal);
+        Assert.Same(before, vm.Settings);
+        Assert.Equal(zone2Before, vm.Zone2Text); // the boxes show what is stored, not what was typed and lost
+        Assert.Equal("14.4", vm.Zone3Text);
+        Assert.Same(view, vm.View);
+    });
+
+    [Fact]
+    public Task A_stored_zone_value_that_cannot_be_read_is_said_on_the_tab_and_in_the_export_not_dropped_silently() => Sta.RunAsync(async () =>
+    {
+        using var rig = await OpenRigAsync(2, 1500);
+        rig.Store.SetSetting(TrackAnalyzeSettings.ZonesKey, "walk=0;jog=oops;run=14;high_speed=19;sprint=25", "test");
+        rig.Store.SetSetting(TrackAnalyzeSettings.CoverageKey, "0.4", "test");
+        using var vm = new TrackAnalyzeViewModel(rig.Project);
+        await vm.ActivateAsync();
+        Assert.Equal([TrackAnalyzeSettings.ZonesKey], vm.Settings.UnreadableKeys);
+        Assert.Equal(TrackStatsOptions.DefaultSpeedZones.Select(z => z.LowerKmh), vm.Settings.Zones.Select(z => z.LowerKmh)); // the defaults
+        Assert.Equal(0.4, vm.Settings.CoverageMinFraction, 9); // the readable value is kept
+        Assert.True(vm.HasZoneMessage);
+        Assert.True(vm.ZoneMessageIsError);
+        Assert.Contains(TrackAnalyzeSettings.ZonesKey, vm.ZoneMessageText, StringComparison.Ordinal);
+        Assert.Equal(Loc.Instance.Format(Strings.TrackZonesStoredUnreadable, TrackAnalyzeSettings.ZonesKey), vm.ZoneMessageText);
+
+        // The export says it too.
+        var source = rig.Store.ReadTrackStatsSource(Sptb.Desktop.MatchSetup.ActiveMatchResolver.Resolve(rig.Store)!.Id);
+        var data = TrackStatsExportMapper.Request(vm.Settings).Compute(source);
+        Assert.Contains(data.Options, o => o.Key == TrackStatsExportMapper.UnreadableSettingsOption && o.Value == TrackAnalyzeSettings.ZonesKey);
+
+        // Saving good values clears the note; a project with only readable values has no such entry.
+        vm.Zone2Text = "5";
+        vm.Zone3Text = "10";
+        vm.Zone4Text = "15";
+        vm.Zone5Text = "20";
+        await vm.ApplySettingsAsync();
+        Assert.False(vm.ZoneMessageIsError, vm.ZoneMessageText);
+        Assert.Empty(vm.Settings.UnreadableKeys);
+        var clean = TrackStatsExportMapper.Request(TrackAnalyzeSettings.Load(rig.Store)).Compute(source);
+        Assert.DoesNotContain(clean.Options, o => o.Key == TrackStatsExportMapper.UnreadableSettingsOption);
+        await rig.Project.CloseAsync();
+    });
+
+    [Fact]
+    public Task The_coverage_bar_takes_the_deadband_and_the_sums_from_the_libraries_team_totals() => Sta.RunAsync(async () =>
+    {
+        var input = TrackAnalyzeViewModelTests.Data();
+        var (vm, _) = Counting(input);
+        using var _ = vm;
+        await vm.ActivateAsync();
+        var result = vm.LastResult!;
+        var totals = result.Teams.Select(t => t.Total).ToList();
+        Assert.Equal(totals.Max(g => g.Physical.ZoneDeadbandKmh), vm.Coverage.ZoneDeadbandKmh);
+        Assert.Equal(totals.Sum(g => g.Physical.NoSpeedSeconds), vm.Coverage.NoSpeedSeconds, 9);
+        Assert.Equal(totals.Sum(g => g.Physical.HeldEdgeSeconds), vm.Coverage.HeldEdgeSeconds, 9);
+        Assert.Equal(totals.Sum(g => g.Coverage.PointsGiven), vm.Coverage.PointsGiven);
+    });
+
     // ------------------------------------------------------------------ a real project: settings, zones, export
 
     private sealed class Rig(SyntheticMatchProject synthetic, ProjectViewModel project) : IDisposable
@@ -594,6 +1011,9 @@ public sealed class TrackAnalyzeBehaviourTests(ITestOutputHelper output)
             await Sta.DrainAsync();
             open.Stop();
             var firstBlock = maxBlock;
+            var info = GC.GetGCMemoryInfo(GCKind.Any);
+            var pauses = info.PauseDurations;
+            output.WriteLine($"last collection (gen {info.Generation}, index {info.Index}): memory load {info.MemoryLoadBytes / 1_048_576.0:0} MB of {info.TotalAvailableMemoryBytes / 1_048_576.0:0} MB ({100.0 * info.MemoryLoadBytes / Math.Max(1, info.TotalAvailableMemoryBytes):0} %), heap {info.HeapSizeBytes / 1_048_576.0:0} MB, pause time {info.PauseTimePercentage:0.0} % of the time since the last, pauses of that collection: {pauses[0].TotalMilliseconds:0.0} ms{(pauses.Length > 1 ? " and " + pauses[1].TotalMilliseconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " ms" : string.Empty)}; latency mode {System.Runtime.GCSettings.LatencyMode}");
             output.WriteLine($"garbage collections while opening: gen0 {GC.CollectionCount(0) - gcBefore.Item1}, gen1 {GC.CollectionCount(1) - gcBefore.Item2}, gen2 {GC.CollectionCount(2) - gcBefore.Item3}, all threads stopped for {(GC.GetTotalPauseDuration() - pauseBefore).TotalMilliseconds:0} ms; server GC {System.Runtime.GCSettings.IsServerGC}, processors {Environment.ProcessorCount}");
             Assert.True(vm.HasData, vm.EmptyText + vm.ErrorText + vm.ErrorDetailText);
             Assert.Equal(SyntheticMatchProject.TrackCount, vm.Rows.Count(r => !r.IsTeamTotal));

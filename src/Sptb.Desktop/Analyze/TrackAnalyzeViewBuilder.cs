@@ -318,12 +318,14 @@ public static class TrackAnalyzeViewBuilder
 
     private static TrackCoverageView Coverage(TrackStatsResult result, Text text)
     {
-        var physical = result.Subjects.Select(s => s.Total.Physical).ToList();
-        var coverage = result.Subjects.Select(s => s.Total.Coverage).ToList();
+        // The library's own totals per team (a team's total is its own sum over its people): the bar adds at most the three team totals, never the numbers of every person.
+        var groups = result.Teams.Select(t => t.Total).ToList();
+        var physical = groups.Select(g => g.Physical).ToList();
+        var coverage = groups.Select(g => g.Coverage).ToList();
         var noSpeed = physical.Sum(p => p.NoSpeedSeconds);
         var held = physical.Sum(p => p.HeldEdgeSeconds);
         var below = physical.Sum(p => p.DistanceBelowStationaryMetres);
-        var deadband = result.Options.StationaryBelowKmh;
+        var deadband = physical.Count > 0 ? physical.Max(p => p.ZoneDeadbandKmh) : result.Options.StationaryBelowKmh; // the library's value of the numbers shown; the option only when nothing was calculated
         var given = coverage.Sum(c => c.PointsGiven);
         var dropped = coverage.Sum(c => c.Dropped.PointsDropped);
         var noPitch = coverage.Sum(c => c.Dropped.NoPitch);

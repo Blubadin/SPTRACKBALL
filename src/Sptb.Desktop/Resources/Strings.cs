@@ -2493,6 +2493,12 @@ public static class Strings
     /// <summary>Key of "The coverage threshold must be a number from 0 to 100.".</summary>
     public const string TrackZonesErrorCoverage = "Track_Zones_ErrorCoverage";
 
+    /// <summary>Key of "A stored setting could not be read, so the default is used: {0}".</summary>
+    public const string TrackZonesStoredUnreadable = "Track_Zones_StoredUnreadable";
+
+    /// <summary>Key of "Pitch positions are being recalculated...".</summary>
+    public const string TrackAnalyzeProjectionBusy = "TrackAnalyze_ProjectionBusy";
+
     /// <summary>Key of "Saved in the project. The numbers use these zones now.".</summary>
     public const string TrackZonesSaved = "Track_Zones_Saved";
 

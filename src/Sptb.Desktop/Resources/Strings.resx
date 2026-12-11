@@ -2930,6 +2930,12 @@
   <data name="Track_Zones_ErrorCoverage" xml:space="preserve">
     <value>The coverage threshold must be a number from 0 to 100.</value>
   </data>
+  <data name="Track_Zones_StoredUnreadable" xml:space="preserve">
+    <value>A stored setting could not be read, so the default is used instead: {0}</value>
+  </data>
+  <data name="TrackAnalyze_ProjectionBusy" xml:space="preserve">
+    <value>Pitch positions are being recalculated. The numbers will be read again when it finishes.</value>
+  </data>
   <data name="Track_Zones_Saved" xml:space="preserve">
     <value>Saved in the project. The numbers use these zones now.</value>
   </data>

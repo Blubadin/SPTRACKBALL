@@ -52,7 +52,7 @@ public sealed partial class ProjectStore
     /// including the refusal of a row that breaks the schema rules (<see cref="StorageErrorCodes.Corrupt"/>).
     /// </summary>
     private static List<TrackPoint> ReadTrackPointsInRange(SqliteConnection c, SqliteTransaction t, VideoId videoId, long startFrame, long endFrame) =>
-        ReadTrackPointRows(c, t, TrackPointsInRangeSql, null, videoId.Hex, startFrame, endFrame);
+        ReadTrackPointRows(c, t, TrackPointsInRangeSql, null, 0, default, videoId.Hex, startFrame, endFrame);
 
     /// <summary>
     /// The SQL of <see cref="ReadAllPointsOfTrack"/>: one track's points straight through the primary key <c>(track_id, frame)</c>, which is already in frame order, so SQLite sorts nothing. (The range
@@ -61,12 +61,14 @@ public sealed partial class ProjectStore
     internal const string TrackPointsOfTrackSql =
         "select p.frame, p.x1, p.y1, p.x2, p.y2, p.foot_x, p.foot_y, p.pitch_x, p.pitch_y, p.pitch_unk, p.in_pitch, p.in_pitch_unk, p.source, p.confidence, p.confidence_unk from track_points p where p.track_id = $p0 order by p.frame";
 
-    /// <summary>Every point of one track in frame order (the same rows, in the same order, as the whole-range read of its video gives for that track).</summary>
-    private static List<TrackPoint> ReadAllPointsOfTrack(SqliteConnection c, SqliteTransaction t, Guid trackId) =>
-        ReadTrackPointRows(c, t, TrackPointsOfTrackSql, trackId, Sql.Id(trackId));
+    /// <summary>Every point of one track in frame order (the same rows, in the same order, as the whole-range read of its video gives for that track). The list is made with the right size at once (a count first), so a track of 81,000 points is not grown by doubling.</summary>
+    private static List<TrackPoint> ReadAllPointsOfTrack(SqliteConnection c, SqliteTransaction t, Guid trackId, CancellationToken cancellationToken = default)
+    {
+        var count = Sql.ScalarLong(c, t, "select count(*) from track_points where track_id = $p0", Sql.Id(trackId));
+        return ReadTrackPointRows(c, t, TrackPointsOfTrackSql, trackId, (int)Math.Min(count, int.MaxValue / 2), cancellationToken, Sql.Id(trackId));
+    }
 
-    /// <param name="onlyTrack">The track when the SQL selects the points of that one track and leaves out the <c>track_id</c> column (no text to read and parse for every row); null: the column is there.</param>
-    private static List<TrackPoint> ReadTrackPointRows(SqliteConnection c, SqliteTransaction t, string sql, Guid? onlyTrack, params object?[] args)
+    private static List<TrackPoint> ReadTrackPointRows(SqliteConnection c, SqliteTransaction t, string sql, Guid? onlyTrack, int capacity, CancellationToken cancellationToken, params object?[] args)
     {
         using var command = Sql.Command(c, t, sql, args);
         using var reader = command.ExecuteReader();
@@ -79,7 +81,7 @@ public sealed partial class ProjectStore
         var tracks = new Dictionary<string, Guid>(StringComparer.Ordinal);
         var sources = new Dictionary<string, Source>(StringComparer.Ordinal);
         var reasons = new Dictionary<string, UnknownReason>(StringComparer.Ordinal);
-        var points = new List<TrackPoint>();
+        var points = new List<TrackPoint>(capacity);
 
         StorageException Corrupt(string column) =>
             new(StorageErrorCodes.Corrupt, $"Column {column} holds no valid value (missing, or not a known name); the project data breaks the schema rules.");
@@ -98,6 +100,7 @@ public sealed partial class ProjectStore
 
         while (reader.Read())
         {
+            if ((points.Count & 0x1FFF) == 0) cancellationToken.ThrowIfCancellationRequested(); // every 8192 rows: a read that nobody waits for any more stops
             Guid trackId;
             if (onlyTrack is { } known)
             {

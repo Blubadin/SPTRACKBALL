@@ -128,6 +128,8 @@
                     </ProgressBar.Style>
                 </ProgressBar>
                 <TextBlock AutomationProperties.AutomationId="Analyze.Track.Status" Text="{Binding StatusText}" Style="{StaticResource TextStyle.Body}" TextWrapping="Wrap" Margin="0,0,0,2"/>
+                <TextBlock AutomationProperties.AutomationId="Analyze.Track.ProjectionNote" Text="{Binding ProjectionNoteText}" Style="{StaticResource TextStyle.Body}" Foreground="{DynamicResource Status.Warning}"
+                           TextWrapping="Wrap" Margin="0,0,0,2" Visibility="{Binding HasProjectionNote, Converter={StaticResource Visible}}"/>
                 <TextBlock AutomationProperties.AutomationId="Analyze.Track.WindowError" Text="{Binding WindowErrorText}" Style="{StaticResource TextStyle.Body}" Foreground="{DynamicResource Status.Warning}"
                            TextWrapping="Wrap" Margin="0,0,0,2" Visibility="{Binding HasWindowError, Converter={StaticResource Visible}}"/>
                 <TextBlock AutomationProperties.AutomationId="Analyze.Track.JumpMessage" Text="{Binding JumpText}" Style="{StaticResource TextStyle.Body}" Foreground="{DynamicResource Status.Warning}"

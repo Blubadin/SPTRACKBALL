@@ -114,6 +114,7 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
         _trackAnalyze = new TrackAnalyzeViewModel(_project) { Export = _dataExport, JumpHandler = JumpToEventAsync };
         _analyzePage.TrackAnalyze = _trackAnalyze;
         _projection.FramesWritten += OnProjectionFramesWritten;
+        _projection.PropertyChanged += OnProjectionPropertyChanged;
         Workspaces =
         [
             new(this, WorkspaceId.Import, Strings.NavPageImport, ""),
@@ -201,6 +202,9 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
 
     /// <summary>Gets the "from tracks" tab of the Analyze page (T21b).</summary>
     public TrackAnalyzeViewModel TrackAnalyzePage => _trackAnalyze;
+
+    // A pitch projection started or ended (raised on the UI thread): while it writes positions batch by batch the statistics tab does not read the points, and reads once when it has ended.
+    private void OnProjectionPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => _trackAnalyze.SetProjectionBusy(_projection.HasPendingWork);
 
     // Pitch positions were written (a calibration changed): the track statistics rest on them. Raised on a pool thread; the tab merges the calls and reads again when it is shown.
     private void OnProjectionFramesWritten(object? sender, PitchFramesWrittenEventArgs e) => _ = _trackAnalyze.NotifyDataChanged(TrackDataChange.PitchPositions);
@@ -433,6 +437,7 @@ public sealed class ShellViewModel : LocalizedObject, IDisposable
     public void Dispose()
     {
         _projection.FramesWritten -= OnProjectionFramesWritten;
+        _projection.PropertyChanged -= OnProjectionPropertyChanged;
         _projection.Dispose();
         _trackAnalyze.Dispose();
         _reviewPage.Dispose();

@@ -2930,6 +2930,12 @@
   <data name="Track_Zones_ErrorCoverage" xml:space="preserve">
     <value>เกณฑ์ความครอบคลุมต้องเป็นตัวเลขตั้งแต่ 0 ถึง 100</value>
   </data>
+  <data name="Track_Zones_StoredUnreadable" xml:space="preserve">
+    <value>ค่าที่เก็บไว้ในโปรเจกต์อ่านไม่ได้ จึงใช้ค่าเริ่มต้นแทน: {0}</value>
+  </data>
+  <data name="TrackAnalyze_ProjectionBusy" xml:space="preserve">
+    <value>ตำแหน่งกำลังคำนวณใหม่ ตัวเลขจะอ่านใหม่เมื่อเสร็จ</value>
+  </data>
   <data name="Track_Zones_Saved" xml:space="preserve">
     <value>บันทึกในโปรเจกต์แล้ว ตัวเลขใช้โซนเหล่านี้แล้ว</value>
   </data>

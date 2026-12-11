@@ -270,6 +270,10 @@ public sealed class ExportTrackStatsTests(ExportFixture fixture) : IClassFixture
     [InlineData("match.parquet", "0be70ced0d16515a7ab59ff1db0ea9ff39df7227058d77bd643d73f811b6833f")]
     [InlineData("halves.parquet", "edb88f6f133ad92b5d1f46d7890f9a5d712548b635d29315b6140275072702d6")]
     [InlineData("calibrations.parquet", "cb995865e5e71a9ca54d303b66b79820477acbfd889161f02394a5165d320b2d")]
+    [InlineData("teams.parquet", "57eafbbe8cabe7248923565d514096aba494a6b01a2b558da9c928d5889e5c5e")]
+    [InlineData("players.parquet", "15c2451f71ba9c3f55fc84e6572e0eb3e8f807bdfc64478cc93cd02a967c9330")]
+    [InlineData("calibration_pairs.parquet", "3f62983e4f9b9bf44842025ecf14aec889521a3491f647d78f29e9a667ad3814")]
+    [InlineData("sportscode.xml", "332d3a4d3a48f1448a9141b70d2750be850dcb4c452d2b3acfc9286af1ba3d8c")]
     [InlineData("data_dictionary.csv", "a3cbb11f3a9e20dad553a81722b1252278b24bb3954e5143c897a588e4b144dd")]
     [InlineData("data_dictionary.md", "adb49d2105f590f71cb6c0a06485c971f48850eb3d0ef63a279bd9c2562b7887")]
     public void The_v1_0_files_that_hold_no_random_id_have_the_bytes_they_had_before_T21b(string file, string sha256) =>
@@ -348,6 +352,73 @@ public sealed class ExportTrackStatsTests(ExportFixture fixture) : IClassFixture
         Assert.Equal(3, calls);
         Assert.EndsWith("+", forced.Teams.First(t => t.Id == Kit.Home).Name, StringComparison.Ordinal);
         for (var i = 0; i < quiet.Tracks.Count; i++) Assert.Equal(quiet.Tracks[i].Points, forced.Tracks[i].Points);
+    }
+
+    [Fact]
+    public async Task The_change_token_moves_with_an_edit_and_stays_when_nothing_was_written_and_the_source_carries_it()
+    {
+        using var project = await ExportProject.CreateAsync();
+        var store = project.Store;
+        var first = store.ReadTrackStatsChangeToken();
+        Assert.Equal(first, store.ReadTrackStatsChangeToken()); // reading changes nothing
+        var source = store.ReadTrackStatsSource(Kit.MatchId);
+        Assert.Equal(first, source.ChangeToken); // the token of the transaction the points were read in
+        Assert.Equal(first, store.ReadTrackStatsSource(Kit.MatchId, singleTransaction: true).ChangeToken);
+
+        var team = store.GetTeam(Kit.Home)!;
+        store.SaveTeam(team with { Name = team.Name + " (renamed)" }, "test");
+        var second = store.ReadTrackStatsChangeToken();
+        Assert.NotEqual(first, second);
+        Assert.Equal(second, store.ReadTrackStatsSource(Kit.MatchId).ChangeToken);
+    }
+
+    [Fact]
+    public async Task A_read_in_one_transaction_gives_the_same_source_as_the_parallel_read()
+    {
+        using var project = await ExportProject.CreateAsync();
+        var store = project.Store;
+        var parallel = store.ReadTrackStatsSource(Kit.MatchId);
+        var single = store.ReadTrackStatsSource(Kit.MatchId, singleTransaction: true);
+        Assert.Equal(parallel.ChangeToken, single.ChangeToken);
+        Assert.Equal(parallel.Tracks.Select(t => t.Track.Id), single.Tracks.Select(t => t.Track.Id));
+        for (var i = 0; i < parallel.Tracks.Count; i++) Assert.Equal(parallel.Tracks[i].Points, single.Tracks[i].Points);
+        Assert.Equal(parallel.Teams.Select(t => t.Id), single.Teams.Select(t => t.Id));
+    }
+
+    [Fact]
+    public async Task A_read_that_is_cancelled_before_it_starts_or_while_it_runs_throws_and_changes_nothing()
+    {
+        using var project = await ExportProject.CreateAsync();
+        var store = project.Store;
+        using var already = new CancellationTokenSource();
+        await already.CancelAsync();
+        Assert.ThrowsAny<OperationCanceledException>(() => store.ReadTrackStatsSource(Kit.MatchId, false, already.Token));
+
+        using var during = new CancellationTokenSource();
+        store.BetweenTrackStatsReads = _ => during.Cancel(); // after the first read, before the points
+        Assert.ThrowsAny<OperationCanceledException>(() => store.ReadTrackStatsSource(Kit.MatchId, false, during.Token));
+        store.BetweenTrackStatsReads = null;
+        Assert.NotEmpty(store.ReadTrackStatsSource(Kit.MatchId).Tracks); // the next read is not hurt by the abandoned one
+    }
+
+    [Fact]
+    public async Task Several_settings_are_written_in_one_transaction_and_a_bad_entry_writes_none_of_them()
+    {
+        using var project = await ExportProject.CreateAsync();
+        var store = project.Store;
+        store.SetSetting("a.keep", "old", "test");
+        Assert.Throws<ArgumentNullException>(() => store.SetSettings([("a.keep", "new"), ("b.bad", null!)], "test"));
+        Assert.Equal("old", store.GetSetting("a.keep")); // the good entry before the bad one was not written either
+        Assert.Null(store.GetSetting("b.bad"));
+        Assert.Throws<ArgumentException>(() => store.SetSettings([("a.keep", "new"), (string.Empty, "x")], "test"));
+        Assert.Equal("old", store.GetSetting("a.keep"));
+
+        store.SetSettings([("a.keep", "new"), ("b.other", "2")], "test");
+        Assert.Equal("new", store.GetSetting("a.keep"));
+        Assert.Equal("2", store.GetSetting("b.other"));
+        store.DeleteSettings(["a.keep", "b.other", "c.missing"], "test");
+        Assert.Null(store.GetSetting("a.keep"));
+        Assert.Null(store.GetSetting("b.other"));
     }
 
     [Fact]

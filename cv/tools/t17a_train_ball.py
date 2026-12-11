@@ -128,6 +128,49 @@ def cmd_export(a) -> int:
     return 0
 
 
+def cmd_ref_test(a) -> int:
+    """PyTorch fp32 reference outputs on REAL test-split tiles (acceptance 5): n frames, a 384 px tile around the labelled ball
+    (random but seeded placement), plus tiles of not_visible test frames. Parity check only; nothing is tuned on it."""
+    import cv2
+    import torch
+
+    from sptb_cv.train import ball_data as bd
+    from sptb_cv.train import ball_rfdetr as br
+    from sptb_cv.train import ball_tiles as bt
+
+    data, models = paths.get_data_dir(), paths.get_models_dir()
+    run = data / "runs" / "t17a" / a.run
+    rows = bd.read_label_rows(data / "labels" / "ball" / "117093_1st.csv", split="test")
+    vis = [r for r in rows if r["visible"]]
+    inv = [r for r in rows if not r["visible"]]
+    pick = [vis[i] for i in np.linspace(0, len(vis) - 1, a.n_ref - a.n_neg).round().astype(int)] + inv[: a.n_neg]
+    cap = cv2.VideoCapture(str(data / "soccertrack-v2" / "videos" / "117093" / "117093_panorama_1st_half.mp4"))
+    fw, fh = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    rng = np.random.default_rng(a.seed)
+    imgs, balls = [], []
+    for r in sorted(pick, key=lambda r: r["frame"]):
+        cap.set(cv2.CAP_PROP_POS_FRAMES, r["frame"])
+        ok, img = cap.read()
+        assert ok
+        cx, cy = (r["x"], r["y"]) if r["visible"] else (r["crop_x0"] + r["crop_size"] / 2, r["crop_y0"] + r["crop_size"] / 2)
+        wx, wy = bt.window_with_point(rng, cx, cy, fw, fh)
+        imgs.append(img[wy : wy + bt.TILE, wx : wx + bt.TILE].copy())
+        balls.append((cx - wx, cy - wy) if r["visible"] else (-1.0, -1.0))
+    cap.release()
+    br.install_scipy_assignment()
+    _, net, _ = br.build(models / "sources" / "rf-detr-n.pth", "cuda")
+    net.load_state_dict(torch.load(run / a.checkpoint, map_location="cpu", weights_only=False)["model"])
+    net.eval()
+    from rfdetr.utilities.tensors import nested_tensor_from_tensor_list
+
+    with torch.no_grad():
+        o = net(nested_tensor_from_tensor_list(list(br.to_input(imgs, "cuda"))))
+    np.savez_compressed(run / "onnx_reference_test.npz", imgs=np.stack(imgs), balls=np.array(balls),
+                        logits=o["pred_logits"].float().cpu().numpy(), boxes=o["pred_boxes"].float().cpu().numpy())
+    print(json.dumps({"n_tiles": len(imgs), "frames": [r["frame"] for r in sorted(pick, key=lambda r: r["frame"])]}))
+    return 0
+
+
 def cmd_check_onnx(a) -> int:
     from sptb_cv import runtime
     from sptb_cv.detect.onnx_detector import preprocess_rfdetr
@@ -135,7 +178,7 @@ def cmd_check_onnx(a) -> int:
     data = paths.get_data_dir()
     run = data / "runs" / "t17a" / a.run
     onnx = next((run / "onnx").glob(f"{a.name}*.onnx"))
-    ref = np.load(run / "onnx_reference.npz")
+    ref = np.load(run / a.reference)
     ort = runtime.import_onnxruntime()
     so = ort.SessionOptions()
     so.add_session_config_entry("session.intra_op.allow_spinning", "0")
@@ -176,7 +219,7 @@ def cmd_check_onnx(a) -> int:
             sess.run(None, {sess.get_inputs()[0].name: x})
         res[f"ms_per_tile_batch{bs}"] = (time.perf_counter() - t) / n / bs * 1000
     res["peak_rss_mb"] = peak_rss_mb()
-    (run / "onnx_check.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
+    (run / a.reference.replace("reference", "check").replace(".npz", ".json")).write_text(json.dumps(res, indent=1), encoding="utf-8")
     print(json.dumps(res, indent=1))
     return 0
 
@@ -208,9 +251,16 @@ def main() -> int:
     k = sub.add_parser("check-onnx")
     k.add_argument("--run", required=True)
     k.add_argument("--name", default="ball-rfdetr-n")
+    k.add_argument("--reference", default="onnx_reference.npz")
+    r = sub.add_parser("ref-test")
+    r.add_argument("--run", required=True)
+    r.add_argument("--checkpoint", default="best.pth")
+    r.add_argument("--n-ref", type=int, default=24)
+    r.add_argument("--n-neg", type=int, default=4)
+    r.add_argument("--seed", type=int, default=2024)
     k.add_argument("--device-id", type=int, default=1, help="DirectML adapter (T03: 1 = RTX 4050)")
     a = ap.parse_args()
-    return {"cache": cmd_cache, "train": cmd_train, "export": cmd_export, "check-onnx": cmd_check_onnx}[a.cmd](a)
+    return {"cache": cmd_cache, "train": cmd_train, "export": cmd_export, "check-onnx": cmd_check_onnx, "ref-test": cmd_ref_test}[a.cmd](a)
 
 
 if __name__ == "__main__":

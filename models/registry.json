@@ -119,6 +119,32 @@
           "check": "max abs diff vs static batch-1 on 3 random uint8 inputs (CPU EP): 0"
         }
       }
+    },
+    "ball-rfdetr-n": {
+      "name": "ball-rfdetr-n",
+      "source_url": null,
+      "source_filename": "ball-rfdetr-n.pth",
+      "source_sha256": "d6cddfe3bea56aa5fea34275cc8d08bfef00e295368c14b86439053906bd0999",
+      "weights_license": "Apache-2.0",
+      "task": "T17a single-class football detector (class 1 = ball), 384 px tiles at native scale",
+      "base_model": "rf-detr-n",
+      "base_source_sha256": "d8d6b9ee57d4d0ed2b1f305163624712a0532cb7bce0c747317984fc5457440d",
+      "trained_with": "cv/tools/t17a_train_ball.py (own loop, seed 17, 40 epochs, best epoch 32 chosen on val; run t17a-full-1)",
+      "training_data": "SoccerTrack v2 clip 117093 first half (CC BY 4.0, Scott et al.): 310 train + 112 val labelled frames; labels confirmed by AI (Claude), NOT by a human (F-41); label CSV sha256 0361635ec163c46e8d86a10f3f868c4736758e136aa8ebfb3cb6db48e0b8060d",
+      "val_selected_score_threshold": 0.55,
+      "status": "trained; T17a acceptance 4 NOT reached on test (see docs/plan/handoffs/cv.md)",
+      "export": {
+        "script": "rfdetr.RFDETRNano.export (dynamic_batch)",
+        "opset": 17,
+        "packages": {
+          "rfdetr": "1.12.1",
+          "torch": "2.9.1+cu126",
+          "onnx": "1.23.2",
+          "onnxscript": "0.7.2"
+        }
+      },
+      "onnx_filename": "ball-rfdetr-n.onnx",
+      "onnx_sha256_local": "b9e19d76151529a654190ba344c564d90a3362fe275fe07da921a99c07f83acf"
     }
   }
 }

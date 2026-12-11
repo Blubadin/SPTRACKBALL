@@ -240,21 +240,26 @@ def stratified_sample(
     fractions: Sequence[float],
     seed: int,
     min_gap_frames: int = 25,
+    exclude: Iterable[int] = (),
+    shares: dict[str, float] | None = None,
 ) -> list[tuple[int, str]]:
     """Pick about ``total`` frames, split quotas = ``fractions``; returns sorted ``(frame, stratum)``.
 
     ``eligible``: boolean mask of frames that may be used (split label >= 0, seed inside the picture...).
     ``strata``: name -> boolean mask (``uniform`` should be all True). Within each split each stratum gets its
-    ``STRATUM_SHARE``; a shortfall is filled from ``uniform``. Chosen frames are >= ``min_gap_frames`` apart.
+    share (``shares`` or ``STRATUM_SHARE``); a shortfall is filled from ``uniform``. Chosen frames are
+    >= ``min_gap_frames`` apart and from every frame in ``exclude`` (e.g. an earlier review round).
     """
     rng = np.random.default_rng(seed)
+    shares = STRATUM_SHARE if shares is None else shares
+    excluded = [int(f) for f in exclude]
     out: list[tuple[int, str]] = []
     for sid, frac in enumerate(fractions):
         quota = int(round(total * frac))
         in_split = eligible & (split_of == sid)
-        chosen: list[int] = []
+        chosen: list[int] = list(excluded)
         picked: list[tuple[int, str]] = []
-        for name, share in STRATUM_SHARE.items():
+        for name, share in shares.items():
             if name == "uniform" or name not in strata:
                 continue
             cand = np.flatnonzero(in_split & strata[name])
@@ -337,48 +342,60 @@ KEY_HEADER = (
 )
 
 
-def write_key(path: Path, rows: Iterable[dict]) -> None:
+def write_key(path: Path, rows: Iterable[dict], header: Sequence[str] = KEY_HEADER) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as fh:
-        w = csv.DictWriter(fh, fieldnames=KEY_HEADER)
+        w = csv.DictWriter(fh, fieldnames=list(header))
         w.writeheader()
         for r in rows:
-            w.writerow({k: r[k] for k in KEY_HEADER})
+            w.writerow({k: r[k] for k in header})
 
 
 ANSWER_HEADER = ("sheet_id", "frame_slot", "answer", "note")
 
 INSTRUCTIONS = """# Ball review sheets: how to answer
 
-Each sheet image (S001.png ...) holds up to {per_sheet} numbered frames, captioned `<sheet>-<slot>` (for
-example `S007-3`). Every frame shows the same 160 x 160 px crop of a football match panorama twice, up-scaled
-{scale}x: LEFT has a red ring with a gap in the middle around a *proposed* ball position, RIGHT is the same
-crop with no marker. Yellow ticks on the top and left border give crop pixel coordinates every 20 px (numbers
-are in crop pixels, before up-scaling; origin = top-left corner of the crop, x to the right, y down).
+Each sheet image holds up to {per_sheet} numbered frames, captioned `<sheet>-<slot>` (for example `S007-3`).
+Every frame shows the same {crop} x {crop} px crop of a football match panorama twice, up-scaled {scale}x:
+LEFT has a red ring with a gap in the middle around a *proposed* ball position, RIGHT is the same crop with no
+marker. Yellow ticks on the top and left border give crop pixel coordinates every 20 px (numbers are in crop
+pixels, before up-scaling; origin = top-left corner of the crop, x to the right, y down).
 
-The proposed position is only a guess made from a reconstructed ball track (it can be several metres off).
-Judge the ball from the picture, not from the marker.
+The proposed position is only a guess made from a reconstructed ball track (it can be several metres off, and
+the ball is often outside the ring or even outside the crop). Judge the ball from the picture, not from the marker.
 
-## Answer per frame (one row per `sheet_id,frame_slot` in `answers.csv`)
+## Answer per frame (one row per `sheet_id,frame_slot` in the answers file)
 
 | answer | meaning |
 |---|---|
 | `ok` | the ball is at the centre of the red ring (within about 3 px) |
-| `moved X Y` | the ball is visible elsewhere in this crop; X Y = its centre in crop pixels (0..160), e.g. `moved 53 71` |
+| `moved X Y` | the ball is visible elsewhere in this crop; X Y = its centre in crop pixels (0..{crop}), e.g. `moved 53 71` |
 | `not_visible` | the ball is not in the crop because it is hidden (by a player, out of the picture, off the pitch) |
 | `unclear` | you cannot tell: no ball-like object found, several candidates, too blurry, or unsure |
 
 Rules: when in doubt use `unclear` (it is ignored, never counted as "no ball"). Use `not_visible` only when you
 are sure no ball is in the crop. Do not guess a position. The `note` column is optional free text (keep it
 short, no commas or quote them).
+{extra}
+The `key` folder (frame numbers, crop origins) is not part of the review.
+"""
 
-`answers.csv` columns: `sheet_id,frame_slot,answer,note`. The file `key/key.csv` (frame numbers, crop origins)
-is not part of the review.
+ROUND2_EXTRA = """
+## Extra notes for this round
+
+* A **spare ball** that is not the ball in play (lying beside the pitch, near a goal, in a bag): answer
+  `unclear` with note `spare`. Never give a position for it.
+* An **airborne ball** (in the air, above players): answer `moved X Y` with its centre and note `airborne`.
+* A **held ball** (in a player's hands for a throw-in, being picked up or carried): answer `moved X Y` with its
+  centre and note `held`.
+* The crops are larger now ({crop} x {crop}); some frames are shown again because the first, smaller crop did not
+  contain a clear ball. Answer each one on its own merits.
 """
 
 
-def write_instructions(path: Path, per_sheet: int, scale: int = SCALE) -> None:
-    path.write_text(INSTRUCTIONS.format(per_sheet=per_sheet, scale=scale), encoding="utf-8")
+def write_instructions(path: Path, per_sheet: int, scale: int = SCALE, crop: int = CROP, round2: bool = False) -> None:
+    extra = ROUND2_EXTRA.format(crop=crop) if round2 else ""
+    path.write_text(INSTRUCTIONS.format(per_sheet=per_sheet, scale=scale, crop=crop, extra=extra), encoding="utf-8")
 
 
 def write_answer_template(path: Path, rows: Iterable[tuple[str, int]]) -> None:
@@ -387,3 +404,142 @@ def write_answer_template(path: Path, rows: Iterable[tuple[str, int]]) -> None:
         w.writerow(ANSWER_HEADER)
         for sheet, slot in rows:
             w.writerow([sheet, slot, "", ""])
+
+
+# ------------------------------------------------------------------------------------------ answers -> label CSV
+
+LABEL_HEADER = (
+    "frame", "x", "y", "visible", "confirmed_by", "seed_source", "answer", "review_round", "tag", "split",
+)
+SEED_SOURCE = "soccertrack-v2 ball/117093_1st_ball.npz seed (T16p S19 cylinder projection); position set by reviewer"
+TAGS = ("airborne", "held", "spare")
+
+
+def tag_from_note(note: str) -> str:
+    """``airborne`` / ``held`` / ``spare`` if the reviewer's free-text note says so (``in air`` counts as airborne), else empty."""
+    low = (note or "").lower()
+    for t in TAGS:
+        if t in low:
+            return t
+    return "airborne" if "in air" in low or "in the air" in low else ""
+
+
+def read_csv_rows(path: Path | str) -> list[dict]:
+    with Path(path).open("r", newline="", encoding="utf-8-sig") as fh:
+        return list(csv.DictReader(fh))
+
+
+def build_label_rows(
+    answers: Iterable[dict], key_rows: Iterable[dict], review_round: int
+) -> tuple[list[dict], dict[tuple[str, str], int]]:
+    """Reviewer answers + key -> reference-label rows (full-frame pixels) and counts ``{(split, kind): n}``.
+
+    ``unclear`` and blank answers produce NO row (UNKNOWN, MASTER invariant 1) but are counted (``unclear`` /
+    ``blank``). A malformed answer, an answer without a key row, or a duplicated (sheet, slot) raises
+    ``ValueError``: nothing is guessed. ``confirmed_by`` is always ``AI (Claude)`` (F-41).
+    """
+    key = {(k["sheet_id"], str(k["slot"])): k for k in key_rows}
+    seen: set[tuple[str, str]] = set()
+    rows: list[dict] = []
+    stats: dict[tuple[str, str], int] = {}
+    for a in answers:
+        ident = (a["sheet_id"].strip(), str(a["frame_slot"]).strip())
+        if ident in seen:
+            raise ValueError(f"duplicate answer for {ident}")
+        seen.add(ident)
+        if ident not in key:
+            raise ValueError(f"answer for {ident} has no key row")
+        k = key[ident]
+        split = k["split"]
+        text = (a.get("answer") or "").strip()
+        if not text:
+            stats[(split, "blank")] = stats.get((split, "blank"), 0) + 1
+            continue
+        try:
+            ans = parse_answer(text, crop_size=int(k["crop_size"]))
+        except ValueError as exc:
+            raise ValueError(f"{ident}: {exc}") from exc
+        stats[(split, ans.kind)] = stats.get((split, ans.kind), 0) + 1
+        lab = answer_to_label(ans, int(k["video_frame"]), float(k["seed_x"]), float(k["seed_y"]),
+                              int(k["crop_x0"]), int(k["crop_y0"]))
+        if lab is None:
+            continue
+        rows.append({
+            "frame": lab.frame, "x": lab.x, "y": lab.y, "visible": int(lab.visible), "confirmed_by": CONFIRMED_BY,
+            "seed_source": SEED_SOURCE, "answer": ans.kind, "review_round": review_round,
+            "tag": tag_from_note(a.get("note", "")) if lab.visible else "", "split": split,
+        })
+    return rows, stats
+
+
+def merge_label_rounds(rounds: Sequence[Sequence[dict]]) -> list[dict]:
+    """Merge label rows of several review rounds, sorted by frame; a later round's confirmed answer replaces an earlier one.
+
+    A frame that is ``unclear`` in a later round has no row there, so an earlier confirmed answer stays.
+    """
+    by: dict[int, dict] = {}
+    for rows in rounds:
+        for r in rows:
+            by[int(r["frame"])] = r
+    return [by[f] for f in sorted(by)]
+
+
+def write_label_csv(path: Path, rows: Sequence[dict]) -> None:
+    """Atomic write of the label CSV (``frame,x,y,visible`` first, so ``LabelStore`` / ``read_labels_csv`` read it)."""
+    import os
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    with tmp.open("w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(LABEL_HEADER)
+        for r in rows:
+            vis = int(r["visible"])
+            w.writerow([
+                r["frame"], f"{r['x']:.2f}" if vis else "", f"{r['y']:.2f}" if vis else "", vis, r["confirmed_by"],
+                r["seed_source"], r["answer"], r["review_round"], r["tag"], r["split"],
+            ])
+    os.replace(tmp, path)
+
+
+# ------------------------------------------------------------------------------------------ seed context (shared by sheet tools)
+
+EDGE_PX = 100  # "edge" stratum: seed within 100 px of the picture border ...
+EDGE_M = 3.0  # ... or within 3 m of a pitch line (or outside it)
+NEAR_PLAYER_M = 2.0
+
+
+def persons_by_frame(pl: np.ndarray) -> dict[int, np.ndarray]:
+    """GSR person rows -> {video frame index: (n, 2) pitch foot points}, one sort instead of a scan per frame."""
+    o = np.argsort(pl[:, 0], kind="stable")
+    pl = pl[o]
+    cut = np.flatnonzero(np.diff(pl[:, 0])) + 1
+    return {int(g[0, 0]): g[:, 7:9] for g in np.split(pl, cut)}
+
+
+def seed_context(
+    ball: dict, params: Sequence[float], size: tuple[int, int], players: np.ndarray | None
+) -> dict[str, np.ndarray]:
+    """Seed pixels (``px``), ball ``status``, validity and stratum masks for every video frame (index = npz frame - 1).
+
+    Identical rules to ``cv/tools/t17a_review_sheets.py`` (round 1): placeholder rows (x = y = 0, status 0) and seeds
+    outside the picture are not usable; ``edge`` / ``near_player`` / ``status3`` are the sampling strata.
+    """
+    w, h = size
+    n = len(ball["frame"])
+    pitch = np.c_[ball["x"], ball["y"]].astype(np.float64)
+    px = project_cylinder(params, size, pitch)
+    status = np.asarray(ball["status"]).astype(np.int16)
+    placeholder = (ball["x"] == 0) & (ball["y"] == 0) & (status == 0)
+    inside = (px[:, 0] >= 0) & (px[:, 0] < w) & (px[:, 1] >= 0) & (px[:, 1] < h)
+    ok_seed = inside & ~placeholder
+    img_edge = (px[:, 0] < EDGE_PX) | (px[:, 0] > w - EDGE_PX) | (px[:, 1] < EDGE_PX) | (px[:, 1] > h - EDGE_PX)
+    pitch_edge = (np.abs(pitch[:, 0]) >= 52.5 - EDGE_M) | (np.abs(pitch[:, 1]) >= 34.0 - EDGE_M)
+    near = np.zeros(n, bool)
+    if players is not None:
+        pl = players[np.isin(players[:, 1], (1, 2, 3))]
+        for fr, q in persons_by_frame(pl).items():
+            if fr < n:
+                near[fr] = bool(np.hypot(q[:, 0] - pitch[fr, 0], q[:, 1] - pitch[fr, 1]).min() <= NEAR_PLAYER_M)
+    return {"px": px, "status": status, "ok_seed": ok_seed, "edge": ok_seed & (img_edge | pitch_edge),
+            "near_player": near, "status3": status == 3, "uniform": np.ones(n, bool)}

@@ -213,3 +213,161 @@ def test_key_and_template_files(tmp_path) -> None:
     text = (tmp_path / "INSTRUCTIONS.md").read_text(encoding="utf-8")
     for word in ("ok", "moved X Y", "not_visible", "unclear"):
         assert word in text
+
+
+# ------------------------------------------------------------------------------------------ T17a phase 2: label building
+
+
+def _key(sheet="S001", slot=1, frame=100, x0=1000, y0=300, size=160, sx=1080.5, sy=380.25, split="test"):
+    return dict(sheet_id=sheet, slot=str(slot), video_frame=str(frame), npz_frame=str(frame + 1), crop_x0=str(x0),
+                crop_y0=str(y0), crop_size=str(size), seed_x=f"{sx:.2f}", seed_y=f"{sy:.2f}",
+                seed_cx=f"{sx - x0:.2f}", seed_cy=f"{sy - y0:.2f}", split=split, stratum="uniform", ball_status="1")
+
+
+def _ans(sheet="S001", slot=1, answer="ok", note=""):
+    return dict(sheet_id=sheet, frame_slot=str(slot), answer=answer, note=note)
+
+
+def test_read_labels_csv_accepts_extra_columns_but_still_checks_the_first_four(tmp_path) -> None:
+    from sptb_cv.ball.labels import read_labels_csv
+
+    p = tmp_path / "ext.csv"
+    p.write_text("frame,x,y,visible,confirmed_by,seed_source\n5,1.5,2.5,1,AI (Claude),seed\n6,,,0,AI (Claude),seed\n",
+                 encoding="utf-8")
+    labs = read_labels_csv(p)
+    assert labs[5].visible and (labs[5].x, labs[5].y) == (1.5, 2.5) and not labs[6].visible
+    bad = tmp_path / "bad.csv"
+    bad.write_text("frame,y,x,visible\n1,2,3,1\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        read_labels_csv(bad)
+
+
+def test_parse_answer_uses_the_crop_size() -> None:
+    assert rv.parse_answer("moved 300 10", crop_size=320).cx == 300.0
+    with pytest.raises(ValueError):
+        rv.parse_answer("moved 300 10", crop_size=160)
+
+
+def test_build_label_rows_converts_every_answer_kind() -> None:
+    keys = [_key(slot=1, frame=10), _key(slot=2, frame=20), _key(slot=3, frame=30), _key(slot=4, frame=40),
+            _key(slot=5, frame=50)]
+    answers = [_ans(slot=1, answer="ok"), _ans(slot=2, answer="moved 53 71", note="airborne ball"),
+               _ans(slot=3, answer="not_visible"), _ans(slot=4, answer="unclear", note="spare"),
+               _ans(slot=5, answer="")]
+    rows, stats = rv.build_label_rows(answers, keys, review_round=1)
+    by = {r["frame"]: r for r in rows}
+    assert sorted(by) == [10, 20, 30]  # unclear and blank are UNKNOWN: never written
+    assert (by[10]["visible"], by[10]["x"], by[10]["y"]) == (1, 1080.5, 380.25)
+    assert (by[20]["visible"], by[20]["x"], by[20]["y"]) == (1, 1053.0, 371.0)
+    assert by[20]["tag"] == "airborne" and by[10]["tag"] == ""
+    assert by[30]["visible"] == 0 and by[30]["x"] is None
+    for r in rows:
+        assert r["confirmed_by"] == "AI (Claude)" and r["seed_source"] and r["review_round"] == 1
+        assert r["split"] == "test"
+    assert stats[("test", "ok")] == 1 and stats[("test", "unclear")] == 1 and stats[("test", "blank")] == 1
+
+
+def test_build_label_rows_uses_the_crop_size_and_origin_of_each_key_row() -> None:
+    rows, _ = rv.build_label_rows([_ans(answer="moved 300 10")], [_key(size=320, x0=500, y0=200)], 2)
+    assert (rows[0]["x"], rows[0]["y"]) == (800.0, 210.0)
+    with pytest.raises(ValueError):  # 300 does not fit a 160 px crop
+        rv.build_label_rows([_ans(answer="moved 300 10")], [_key(size=160)], 1)
+
+
+def test_build_label_rows_rejects_unknown_malformed_and_duplicate_answers() -> None:
+    k = [_key()]
+    with pytest.raises(ValueError):
+        rv.build_label_rows([_ans(sheet="S999")], k, 1)  # no key row: never guess a frame
+    with pytest.raises(ValueError):
+        rv.build_label_rows([_ans(answer="maybe")], k, 1)
+    with pytest.raises(ValueError):
+        rv.build_label_rows([_ans(), _ans()], k, 1)
+
+
+def test_build_label_rows_tags_held_and_ignores_spare_on_unclear() -> None:
+    rows, _ = rv.build_label_rows([_ans(answer="moved 10 10", note="Held for throw-in")], [_key()], 2)
+    assert rows[0]["tag"] == "held"
+    assert rv.tag_from_note("spare") == "spare" and rv.tag_from_note("two candidates") == ""
+    assert rv.tag_from_note("ball in air") == "airborne" and rv.tag_from_note("Airborne header at crop edge") == "airborne"
+
+
+def test_merge_rounds_later_confirmed_answer_wins_and_unknown_stays_unknown() -> None:
+    r1, _ = rv.build_label_rows([_ans(slot=1, answer="ok"), _ans(slot=2, answer="unclear")],
+                                [_key(slot=1, frame=10), _key(slot=2, frame=20)], 1)
+    r2, _ = rv.build_label_rows([_ans(sheet="R001", slot=1, answer="moved 5 6"),
+                                 _ans(sheet="R001", slot=2, answer="unclear")],
+                                [_key(sheet="R001", slot=1, frame=20, size=320), _key(sheet="R001", slot=2, frame=10, size=320)], 2)
+    merged = rv.merge_label_rounds([r1, r2])
+    assert [r["frame"] for r in merged] == [10, 20]
+    assert merged[0]["review_round"] == 1  # r2 'unclear' for frame 10 does not erase the r1 answer
+    assert merged[1]["review_round"] == 2 and merged[1]["x"] == 1005.0
+    again, _ = rv.build_label_rows([_ans(answer="moved 9 9")], [_key(frame=10)], 3)
+    assert rv.merge_label_rounds([r1, again])[0]["review_round"] == 3  # later confirmed answer replaces the earlier
+
+
+def test_label_csv_roundtrip_through_label_store_reader(tmp_path) -> None:
+    from sptb_cv.ball.labels import read_labels_csv
+
+    rows, _ = rv.build_label_rows([_ans(slot=1, answer="moved 53 71"), _ans(slot=2, answer="not_visible")],
+                                  [_key(slot=1, frame=7), _key(slot=2, frame=3)], 1)
+    p = tmp_path / "labels" / "117093_1st.csv"
+    rv.write_label_csv(p, rv.merge_label_rounds([rows]))
+    lines = p.read_text(encoding="utf-8").splitlines()
+    assert lines[0] == "frame,x,y,visible,confirmed_by,seed_source,answer,review_round,tag,split"
+    assert lines[1].startswith("3,,,0,AI (Claude),") and lines[2].startswith("7,1053.00,371.00,1,AI (Claude),")
+    labs = read_labels_csv(p)
+    assert labs[7].x == 1053.0 and not labs[3].visible and 5 not in labs
+
+
+def test_count_answers_reports_split_by_kind() -> None:
+    _, stats = rv.build_label_rows([_ans(slot=1, answer="ok"), _ans(slot=2, answer="moved 1 1"),
+                                    _ans(slot=3, answer="unclear")],
+                                   [_key(slot=1, frame=1), _key(slot=2, frame=2, split="val"), _key(slot=3, frame=3)], 1)
+    assert dict(stats) == {("test", "ok"): 1, ("val", "moved"): 1, ("test", "unclear"): 1}
+
+
+# ------------------------------------------------------------------------------------------ round 2 sampling / sheets
+
+
+def test_stratified_sample_can_exclude_frames_and_take_custom_shares() -> None:
+    s = rv.split_by_time(N, FPS, seed=5)
+    eligible = s >= 0
+    strata = {"uniform": np.ones(N, bool), "status3": np.zeros(N, bool), "edge": np.zeros(N, bool),
+              "near_player": (np.arange(N) % 5 == 0)}
+    first = rv.stratified_sample(eligible, s, strata, 300, (0.34, 0.13, 0.53), 1)
+    taken = [f for f, _ in first]
+    more = rv.stratified_sample(eligible, s, strata, 300, (0.34, 0.13, 0.53), 2, exclude=taken,
+                                shares={"uniform": 0.5, "near_player": 0.5})
+    got = np.array([f for f, _ in more])
+    for f in got:  # never within 25 frames of an excluded frame
+        assert np.abs(np.asarray(taken) - f).min() >= 25
+    assert sum(1 for _, n in more if n == "near_player") > 100
+    per = [int((s[got] == i).sum()) for i in range(3)]
+    assert per == pytest.approx([102, 39, 159], abs=4)
+
+
+def test_render_pair_for_a_320_crop_and_round2_instructions(tmp_path) -> None:
+    crop = np.zeros((320, 320, 3), np.uint8)
+    pair = rv.render_pair(crop, 160.0, 160.0, scale=2)
+    assert pair.shape == (640, 640 * 2 + rv.GAP, 3)
+    rv.write_instructions(tmp_path / "I.md", per_sheet=6, scale=2, crop=320, round2=True)
+    text = (tmp_path / "I.md").read_text(encoding="utf-8")
+    assert "320 x 320" in text and "0..320" in text
+    for needle in ("spare", "airborne", "held"):
+        assert needle in text
+    r1 = rv.INSTRUCTIONS.format(per_sheet=12, scale=2, crop=160, extra="")
+    assert "160 x 160" in r1 and "spare" not in r1
+
+
+def test_seed_context_masks_placeholders_outside_and_strata() -> None:
+    params = [10, 0, 0, 0, 10, 0, 0, 0, 1000.0, 540.0]  # plane = 10 * metres
+    ball = {"frame": np.arange(1, 6), "x": np.array([0, 0, 40.0, 10, 51.0]), "y": np.array([0, 0, 0, 0, 0.0]),
+            "status": np.array([0, 1, 3, 2, 3])}
+    # persons only for frame index 3: one at (10.5, 0), i.e. within 2 m of the ball
+    players = np.array([[3, 1, 1, 0, 0, 0, 0, 10.5, 0.0, 0, 0]], dtype=float)
+    ctx = rv.seed_context(ball, params, (4096, 1080), players)
+    assert ctx["ok_seed"].tolist() == [False, True, True, True, True]  # frame 0 is the (0,0,status 0) placeholder
+    assert ctx["status3"].tolist() == [False, False, True, False, True]
+    assert ctx["near_player"].tolist() == [False, False, False, True, False]
+    assert ctx["edge"].tolist() == [False, False, False, False, True]  # 51 m is within 3 m of the goal line
+    assert ctx["px"].shape == (5, 2) and ctx["uniform"].all()

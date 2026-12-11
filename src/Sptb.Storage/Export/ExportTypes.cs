@@ -92,6 +92,12 @@ public sealed record ExportRequest
     /// <summary>Also write tracks a person deleted (T18b); they are marked <c>is_deleted = true</c>. Off: they are left out.</summary>
     public bool IncludeDeletedTracks { get; init; }
 
+    /// <summary>
+    /// Asks for the three track statistics tables (<c>track_stats_subjects</c>, <c>track_stats_teams</c>, <c>team_shape</c>; export-v1.1) and the <c>track_stats_options</c> and <c>track_stats_engine</c> of the manifest. Null (default):
+    /// none of them, and every file is exactly what v1.0 wrote.
+    /// </summary>
+    public ExportTrackStatsRequest? TrackStats { get; init; }
+
     /// <summary>Version of the program, written to the manifest.</summary>
     public string AppVersion { get; init; } = "unknown";
 

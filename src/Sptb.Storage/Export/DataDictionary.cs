@@ -6,13 +6,14 @@ namespace Sptb.Storage.Export;
 internal static class DataDictionary
 {
     /// <summary>The Markdown text: one table per file, one row per column (Thai and English).</summary>
+    /// <param name="withTrackStats">True: the three track statistics tables of export-v1.1 are described too (an export that has them, and section 7 of the contract). False (default): exactly the v1.0 dictionary.</param>
     /// <returns>The text with LF line ends.</returns>
-    public static string Markdown()
+    public static string Markdown(bool withTrackStats = false)
     {
         var sb = new StringBuilder();
         sb.Append("# SPTRACKBALL data dictionary / พจนานุกรมข้อมูล\n\n");
         sb.Append("Format / รูปแบบ: ").Append(ExportConstants.FormatName).Append('\n').Append('\n');
-        foreach (var table in ExportSchema.AllWithDictionary)
+        foreach (var table in withTrackStats ? ExportSchema.AllWithTrackStats : ExportSchema.AllWithDictionary)
         {
             sb.Append("## ").Append(table.Name).Append('\n').Append('\n');
             sb.Append("- TH: ").Append(table.Th).Append('\n');

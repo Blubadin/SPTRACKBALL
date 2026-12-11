@@ -410,6 +410,7 @@ def write_answer_template(path: Path, rows: Iterable[tuple[str, int]]) -> None:
 
 LABEL_HEADER = (
     "frame", "x", "y", "visible", "confirmed_by", "seed_source", "answer", "review_round", "tag", "split",
+    "crop_x0", "crop_y0", "crop_size",  # the region the reviewer looked at (needed for not_visible rows: no x,y)
 )
 SEED_SOURCE = "soccertrack-v2 ball/117093_1st_ball.npz seed (T16p S19 cylinder projection); position set by reviewer"
 TAGS = ("airborne", "held", "spare")
@@ -435,7 +436,7 @@ def build_label_rows(
     """Reviewer answers + key -> reference-label rows (full-frame pixels) and counts ``{(split, kind): n}``.
 
     ``unclear`` and blank answers produce NO row (UNKNOWN, MASTER invariant 1) but are counted (``unclear`` /
-    ``blank``). A malformed answer, an answer without a key row, or a duplicated (sheet, slot) raises
+    ``blank``); so is any confirmed answer whose note says ``spare`` (``excluded_spare_note``: ambiguous which ball). A malformed answer, an answer without a key row, or a duplicated (sheet, slot) raises
     ``ValueError``: nothing is guessed. ``confirmed_by`` is always ``AI (Claude)`` (F-41).
     """
     key = {(k["sheet_id"], str(k["slot"])): k for k in key_rows}
@@ -464,10 +465,15 @@ def build_label_rows(
                               int(k["crop_x0"]), int(k["crop_y0"]))
         if lab is None:
             continue
+        if tag_from_note(a.get("note", "")) == "spare":
+            # the reviewer mentions a spare ball: the point may be the spare, not the ball in play -> UNKNOWN
+            stats[(split, "excluded_spare_note")] = stats.get((split, "excluded_spare_note"), 0) + 1
+            continue
         rows.append({
             "frame": lab.frame, "x": lab.x, "y": lab.y, "visible": int(lab.visible), "confirmed_by": CONFIRMED_BY,
             "seed_source": SEED_SOURCE, "answer": ans.kind, "review_round": review_round,
             "tag": tag_from_note(a.get("note", "")) if lab.visible else "", "split": split,
+            "crop_x0": int(k["crop_x0"]), "crop_y0": int(k["crop_y0"]), "crop_size": int(k["crop_size"]),
         })
     return rows, stats
 
@@ -498,6 +504,7 @@ def write_label_csv(path: Path, rows: Sequence[dict]) -> None:
             w.writerow([
                 r["frame"], f"{r['x']:.2f}" if vis else "", f"{r['y']:.2f}" if vis else "", vis, r["confirmed_by"],
                 r["seed_source"], r["answer"], r["review_round"], r["tag"], r["split"],
+                r["crop_x0"], r["crop_y0"], r["crop_size"],
             ])
     os.replace(tmp, path)
 

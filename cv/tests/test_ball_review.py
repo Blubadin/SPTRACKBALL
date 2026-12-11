@@ -313,7 +313,8 @@ def test_label_csv_roundtrip_through_label_store_reader(tmp_path) -> None:
     p = tmp_path / "labels" / "117093_1st.csv"
     rv.write_label_csv(p, rv.merge_label_rounds([rows]))
     lines = p.read_text(encoding="utf-8").splitlines()
-    assert lines[0] == "frame,x,y,visible,confirmed_by,seed_source,answer,review_round,tag,split"
+    assert lines[0] == "frame,x,y,visible,confirmed_by,seed_source,answer,review_round,tag,split,crop_x0,crop_y0,crop_size"
+    assert lines[1].endswith(",test,1000,300,160") and lines[2].endswith(",test,1000,300,160")
     assert lines[1].startswith("3,,,0,AI (Claude),") and lines[2].startswith("7,1053.00,371.00,1,AI (Claude),")
     labs = read_labels_csv(p)
     assert labs[7].x == 1053.0 and not labs[3].visible and 5 not in labs
@@ -371,3 +372,13 @@ def test_seed_context_masks_placeholders_outside_and_strata() -> None:
     assert ctx["near_player"].tolist() == [False, False, False, True, False]
     assert ctx["edge"].tolist() == [False, False, False, False, True]  # 51 m is within 3 m of the goal line
     assert ctx["px"].shape == (5, 2) and ctx["uniform"].all()
+
+
+def test_confirmed_position_with_a_spare_note_is_not_a_reference_label() -> None:
+    """A 'moved' answer whose note says spare may point at a spare ball (not the ball in play): UNKNOWN, but counted."""
+    keys = [_key(slot=1, frame=1), _key(slot=2, frame=2), _key(slot=3, frame=3)]
+    answers = [_ans(slot=1, answer="moved 5 5", note="ball beyond touchline is spare"),
+               _ans(slot=2, answer="moved 6 6", note="held"), _ans(slot=3, answer="not_visible", note="spare")]
+    rows, stats = rv.build_label_rows(answers, keys, 2)
+    assert [r["frame"] for r in rows] == [2]
+    assert stats[("test", "excluded_spare_note")] == 2 and stats[("test", "moved")] == 2

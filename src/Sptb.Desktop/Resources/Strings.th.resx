@@ -2645,4 +2645,301 @@
   <data name="Export_Error_ProjectionPending" xml:space="preserve">
     <value>ระบบยังคำนวณตำแหน่งบนสนามใหม่หลังแก้คาลิเบรตอยู่ รอจนสถานะบอกว่าเสร็จแล้วค่อยส่งออกอีกครั้ง ไม่เช่นนั้นตำแหน่งบนสนามในไฟล์จะเป็นค่าเก่า</value>
   </data>
+  <data name="Analyze_Tab_Tags" xml:space="preserve">
+    <value>จากแท็ก</value>
+  </data>
+  <data name="Analyze_Tab_Tracks" xml:space="preserve">
+    <value>จากแทร็ก</value>
+  </data>
+  <data name="TrackAnalyze_Col_Name" xml:space="preserve">
+    <value>ผู้เล่นหรือแทร็ก</value>
+  </data>
+  <data name="TrackAnalyze_Col_Team" xml:space="preserve">
+    <value>ทีม</value>
+  </data>
+  <data name="TrackAnalyze_Col_Observed" xml:space="preserve">
+    <value>เวลาที่เห็น</value>
+  </data>
+  <data name="TrackAnalyze_Col_Coverage" xml:space="preserve">
+    <value>ความครอบคลุม</value>
+  </data>
+  <data name="TrackAnalyze_Col_Distance" xml:space="preserve">
+    <value>ระยะทาง (ม.)</value>
+  </data>
+  <data name="TrackAnalyze_Col_MaxSpeed" xml:space="preserve">
+    <value>ความเร็วสูงสุด (กม./ชม.)</value>
+  </data>
+  <data name="TrackAnalyze_Col_Sprints" xml:space="preserve">
+    <value>จำนวนสปรินต์</value>
+  </data>
+  <data name="TrackAnalyze_Zone_Walk" xml:space="preserve">
+    <value>เดิน</value>
+  </data>
+  <data name="TrackAnalyze_Zone_Jog" xml:space="preserve">
+    <value>จ็อก</value>
+  </data>
+  <data name="TrackAnalyze_Zone_Run" xml:space="preserve">
+    <value>วิ่ง</value>
+  </data>
+  <data name="TrackAnalyze_Zone_HighSpeed" xml:space="preserve">
+    <value>วิ่งเร็ว</value>
+  </data>
+  <data name="TrackAnalyze_Zone_Sprint" xml:space="preserve">
+    <value>สปรินต์</value>
+  </data>
+  <data name="TrackAnalyze_Reason_NotObserved" xml:space="preserve">
+    <value>ไม่ได้สังเกต (ไม่มีจุดแทร็กในช่วงนี้)</value>
+  </data>
+  <data name="TrackAnalyze_Reason_NotTagged" xml:space="preserve">
+    <value>ยังไม่ได้กำหนด (ขาดช่วงครึ่ง ทีม ผู้เล่น หรือขนาดสนาม)</value>
+  </data>
+  <data name="TrackAnalyze_Reason_LowConfidence" xml:space="preserve">
+    <value>ความมั่นใจต่ำเกินไป</value>
+  </data>
+  <data name="TrackAnalyze_Reason_NoCalibration" xml:space="preserve">
+    <value>วิดีโอยังไม่มีการคาลิเบรต จึงไม่มีตำแหน่งบนสนาม</value>
+  </data>
+  <data name="TrackAnalyze_Reason_Ambiguous" xml:space="preserve">
+    <value>กำกวม</value>
+  </data>
+  <data name="TrackAnalyze_Reason_NotApplicable" xml:space="preserve">
+    <value>ไม่เกี่ยวข้องกับกรณีนี้</value>
+  </data>
+  <data name="TrackAnalyze_Reason_MissingData" xml:space="preserve">
+    <value>ข้อมูลไม่ครบ</value>
+  </data>
+  <data name="TrackAnalyze_Status" xml:space="preserve">
+    <value>{0} พบ {1} - แสดง {2} ผู้เล่นหรือแทร็ก - {3}</value>
+  </data>
+  <data name="TrackAnalyze_PitchKnown" xml:space="preserve">
+    <value>สนาม {0} x {1} ม.</value>
+  </data>
+  <data name="TrackAnalyze_PitchUnknown" xml:space="preserve">
+    <value>ไม่ทราบขนาดสนาม (ตั้งค่าที่หน้านำเข้า)</value>
+  </data>
+  <data name="TrackAnalyze_NoTracks" xml:space="preserve">
+    <value>แมตช์นี้ยังไม่มีแทร็ก นำเข้าผลจาก CV ก่อน (หน้าตรวจแทร็ก)</value>
+  </data>
+  <data name="TrackAnalyze_Failed" xml:space="preserve">
+    <value>คำนวณสถิติจากแทร็กไม่ได้ (อ่านโปรเจกต์ไม่ได้)</value>
+  </data>
+  <data name="TrackAnalyze_Nothing" xml:space="preserve">
+    <value>ไม่มีอะไรให้แสดงสำหรับตัวกรองนี้</value>
+  </data>
+  <data name="TrackAnalyze_NameTip" xml:space="preserve">
+    <value>{0}, {1} แทร็ก</value>
+  </data>
+  <data name="TrackAnalyze_TeamTotal" xml:space="preserve">
+    <value>รวม {0}</value>
+  </data>
+  <data name="TrackAnalyze_TeamTotalTip" xml:space="preserve">
+    <value>ผลรวมของ {0} ผู้เล่นหรือแทร็กของทีมนี้ที่แสดงอยู่</value>
+  </data>
+  <data name="TrackAnalyze_TeamUnknown" xml:space="preserve">
+    <value>ไม่ทราบทีม</value>
+  </data>
+  <data name="TrackAnalyze_TrackName" xml:space="preserve">
+    <value>แทร็ก {0}</value>
+  </data>
+  <data name="TrackAnalyze_ObservedTip" xml:space="preserve">
+    <value>เห็น {0} เฟรม ใช้ {1} จุด ทิ้ง {2} จุด</value>
+  </data>
+  <data name="TrackAnalyze_CoverageTip" xml:space="preserve">
+    <value>เห็น {0} จาก {1} เฟรมของช่วงที่เลือก</value>
+  </data>
+  <data name="TrackAnalyze_UnknownTip" xml:space="preserve">
+    <value>ไม่ทราบ (UNKNOWN): {0}</value>
+  </data>
+  <data name="TrackAnalyze_Option_AllHalves" xml:space="preserve">
+    <value>ทุกครึ่ง</value>
+  </data>
+  <data name="TrackAnalyze_Option_Half" xml:space="preserve">
+    <value>ครึ่งที่ {0}</value>
+  </data>
+  <data name="TrackAnalyze_Option_OutsideHalves" xml:space="preserve">
+    <value>นอกช่วงครึ่ง</value>
+  </data>
+  <data name="TrackAnalyze_Option_AllTeams" xml:space="preserve">
+    <value>ทั้งสองทีม</value>
+  </data>
+  <data name="TrackAnalyze_Option_TeamUnknown" xml:space="preserve">
+    <value>ไม่ทราบทีม</value>
+  </data>
+  <data name="TrackAnalyze_Option_AllPlayers" xml:space="preserve">
+    <value>ทุกคน</value>
+  </data>
+  <data name="TrackAnalyze_Option_NoPlayer" xml:space="preserve">
+    <value>แทร็กที่ยังไม่ระบุผู้เล่น</value>
+  </data>
+  <data name="TrackAnalyze_Window_NeedsHalf" xml:space="preserve">
+    <value>เลือกครึ่งใดครึ่งหนึ่งก่อนจึงจะใช้ช่วงเวลาได้</value>
+  </data>
+  <data name="TrackAnalyze_Window_Invalid" xml:space="preserve">
+    <value>ช่วงเวลาไม่ถูกต้อง: เริ่มต้องไม่ติดลบ และจบต้องหลังเริ่ม (หน่วยเป็นนาที)</value>
+  </data>
+  <data name="TrackAnalyze_Window_UnknownHalf" xml:space="preserve">
+    <value>ยังไม่ได้ตั้งเฟรมของครึ่งนี้ จึงใช้ช่วงเวลาไม่ได้</value>
+  </data>
+  <data name="TrackAnalyze_Coverage_Summary" xml:space="preserve">
+    <value>วินาทีที่ไม่มีความเร็วใช้ได้: {0} วิ (ไม่นับระยะทาง) วินาทีที่ใช้ความเร็วจากช่วงเต็มที่ใกล้ที่สุด: {1} วิ ระยะทางของก้าวที่ช้ากว่า {3} กม./ชม. (ยืนนิ่ง ไม่นับ): {2} ม. ค่า dead band ของโซน: {3} กม./ชม.</value>
+  </data>
+  <data name="TrackAnalyze_Coverage_Points" xml:space="preserve">
+    <value>จุดที่ส่งให้คำนวณ: {0} ทิ้ง: {1} (ไม่มีตำแหน่งบนสนาม: {2} ในนี้ไม่มีคาลิเบรต: {3}) แทร็กที่ใช้: {4} ตัดตามบทบาท: {5} อยู่บนวิดีโอที่ใช้ไม่ได้: {6}</value>
+  </data>
+  <data name="TrackAnalyze_Limitations" xml:space="preserve">
+    <value>ความเร็วคำนวณจากตำแหน่งบนสนามของแทร็กจาก CV แล้วทำให้เรียบประมาณหนึ่งวินาที ช่วงเร่งสั้น ๆ จึงอ่านต่ำกว่าจริง และความเร็วสูงสุดใช้เฉพาะช่วงเต็ม จำนวนสปรินต์คำนวณแยกต่างหาก ก้าวที่ช้ากว่า dead band ถือว่ายืนนิ่งและไม่นับระยะทาง คนที่ไม่ถูกมองเห็นช่วงหนึ่งจะไม่มีตัวเลขในช่วงนั้น ตารางแสดงเวลาที่เห็นและความครอบคลุม ไม่มีการเติมค่า ตำแหน่งบนสนามขึ้นกับการคาลิเบรต ถ้าคาลิเบรตผิดหรือไม่มี ตัวเลขจะผิดหรือเป็น UNKNOWN ทั้งหมดนี้เป็นค่าประมาณจากวิดีโอ ไม่ใช่ค่าจากระบบติดตามเฉพาะทาง</value>
+  </data>
+  <data name="TrackAnalyze_Coverage_Title" xml:space="preserve">
+    <value>ความครอบคลุมและข้อจำกัด</value>
+  </data>
+  <data name="TrackAnalyze_Limitations_Toggle" xml:space="preserve">
+    <value>เพิ่มเติม / ย่อ</value>
+  </data>
+  <data name="TrackAnalyze_Heat_Team" xml:space="preserve">
+    <value>ทีม: {0}</value>
+  </data>
+  <data name="TrackAnalyze_Heat_Title" xml:space="preserve">
+    <value>{0} - เห็น {1} วิ</value>
+  </data>
+  <data name="TrackAnalyze_Heat_Scale" xml:space="preserve">
+    <value>สีเข้มขึ้นหรือสว่างขึ้น = อยู่ในช่องนานขึ้น (ช่องสูงสุด: {0} วิ ขนาดช่อง {1} ม.) ทีมบุกจากซ้ายไปขวา</value>
+  </data>
+  <data name="TrackAnalyze_Heat_Aside" xml:space="preserve">
+    <value>ในตาราง: {0} วิ นอกสนาม: {1} วิ ไม่ได้หมุนเพราะไม่ทราบทิศบุก: {2} วิ</value>
+  </data>
+  <data name="TrackAnalyze_Heat_CellTip" xml:space="preserve">
+    <value>x {0}-{1} ม. y {2}-{3} ม.: {4} วิ</value>
+  </data>
+  <data name="TrackAnalyze_Heatmap_Title" xml:space="preserve">
+    <value>แผนที่ความร้อน</value>
+  </data>
+  <data name="TrackAnalyze_Heatmap_Choice" xml:space="preserve">
+    <value>แสดงแผนที่ความร้อนของ</value>
+  </data>
+  <data name="TrackAnalyze_Mean_Title" xml:space="preserve">
+    <value>ตำแหน่งเฉลี่ย</value>
+  </data>
+  <data name="TrackAnalyze_Mean_NoPitch" xml:space="preserve">
+    <value>ไม่มีตำแหน่งเฉลี่ย: ไม่ทราบขนาดสนาม ({0})</value>
+  </data>
+  <data name="TrackAnalyze_Mean_NotDrawnWhy" xml:space="preserve">
+    <value>เหตุผลแรก: {0}</value>
+  </data>
+  <data name="TrackAnalyze_Mean_Status" xml:space="preserve">
+    <value>วาดแล้ว {0} ไม่ได้วาด {1} (ไม่มีตำแหน่ง) จุดโปร่งจางมีดาวคือความครอบคลุมต่ำกว่า {2}% ค่าเฉลี่ยมาจากเวลาส่วนน้อย</value>
+  </data>
+  <data name="TrackAnalyze_Mean_TeamTip" xml:space="preserve">
+    <value>ทีม {0}: เฉลี่ย x {1} ม. y {2} ม.</value>
+  </data>
+  <data name="TrackAnalyze_Mean_Tip" xml:space="preserve">
+    <value>เฉลี่ย x {0} ม. y {1} ม. ความครอบคลุม {2}</value>
+  </data>
+  <data name="TrackAnalyze_Mean_TrackMark" xml:space="preserve">
+    <value>ท</value>
+  </data>
+  <data name="TrackAnalyze_Shape_Title" xml:space="preserve">
+    <value>รูปทรงทีมตามเวลา</value>
+  </data>
+  <data name="TrackAnalyze_Shape_Metric" xml:space="preserve">
+    <value>กราฟ</value>
+  </data>
+  <data name="TrackAnalyze_Shape_None" xml:space="preserve">
+    <value>ไม่มีรูปทรงทีม: ต้องมีผู้เล่นที่ทราบทีมและมีตำแหน่งบนสนามในเวลาเดียวกัน</value>
+  </data>
+  <data name="TrackAnalyze_Shape_Hint" xml:space="preserve">
+    <value>จะไม่ลากเส้นข้ามช่วงที่ไม่มีข้อมูล คลิกจุด (หรือกด Enter) เพื่อเปิดช่วงนั้นในวิดีโอ</value>
+  </data>
+  <data name="TrackAnalyze_Shape_TeamLine" xml:space="preserve">
+    <value>{0}: เฉลี่ย {1} ช่วงเวลาที่ทราบ {2} จาก {3} ({4})</value>
+  </data>
+  <data name="TrackAnalyze_Shape_PointTip" xml:space="preserve">
+    <value>{0} เวลา {1} (เฟรม {2}): {3} {4} จาก {5} คน</value>
+  </data>
+  <data name="TrackAnalyze_Shape_PointUnknownTip" xml:space="preserve">
+    <value>{0} เวลา {1} (เฟรม {2}): UNKNOWN ({3}) {4} คน</value>
+  </data>
+  <data name="TrackAnalyze_Metric_Width" xml:space="preserve">
+    <value>ความกว้าง (ม.)</value>
+  </data>
+  <data name="TrackAnalyze_Metric_Length" xml:space="preserve">
+    <value>ความยาว (ม.)</value>
+  </data>
+  <data name="TrackAnalyze_Metric_Area" xml:space="preserve">
+    <value>พื้นที่ (ตร.ม.)</value>
+  </data>
+  <data name="TrackAnalyze_Metric_DefensiveLine" xml:space="preserve">
+    <value>แนวรับ (ม.)</value>
+  </data>
+  <data name="TrackAnalyze_Window_Start" xml:space="preserve">
+    <value>ตั้งแต่นาทีที่</value>
+  </data>
+  <data name="TrackAnalyze_Window_End" xml:space="preserve">
+    <value>ถึงนาทีที่</value>
+  </data>
+  <data name="TrackAnalyze_Window_Help" xml:space="preserve">
+    <value>นาทีนับจากต้นครึ่งที่เลือก เว้นว่าง = ทั้งครึ่ง ต้องเลือกครึ่งใดครึ่งหนึ่งก่อน</value>
+  </data>
+  <data name="TrackAnalyze_IncludeReferees" xml:space="preserve">
+    <value>รวมผู้ตัดสิน</value>
+  </data>
+  <data name="TrackAnalyze_IncludeReferees_Help" xml:space="preserve">
+    <value>ปกติไม่รวมผู้ตัดสินเพราะไม่ใช่ผู้เล่น</value>
+  </data>
+  <data name="TrackAnalyze_Table_Title" xml:space="preserve">
+    <value>ตารางการวิ่ง</value>
+  </data>
+  <data name="TrackAnalyze_Table_Note" xml:space="preserve">
+    <value>เครื่องหมาย — คือ UNKNOWN เอาเมาส์ชี้เพื่อดูเหตุผล แถวจางคือความครอบคลุมต่ำกว่าเกณฑ์ คลิกหัวคอลัมน์เพื่อเรียง</value>
+  </data>
+  <data name="TrackAnalyze_Sort_Help" xml:space="preserve">
+    <value>เรียงตามคอลัมน์นี้ (กดอีก: กลับด้าน กดอีก: เดิม)</value>
+  </data>
+  <data name="TrackAnalyze_Zones_Title" xml:space="preserve">
+    <value>โซนความเร็วและเกณฑ์ความครอบคลุม</value>
+  </data>
+  <data name="TrackAnalyze_Zones_Help" xml:space="preserve">
+    <value>ขอบล่างของแต่ละโซนเป็น กม./ชม. โซนแรกเป็น 0 เสมอ และโซนถัดไปต้องสูงกว่า บันทึกไว้ในโปรเจกต์ และใช้ทั้งบนจอและตอนส่งออก</value>
+  </data>
+  <data name="TrackAnalyze_CoverageMin" xml:space="preserve">
+    <value>เกณฑ์ความครอบคลุม (%)</value>
+  </data>
+  <data name="TrackAnalyze_CoverageMin_Help" xml:space="preserve">
+    <value>คนที่ถูกเห็นน้อยกว่าสัดส่วนนี้ของช่วงจะแสดงแบบจาง</value>
+  </data>
+  <data name="TrackAnalyze_Zones_Apply" xml:space="preserve">
+    <value>ใช้ค่านี้</value>
+  </data>
+  <data name="TrackAnalyze_Zones_Restore" xml:space="preserve">
+    <value>คืนค่าเริ่มต้น</value>
+  </data>
+  <data name="Track_Zones_ErrorCount" xml:space="preserve">
+    <value>ต้องมีโซนความเร็วครบ 5 โซนพอดี</value>
+  </data>
+  <data name="Track_Zones_ErrorNumber" xml:space="preserve">
+    <value>โซน {0}: พิมพ์เป็นตัวเลข</value>
+  </data>
+  <data name="Track_Zones_ErrorNegative" xml:space="preserve">
+    <value>โซน {0}: ความเร็วติดลบไม่ได้</value>
+  </data>
+  <data name="Track_Zones_ErrorFirst" xml:space="preserve">
+    <value>โซน {0}: โซนแรกต้องเริ่มที่ 0</value>
+  </data>
+  <data name="Track_Zones_ErrorOrder" xml:space="preserve">
+    <value>โซน {0}: แต่ละโซนต้องเริ่มสูงกว่าโซนก่อนหน้า</value>
+  </data>
+  <data name="Track_Zones_ErrorCoverage" xml:space="preserve">
+    <value>เกณฑ์ความครอบคลุมต้องเป็นตัวเลขตั้งแต่ 0 ถึง 100</value>
+  </data>
+  <data name="Track_Zones_Saved" xml:space="preserve">
+    <value>บันทึกในโปรเจกต์แล้ว ตัวเลขใช้โซนเหล่านี้แล้ว</value>
+  </data>
+  <data name="Track_Zones_SaveFailed" xml:space="preserve">
+    <value>บันทึกโซนในโปรเจกต์ไม่ได้: {0}</value>
+  </data>
+  <data name="Export_TrackStats" xml:space="preserve">
+    <value>สถิติจากแทร็ก (track_stats_*, team_shape)</value>
+  </data>
+  <data name="Export_TrackStats_Help" xml:space="preserve">
+    <value>เพิ่มตาราง track_stats_subjects, track_stats_teams และ team_shape (ทั้งแมตช์ ไม่รวมผู้ตัดสิน ใช้โซนความเร็วของโปรเจกต์นี้) และรายการ track_stats_options กับ track_stats_engine ในไฟล์ manifest ปิดไว้: ผลส่งออกเหมือนเดิม</value>
+  </data>
 </root>

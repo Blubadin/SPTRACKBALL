@@ -93,6 +93,45 @@ public sealed class AnalyzeViewModel : LocalizedObject, IDisposable
     /// <summary>Gets or sets the raw data export panel of the page (T23); the shell makes it. Null: the Export button does nothing.</summary>
     public DataExportViewModel? Export { get; set; }
 
+    /// <summary>Gets or sets the "from tracks" tab (T21b); the shell makes it. Null: the page has no second tab content.</summary>
+    public TrackAnalyzeViewModel? TrackAnalyze { get; set; }
+
+    /// <summary>Gets or sets the shown tab: 0 is "from tags" (T20b), 1 is "from tracks" (T21b). The track tab reads the project when it is shown.</summary>
+    public int SelectedTab
+    {
+        get => _selectedTab;
+        set
+        {
+            if (value is < 0 or > 1 || value == _selectedTab)
+            {
+                return;
+            }
+
+            _selectedTab = value;
+            OnPropertyChanged();
+            SyncTrackTab();
+        }
+    }
+
+    private int _selectedTab;
+
+    private void SyncTrackTab()
+    {
+        if (TrackAnalyze is null)
+        {
+            return;
+        }
+
+        if (IsActive && _selectedTab == 1)
+        {
+            _ = TrackAnalyze.ActivateAsync();
+        }
+        else
+        {
+            TrackAnalyze.Deactivate();
+        }
+    }
+
     /// <summary>Gets a value indicating whether the page is shown (it reads the project again when it is shown).</summary>
     public bool IsActive { get; private set; }
 
@@ -365,11 +404,16 @@ public sealed class AnalyzeViewModel : LocalizedObject, IDisposable
         IsActive = true;
         _jumpKey = null;
         RaiseTexts();
+        SyncTrackTab();
         return Request(reload: true);
     }
 
     /// <summary>The page is left.</summary>
-    public void Deactivate() => IsActive = false;
+    public void Deactivate()
+    {
+        IsActive = false;
+        SyncTrackTab();
+    }
 
     /// <summary>Reads the project and calculates again (events, halves or directions may have changed).</summary>
     /// <returns>A task that ends when no run is going and none is waiting.</returns>

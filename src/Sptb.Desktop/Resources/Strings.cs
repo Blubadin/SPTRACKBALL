@@ -2207,4 +2207,301 @@ public static class Strings
 
     /// <summary>Key of "Pitch positions still being calculated".</summary>
     public const string ExportProjectionPending = "Export_Error_ProjectionPending";
+
+    /// <summary>Key of "From tags".</summary>
+    public const string AnalyzeTabTags = "Analyze_Tab_Tags";
+
+    /// <summary>Key of "From tracks".</summary>
+    public const string AnalyzeTabTracks = "Analyze_Tab_Tracks";
+
+    /// <summary>Key of "Player or track".</summary>
+    public const string TrackAnalyzeColName = "TrackAnalyze_Col_Name";
+
+    /// <summary>Key of "Team".</summary>
+    public const string TrackAnalyzeColTeam = "TrackAnalyze_Col_Team";
+
+    /// <summary>Key of "Observed time".</summary>
+    public const string TrackAnalyzeColObserved = "TrackAnalyze_Col_Observed";
+
+    /// <summary>Key of "Coverage".</summary>
+    public const string TrackAnalyzeColCoverage = "TrackAnalyze_Col_Coverage";
+
+    /// <summary>Key of "Distance (m)".</summary>
+    public const string TrackAnalyzeColDistance = "TrackAnalyze_Col_Distance";
+
+    /// <summary>Key of "Top speed (km/h)".</summary>
+    public const string TrackAnalyzeColMaxSpeed = "TrackAnalyze_Col_MaxSpeed";
+
+    /// <summary>Key of "Sprints".</summary>
+    public const string TrackAnalyzeColSprints = "TrackAnalyze_Col_Sprints";
+
+    /// <summary>Key of "Walk".</summary>
+    public const string TrackAnalyzeZoneWalk = "TrackAnalyze_Zone_Walk";
+
+    /// <summary>Key of "Jog".</summary>
+    public const string TrackAnalyzeZoneJog = "TrackAnalyze_Zone_Jog";
+
+    /// <summary>Key of "Run".</summary>
+    public const string TrackAnalyzeZoneRun = "TrackAnalyze_Zone_Run";
+
+    /// <summary>Key of "High speed".</summary>
+    public const string TrackAnalyzeZoneHighSpeed = "TrackAnalyze_Zone_HighSpeed";
+
+    /// <summary>Key of "Sprint".</summary>
+    public const string TrackAnalyzeZoneSprint = "TrackAnalyze_Zone_Sprint";
+
+    /// <summary>Key of "not observed (no track point in the range)".</summary>
+    public const string TrackAnalyzeReasonNotObserved = "TrackAnalyze_Reason_NotObserved";
+
+    /// <summary>Key of "not set (half, team, player or pitch size is missing)".</summary>
+    public const string TrackAnalyzeReasonNotTagged = "TrackAnalyze_Reason_NotTagged";
+
+    /// <summary>Key of "confidence too low".</summary>
+    public const string TrackAnalyzeReasonLowConfidence = "TrackAnalyze_Reason_LowConfidence";
+
+    /// <summary>Key of "no calibration for the video, so no pitch position".</summary>
+    public const string TrackAnalyzeReasonNoCalibration = "TrackAnalyze_Reason_NoCalibration";
+
+    /// <summary>Key of "ambiguous".</summary>
+    public const string TrackAnalyzeReasonAmbiguous = "TrackAnalyze_Reason_Ambiguous";
+
+    /// <summary>Key of "does not apply here".</summary>
+    public const string TrackAnalyzeReasonNotApplicable = "TrackAnalyze_Reason_NotApplicable";
+
+    /// <summary>Key of "data missing".</summary>
+    public const string TrackAnalyzeReasonMissingData = "TrackAnalyze_Reason_MissingData";
+
+    /// <summary>Key of "{0} vs {1} - {2} players or tracks shown - {3}".</summary>
+    public const string TrackAnalyzeStatus = "TrackAnalyze_Status";
+
+    /// <summary>Key of "pitch {0} x {1} m".</summary>
+    public const string TrackAnalyzePitchKnown = "TrackAnalyze_PitchKnown";
+
+    /// <summary>Key of "pitch size UNKNOWN (set it on the Import page)".</summary>
+    public const string TrackAnalyzePitchUnknown = "TrackAnalyze_PitchUnknown";
+
+    /// <summary>Key of "This match has no tracks yet. Import a CV run first (Review page).".</summary>
+    public const string TrackAnalyzeNoTracks = "TrackAnalyze_NoTracks";
+
+    /// <summary>Key of "The track statistics could not be calculated (the project could not be read).".</summary>
+    public const string TrackAnalyzeFailed = "TrackAnalyze_Failed";
+
+    /// <summary>Key of "Nothing to show for this filter.".</summary>
+    public const string TrackAnalyzeNothing = "TrackAnalyze_Nothing";
+
+    /// <summary>Key of "{0}, {1} track(s)".</summary>
+    public const string TrackAnalyzeNameTip = "TrackAnalyze_NameTip";
+
+    /// <summary>Key of "Total {0}".</summary>
+    public const string TrackAnalyzeTeamTotal = "TrackAnalyze_TeamTotal";
+
+    /// <summary>Key of "Total of the {0} players or tracks of this team shown here".</summary>
+    public const string TrackAnalyzeTeamTotalTip = "TrackAnalyze_TeamTotalTip";
+
+    /// <summary>Key of "Team UNKNOWN".</summary>
+    public const string TrackAnalyzeTeamUnknown = "TrackAnalyze_TeamUnknown";
+
+    /// <summary>Key of "Track {0}".</summary>
+    public const string TrackAnalyzeTrackName = "TrackAnalyze_TrackName";
+
+    /// <summary>Key of "{0} frames observed, {1} points given, {2} points dropped".</summary>
+    public const string TrackAnalyzeObservedTip = "TrackAnalyze_ObservedTip";
+
+    /// <summary>Key of "{0} of {1} frames of the chosen range observed".</summary>
+    public const string TrackAnalyzeCoverageTip = "TrackAnalyze_CoverageTip";
+
+    /// <summary>Key of "UNKNOWN: {0}".</summary>
+    public const string TrackAnalyzeUnknownTip = "TrackAnalyze_UnknownTip";
+
+    /// <summary>Key of "All halves".</summary>
+    public const string TrackAnalyzeOptionAllHalves = "TrackAnalyze_Option_AllHalves";
+
+    /// <summary>Key of "Half {0}".</summary>
+    public const string TrackAnalyzeOptionHalf = "TrackAnalyze_Option_Half";
+
+    /// <summary>Key of "Outside the halves".</summary>
+    public const string TrackAnalyzeOptionOutsideHalves = "TrackAnalyze_Option_OutsideHalves";
+
+    /// <summary>Key of "Both teams".</summary>
+    public const string TrackAnalyzeOptionAllTeams = "TrackAnalyze_Option_AllTeams";
+
+    /// <summary>Key of "Team UNKNOWN".</summary>
+    public const string TrackAnalyzeOptionTeamUnknown = "TrackAnalyze_Option_TeamUnknown";
+
+    /// <summary>Key of "All players".</summary>
+    public const string TrackAnalyzeOptionAllPlayers = "TrackAnalyze_Option_AllPlayers";
+
+    /// <summary>Key of "Tracks with no player".</summary>
+    public const string TrackAnalyzeOptionNoPlayer = "TrackAnalyze_Option_NoPlayer";
+
+    /// <summary>Key of "Choose one half to use a time range.".</summary>
+    public const string TrackAnalyzeWindowNeedsHalf = "TrackAnalyze_Window_NeedsHalf";
+
+    /// <summary>Key of "The time range is not valid: the start must be 0 or more and the end must be after the start (minutes).".</summary>
+    public const string TrackAnalyzeWindowInvalid = "TrackAnalyze_Window_Invalid";
+
+    /// <summary>Key of "The frames of this half are not set, so a time range cannot be used.".</summary>
+    public const string TrackAnalyzeWindowUnknownHalf = "TrackAnalyze_Window_UnknownHalf";
+
+    /// <summary>Key of "Seconds with no usable speed: {0} s (no distance added). Seconds whose speed was held from the nearest full window: {1} s. Distance of steps under {3} km/h (standing still, not counted): {2} m. Dead band of the zones: {3} km/h.".</summary>
+    public const string TrackAnalyzeCoverageSummary = "TrackAnalyze_Coverage_Summary";
+
+    /// <summary>Key of "Points given: {0}, dropped: {1} (no pitch position: {2}, of which no calibration: {3}). Tracks used: {4}, left out by role: {5}, on a video that cannot be used: {6}.".</summary>
+    public const string TrackAnalyzeCoveragePoints = "TrackAnalyze_Coverage_Points";
+
+    /// <summary>Key of "Speeds come from the pitch positions of CV tracks, smoothed over about one second, so short bursts are under-read and the top speed uses full windows only. The sprint count is a separate calculation. Steps under the dead band are treated as standing still and are not added to the distance. A person who is not seen for a while has no numbers for that time: the table shows the observed time and coverage, and nothing is filled in. Pitch positions depend on the calibration: with a wrong or missing calibration the numbers are wrong or UNKNOWN. These are estimates from video, not tracking-system measurements.".</summary>
+    public const string TrackAnalyzeLimitations = "TrackAnalyze_Limitations";
+
+    /// <summary>Key of "Coverage and limits".</summary>
+    public const string TrackAnalyzeCoverageTitle = "TrackAnalyze_Coverage_Title";
+
+    /// <summary>Key of "More / less".</summary>
+    public const string TrackAnalyzeLimitationsToggle = "TrackAnalyze_Limitations_Toggle";
+
+    /// <summary>Key of "Team: {0}".</summary>
+    public const string TrackAnalyzeHeatTeam = "TrackAnalyze_Heat_Team";
+
+    /// <summary>Key of "{0} - {1} s observed".</summary>
+    public const string TrackAnalyzeHeatTitle = "TrackAnalyze_Heat_Title";
+
+    /// <summary>Key of "Brighter or darker = more seconds in the cell (largest cell: {0} s, cell size {1} m). Attack is left to right.".</summary>
+    public const string TrackAnalyzeHeatScale = "TrackAnalyze_Heat_Scale";
+
+    /// <summary>Key of "In the grid: {0} s. Outside the pitch: {1} s. Not turned because the attack direction is unknown: {2} s.".</summary>
+    public const string TrackAnalyzeHeatAside = "TrackAnalyze_Heat_Aside";
+
+    /// <summary>Key of "x {0}-{1} m, y {2}-{3} m: {4} s".</summary>
+    public const string TrackAnalyzeHeatCellTip = "TrackAnalyze_Heat_CellTip";
+
+    /// <summary>Key of "Heatmap".</summary>
+    public const string TrackAnalyzeHeatmapTitle = "TrackAnalyze_Heatmap_Title";
+
+    /// <summary>Key of "Show the heatmap of".</summary>
+    public const string TrackAnalyzeHeatmapChoice = "TrackAnalyze_Heatmap_Choice";
+
+    /// <summary>Key of "Mean positions".</summary>
+    public const string TrackAnalyzeMeanTitle = "TrackAnalyze_Mean_Title";
+
+    /// <summary>Key of "No mean positions: the pitch size is UNKNOWN ({0}).".</summary>
+    public const string TrackAnalyzeMeanNoPitch = "TrackAnalyze_Mean_NoPitch";
+
+    /// <summary>Key of "First reason: {0}.".</summary>
+    public const string TrackAnalyzeMeanNotDrawnWhy = "TrackAnalyze_Mean_NotDrawnWhy";
+
+    /// <summary>Key of "{0} drawn, {1} not drawn (no position). A hollow faded dot with a star has a coverage under {2}%: its mean rests on little of the time.".</summary>
+    public const string TrackAnalyzeMeanStatus = "TrackAnalyze_Mean_Status";
+
+    /// <summary>Key of "Team {0}: mean x {1} m, y {2} m".</summary>
+    public const string TrackAnalyzeMeanTeamTip = "TrackAnalyze_Mean_TeamTip";
+
+    /// <summary>Key of "mean x {0} m, y {1} m, coverage {2}".</summary>
+    public const string TrackAnalyzeMeanTip = "TrackAnalyze_Mean_Tip";
+
+    /// <summary>Key of "T".</summary>
+    public const string TrackAnalyzeMeanTrackMark = "TrackAnalyze_Mean_TrackMark";
+
+    /// <summary>Key of "Team shape over time".</summary>
+    public const string TrackAnalyzeShapeTitle = "TrackAnalyze_Shape_Title";
+
+    /// <summary>Key of "Chart".</summary>
+    public const string TrackAnalyzeShapeMetric = "TrackAnalyze_Shape_Metric";
+
+    /// <summary>Key of "No team shape: it needs players with a team and pitch positions at the same instant.".</summary>
+    public const string TrackAnalyzeShapeNone = "TrackAnalyze_Shape_None";
+
+    /// <summary>Key of "A line is not drawn across a gap. Click a point (or press Enter on it) to open that moment in the video.".</summary>
+    public const string TrackAnalyzeShapeHint = "TrackAnalyze_Shape_Hint";
+
+    /// <summary>Key of "{0}: mean {1}, instants known {2} of {3} ({4})".</summary>
+    public const string TrackAnalyzeShapeTeamLine = "TrackAnalyze_Shape_TeamLine";
+
+    /// <summary>Key of "{0} at {1} (frame {2}): {3} {4}, from {5} players".</summary>
+    public const string TrackAnalyzeShapePointTip = "TrackAnalyze_Shape_PointTip";
+
+    /// <summary>Key of "{0} at {1} (frame {2}): UNKNOWN ({3}), {4} players".</summary>
+    public const string TrackAnalyzeShapePointUnknownTip = "TrackAnalyze_Shape_PointUnknownTip";
+
+    /// <summary>Key of "Width (m)".</summary>
+    public const string TrackAnalyzeMetricWidth = "TrackAnalyze_Metric_Width";
+
+    /// <summary>Key of "Length (m)".</summary>
+    public const string TrackAnalyzeMetricLength = "TrackAnalyze_Metric_Length";
+
+    /// <summary>Key of "Area (m2)".</summary>
+    public const string TrackAnalyzeMetricArea = "TrackAnalyze_Metric_Area";
+
+    /// <summary>Key of "Defensive line (m)".</summary>
+    public const string TrackAnalyzeMetricDefensiveLine = "TrackAnalyze_Metric_DefensiveLine";
+
+    /// <summary>Key of "From minute".</summary>
+    public const string TrackAnalyzeWindowStart = "TrackAnalyze_Window_Start";
+
+    /// <summary>Key of "To minute".</summary>
+    public const string TrackAnalyzeWindowEnd = "TrackAnalyze_Window_End";
+
+    /// <summary>Key of "Minutes from the start of the chosen half. Empty = the whole half. Needs one half chosen.".</summary>
+    public const string TrackAnalyzeWindowHelp = "TrackAnalyze_Window_Help";
+
+    /// <summary>Key of "Include referees".</summary>
+    public const string TrackAnalyzeIncludeReferees = "TrackAnalyze_IncludeReferees";
+
+    /// <summary>Key of "Referees are left out by default because they are not players.".</summary>
+    public const string TrackAnalyzeIncludeRefereesHelp = "TrackAnalyze_IncludeReferees_Help";
+
+    /// <summary>Key of "Physical table".</summary>
+    public const string TrackAnalyzeTableTitle = "TrackAnalyze_Table_Title";
+
+    /// <summary>Key of "A dash means UNKNOWN; point at it to see why. Faded rows have a coverage under the threshold. Click a heading to sort.".</summary>
+    public const string TrackAnalyzeTableNote = "TrackAnalyze_Table_Note";
+
+    /// <summary>Key of "Sort by this column (again: reverse, again: back)".</summary>
+    public const string TrackAnalyzeSortHelp = "TrackAnalyze_Sort_Help";
+
+    /// <summary>Key of "Speed zones and coverage threshold".</summary>
+    public const string TrackAnalyzeZonesTitle = "TrackAnalyze_Zones_Title";
+
+    /// <summary>Key of "Lower bound of each zone in km/h. The first is always 0 and each next must be higher. The zones are saved in the project and used by the screen and the export.".</summary>
+    public const string TrackAnalyzeZonesHelp = "TrackAnalyze_Zones_Help";
+
+    /// <summary>Key of "Coverage threshold (%)".</summary>
+    public const string TrackAnalyzeCoverageMin = "TrackAnalyze_CoverageMin";
+
+    /// <summary>Key of "A person seen for less than this share of the range is shown faded.".</summary>
+    public const string TrackAnalyzeCoverageMinHelp = "TrackAnalyze_CoverageMin_Help";
+
+    /// <summary>Key of "Apply".</summary>
+    public const string TrackAnalyzeZonesApply = "TrackAnalyze_Zones_Apply";
+
+    /// <summary>Key of "Restore defaults".</summary>
+    public const string TrackAnalyzeZonesRestore = "TrackAnalyze_Zones_Restore";
+
+    /// <summary>Key of "There must be exactly 5 speed zones.".</summary>
+    public const string TrackZonesErrorCount = "Track_Zones_ErrorCount";
+
+    /// <summary>Key of "Zone {0}: type a number.".</summary>
+    public const string TrackZonesErrorNumber = "Track_Zones_ErrorNumber";
+
+    /// <summary>Key of "Zone {0}: the speed cannot be negative.".</summary>
+    public const string TrackZonesErrorNegative = "Track_Zones_ErrorNegative";
+
+    /// <summary>Key of "Zone {0}: the first zone must start at 0.".</summary>
+    public const string TrackZonesErrorFirst = "Track_Zones_ErrorFirst";
+
+    /// <summary>Key of "Zone {0}: each zone must start higher than the one before it.".</summary>
+    public const string TrackZonesErrorOrder = "Track_Zones_ErrorOrder";
+
+    /// <summary>Key of "The coverage threshold must be a number from 0 to 100.".</summary>
+    public const string TrackZonesErrorCoverage = "Track_Zones_ErrorCoverage";
+
+    /// <summary>Key of "Saved in the project. The numbers use these zones now.".</summary>
+    public const string TrackZonesSaved = "Track_Zones_Saved";
+
+    /// <summary>Key of "Could not save the zones in the project: {0}".</summary>
+    public const string TrackZonesSaveFailed = "Track_Zones_SaveFailed";
+
+    /// <summary>Key of "Track statistics (track_stats_*, team_shape)".</summary>
+    public const string ExportTrackStats = "Export_TrackStats";
+
+    /// <summary>Key of "Adds the tables track_stats_subjects, track_stats_teams and team_shape (whole match, referees left out, with the speed zones of this project) and the manifest entries track_stats_options and track_stats_engine. Off: the export is the same as before.".</summary>
+    public const string ExportTrackStatsHelp = "Export_TrackStats_Help";
 }

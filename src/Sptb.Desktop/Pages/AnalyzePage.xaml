@@ -53,6 +53,8 @@
         </Style>
     </UserControl.Resources>
 
+    <TabControl AutomationProperties.AutomationId="Analyze.Tabs" SelectedIndex="{Binding SelectedTab, Mode=TwoWay}">
+    <TabItem AutomationProperties.AutomationId="Analyze.Tab.Tags" Header="{loc:Tr Analyze_Tab_Tags}">
     <Grid x:Name="Root">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -352,4 +354,10 @@
             </StackPanel>
         </ScrollViewer>
     </Grid>
+    </TabItem>
+    <!-- "From tracks" (T21b): the statistics of the tracks; the tab reads the project when it is shown. -->
+    <TabItem AutomationProperties.AutomationId="Analyze.Tab.Tracks" Header="{loc:Tr Analyze_Tab_Tracks}">
+        <pages:AnalyzeTrackPanel AutomationProperties.AutomationId="Analyze.Track.Panel" AutomationProperties.Name="{loc:Tr Analyze_Tab_Tracks}" DataContext="{Binding TrackAnalyze}"/>
+    </TabItem>
+    </TabControl>
 </UserControl>

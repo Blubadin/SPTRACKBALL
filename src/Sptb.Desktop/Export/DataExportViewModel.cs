@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Reflection;
+using Sptb.Desktop.Analyze;
 using Sptb.Desktop.Localization;
 using Sptb.Desktop.MatchSetup;
 using Sptb.Desktop.Mvvm;
@@ -42,6 +43,7 @@ public sealed class DataExportViewModel : LocalizedObject
     private bool _parquet = true;
     private bool _sportscode = true;
     private bool _includeDeletedTracks;
+    private bool _includeTrackStats;
     private bool _isPanelOpen;
     private bool _isRunning;
     private double _progressValue;
@@ -169,6 +171,16 @@ public sealed class DataExportViewModel : LocalizedObject
     {
         get => _includeDeletedTracks;
         set => SetProperty(ref _includeDeletedTracks, value);
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the three track statistics tables of export-v1.1 (<c>track_stats_subjects</c>, <c>track_stats_teams</c>, <c>team_shape</c>) are written. Off by default, so an export is the
+    /// v1.0 files unless a person asks for the statistics. They are calculated for the whole match with the speed zones of the project.
+    /// </summary>
+    public bool IncludeTrackStats
+    {
+        get => _includeTrackStats;
+        set => SetProperty(ref _includeTrackStats, value);
     }
 
     /// <summary>Gets a value indicating whether an export is running now (closing the window must ask first).</summary>
@@ -327,7 +339,7 @@ public sealed class DataExportViewModel : LocalizedObject
         var cts = new CancellationTokenSource();
         _cts = cts;
         IsRunning = true;
-        var options = (Csv: _csv, Parquet: _parquet, Sportscode: _sportscode, Deleted: _includeDeletedTracks);
+        var options = (Csv: _csv, Parquet: _parquet, Sportscode: _sportscode, Deleted: _includeDeletedTracks, TrackStats: _includeTrackStats);
         var at = _clock();
         var progress = new Progress<ExportProgress>(p =>
         {
@@ -386,7 +398,7 @@ public sealed class DataExportViewModel : LocalizedObject
         }
     }
 
-    private ExportResult? RunWorker(ProjectStore store, string parent, DateTime at, (bool Csv, bool Parquet, bool Sportscode, bool Deleted) options, IProgress<ExportProgress> progress, CancellationToken token)
+    private ExportResult? RunWorker(ProjectStore store, string parent, DateTime at, (bool Csv, bool Parquet, bool Sportscode, bool Deleted, bool TrackStats) options, IProgress<ExportProgress> progress, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if (ActiveMatchResolver.Resolve(store) is not { } match)
@@ -406,6 +418,7 @@ public sealed class DataExportViewModel : LocalizedObject
             AppVersion = _appVersion,
             GitCommit = _gitCommit,
             CurrentProjectionFingerprints = ProjectionCurrency.Fingerprints(store),
+            TrackStats = options.TrackStats ? TrackStatsExportMapper.Request(TrackAnalyzeSettings.Load(store)) : null,
         };
         return _runner(store, request, progress, token);
     }

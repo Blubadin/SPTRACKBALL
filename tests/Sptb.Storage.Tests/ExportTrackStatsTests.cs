@@ -314,6 +314,43 @@ public sealed class ExportTrackStatsTests(ExportFixture fixture) : IClassFixture
     }
 
     [Fact]
+    public async Task A_write_between_the_first_read_and_the_point_reads_makes_the_read_start_again_and_a_read_with_no_write_gives_the_same_source()
+    {
+        using var project = await ExportProject.CreateAsync(); // its own project: the shared fixture must not change
+        var store = project.Store;
+        var quiet = store.ReadTrackStatsSource(Kit.MatchId);
+        var attempts = new List<int>();
+        store.BetweenTrackStatsReads = attempt =>
+        {
+            attempts.Add(attempt);
+            if (attempt == 0)
+            {
+                var team = store.GetTeam(Kit.Home)!;
+                store.SaveTeam(team with { Name = team.Name + " (renamed)" }, "test"); // a write by another part of the program
+            }
+        };
+        var after = store.ReadTrackStatsSource(Kit.MatchId);
+        Assert.Equal([0, 1], attempts); // the first attempt met the write and was thrown away; the second was quiet
+        Assert.EndsWith("(renamed)", after.Teams.First(t => t.Id == Kit.Home).Name, StringComparison.Ordinal);
+        Assert.Equal(quiet.Tracks.Select(t => t.Track.Id), after.Tracks.Select(t => t.Track.Id));
+        Assert.Equal(quiet.Tracks.Select(t => t.Points.Count), after.Tracks.Select(t => t.Points.Count));
+        for (var i = 0; i < quiet.Tracks.Count; i++) Assert.Equal(quiet.Tracks[i].Points, after.Tracks[i].Points);
+
+        // Writes every time: after three attempts the read is done in one transaction and still comes back, with the newest data.
+        var calls = 0;
+        store.BetweenTrackStatsReads = attempt =>
+        {
+            calls++;
+            var team = store.GetTeam(Kit.Home)!;
+            store.SaveTeam(team with { Name = team.Name + "+" }, "test");
+        };
+        var forced = store.ReadTrackStatsSource(Kit.MatchId);
+        Assert.Equal(3, calls);
+        Assert.EndsWith("+", forced.Teams.First(t => t.Id == Kit.Home).Name, StringComparison.Ordinal);
+        for (var i = 0; i < quiet.Tracks.Count; i++) Assert.Equal(quiet.Tracks[i].Points, forced.Tracks[i].Points);
+    }
+
+    [Fact]
     public void A_match_that_is_not_in_the_project_is_refused()
     {
         var error = Assert.Throws<StorageException>(() => fixture.Project.Store.ReadTrackStatsSource(Guid.NewGuid()));

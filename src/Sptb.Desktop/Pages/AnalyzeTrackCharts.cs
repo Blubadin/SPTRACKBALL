@@ -571,51 +571,26 @@ public sealed class AnalyzeShapeChartView : AnalyzeThemedView
         var pen = MakePen(key, 2, SeriesDash(series.TeamIndex));
         pen.LineJoin = PenLineJoin.Round;
         var brush = Res(key);
-        var run = new List<Point>();
-
-        void Flush()
+        foreach (var run in ShapeRuns.Of(series.Points, chart.GapSeconds))
         {
             if (run.Count >= 2)
             {
                 var figure = new StreamGeometry();
                 using (var ctx = figure.Open())
                 {
-                    ctx.BeginFigure(run[0], false, false);
-                    ctx.PolyLineTo(run.Skip(1).ToList(), true, false);
+                    ctx.BeginFigure(At(plot, chart, run[0].X, run[0].Y!.Value), false, false);
+                    ctx.PolyLineTo(run.Skip(1).Select(p => At(plot, chart, p.X, p.Y!.Value)).ToList(), true, false);
                 }
 
                 figure.Freeze();
                 dc.DrawGeometry(null, pen, figure);
             }
-            else if (run.Count == 1)
+            else
             {
                 // A known value with no neighbour: a dot, so it is not lost, and no line to anything.
-                dc.DrawEllipse(brush, null, run[0], 2.5, 2.5);
+                dc.DrawEllipse(brush, null, At(plot, chart, run[0].X, run[0].Y!.Value), 2.5, 2.5);
             }
-
-            run.Clear();
         }
-
-        double? previousX = null;
-        foreach (var p in series.Points)
-        {
-            if (p.Y is not { } y)
-            {
-                Flush();
-                previousX = null;
-                continue;
-            }
-
-            if (previousX is { } px && p.X - px > chart.GapSeconds)
-            {
-                Flush();
-            }
-
-            run.Add(At(plot, chart, p.X, y));
-            previousX = p.X;
-        }
-
-        Flush();
     }
 
     private (int Series, int Index)? Nearest(Point at)

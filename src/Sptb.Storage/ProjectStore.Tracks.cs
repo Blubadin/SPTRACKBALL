@@ -51,12 +51,27 @@ public sealed partial class ProjectStore
     /// ordinals are looked up once and the few distinct track ids / source names / reasons are parsed once each. The result is the same as <see cref="ToTrackPoint"/> (a test compares them),
     /// including the refusal of a row that breaks the schema rules (<see cref="StorageErrorCodes.Corrupt"/>).
     /// </summary>
-    private static List<TrackPoint> ReadTrackPointsInRange(SqliteConnection c, SqliteTransaction t, VideoId videoId, long startFrame, long endFrame)
+    private static List<TrackPoint> ReadTrackPointsInRange(SqliteConnection c, SqliteTransaction t, VideoId videoId, long startFrame, long endFrame) =>
+        ReadTrackPointRows(c, t, TrackPointsInRangeSql, null, videoId.Hex, startFrame, endFrame);
+
+    /// <summary>
+    /// The SQL of <see cref="ReadAllPointsOfTrack"/>: one track's points straight through the primary key <c>(track_id, frame)</c>, which is already in frame order, so SQLite sorts nothing. (The range
+    /// query above has to sort by frame across tracks, which on a whole match of 1.8 million points took 34 s; this one reads the same points about as fast as the table can be scanned.)
+    /// </summary>
+    internal const string TrackPointsOfTrackSql =
+        "select p.frame, p.x1, p.y1, p.x2, p.y2, p.foot_x, p.foot_y, p.pitch_x, p.pitch_y, p.pitch_unk, p.in_pitch, p.in_pitch_unk, p.source, p.confidence, p.confidence_unk from track_points p where p.track_id = $p0 order by p.frame";
+
+    /// <summary>Every point of one track in frame order (the same rows, in the same order, as the whole-range read of its video gives for that track).</summary>
+    private static List<TrackPoint> ReadAllPointsOfTrack(SqliteConnection c, SqliteTransaction t, Guid trackId) =>
+        ReadTrackPointRows(c, t, TrackPointsOfTrackSql, trackId, Sql.Id(trackId));
+
+    /// <param name="onlyTrack">The track when the SQL selects the points of that one track and leaves out the <c>track_id</c> column (no text to read and parse for every row); null: the column is there.</param>
+    private static List<TrackPoint> ReadTrackPointRows(SqliteConnection c, SqliteTransaction t, string sql, Guid? onlyTrack, params object?[] args)
     {
-        using var command = Sql.Command(c, t, TrackPointsInRangeSql, videoId.Hex, startFrame, endFrame);
+        using var command = Sql.Command(c, t, sql, args);
         using var reader = command.ExecuteReader();
         int Ordinal(string name) => reader.GetOrdinal(name);
-        int trackCol = Ordinal("track_id"), frameCol = Ordinal("frame");
+        int trackCol = onlyTrack is null ? Ordinal("track_id") : -1, frameCol = Ordinal("frame");
         int x1 = Ordinal("x1"), y1 = Ordinal("y1"), x2 = Ordinal("x2"), y2 = Ordinal("y2"), footX = Ordinal("foot_x"), footY = Ordinal("foot_y");
         int pitchX = Ordinal("pitch_x"), pitchY = Ordinal("pitch_y"), pitchUnk = Ordinal("pitch_unk"), inPitch = Ordinal("in_pitch"), inPitchUnk = Ordinal("in_pitch_unk");
         int sourceCol = Ordinal("source"), confidence = Ordinal("confidence"), confidenceUnk = Ordinal("confidence_unk");
@@ -83,11 +98,19 @@ public sealed partial class ProjectStore
 
         while (reader.Read())
         {
-            var trackText = reader.IsDBNull(trackCol) ? throw Corrupt("track_id") : reader.GetString(trackCol);
-            if (!tracks.TryGetValue(trackText, out var trackId))
+            Guid trackId;
+            if (onlyTrack is { } known)
             {
-                trackId = Guid.Parse(trackText);
-                tracks[trackText] = trackId;
+                trackId = known;
+            }
+            else
+            {
+                var trackText = reader.IsDBNull(trackCol) ? throw Corrupt("track_id") : reader.GetString(trackCol);
+                if (!tracks.TryGetValue(trackText, out trackId))
+                {
+                    trackId = Guid.Parse(trackText);
+                    tracks[trackText] = trackId;
+                }
             }
 
             var sourceText = reader.IsDBNull(sourceCol) ? throw Corrupt("source") : reader.GetString(sourceCol);

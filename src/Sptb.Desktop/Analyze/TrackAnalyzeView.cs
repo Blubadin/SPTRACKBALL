@@ -184,6 +184,48 @@ public sealed record ShapeSeriesData(int TeamIndex, string Name, IReadOnlyList<S
 /// <summary>The chart: lines per team. A line is never drawn across a gap: two points further apart than <see cref="GapSeconds"/> or with a missing value between are not joined.</summary>
 public sealed record ShapeChartData(string Unit, IReadOnlyList<ShapeSeriesData> Series, double XMax, double YMax, double GapSeconds, IReadOnlyList<double> VideoStarts);
 
+/// <summary>Splits a line of the team shape chart where it must not be drawn across: an UNKNOWN value ends a run, and so does a distance in time larger than the gap size.</summary>
+public static class ShapeRuns
+{
+    /// <summary>Makes the runs of one team's points (in time order).</summary>
+    /// <param name="points">The points.</param>
+    /// <param name="gapSeconds">The largest distance in seconds between two points that are still joined.</param>
+    /// <returns>The runs of known values; a run of one point is drawn as a dot.</returns>
+    public static IReadOnlyList<IReadOnlyList<ShapePoint>> Of(IReadOnlyList<ShapePoint> points, double gapSeconds)
+    {
+        ArgumentNullException.ThrowIfNull(points);
+        var runs = new List<IReadOnlyList<ShapePoint>>();
+        var run = new List<ShapePoint>();
+        foreach (var p in points)
+        {
+            if (p.Y is null)
+            {
+                Close();
+                continue;
+            }
+
+            if (run.Count > 0 && p.X - run[^1].X > gapSeconds)
+            {
+                Close();
+            }
+
+            run.Add(p);
+        }
+
+        Close();
+        return runs;
+
+        void Close()
+        {
+            if (run.Count > 0)
+            {
+                runs.Add(run);
+                run = [];
+            }
+        }
+    }
+}
+
 /// <summary>What the team shape area shows.</summary>
 /// <param name="Data">The chart, or null when there is nothing to draw.</param>
 /// <param name="StatusText">What is drawn, per team the mean and how many instants are known.</param>

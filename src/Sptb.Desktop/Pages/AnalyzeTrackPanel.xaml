@@ -30,6 +30,28 @@
             <Setter Property="TextWrapping" Value="Wrap"/>
             <Setter Property="Margin" Value="0,4,0,4"/>
         </Style>
+        <Style x:Key="Track.HeatmapStyle" TargetType="pages:AnalyzeHeatmapView">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Heatmap.Data}" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="Track.MeanMapStyle" TargetType="pages:AnalyzeMeanMapView">
+            <Setter Property="Visibility" Value="Collapsed"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding MeanPositions.UnknownText}" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="Track.ShapeChartStyle" TargetType="pages:AnalyzeShapeChartView">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Shape.Data}" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
     </UserControl.Resources>
 
     <Grid>
@@ -265,17 +287,8 @@
                             <ComboBox AutomationProperties.AutomationId="Analyze.Track.Heatmap.Choice" AutomationProperties.Name="{loc:Tr TrackAnalyze_Heatmap_Choice}"
                                       ItemsSource="{Binding HeatmapChoices}" SelectedItem="{Binding SelectedHeatmap, Mode=TwoWay}" DisplayMemberPath="DisplayName" HorizontalAlignment="Left" MinWidth="280" Margin="0,0,0,6"/>
                             <TextBlock AutomationProperties.AutomationId="Analyze.Track.Heatmap.Title" Text="{Binding Heatmap.Title}" Style="{StaticResource TextStyle.Body}" Margin="0,0,0,4"/>
-                            <pages:AnalyzeHeatmapView AutomationProperties.AutomationId="Analyze.Track.Heatmap.Pitch" AutomationProperties.Name="{loc:Tr TrackAnalyze_Heatmap_Title}"
+                            <pages:AnalyzeHeatmapView Style="{StaticResource Track.HeatmapStyle}" AutomationProperties.AutomationId="Analyze.Track.Heatmap.Pitch" AutomationProperties.Name="{loc:Tr TrackAnalyze_Heatmap_Title}"
                                                       Data="{Binding Heatmap.Data}" Height="320" HorizontalAlignment="Stretch">
-                                <pages:AnalyzeHeatmapView.Style>
-                                    <Style TargetType="pages:AnalyzeHeatmapView">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding Heatmap.Data}" Value="{x:Null}">
-                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </pages:AnalyzeHeatmapView.Style>
                             </pages:AnalyzeHeatmapView>
                             <TextBlock AutomationProperties.AutomationId="Analyze.Track.Heatmap.Unknown" Text="{Binding Heatmap.UnknownText}">
                                 <TextBlock.Style>
@@ -296,18 +309,8 @@
                     <Border Style="{StaticResource Track.Section}">
                         <StackPanel>
                             <TextBlock Text="{loc:Tr TrackAnalyze_Mean_Title}" Style="{StaticResource Track.SectionTitle}"/>
-                            <pages:AnalyzeMeanMapView AutomationProperties.AutomationId="Analyze.Track.Mean.Pitch" AutomationProperties.Name="{loc:Tr TrackAnalyze_Mean_Title}"
+                            <pages:AnalyzeMeanMapView Style="{StaticResource Track.MeanMapStyle}" AutomationProperties.AutomationId="Analyze.Track.Mean.Pitch" AutomationProperties.Name="{loc:Tr TrackAnalyze_Mean_Title}"
                                                       Map="{Binding MeanPositions}" Height="360" HorizontalAlignment="Stretch">
-                                <pages:AnalyzeMeanMapView.Style>
-                                    <Style TargetType="pages:AnalyzeMeanMapView">
-                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding MeanPositions.UnknownText}" Value="{x:Null}">
-                                                <Setter Property="Visibility" Value="Visible"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </pages:AnalyzeMeanMapView.Style>
                             </pages:AnalyzeMeanMapView>
                             <TextBlock AutomationProperties.AutomationId="Analyze.Track.Mean.Unknown" Text="{Binding MeanPositions.UnknownText}">
                                 <TextBlock.Style>
@@ -331,17 +334,8 @@
                             <TextBlock Text="{loc:Tr TrackAnalyze_Shape_Title}" Style="{StaticResource Track.SectionTitle}"/>
                             <ComboBox AutomationProperties.AutomationId="Analyze.Track.Shape.Metric" AutomationProperties.Name="{loc:Tr TrackAnalyze_Shape_Metric}"
                                       ItemsSource="{Binding MetricChoices}" SelectedItem="{Binding SelectedMetric, Mode=TwoWay}" DisplayMemberPath="DisplayName" HorizontalAlignment="Left" MinWidth="220" Margin="0,0,0,6"/>
-                            <pages:AnalyzeShapeChartView AutomationProperties.AutomationId="Analyze.Track.Shape.Chart" AutomationProperties.Name="{loc:Tr TrackAnalyze_Shape_Title}"
+                            <pages:AnalyzeShapeChartView Style="{StaticResource Track.ShapeChartStyle}" AutomationProperties.AutomationId="Analyze.Track.Shape.Chart" AutomationProperties.Name="{loc:Tr TrackAnalyze_Shape_Title}"
                                                          Chart="{Binding Shape.Data}" JumpCommand="{Binding JumpCommand}" Height="260" HorizontalAlignment="Stretch">
-                                <pages:AnalyzeShapeChartView.Style>
-                                    <Style TargetType="pages:AnalyzeShapeChartView">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding Shape.Data}" Value="{x:Null}">
-                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </pages:AnalyzeShapeChartView.Style>
                             </pages:AnalyzeShapeChartView>
                             <TextBlock AutomationProperties.AutomationId="Analyze.Track.Shape.Unknown" Text="{Binding Shape.UnknownText}">
                                 <TextBlock.Style>

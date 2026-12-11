@@ -24,5 +24,7 @@
     <!-- T20b: the T20a synthetic match (a fixed answer for every card number) is shared, not copied. -->
     <Compile Include="..\Sptb.Analytics.Tests\Tagging\TagFixtures.cs" Link="Analyze\Shared\TagFixtures.cs" />
     <Compile Include="..\Sptb.Analytics.Tests\Tagging\SyntheticMatch.cs" Link="Analyze\Shared\SyntheticMatch.cs" />
+    <!-- T21b: the T21a track builders (a standard 105 x 68 match at 25 fps) are shared too. -->
+    <Compile Include="..\Sptb.Analytics.Tests\Tracking\TrackFixtures.cs" Link="Analyze\Shared\TrackFixtures.cs" />
   </ItemGroup>
 </Project>

@@ -164,6 +164,9 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
     /// <summary>Gets how long the UI thread spent putting the last view on the tab (swap the view and tell the bindings; WPF's layout that follows is not included).</summary>
     public double LastApplyMilliseconds { get; private set; }
 
+    /// <summary>Milliseconds the last run spent on its worker thread reading the project, calculating, and building the view (0: the step was not needed). For the speed measurements.</summary>
+    public (double Read, double Compute, double Build) LastWorkMilliseconds { get; private set; }
+
     /// <summary>Gets the result of the last calculation that was kept (for tests and the export of the screen's numbers).</summary>
     public TrackStatsResult? LastResult => _result;
 
@@ -771,10 +774,14 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
 
     private Run Work(Level level, int settingsVersion, Func<TrackAnalyzeLoaded?>? loader, TrackStatsInput? input, TrackAnalyzeSettingsValues settings, TrackStatsResult? result, FilterSnapshot filter, TrackViewSpec spec, CultureInfo culture)
     {
+        double readMs = 0, computeMs = 0;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         if (level == Level.Reload)
         {
             LoadCount++;
             var loaded = loader?.Invoke();
+            readMs = clock.Elapsed.TotalMilliseconds;
+            clock.Restart();
             input = loaded?.Input;
             if (loaded is not null && settingsVersion == _settingsVersion)
             {
@@ -797,7 +804,9 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
             }
 
             ComputeCount++;
+            clock.Restart();
             result = _compute(input with { Filter = built }, settings.ToOptions());
+            computeMs = clock.Elapsed.TotalMilliseconds;
         }
 
         if (result is null)
@@ -805,7 +814,9 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
             return new Run(level, settingsVersion, input, settings, null, TrackAnalyzeView.Empty, null);
         }
 
+        clock.Restart();
         var view = TrackAnalyzeViewBuilder.Build(input, result, spec with { CoverageMin = settings.CoverageMinFraction }, key => Loc.Instance.Get(key), culture);
+        LastWorkMilliseconds = (readMs, computeMs, clock.Elapsed.TotalMilliseconds);
         return new Run(level, settingsVersion, input, settings, result, view, null);
     }
 

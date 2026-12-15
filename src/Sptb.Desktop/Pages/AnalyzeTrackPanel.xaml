@@ -135,7 +135,7 @@
                 <TextBlock AutomationProperties.AutomationId="Analyze.Track.JumpMessage" Text="{Binding JumpText}" Style="{StaticResource TextStyle.Body}" Foreground="{DynamicResource Status.Warning}"
                            Margin="0,0,0,2" Visibility="{Binding HasJumpText, Converter={StaticResource Visible}}"/>
 
-                <StackPanel Margin="0,8,0,0" Visibility="{Binding HasData, Converter={StaticResource Visible}}">
+                <StackPanel x:Name="DataContainer" Margin="0,8,0,0" Visibility="Collapsed">
                     <!-- Coverage and limitations: always visible -->
                     <Border Style="{StaticResource Track.Section}">
                         <StackPanel>
@@ -150,25 +150,25 @@
                     </Border>
 
                     <!-- Physical table -->
-                    <Border Style="{StaticResource Track.Section}">
+                    <Border x:Name="TableSection" Style="{StaticResource Track.Section}" Visibility="Collapsed">
                         <StackPanel>
                             <TextBlock Text="{loc:Tr TrackAnalyze_Table_Title}" Style="{StaticResource Track.SectionTitle}"/>
                             <ScrollViewer AutomationProperties.AutomationId="Analyze.Track.Table.Scroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                                <StackPanel Grid.IsSharedSizeScope="True">
+                                <StackPanel>
                                     <Grid>
                                         <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" MinWidth="170" SharedSizeGroup="C0"/>
-                                <ColumnDefinition Width="Auto" MinWidth="110" SharedSizeGroup="C1"/>
-                                <ColumnDefinition Width="Auto" MinWidth="72" SharedSizeGroup="C2"/>
-                                <ColumnDefinition Width="Auto" MinWidth="84" SharedSizeGroup="C3"/>
-                                <ColumnDefinition Width="Auto" MinWidth="84" SharedSizeGroup="C4"/>
-                                <ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="C5"/>
-                                <ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="C6"/>
-                                <ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="C7"/>
-                                <ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="C8"/>
-                                <ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="C9"/>
-                                <ColumnDefinition Width="Auto" MinWidth="84" SharedSizeGroup="C10"/>
-                                <ColumnDefinition Width="Auto" MinWidth="72" SharedSizeGroup="C11"/>
+                                <ColumnDefinition Width="170"/>
+                                <ColumnDefinition Width="110"/>
+                                <ColumnDefinition Width="72"/>
+                                <ColumnDefinition Width="84"/>
+                                <ColumnDefinition Width="84"/>
+                                <ColumnDefinition Width="96"/>
+                                <ColumnDefinition Width="96"/>
+                                <ColumnDefinition Width="96"/>
+                                <ColumnDefinition Width="96"/>
+                                <ColumnDefinition Width="96"/>
+                                <ColumnDefinition Width="84"/>
+                                <ColumnDefinition Width="72"/>
                                         </Grid.ColumnDefinitions>
                                 <Button Grid.Column="0" AutomationProperties.AutomationId="Analyze.Track.Sort.Name" AutomationProperties.Name="{Binding Headers[0].Text}"
                                         Command="{Binding SortCommand}" CommandParameter="Name" Padding="6,4" HorizontalContentAlignment="Left" ToolTip="{loc:Tr TrackAnalyze_Sort_Help}">
@@ -219,63 +219,7 @@
                                     <TextBlock TextWrapping="Wrap"><Run Text="{Binding Headers[11].Text, Mode=OneWay}"/><Run Text="{Binding SortMarks[Sprints], Mode=OneWay}"/></TextBlock>
                                 </Button>
                                     </Grid>
-                                    <ItemsControl AutomationProperties.AutomationId="Analyze.Track.Table" AutomationProperties.Name="{loc:Tr TrackAnalyze_Table_Title}" ItemsSource="{Binding Rows}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Border x:Name="RowBorder" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,1,0,0">
-                                                    <Grid x:Name="RowGrid">
-                                                        <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" MinWidth="170" SharedSizeGroup="C0"/>
-                                <ColumnDefinition Width="Auto" MinWidth="110" SharedSizeGroup="C1"/>
-                                <ColumnDefinition Width="Auto" MinWidth="72" SharedSizeGroup="C2"/>
-                                <ColumnDefinition Width="Auto" MinWidth="84" SharedSizeGroup="C3"/>
-                                <ColumnDefinition Width="Auto" MinWidth="84" SharedSizeGroup="C4"/>
-                                <ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="C5"/>
-                                <ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="C6"/>
-                                <ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="C7"/>
-                                <ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="C8"/>
-                                <ColumnDefinition Width="Auto" MinWidth="96" SharedSizeGroup="C9"/>
-                                <ColumnDefinition Width="Auto" MinWidth="84" SharedSizeGroup="C10"/>
-                                <ColumnDefinition Width="Auto" MinWidth="72" SharedSizeGroup="C11"/>
-                                                        </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" AutomationProperties.AutomationId="{Binding RowId}" Text="{Binding Cells[0].Text}" ToolTip="{Binding Cells[0].Tip}" Style="{StaticResource TextStyle.Value}"
-                                                       Margin="6,3" TextAlignment="Left" TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Grid.Column="1" Text="{Binding Cells[1].Text}" ToolTip="{Binding Cells[1].Tip}" Style="{StaticResource TextStyle.Value}"
-                                                       Margin="6,3" TextAlignment="Left" TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Grid.Column="2" Text="{Binding Cells[2].Text}" ToolTip="{Binding Cells[2].Tip}" Style="{StaticResource TextStyle.Value}"
-                                                       Margin="6,3" TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Grid.Column="3" Text="{Binding Cells[3].Text}" ToolTip="{Binding Cells[3].Tip}" Style="{StaticResource TextStyle.Value}"
-                                                       Margin="6,3" TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Grid.Column="4" Text="{Binding Cells[4].Text}" ToolTip="{Binding Cells[4].Tip}" Style="{StaticResource TextStyle.Value}"
-                                                       Margin="6,3" TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Grid.Column="5" Text="{Binding Cells[5].Text}" ToolTip="{Binding Cells[5].Tip}" Style="{StaticResource TextStyle.Value}"
-                                                       Margin="6,3" TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Grid.Column="6" Text="{Binding Cells[6].Text}" ToolTip="{Binding Cells[6].Tip}" Style="{StaticResource TextStyle.Value}"
-                                                       Margin="6,3" TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Grid.Column="7" Text="{Binding Cells[7].Text}" ToolTip="{Binding Cells[7].Tip}" Style="{StaticResource TextStyle.Value}"
-                                                       Margin="6,3" TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Grid.Column="8" Text="{Binding Cells[8].Text}" ToolTip="{Binding Cells[8].Tip}" Style="{StaticResource TextStyle.Value}"
-                                                       Margin="6,3" TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Grid.Column="9" Text="{Binding Cells[9].Text}" ToolTip="{Binding Cells[9].Tip}" Style="{StaticResource TextStyle.Value}"
-                                                       Margin="6,3" TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Grid.Column="10" Text="{Binding Cells[10].Text}" ToolTip="{Binding Cells[10].Tip}" Style="{StaticResource TextStyle.Value}"
-                                                       Margin="6,3" TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Grid.Column="11" Text="{Binding Cells[11].Text}" ToolTip="{Binding Cells[11].Tip}" Style="{StaticResource TextStyle.Value}"
-                                                       Margin="6,3" TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
-                                                    </Grid>
-                                                </Border>
-                                                <DataTemplate.Triggers>
-                                                    <DataTrigger Binding="{Binding IsTeamTotal}" Value="True">
-                                                        <Setter TargetName="RowBorder" Property="Background" Value="{DynamicResource Accent.Subtle}"/>
-                                                        <Setter TargetName="RowGrid" Property="TextElement.FontWeight" Value="{DynamicResource Font.Weight.SemiBold}"/>
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding IsLowCoverage}" Value="True">
-                                                        <Setter TargetName="RowGrid" Property="Opacity" Value="0.6"/>
-                                                    </DataTrigger>
-                                                </DataTemplate.Triggers>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                                    <pages:AnalyzeTrackTableView x:Name="RowsTable" AutomationProperties.AutomationId="Analyze.Track.Table" AutomationProperties.Name="{loc:Tr TrackAnalyze_Table_Title}" Rows="{Binding Rows}"/>
                                 </StackPanel>
                             </ScrollViewer>
                             <TextBlock Text="{loc:Tr TrackAnalyze_Table_Note}" Style="{StaticResource TextStyle.Secondary}" TextWrapping="Wrap" Margin="0,6,0,0"/>
@@ -283,7 +227,7 @@
                     </Border>
 
                     <!-- Heatmap -->
-                    <Border Style="{StaticResource Track.Section}">
+                    <Border x:Name="HeatmapSection" Style="{StaticResource Track.Section}" Visibility="Collapsed">
                         <StackPanel>
                             <TextBlock Text="{loc:Tr TrackAnalyze_Heatmap_Title}" Style="{StaticResource Track.SectionTitle}"/>
                             <ComboBox AutomationProperties.AutomationId="Analyze.Track.Heatmap.Choice" AutomationProperties.Name="{loc:Tr TrackAnalyze_Heatmap_Choice}"
@@ -308,7 +252,7 @@
                     </Border>
 
                     <!-- Mean positions -->
-                    <Border Style="{StaticResource Track.Section}">
+                    <Border x:Name="MeanSection" Style="{StaticResource Track.Section}" Visibility="Collapsed">
                         <StackPanel>
                             <TextBlock Text="{loc:Tr TrackAnalyze_Mean_Title}" Style="{StaticResource Track.SectionTitle}"/>
                             <pages:AnalyzeMeanMapView Style="{StaticResource Track.MeanMapStyle}" AutomationProperties.AutomationId="Analyze.Track.Mean.Pitch" AutomationProperties.Name="{loc:Tr TrackAnalyze_Mean_Title}"
@@ -331,7 +275,7 @@
                     </Border>
 
                     <!-- Team shape over time -->
-                    <Border Style="{StaticResource Track.Section}">
+                    <Border x:Name="ShapeSection" Style="{StaticResource Track.Section}" Visibility="Collapsed">
                         <StackPanel>
                             <TextBlock Text="{loc:Tr TrackAnalyze_Shape_Title}" Style="{StaticResource Track.SectionTitle}"/>
                             <ComboBox AutomationProperties.AutomationId="Analyze.Track.Shape.Metric" AutomationProperties.Name="{loc:Tr TrackAnalyze_Shape_Metric}"
@@ -356,7 +300,7 @@
                     </Border>
 
                     <!-- Speed zones and coverage threshold -->
-                    <Border Style="{StaticResource Track.Section}">
+                    <Border x:Name="ZonesSection" Style="{StaticResource Track.Section}" Visibility="Collapsed">
                         <StackPanel>
                             <TextBlock Text="{loc:Tr TrackAnalyze_Zones_Title}" Style="{StaticResource Track.SectionTitle}"/>
                             <TextBlock Text="{loc:Tr TrackAnalyze_Zones_Help}" Style="{StaticResource TextStyle.Secondary}" TextWrapping="Wrap" Margin="0,0,0,8"/>

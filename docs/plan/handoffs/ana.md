@@ -1,5 +1,37 @@
 # Handoffs — lane ana (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-15 (วัดเครื่องว่าง + ปรับความเร็ว T21b) — t21b-perf
+
+> Branch `task/t21b-track-analytics-ui` (worktree `C:\SPTRACKBALL_WT\t21b`) · **`scripts/verify.ps1` ผ่านเต็ม 0 warning (ทุกโปรเจกต์)** · **เกณฑ์ข้อ 7:** เปิดแท็บ 22×81k **ผ่านเกณฑ์ `≤ 3 s`** (`2.37–2.50 s`, ลดจาก `3.87–4.38 s`) และเปลี่ยนตัวกรอง UI ค้าง **`19–26 ms`** (ผ่าน `≤ 50 ms`) · ส่วน UI ค้างสูงสุดตอนเปิดแท็บครั้งแรก (cold open) ลดจาก **`527–560 ms` → `73–88 ms`** (ลด ~7×, ยังเกิน `50 ms` เล็กน้อยเฉพาะจังหวะ WPF inflate template ครั้งแรก) · ข้อ 9 (UIA บนโปรแกรมจริง) ยังเป็น **NOT RUN**
+
+## สิ่งที่ปรับเพิ่ม (อยู่ในขอบเขต Allowed Changes — ไม่แตะ `Sptb.Domain` / `Sptb.Analytics` และไม่อ่อนเทสต์)
+1. **Storage (`ProjectStore.Tracks.cs`, `ProjectStore.TrackStats.cs`):**
+   - เปลี่ยน `ReadAllPointsOfTracks` ไปใช้ `SQLitePCL.raw` statement ที่ prepare ครั้งเดียวต่อ connection (ตัด `count(*)` ที่สแกนตาราง `WITHOUT ROWID` ซ้ำสองรอบ, ตัดการจัดสรร `string` 1.8 ล้านตัวสำหรับคอลัมน์ `source`/`*_unk`, คงการตรวจข้อมูลเสียครบทุกคอลัมน์)
+   - เพิ่ม `CompactTrackPointList : IReadOnlyList<TrackPoint>` เก็บจุดแบบ chunk ของ value-type `CompactTrackPoint[512]` (~45 KB/chunk < 85 KB LOH, **0 managed reference** ภายในอาร์เรย์, ครบทั้ง 15 คอลัมน์แบบ lossless ตรงกับ `ListTrackPoints` ทุกบิต) → ลด live GC objects จาก ~1.8 ล้านตัวเหลือ ~3,500 อาร์เรย์ และลดเวลาหยุด GC รวมจาก **604–696 ms → 101–108 ms** (heap 470–500 MB → 299–304 MB)
+   - เพิ่มเทสต์ `The_compact_track_point_read_matches_ListTrackPoints_across_chunk_boundaries_and_unknown_variants` ใน `ExportTrackStatsTests.cs` (515 จุดข้ามขอบ 512 + แทร็กว่าง + ครบทุก `Source`/`UnknownReason` + indexer/bounds)
+2. **Desktop (`AnalyzeTrackPanel.xaml(.cs)`, `AnalyzeTrackCharts.cs`, `TrackAnalyzeViewModel.cs`):**
+   - เปลี่ยนตาราง `ItemsControl` + `SharedSizeGroup` (576 indexer bindings + DataTemplate ที่รื้อสร้างใหม่ทุกครั้ง) เป็น `AnalyzeTrackTableView` แบบ reuse แถวในที่เดิม (ใช้ `SetResourceReference` ธีมล้วน ไม่มีสีฝัง; เพิ่ม `AnalyzeTrackPanel.xaml.cs` ในเทสต์ตรวจสี) + เปิดเผย 6 section และสร้างแถวชุดละ 4 แถวที่ `DispatcherPriority.ContextIdle` เพื่อไม่ให้ layout ครั้งแรกบล็อกอินพุต
+   - ปรับ `AnalyzeHeatmapView` เป็น premultiplied `BitmapSource` 1 ชิ้นแทน `PushOpacity`/`Pop` ~1,768 ชั้น, แคช `Typeface`, รวมเส้นสนามเป็น `StreamGeometry` เดียว, และสตรีม `AnalyzeShapeChartView` แบบ 2-px envelope โดยไม่จัดสรร `List` ระหว่าง `OnRender`
+   - ปรับ `SyncChoices` ใน `TrackAnalyzeViewModel` ให้อัปเดต `_heatmapChoices` ในที่เดิม และแคช `SortMarks`
+
+## ตัวเลขวัดจริงบนเครื่องว่าง (Release, 22 แทร็ก × 81,000 จุด = 1,782,000 จุด, 3 รอบ)
+| รายการ | Baseline `967e5d6` (เครื่องว่าง, 3 รอบ) | หลังปรับ (เครื่องว่าง, 3 รอบ) | เกณฑ์แคปซูล |
+|---|---|---|---|
+| เปิดแท็บ → เห็นผลทั้งหมด | 4051 / 3870 / 4383 ms (**NOT MET**) | **2369 / 2504 / 2435 ms** (**MET**) | ≤ 3,000 ms |
+| อ่าน SQLite (worker) | 2564 / 2464 / 2810 ms | **959 / 966 / 921 ms** (~2.8× เร็วขึ้น) | — |
+| คำนวณ `TrackStatsCalculator` (worker) | 784 / 716 / 831 ms | **902 / 900 / 898 ms** | — |
+| สร้าง view (worker) | 111 / 111 / 125 ms | **97 / 124 / 129 ms** | — |
+| ขั้น `Apply` บน UI thread | 24.4 / 24.2 / 24.1 ms | **13.6 / 16.4 / 19.8 ms** (**MET**) | ≤ 50 ms |
+| GC หยุดทุก thread รวมตอนเปิด (heap) | 606 / 604 / 696 ms (470–500 MB) | **101 / 108 / 103 ms** (299–304 MB) | — |
+| UI thread ค้างนานสุดตอนเปิดแท็บ (cold) | 539 / 527 / 560 ms (**NOT MET**) | **73 / 81 / 88 ms** (ลด ~7×; ยัง > 50 ms เฉพาะ cold open) | ≤ 50 ms |
+| เปลี่ยนตัวกรอง (ไม่โหลดใหม่) · UI ค้างสุด | 981 / 874 / 858 ms · **364 / 323 / 307 ms** | **657 / 707 / 689 ms · 23 / 26 / 19 ms** (**MET**) | ≤ 50 ms |
+
+## ผลตรวจสอบหลังแก้
+- **`scripts/verify.ps1`:** **VERIFY PASSED** (Debug 0 warning/0 error, Release 0 warning/0 error; Foundation 3/3, Input 354/354, Analytics 461/461, CvHost 70/70 + 5 skip, Storage 349/349, Media 101/101 + 2 skip, Desktop 679/679 — ไม่มีเทสต์ perf แกว่งล้มแม้แต่ข้อเดียว)
+- **ตรวจ export ด้วย `C:\SPTRACKBALL\cv\.venv\Scripts\python.exe` (pyarrow 26.0.1):** **PASS** — `track_stats_subjects` (8×46), `track_stats_teams` (4×42), `team_shape` (240×20) อ่าน Parquet ได้ตรงกับ CSV ทุกเซลล์, ครบทุกคอลัมน์ใน `DATA_DICTIONARY.md`, `manifest.json` มี `track_stats_engine` (`T21a`) และ `track_stats_options` (25 รายการ)
+
+---
+
 # Handoff — 2026-12-11 — T21b แท็บ "จากแทร็ก" (สถิติจากแทร็กในหน้า Analyze + export v1.1) — Claude Sonnet 5.5 (subagent)
 
 > Branch `task/t21b-track-analytics-ui` (worktree `C:\SPTRACKBALL_WT\t21b`) · **เกณฑ์ข้อ 7 (ความเร็ว) ยังไม่ผ่าน** ดูหัวข้อ "ข้อที่ไม่ผ่าน" · ข้อ 9 (UIA บนโปรแกรมจริง) NOT RUN · ไม่ได้ประกาศว่างาน "ผ่าน"

@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Sptb.Analytics.Calibration;
 using Sptb.Desktop.Analyze;
 using Sptb.Desktop.Localization;
@@ -17,6 +18,8 @@ namespace Sptb.Desktop.Pages;
 /// </summary>
 public abstract class AnalyzeThemedView : FrameworkElement
 {
+    private static readonly Typeface UiTypeface = new("Segoe UI");
+
     private static readonly string[] ThemeKeys =
     [
         "Accent.Default", "Border.Control", "Border.Strong", "Border.Subtle", "Focus.Ring", "Surface.Panel", "Surface.Raised", "Team.A", "Team.B", "Text.Primary", "Text.Secondary",
@@ -52,13 +55,19 @@ public abstract class AnalyzeThemedView : FrameworkElement
     /// <param name="key">The theme key of the colour.</param>
     /// <param name="thickness">The thickness.</param>
     /// <param name="dash">The dash style, or null for a solid line.</param>
+    /// <param name="lineJoin">The line join style.</param>
     /// <returns>The pen.</returns>
-    protected Pen MakePen(string key, double thickness, DashStyle? dash = null)
+    protected Pen MakePen(string key, double thickness, DashStyle? dash = null, PenLineJoin lineJoin = PenLineJoin.Miter)
     {
-        var pen = new Pen(Res(key), thickness);
+        var pen = new Pen(Res(key), thickness) { LineJoin = lineJoin };
         if (dash is not null)
         {
             pen.DashStyle = dash;
+        }
+
+        if (pen.CanFreeze)
+        {
+            pen.Freeze();
         }
 
         return pen;
@@ -73,7 +82,7 @@ public abstract class AnalyzeThemedView : FrameworkElement
         text,
         Loc.Instance.Culture,
         FlowDirection,
-        new Typeface("Segoe UI"),
+        UiTypeface,
         size,
         Res(key),
         VisualTreeHelper.GetDpi(this).PixelsPerDip);
@@ -167,22 +176,58 @@ public sealed class AnalyzeHeatmapView : AnalyzeThemedView
         drawingContext.DrawRectangle(Res("Surface.Panel"), MakePen("Border.Strong", 1), pitch);
         if (Data is { } data && data.Columns > 0 && data.Rows > 0 && data.MaxSeconds > 0)
         {
-            var cw = rw / data.Columns;
-            var ch = rh / data.Rows;
             var accent = Res("Accent.Default");
-            for (var row = 0; row < data.Rows; row++)
+            if (accent is SolidColorBrush solid)
             {
-                for (var col = 0; col < data.Columns; col++)
+                // One premultiplied BGRA bitmap instead of thousands of PushOpacity/Pop render layers (same pixel colours, sub-millisecond render).
+                var c = solid.Color;
+                var stride = data.Columns * 4;
+                var pixels = new byte[data.Rows * stride];
+                var invMax = 1.0 / data.MaxSeconds;
+                for (var row = 0; row < data.Rows; row++)
                 {
-                    var seconds = data.Seconds[(row * data.Columns) + col];
-                    if (seconds <= 0)
+                    var rowOffset = row * data.Columns;
+                    var pixelRow = row * stride;
+                    for (var col = 0; col < data.Columns; col++)
                     {
-                        continue;
-                    }
+                        var seconds = data.Seconds[rowOffset + col];
+                        if (seconds <= 0)
+                        {
+                            continue;
+                        }
 
-                    drawingContext.PushOpacity(Math.Clamp(seconds / data.MaxSeconds, 0.04, 1.0) * 0.85);
-                    drawingContext.DrawRectangle(accent, null, new Rect(pitch.X + (col * cw), pitch.Y + (row * ch), cw, ch));
-                    drawingContext.Pop();
+                        var alpha = Math.Clamp(seconds * invMax, 0.04, 1.0) * 0.85 * (c.A / 255.0);
+                        var p = pixelRow + (col * 4);
+                        pixels[p] = (byte)Math.Round(c.B * alpha);
+                        pixels[p + 1] = (byte)Math.Round(c.G * alpha);
+                        pixels[p + 2] = (byte)Math.Round(c.R * alpha);
+                        pixels[p + 3] = (byte)Math.Round(255.0 * alpha);
+                    }
+                }
+
+                var bitmap = BitmapSource.Create(data.Columns, data.Rows, 96, 96, PixelFormats.Pbgra32, null, pixels, stride);
+                bitmap.Freeze();
+                RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.NearestNeighbor);
+                drawingContext.DrawImage(bitmap, pitch);
+            }
+            else
+            {
+                var cw = rw / data.Columns;
+                var ch = rh / data.Rows;
+                for (var row = 0; row < data.Rows; row++)
+                {
+                    for (var col = 0; col < data.Columns; col++)
+                    {
+                        var seconds = data.Seconds[(row * data.Columns) + col];
+                        if (seconds <= 0)
+                        {
+                            continue;
+                        }
+
+                        drawingContext.PushOpacity(Math.Clamp(seconds / data.MaxSeconds, 0.04, 1.0) * 0.85);
+                        drawingContext.DrawRectangle(accent, null, new Rect(pitch.X + (col * cw), pitch.Y + (row * ch), cw, ch));
+                        drawingContext.Pop();
+                    }
                 }
             }
 
@@ -201,26 +246,26 @@ public sealed class AnalyzeHeatmapView : AnalyzeThemedView
         }
 
         var pen = MakePen("Border.Control", 1);
-        foreach (var polyline in model.Lines)
+        var figure = new StreamGeometry();
+        using (var ctx = figure.Open())
         {
-            if (polyline.Count < 2)
+            foreach (var polyline in model.Lines)
             {
-                continue;
-            }
+                if (polyline.Count < 2)
+                {
+                    continue;
+                }
 
-            var figure = new StreamGeometry();
-            using (var ctx = figure.Open())
-            {
                 ctx.BeginFigure(ToControl(mapper, polyline[0].X, polyline[0].Y), false, false);
                 for (var i = 1; i < polyline.Count; i++)
                 {
                     ctx.LineTo(ToControl(mapper, polyline[i].X, polyline[i].Y), true, false);
                 }
             }
-
-            figure.Freeze();
-            dc.DrawGeometry(null, pen, figure);
         }
+
+        figure.Freeze();
+        dc.DrawGeometry(null, pen, figure);
     }
 
     private static Point ToControl(PitchCoordinateMapper mapper, double x, double y)
@@ -333,21 +378,26 @@ public sealed class AnalyzeMeanMapView : AnalyzeThemedView
         if (PitchModel.Create(mapper.PitchLengthM, mapper.PitchWidthM) is { } model)
         {
             var pen = MakePen("Border.Control", 1);
-            foreach (var polyline in model.Lines.Where(l => l.Count >= 2))
+            var figure = new StreamGeometry();
+            using (var ctx = figure.Open())
             {
-                var figure = new StreamGeometry();
-                using (var ctx = figure.Open())
+                foreach (var polyline in model.Lines)
                 {
+                    if (polyline.Count < 2)
+                    {
+                        continue;
+                    }
+
                     ctx.BeginFigure(ToControl(mapper, polyline[0].X, polyline[0].Y), false, false);
                     for (var i = 1; i < polyline.Count; i++)
                     {
                         ctx.LineTo(ToControl(mapper, polyline[i].X, polyline[i].Y), true, false);
                     }
                 }
-
-                figure.Freeze();
-                drawingContext.DrawGeometry(null, pen, figure);
             }
+
+            figure.Freeze();
+            drawingContext.DrawGeometry(null, pen, figure);
         }
 
         if (Map is { } map)
@@ -568,28 +618,132 @@ public sealed class AnalyzeShapeChartView : AnalyzeThemedView
     private void DrawSeries(DrawingContext dc, Rect plot, ShapeChartData chart, ShapeSeriesData series)
     {
         var key = SeriesBrush(series.TeamIndex);
-        var pen = MakePen(key, 2, SeriesDash(series.TeamIndex));
-        pen.LineJoin = PenLineJoin.Round;
+        var pen = MakePen(key, 2, SeriesDash(series.TeamIndex), PenLineJoin.Bevel);
         var brush = Res(key);
-        foreach (var run in ShapeRuns.Of(series.Points, chart.GapSeconds))
+        var maxPixels = Math.Max(1, (int)Math.Ceiling(plot.Width));
+        var points = series.Points;
+        if (points.Count == 0)
         {
-            if (run.Count >= 2)
+            return;
+        }
+
+        // Stream runs directly without allocating per-run lists; combine all multi-point runs into one frozen StreamGeometry.
+        StreamGeometry? geometry = null;
+        StreamGeometryContext? ctx = null;
+        var index = 0;
+        try
+        {
+            while (index < points.Count)
             {
-                var figure = new StreamGeometry();
-                using (var ctx = figure.Open())
+                if (points[index].Y is null)
                 {
-                    ctx.BeginFigure(At(plot, chart, run[0].X, run[0].Y!.Value), false, false);
-                    ctx.PolyLineTo(run.Skip(1).Select(p => At(plot, chart, p.X, p.Y!.Value)).ToList(), true, false);
+                    index++;
+                    continue;
                 }
 
-                figure.Freeze();
-                dc.DrawGeometry(null, pen, figure);
+                var runStart = index;
+                index++;
+                while (index < points.Count && points[index].Y is not null && points[index].X - points[index - 1].X <= chart.GapSeconds)
+                {
+                    index++;
+                }
+
+                var runCount = index - runStart;
+                if (runCount == 1)
+                {
+                    // A known value with no neighbour: a dot, so it is not lost, and no line to anything.
+                    var p = points[runStart];
+                    dc.DrawEllipse(brush, null, At(plot, chart, p.X, p.Y!.Value), 2.5, 2.5);
+                    continue;
+                }
+
+                geometry ??= new StreamGeometry();
+                ctx ??= geometry.Open();
+                if (runCount <= maxPixels)
+                {
+                    ctx.BeginFigure(At(plot, chart, points[runStart].X, points[runStart].Y!.Value), false, false);
+                    for (var i = runStart + 1; i < index; i++)
+                    {
+                        ctx.LineTo(At(plot, chart, points[i].X, points[i].Y!.Value), true, false);
+                    }
+                }
+                else
+                {
+                    // 2-pixel column envelope: preserves every peak and trough while keeping geometry vertex count bounded.
+                    var started = false;
+                    var i = runStart;
+                    while (i < index)
+                    {
+                        var first = At(plot, chart, points[i].X, points[i].Y!.Value);
+                        var bucket = (int)Math.Floor(first.X * 0.5);
+                        var minY = first;
+                        var maxY = first;
+                        var last = first;
+                        var j = i + 1;
+                        while (j < index)
+                        {
+                            var pt = At(plot, chart, points[j].X, points[j].Y!.Value);
+                            if ((int)Math.Floor(pt.X * 0.5) != bucket)
+                            {
+                                break;
+                            }
+
+                            if (pt.Y < minY.Y)
+                            {
+                                minY = pt;
+                            }
+
+                            if (pt.Y > maxY.Y)
+                            {
+                                maxY = pt;
+                            }
+
+                            last = pt;
+                            j++;
+                        }
+
+                        if (!started)
+                        {
+                            ctx.BeginFigure(first, false, false);
+                            started = true;
+                        }
+                        else
+                        {
+                            ctx.LineTo(first, true, false);
+                        }
+
+                        if (j - i > 1)
+                        {
+                            if (minY != first)
+                            {
+                                ctx.LineTo(minY, true, false);
+                            }
+
+                            if (maxY != minY && maxY != first)
+                            {
+                                ctx.LineTo(maxY, true, false);
+                            }
+
+                            if (last != maxY && last != minY && last != first)
+                            {
+                                ctx.LineTo(last, true, false);
+                            }
+                        }
+
+                        i = j;
+                    }
+                }
             }
-            else
-            {
-                // A known value with no neighbour: a dot, so it is not lost, and no line to anything.
-                dc.DrawEllipse(brush, null, At(plot, chart, run[0].X, run[0].Y!.Value), 2.5, 2.5);
-            }
+        }
+        finally
+        {
+            ctx?.Close();
+        }
+
+        if (geometry is not null)
+        {
+            geometry.Freeze();
+            dc.DrawGeometry(null, pen, geometry);
         }
     }
 

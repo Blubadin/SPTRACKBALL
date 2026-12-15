@@ -1234,7 +1234,7 @@ public sealed class TrackAnalyzeBehaviourTests(ITestOutputHelper output)
     [Fact]
     public void The_charts_and_the_panel_write_no_colour_of_their_own()
     {
-        var files = new[] { "Pages/AnalyzeTrackCharts.cs", "Pages/AnalyzeTrackPanel.xaml", "Analyze/TrackAnalyzeView.cs", "Analyze/TrackAnalyzeViewBuilder.cs", "Analyze/TrackAnalyzeViewModel.cs" };
+        var files = new[] { "Pages/AnalyzeTrackCharts.cs", "Pages/AnalyzeTrackPanel.xaml", "Pages/AnalyzeTrackPanel.xaml.cs", "Analyze/TrackAnalyzeView.cs", "Analyze/TrackAnalyzeViewBuilder.cs", "Analyze/TrackAnalyzeViewModel.cs" };
         foreach (var file in files)
         {
             var text = File.ReadAllText(Path.Combine(Repo.Root, "src", "Sptb.Desktop", file.Replace('/', Path.DirectorySeparatorChar)));

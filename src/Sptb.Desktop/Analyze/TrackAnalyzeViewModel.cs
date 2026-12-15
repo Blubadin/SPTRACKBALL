@@ -121,6 +121,7 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
     private int _computeCount;
     private WorkTimes _workTimes = WorkTimes.None;
     private IReadOnlyList<string> _unreadableKeys = [];
+    private IReadOnlyDictionary<string, string>? _sortMarks;
 
     /// <summary>Creates the tab.</summary>
     /// <param name="project">The project the tab reads; null: the tab is empty.</param>
@@ -275,7 +276,9 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
     public bool HasRows => View.Rows.Count > 0;
 
     /// <summary>Gets the sort marks of the column headings (an arrow on the sorted column).</summary>
-    public IReadOnlyDictionary<string, string> SortMarks => Enum.GetNames<TrackSortKey>().ToDictionary(
+    public IReadOnlyDictionary<string, string> SortMarks => _sortMarks ??= BuildSortMarks();
+
+    private Dictionary<string, string> BuildSortMarks() => Enum.GetNames<TrackSortKey>().ToDictionary(
         n => n,
         n => Enum.Parse<TrackSortKey>(n) == _sortKey && _sortKey != TrackSortKey.Default ? (_sortDescending ? "▼" : "▲") : string.Empty,
         StringComparer.Ordinal);
@@ -1164,15 +1167,31 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
 
     private void SyncChoices(TrackAnalyzeView view)
     {
-        _heatmapChoices.Clear();
-        foreach (var choice in view.HeatmapChoices)
+        var source = view.HeatmapChoices;
+        for (var i = 0; i < source.Count; i++)
         {
-            _heatmapChoices.Add(choice);
+            if (i >= _heatmapChoices.Count)
+            {
+                _heatmapChoices.Add(source[i]);
+            }
+            else if (!string.Equals(_heatmapChoices[i].Key, source[i].Key, StringComparison.Ordinal) || !string.Equals(_heatmapChoices[i].DisplayName, source[i].DisplayName, StringComparison.Ordinal))
+            {
+                _heatmapChoices[i] = source[i];
+            }
         }
 
-        _selectedHeatmap = _heatmapChoices.FirstOrDefault(c => c.Key == view.HeatmapKey);
+        while (_heatmapChoices.Count > source.Count)
+        {
+            _heatmapChoices.RemoveAt(_heatmapChoices.Count - 1);
+        }
+
+        var next = _heatmapChoices.FirstOrDefault(c => c.Key == view.HeatmapKey);
         _heatmapKey = view.HeatmapKey;
-        OnPropertyChanged(nameof(SelectedHeatmap));
+        if (!ReferenceEquals(_selectedHeatmap, next))
+        {
+            _selectedHeatmap = next;
+            OnPropertyChanged(nameof(SelectedHeatmap));
+        }
     }
 
     private void RebuildOptions(TrackAnalyzeView view)
@@ -1330,6 +1349,7 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
             _sortDescending = false;
         }
 
+        _sortMarks = BuildSortMarks();
         OnPropertyChanged(nameof(SortKey));
         OnPropertyChanged(nameof(SortDescending));
         OnPropertyChanged(nameof(SortMarks));
@@ -1476,15 +1496,20 @@ public sealed class TrackAnalyzeViewModel : LocalizedObject, IDisposable
         foreach (var name in new[]
         {
             nameof(StatusText), nameof(EmptyText), nameof(HasEmptyText), nameof(HasData), nameof(ErrorText), nameof(ErrorDetailText), nameof(HasError), nameof(JumpText), nameof(HasJumpText),
-            nameof(WindowErrorText), nameof(HasWindowError), nameof(Headers), nameof(Rows), nameof(HasRows), nameof(SortMarks), nameof(Coverage), nameof(Heatmap), nameof(MeanPositions), nameof(Shape),
-            nameof(IsBusy), nameof(ZoneNames), nameof(ZoneMessageText), nameof(HasZoneMessage), nameof(ZoneMessageIsError),
+            nameof(WindowErrorText), nameof(HasWindowError), nameof(Headers), nameof(Rows), nameof(HasRows), nameof(Coverage), nameof(Heatmap), nameof(MeanPositions), nameof(Shape),
+            nameof(IsBusy), nameof(ZoneMessageText), nameof(HasZoneMessage), nameof(ZoneMessageIsError),
         })
         {
             OnPropertyChanged(name);
         }
     }
 
-    private void RaiseTexts() => RaiseViewTexts();
+    private void RaiseTexts()
+    {
+        RaiseViewTexts();
+        OnPropertyChanged(nameof(SortMarks));
+        OnPropertyChanged(nameof(ZoneNames));
+    }
 
     /// <inheritdoc/>
     public void Dispose()

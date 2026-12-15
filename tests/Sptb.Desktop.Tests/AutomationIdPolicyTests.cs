@@ -18,7 +18,6 @@ public sealed class AutomationIdPolicyTests
     /// <summary>Ids that are bindings, each reviewed: the view model builds it with an <see cref="AutomationIds"/> builder.</summary>
     private static readonly Dictionary<string, string> ReviewedBindings = new(StringComparer.Ordinal)
     {
-        ["{Binding RowId}"] = "Analyze tracks tab table row (T21b): AutomationIds.AnalyzeTrackRow(index) = Analyze.Track.Row<index> (on the name cell; built by TrackAnalyzeViewBuilder)",
         ["{Binding AutomationId}"] = "page-bar item: AutomationIds.NavPage(id) = Nav.Page.<WorkspaceId>; placeholder and video page hosts: AutomationIds.Page(id) = Page.<WorkspaceId>; recent-project button (T31): AutomationIds.ProjectRecent(index) = Project.Recent.Row<index>",
         ["{Binding OpenId}"] = "bound-video row (T31): AutomationIds.ProjectVideo(index, ProjectVideoPartOpen) = Project.Video.Row<index>.Open",
         ["{Binding LocateId}"] = "bound-video row (T31): AutomationIds.ProjectVideo(index, ProjectVideoPartLocate)",

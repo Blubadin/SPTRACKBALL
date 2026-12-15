@@ -529,4 +529,89 @@ public sealed class ExportTrackStatsTests(ExportFixture fixture) : IClassFixture
         using var again = ProjectStore.Open(path);
         Assert.Equal("walk=0;jog=8", again.GetSetting("track_stats.speed_zones_kmh"));
     }
+
+    [Fact]
+    public void The_compact_track_point_read_matches_ListTrackPoints_across_chunk_boundaries_and_unknown_variants()
+    {
+        using var temp = new TempFolder();
+        var path = temp.File("compact.sptb");
+        var videoId = Kit.VideoId;
+        var trackWithPoints = Guid.Parse("00000000-0000-0000-0000-00000000cc01");
+        var emptyTrack = Guid.Parse("00000000-0000-0000-0000-00000000cc02");
+
+        using (var store = ProjectStore.Create(path))
+        {
+            Kit.Seed(store);
+        }
+
+        // Insert 515 points (> 512 chunk boundary) covering every Source and Known/Unknown variant, plus an empty track.
+        using (var raw = new SqliteConnection($"Data Source={path};Pooling=False"))
+        {
+            raw.Open();
+            using var tx = raw.BeginTransaction();
+            using var tCmd = raw.CreateCommand();
+            tCmd.Transaction = tx;
+            tCmd.CommandText = "insert into tracks(id, video_id, is_pinned, needs_review, role, team_id_unk, team_confidence_unk, kit_unk, player_id_unk, identity_source, source, confidence_unk, is_deleted) "
+                + "values ($id, $vid, 0, 0, 'Player', 'NotTagged', 'NotApplicable', 'MissingData', 'NotTagged', 'Cv', 'Cv', 'NotApplicable', 0)";
+            tCmd.Parameters.AddWithValue("$id", Id(trackWithPoints));
+            tCmd.Parameters.AddWithValue("$vid", videoId.Hex);
+            tCmd.ExecuteNonQuery();
+            tCmd.Parameters["$id"].Value = Id(emptyTrack);
+            tCmd.ExecuteNonQuery();
+
+            var sources = new[] { "Cv", "Human", "Interpolated", "Inferred", "Imported" };
+            var reasons = new[] { "NotObserved", "NotTagged", "LowConfidence", "NoCalibration", "Ambiguous", "NotApplicable", "MissingData" };
+            using var pCmd = raw.CreateCommand();
+            pCmd.Transaction = tx;
+            pCmd.CommandText = "insert into track_points(track_id, frame, x1, y1, x2, y2, foot_x, foot_y, pitch_x, pitch_y, pitch_unk, in_pitch, in_pitch_unk, source, confidence, confidence_unk) "
+                + "values ($tid, $f, $x1, $y1, $x2, $y2, $fx, $fy, $px, $py, $punk, $ip, $ipunk, $src, $conf, $cunk)";
+            for (var i = 0; i < 515; i++)
+            {
+                pCmd.Parameters.Clear();
+                pCmd.Parameters.AddWithValue("$tid", Id(trackWithPoints));
+                pCmd.Parameters.AddWithValue("$f", (long)i);
+                pCmd.Parameters.AddWithValue("$x1", i * 0.5);
+                pCmd.Parameters.AddWithValue("$y1", i * 0.25);
+                pCmd.Parameters.AddWithValue("$x2", (i * 0.5) + 10.0);
+                pCmd.Parameters.AddWithValue("$y2", (i * 0.25) + 20.0);
+                pCmd.Parameters.AddWithValue("$fx", (i * 0.5) + 5.0);
+                pCmd.Parameters.AddWithValue("$fy", (i * 0.25) + 20.0);
+                var pitchKnown = (i % 3) != 0;
+                pCmd.Parameters.AddWithValue("$px", pitchKnown ? (object)(10.0 + (i * 0.1)) : DBNull.Value);
+                pCmd.Parameters.AddWithValue("$py", pitchKnown ? (object)(20.0 + (i * 0.05)) : DBNull.Value);
+                pCmd.Parameters.AddWithValue("$punk", pitchKnown ? DBNull.Value : (object)reasons[i % reasons.Length]);
+                var inPitchKind = i % 3; // 0 = false, 1 = true, 2 = unknown
+                pCmd.Parameters.AddWithValue("$ip", inPitchKind < 2 ? (object)(long)inPitchKind : DBNull.Value);
+                pCmd.Parameters.AddWithValue("$ipunk", inPitchKind < 2 ? DBNull.Value : (object)reasons[(i + 1) % reasons.Length]);
+                pCmd.Parameters.AddWithValue("$src", sources[i % sources.Length]);
+                var confKnown = (i % 2) == 0;
+                pCmd.Parameters.AddWithValue("$conf", confKnown ? (object)((i % 100) / 100.0) : DBNull.Value);
+                pCmd.Parameters.AddWithValue("$cunk", confKnown ? DBNull.Value : (object)reasons[(i + 2) % reasons.Length]);
+                pCmd.ExecuteNonQuery();
+            }
+
+            tx.Commit();
+        }
+
+        using var store2 = ProjectStore.Open(path);
+        foreach (var singleTx in new[] { false, true })
+        {
+            var source = store2.ReadTrackStatsSource(Kit.MatchId, singleTransaction: singleTx);
+            var full = source.Tracks.Single(t => t.Track.Id == trackWithPoints).Points;
+            var empty = source.Tracks.Single(t => t.Track.Id == emptyTrack).Points;
+            var expected = store2.ListTrackPoints(trackWithPoints);
+
+            Assert.Equal(515, full.Count);
+            Assert.Equal(expected, full); // enumerator matches ListTrackPoints bit-for-bit across the 512 boundary
+            Assert.Equal(expected[0], full[0]);
+            Assert.Equal(expected[511], full[511]);
+            Assert.Equal(expected[512], full[512]);
+            Assert.Equal(expected[514], full[514]);
+            Assert.Throws<ArgumentOutOfRangeException>(() => full[-1]);
+            Assert.Throws<ArgumentOutOfRangeException>(() => full[515]);
+
+            Assert.Empty(empty);
+            Assert.Throws<ArgumentOutOfRangeException>(() => empty[0]);
+        }
+    }
 }

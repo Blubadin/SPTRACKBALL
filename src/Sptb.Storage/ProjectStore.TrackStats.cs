@@ -91,7 +91,7 @@ public sealed partial class ProjectStore
                             return 0;
                         }
 
-                        foreach (var n in chunk) points[n] = ReadAllPointsOfTrack(c, t, tracks[n].Id, cancellationToken);
+                        ReadAllPointsOfTracks(c, tracks, chunk, points, cancellationToken);
                         return 0;
                     });
                 });
@@ -128,7 +128,11 @@ public sealed partial class ProjectStore
     {
         var token = ChangeToken(c, t);
         var head = ReadTrackStatsHead(c, t, matchId);
-        return head with { ChangeToken = token, Tracks = [.. head.Tracks.Select(x => new StoredTrack(x.Track, ReadAllPointsOfTrack(c, t, x.Track.Id, cancellationToken)))] };
+        var tracks = head.Tracks.Select(x => x.Track).ToList();
+        var points = new IReadOnlyList<TrackPoint>[tracks.Count];
+        var indices = Enumerable.Range(0, tracks.Count).ToList();
+        ReadAllPointsOfTracks(c, tracks, indices, points, cancellationToken);
+        return head with { ChangeToken = token, Tracks = [.. tracks.Select((track, n) => new StoredTrack(track, points[n]))] };
     }
 
     /// <summary>Everything but the points: the tracks are in the result with no points.</summary>

@@ -16,6 +16,9 @@ internal interface ITrackOverlaySource
     /// <summary>Points of every track of the video in the frames <paramref name="startFrame"/>..<paramref name="endFrame"/> (both included). Never a whole track (T18a, S2-3).</summary>
     IReadOnlyList<TrackPoint> ListTrackPointsInRange(VideoId videoId, long startFrame, long endFrame);
 
+    /// <summary>Ball points of the video in the frames <paramref name="startFrame"/>..<paramref name="endFrame"/> (both included).</summary>
+    IReadOnlyList<BallPoint> ListBallPointsInRange(VideoId videoId, long startFrame, long endFrame) => [];
+
     /// <summary>Teams of the project (their main kit colour colours the dot of a track on the mini map, T16m). A source that does not know teams gives none: the dots are then neutral grey.</summary>
     IReadOnlyList<Team> ListTeams() => [];
 }
@@ -26,6 +29,7 @@ internal sealed class ProjectStoreTrackOverlaySource(ProjectStore store) : ITrac
     public IReadOnlyList<CvRun> ListCvRuns(VideoId videoId) => store.ListCvRuns(videoId);
     public IReadOnlyList<Domain.Match> ListMatches() => store.ListMatches();
     public IReadOnlyList<TrackPoint> ListTrackPointsInRange(VideoId videoId, long startFrame, long endFrame) => store.ListTrackPointsInRange(videoId, startFrame, endFrame);
+    public IReadOnlyList<BallPoint> ListBallPointsInRange(VideoId videoId, long startFrame, long endFrame) => store.ListBallPointsInRange(videoId, startFrame, endFrame);
     public IReadOnlyList<Team> ListTeams() => store.ListTeams();
 }
 
@@ -51,10 +55,29 @@ public sealed record MiniMapContext(Known<double> PitchLength, Known<double> Pit
 /// <param name="Boxes">Boxes over the video.</param>
 /// <param name="Dots">Dots of the mini map (one per box).</param>
 /// <param name="Context">The pitch size.</param>
-public sealed record FrameOverlay(IReadOnlyList<OverlayBox> Boxes, IReadOnlyList<MiniMapDot> Dots, MiniMapContext Context);
+/// <param name="BallVideo">Ball marker + trail in video pixels (null = empty).</param>
+/// <param name="BallPitch">Ball marker + trail in pitch metres (null = empty).</param>
+public sealed record FrameOverlay(
+    IReadOnlyList<OverlayBox> Boxes,
+    IReadOnlyList<MiniMapDot> Dots,
+    MiniMapContext Context,
+    BallOverlay? BallVideo = null,
+    BallOverlay? BallPitch = null)
+{
+    /// <summary>Gets the video ball overlay, never null.</summary>
+    public BallOverlay EffectiveBallVideo => BallVideo ?? BallOverlay.Empty;
 
-/// <summary>One cached window of frames: boxes and dots per frame (a frame without a point is simply not in the maps).</summary>
-internal sealed class FrameWindow(Dictionary<long, IReadOnlyList<OverlayBox>> boxes, Dictionary<long, IReadOnlyList<MiniMapDot>> dots, MiniMapContext context)
+    /// <summary>Gets the mini-map ball overlay, never null.</summary>
+    public BallOverlay EffectiveBallPitch => BallPitch ?? BallOverlay.Empty;
+}
+
+/// <summary>One cached window of frames: boxes, dots, and ball overlays per frame.</summary>
+internal sealed class FrameWindow(
+    Dictionary<long, IReadOnlyList<OverlayBox>> boxes,
+    Dictionary<long, IReadOnlyList<MiniMapDot>> dots,
+    MiniMapContext context,
+    Dictionary<long, BallOverlay>? ballVideo = null,
+    Dictionary<long, BallOverlay>? ballPitch = null)
 {
     public Dictionary<long, IReadOnlyList<OverlayBox>> Boxes { get; } = boxes;
 
@@ -62,8 +85,17 @@ internal sealed class FrameWindow(Dictionary<long, IReadOnlyList<OverlayBox>> bo
 
     public MiniMapContext Context { get; } = context;
 
+    public Dictionary<long, BallOverlay> BallVideo { get; } = ballVideo ?? [];
+
+    public Dictionary<long, BallOverlay> BallPitch { get; } = ballPitch ?? [];
+
     public FrameOverlay At(long frame) =>
-        new(Boxes.TryGetValue(frame, out var b) ? b : [], Dots.TryGetValue(frame, out var d) ? d : [], Context);
+        new(
+            Boxes.TryGetValue(frame, out var b) ? b : [],
+            Dots.TryGetValue(frame, out var d) ? d : [],
+            Context,
+            BallVideo.TryGetValue(frame, out var bv) ? bv : BallOverlay.Empty,
+            BallPitch.TryGetValue(frame, out var bp) ? bp : BallOverlay.Empty);
 }
 
 /// <summary>
@@ -484,12 +516,34 @@ public sealed class TrackOverlayCache
 
         var lookSet = GetTrackLooks(source, videoId, revision, cancellationToken);
         var looks = lookSet.Looks;
-        if (looks.Count == 0)
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var ballPoints = source.ListBallPointsInRange(videoId, Math.Max(0, startFrame - 12), endFrame);
+        var ballVideo = new Dictionary<long, BallOverlay>();
+        var ballPitch = new Dictionary<long, BallOverlay>();
+        foreach (var bp in ballPoints)
         {
-            return new FrameWindow([], [], lookSet.Context);
+            if (bp.Frame < startFrame || bp.Frame > endFrame || !bp.State.TryGetValue(out var st) || st != BallState.Visible)
+            {
+                continue;
+            }
+
+            if (bp.Image.IsKnown)
+            {
+                ballVideo[bp.Frame] = BallOverlay.FromPoints(bp.Frame, ballPoints);
+            }
+
+            if (bp.Pitch.IsKnown)
+            {
+                ballPitch[bp.Frame] = BallOverlay.FromPitchPoints(bp.Frame, ballPoints);
+            }
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
+        if (looks.Count == 0)
+        {
+            return new FrameWindow([], [], lookSet.Context, ballVideo, ballPitch);
+        }
+
         var points = source.ListTrackPointsInRange(videoId, startFrame, endFrame); // one read of the window, ordered by frame then track
         var perFrame = new Dictionary<long, List<OverlayBox>>();
         var dotsPerFrame = new Dictionary<long, List<MiniMapDot>>();
@@ -523,7 +577,7 @@ public sealed class TrackOverlayCache
             dots[f] = dotsPerFrame[f];
         }
 
-        return new FrameWindow(boxes, dots, lookSet.Context);
+        return new FrameWindow(boxes, dots, lookSet.Context, ballVideo, ballPitch);
     }
 
     /// <summary>How a track is drawn (team colour, label, role and kit colour for the mini map). Read once per revision: it does not depend on the frame window.</summary>

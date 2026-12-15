@@ -256,4 +256,41 @@ public sealed record CvConfigOptions
 
     /// <summary><c>camera</c>.</summary>
     public CvCameraOptions? Camera { get; init; }
+
+    /// <summary><c>ball</c> (cv-io-v1 v1.3); null = omitted from config JSON (CV defaults to disabled).</summary>
+    public CvBallOptions? Ball { get; init; }
+}
+
+/// <summary><c>ball</c> of the config (cv-io-v1 v1.3). Null property = contract default.</summary>
+public sealed record CvBallOptions
+{
+    /// <summary><c>ball.enabled</c>; contract default is false.</summary>
+    public bool? Enabled { get; init; }
+
+    /// <summary><c>ball.model</c>; contract default is <c>ball-rfdetr-n</c>.</summary>
+    public string? Model { get; init; }
+
+    /// <summary><c>ball.op_threshold</c>; contract default is 0.55.</summary>
+    public double? OpThreshold { get; init; }
+
+    /// <summary><c>ball.low_conf_threshold</c>; contract default is 0.25.</summary>
+    public double? LowConfThreshold { get; init; }
+
+    /// <summary><c>ball.max_speed_px_s</c>; contract default is 2500.0.</summary>
+    public double? MaxSpeedPxS { get; init; }
+
+    /// <summary><c>ball.max_interp_gap</c>; contract default is 6.</summary>
+    public int? MaxInterpGap { get; init; }
+
+    /// <summary><c>ball.min_consec</c>; contract default is 2.</summary>
+    public int? MinConsec { get; init; }
+
+    /// <summary><c>ball.roi_lost_frames</c>; contract default is 3.</summary>
+    public int? RoiLostFrames { get; init; }
+
+    /// <summary><c>ball.blob_assist</c>; contract default is true.</summary>
+    public bool? BlobAssist { get; init; }
+
+    /// <summary><c>ball.batch</c>; contract default is <c>"auto"</c>.</summary>
+    public CvBatch? Batch { get; init; }
 }

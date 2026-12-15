@@ -85,9 +85,13 @@ public sealed class MiniMapViewModel : LocalizedObject
     private PitchProjectionPhase _projectionPhase = PitchProjectionPhase.Idle;
     private int? _projectionPercent;
     private UnknownReason? _mainUnknownReason;
+    private Video.BallOverlay _ball = Video.BallOverlay.Empty;
 
     /// <summary>Gets the state.</summary>
     public MiniMapState State => _state;
+
+    /// <summary>Gets the ball marker and trail in pitch metres; <see cref="Video.BallOverlay.Empty"/> when UNKNOWN.</summary>
+    public Video.BallOverlay Ball => _ball;
 
     /// <summary>Gets the dots that have a known pitch position.</summary>
     public IReadOnlyList<MiniMapMark> Marks => _marks;
@@ -190,6 +194,7 @@ public sealed class MiniMapViewModel : LocalizedObject
 
         _dots = overlay.Dots.GroupBy(d => d.TrackId).ToDictionary(g => g.Key, g => g.First());
         _mainUnknownReason = reasons.Count == 0 ? null : reasons.OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key == UnknownReason.NoCalibration ? 0 : 1).First().Key;
+        _ball = overlay.EffectiveBallPitch;
         Set(MiniMapState.Ready, marks, unknown, overlay.Dots.Count, model);
     }
 
@@ -304,6 +309,7 @@ public sealed class MiniMapViewModel : LocalizedObject
         if (state != MiniMapState.Ready)
         {
             _dots = [];
+            _ball = Video.BallOverlay.Empty;
         }
 
         _unknownCount = unknown;

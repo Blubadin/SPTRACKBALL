@@ -1253,6 +1253,7 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
     {
         _isLoadingOverlays = false;
         _video.SetTrackOverlays(frame.Boxes);
+        _video.SetBallOverlay(frame.EffectiveBallVideo);
         MiniMap.ShowFrame(frame);
         _currentOverlay = frame;
         _currentOverlayCount = frame.Boxes.Count;

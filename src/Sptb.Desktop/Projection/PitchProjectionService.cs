@@ -555,10 +555,32 @@ public sealed class PitchProjectionService : LocalizedObject, IDisposable
                 }
             }
 
+            var ballPoints = store.ListBallPointsInRange(video.Id, start, end);
+            var ballUpdates = new List<BallPitchUpdate>();
+            for (var i = 0; i < ballPoints.Count; i++)
+            {
+                var bp = ballPoints[i];
+                if (!bp.State.TryGetValue(out var state) || state != BallState.Visible || !bp.Image.IsKnown) continue;
+                var result = projector.Project(bp.Frame, bp.Image.Value);
+                if (!result.Pitch.Equals(bp.Pitch))
+                {
+                    ballUpdates.Add(new BallPitchUpdate(bp.Frame, bp.Image.Value, result.Pitch));
+                }
+            }
+
             token.ThrowIfCancellationRequested();
             if (updates.Count > 0)
             {
                 store.UpdatePitchPositions(video.Id, updates);
+            }
+
+            if (ballUpdates.Count > 0)
+            {
+                store.UpdateBallPitchPositions(video.Id, ballUpdates);
+            }
+
+            if (updates.Count > 0 || ballUpdates.Count > 0)
+            {
                 FramesWritten?.Invoke(this, new PitchFramesWrittenEventArgs(video.Id, start, end));
             }
 

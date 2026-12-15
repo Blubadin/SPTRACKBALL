@@ -81,7 +81,7 @@ public sealed partial class ThemeTests
         var dark = LoadColors(ThemeKind.Dark).Keys.Order(StringComparer.Ordinal).ToList();
         var light = LoadColors(ThemeKind.Light).Keys.Order(StringComparer.Ordinal).ToList();
         Assert.Equal(dark, light);
-        foreach (var required in new[] { "Surface.Canvas", "Surface.Panel", "Surface.Video", "Border.Subtle", "Text.Primary", "Accent.Default", "Team.A", "Team.B", "Overlay.TeamA", "Overlay.TeamB", "Overlay.Unknown", "Status.Error", "Focus.Ring" })
+        foreach (var required in new[] { "Surface.Canvas", "Surface.Panel", "Surface.Video", "Border.Subtle", "Text.Primary", "Accent.Default", "Team.A", "Team.B", "Overlay.TeamA", "Overlay.TeamB", "Overlay.Unknown", "Overlay.Ball", "Overlay.BallInterpolated", "Status.Error", "Focus.Ring" })
         {
             Assert.Contains(required, dark);
         }
@@ -92,7 +92,7 @@ public sealed partial class ThemeTests
     {
         var dark = LoadColors(ThemeKind.Dark);
         var light = LoadColors(ThemeKind.Light);
-        foreach (var key in new[] { "Surface.Video", "Text.OnVideo", "Overlay.TeamA", "Overlay.TeamB", "Overlay.Unknown" })
+        foreach (var key in new[] { "Surface.Video", "Text.OnVideo", "Overlay.TeamA", "Overlay.TeamB", "Overlay.Unknown", "Overlay.Ball", "Overlay.BallInterpolated" })
         {
             Assert.Equal(dark[key], light[key]);
         }
@@ -262,6 +262,8 @@ public sealed partial class ThemeTests
         pairs.Add(new("Overlay.TeamA", "Surface.Video", 3.0, "team A overlay stroke and label on the video surround"));
         pairs.Add(new("Overlay.TeamB", "Surface.Video", 3.0, "team B overlay stroke and label on the video surround"));
         pairs.Add(new("Overlay.Unknown", "Surface.Video", 3.0, "unknown-team overlay stroke and label on the video surround"));
+        pairs.Add(new("Overlay.Ball", "Surface.Video", 3.0, "detected/human ball overlay stroke and marker on the video surround"));
+        pairs.Add(new("Overlay.BallInterpolated", "Surface.Video", 3.0, "interpolated ball overlay stroke and marker on the video surround"));
         pairs.Add(new("Accent.Default", "Border.Subtle", 3.0, "progress bar against its track"));
         return pairs;
     }

@@ -123,6 +123,58 @@ public sealed class MiniMapView : FrameworkElement
                 DrawShape(drawingContext, mark.Shape, fill, outline, centre);
             }
         }
+
+        DrawBall(drawingContext, mapper, _vm.Ball);
+    }
+
+    private void DrawBall(DrawingContext drawingContext, PitchDiagramMapper mapper, Video.BallOverlay ball)
+    {
+        if (ball.Current is not { } cur)
+        {
+            return;
+        }
+
+        var solidBrush = Res("Overlay.Ball", Brushes.Yellow);
+        var interpBrush = Res("Overlay.BallInterpolated", Brushes.Gold);
+        var solidPen = new Pen(solidBrush, 1.5);
+        solidPen.Freeze();
+        var dashedPen = new Pen(interpBrush, 1.5) { DashStyle = DashStyles.Dash };
+        dashedPen.Freeze();
+
+        foreach (var seg in ball.Segments)
+        {
+            if (seg.Points.Count < 2)
+            {
+                continue;
+            }
+
+            var figure = new StreamGeometry();
+            using (var ctx = figure.Open())
+            {
+                var first = mapper.ToDiagram(new PitchPoint(seg.Points[0].X, seg.Points[0].Y));
+                ctx.BeginFigure(new Point(first.X, first.Y), false, false);
+                for (var i = 1; i < seg.Points.Count; i++)
+                {
+                    var p = mapper.ToDiagram(new PitchPoint(seg.Points[i].X, seg.Points[i].Y));
+                    ctx.LineTo(new Point(p.X, p.Y), true, false);
+                }
+            }
+
+            figure.Freeze();
+            drawingContext.DrawGeometry(null, seg.IsInterpolated ? dashedPen : solidPen, figure);
+        }
+
+        var d = mapper.ToDiagram(new PitchPoint(cur.X, cur.Y));
+        var centre = new Point(d.X, d.Y);
+        const double ballRadius = 4.0;
+        if (cur.IsInterpolated)
+        {
+            drawingContext.DrawEllipse(null, dashedPen, centre, ballRadius, ballRadius);
+        }
+        else
+        {
+            drawingContext.DrawEllipse(solidBrush, null, centre, ballRadius, ballRadius);
+        }
     }
 
     /// <inheritdoc/>

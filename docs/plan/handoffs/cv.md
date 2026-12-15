@@ -1,5 +1,41 @@
 # Handoffs — lane cv (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-15 — T17b (เส้นทางบอล: Kalman + ROI + Blob Assist + เติมช่วงสั้น + วาดบนวิดีโอ/มินิแมป) — dev-t17b
+
+**ส่งให้รีวิว · ยังไม่ประกาศว่าผ่าน** · **ข้อจำกัดตาม F-41:** ป้ายบอลชุด 117093 (`117093_1st.csv`) ยืนยันโดย AI (Claude) ไม่ใช่คน ตัวเลขบนชุด `val` (112 เฟรม) และ `test` (267 เฟรม) ด้านล่างจึงเป็นการเทียบกับป้าย AI ที่มีความคลาดเคลื่อนราว 10–20 px
+
+## ทำแล้ว
+- **Pitch-strip & Kalman ROI (`cv/src/sptb_cv/ball/roi.py`):** จำกัดไทล์ค้นหาใหม่ตาม `pitch_polygon` (หรือแถบพาโนรามา `y ∈ [6%, 78%]` เมื่อไม่มี polygon) และใช้ ROI 1–4 ไทล์ 384×384 รอบตำแหน่งทำนายของ Kalman ขณะล็อกได้หรือหาย ≤ 3 เฟรม
+- **White-on-grass blob assist (`cv/src/sptb_cv/ball/blob_filter.py`):** DoG ช่องความสว่างขาว (`min BGR`) + ล้อมด้วยหญ้าเขียวสำหรับช่วยจัดอันดับไทล์ recovery และยืนยันผลคะแนนต่ำ โดย**ไม่ตัดบอลลอยฟ้าเหนือขอบ `pitch_polygon`**
+- **Ball Trajectory Tracker (`cv/src/sptb_cv/ball/tracker.py`):** Kalman 2D ความเร็วคงที่ + velocity gate (`max_speed_px_s`) + ตัดจุดปลอมที่นิ่งซ้ำ (จุดโทษ/จุดกลางสนาม/บอลสำรองข้างสนาม) + เติมช่วงหายสั้น (`≤ max_interp_gap`, ค่าเริ่ม 6 เฟรม) ด้วย `source="interpolated"` และความมั่นใจ `≤ min(end_confs) * 0.9^dist` + ช่วงหายยาว/blip เฟรมเดียวออก `state="unknown", x=None, y=None, confidence=0.0` (ห้ามเดา) + pickle-safe สำหรับ `--resume`
+- **CV Runner & `cv-io-v1` v1.3 (`ball/table.py`, `ball/tiled.py`, `cvio/{config,outputs,runner}.py`, `docs/contracts/cv-io-v1.md`):** เพิ่ม optional `config.ball` (`enabled=false` เป็นค่าเริ่มต้นเพื่อให้ manifest เดิมเหมือนเดิมทุกบิต), เขียน `ball/part-*.parquet` (`cv-io-v1 §6`) และ `manifest.ball` summary เมื่อ `enabled=true`
+- **Benchmark บน 117093 (`cv/benchmarks/T17b/bench_117093.py` · DirectML `device_id=1`):** เลือก `op_threshold = 0.45` จาก `val` (112 เฟรม) เท่านั้น แล้วประเมินบน `test` (267 เฟรม, 237 มีบอล) ครั้งเดียว:
+  - **Test (`op_threshold=0.45`, DirectML `DmlExecutionProvider`, F-41 AI-label caveat):**
+    - `R@10px` = **0.6878** (T17a raw 0.671), `P@10px` = **0.7762**, `FP/เฟรม@10px` = **0.1760** (ลดจาก T17a raw **0.217**)
+    - `R@20px` = **0.6920**, `P@20px` = **0.7810**, `FP/เฟรม@20px` = **0.1723**
+    - `Coverage` = **78.65%**, `ความเร็วเฉลี่ย` = **690.46 ms/เฟรม** (**47.8 ms/เฟรม** ขณะล็อกใน Kalman ROI, 1324.51 ms/เฟรม ตอน acquisition) → **เร็วขึ้น 3.03×** เทียบ T17a เดิม `2092 ms/เฟรม`
+- **.NET CvHost + Storage + Projection + Video/Minimap:**
+  - `CvConfigOptions.cs` / `CvConfigBuilder.cs`: เพิ่ม optional `CvBallOptions` (ไม่เขียนคีย์ `ball` เมื่อเป็น `null`)
+  - `ProjectStore.Ball.cs` (ไม่เพิ่ม migration): `ListBallPointsInRange` และ `UpdateBallPitchPositions` (ตรวจ `img_x`/`img_y` ตรงกันเพื่อไม่ทับ `Source=Human`)
+  - `PitchProjectionService.cs`: แปลงพิกัดสนาม `ball_points` ที่ `State=Visible && Image.IsKnown` พร้อม `track_points`
+  - `BallOverlay.cs`, `VideoViewModel.cs`, `VideoSurface.xaml.cs`, `Tokens.{Dark,Light}.xaml` (`Overlay.Ball`, `Overlay.BallInterpolated` ผ่าน WCAG ≥ 3:1), `TrackOverlayCache.cs`, `MiniMapViewModel.cs`, `MiniMapView.cs`, `ReviewTracksViewModel.cs`: วงกลมทึบ+เส้นทึบ (`Cv`/`Human`), วงแหวนประโปร่ง+เส้นประ (`Interpolated`), ไม่วาดเมื่อ `Unknown`/`NotVisible`, เส้นทางขาดช่วงที่ `UNKNOWN` เสมอ
+
+## ไฟล์ที่เปลี่ยน
+- Python: `cv/src/sptb_cv/ball/{roi,blob_filter,tracker,table}.py`, `cv/src/sptb_cv/ball/tiled.py`, `cv/src/sptb_cv/cvio/{config,outputs,runner}.py`, `cv/benchmarks/T17b/bench_117093.py`
+- Python tests: `cv/tests/test_ball_{roi,blob_filter,tracker}.py`, `cv/tests/test_cli_ball.py`
+- .NET: `src/Sptb.CvHost/CvConfig{Options,Builder}.cs`, `src/Sptb.Storage/ProjectStore.Ball.cs`, `src/Sptb.Desktop/Projection/PitchProjectionService.cs`, `src/Sptb.Desktop/Video/{BallOverlay.cs,VideoViewModel.cs,VideoSurface.xaml.cs}`, `src/Sptb.Desktop/Theming/Tokens.{Dark,Light}.xaml`, `src/Sptb.Desktop/Review/TrackOverlayCache.cs`, `src/Sptb.Desktop/Pages/{MiniMapViewModel.cs,MiniMapView.cs,ReviewTracksViewModel.cs}`
+- .NET tests: `tests/Sptb.CvHost.Tests/BallConfigBuilderTests.cs`, `tests/Sptb.Storage.Tests/BallStorageTests.cs`, `tests/Sptb.Desktop.Tests/{ThemeTests.cs,BallOverlayTests.cs,Projection/BallProjectionAndMiniMapTests.cs}`
+- Docs: `docs/contracts/cv-io-v1.md` (v1.3), `docs/plan/handoffs/cv.md`
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| `pytest cv\tests\test_ball_*.py cv\tests\test_cvio_*.py cv\tests\test_cli_ball.py -q` | Local (`cv\.venv`) | **PASS** (199 passed) |
+| `scripts/verify.ps1` (Debug+Release build + 7 test assemblies) | Local (`.NET 10.0.401`) | Build Debug/Release 0 warn/0 err · Foundation 3/3, Input 354/354, Analytics 461/461, CvHost 72/72(+5 skip), Media 101/101(+2 skip), Desktop 685/685 · Storage 349/350 (perf test `TrackEditPerfTests` split median 1050ms > 1000ms ขณะรันพร้อมกัน 7 ชุด; รันเดี่ยว `-c Release --no-build` ผ่าน **350/350**) |
+
+## Dependency ใหม่
+- ไม่มี
+
 # Handoff — 2026-12-11 — T17a (ป้ายบอล + ตัวตรวจจับบอลคลาสเดียว) — Claude Sonnet 5.5 sub-agent
 
 **ส่งให้ Claude รีวิว R1 · ยังไม่ประกาศว่าผ่าน** · **เกณฑ์ข้อ 4 ไม่ถึง** ตามค่าเกณฑ์ที่เลือกบน val (thr 0.55): recall@10px บนชุดทดสอบ = **0.671** (ต้อง >= 0.70 หรือ >= zero-shot + 0.20) · หยุดตามคำสั่ง ไม่จูนบน test · **ป้ายทุกแถวยืนยันโดย AI (Claude) ไม่ใช่คน (F-41) ตำแหน่งคลาดเคลื่อนราว 10-20 px ตัวเลขทุกตัวด้านล่างจึงเป็นเทียบกับ "ป้าย AI" ไม่ใช่ความจริงที่คนยืนยัน**

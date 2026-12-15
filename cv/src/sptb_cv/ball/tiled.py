@@ -54,10 +54,15 @@ class TiledBallDetector:
     def n_tiles(self, w: int, h: int) -> int:
         return len(self.tiles(w, h))
 
-    def detect_frame(self, frame_bgr: np.ndarray, score_threshold: float = 0.01) -> np.ndarray:
+    def detect_frame(
+        self,
+        frame_bgr: np.ndarray,
+        score_threshold: float = 0.01,
+        tiles: list[tuple[int, int]] | None = None,
+    ) -> np.ndarray:
         """``(N, 3)`` ``(cx, cy, score)`` in full-frame pixels, strongest first."""
         h, w = frame_bgr.shape[:2]
-        origins = self.tiles(w, h)
+        origins = list(tiles) if tiles is not None else self.tiles(w, h)
         if not origins:
             return np.empty((0, 3))
         found: list[np.ndarray] = []

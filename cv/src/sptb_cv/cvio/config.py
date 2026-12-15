@@ -34,6 +34,9 @@ DEFAULTS: dict[str, Any] = {
     "checkpoint_every": 500,
     "camera": {"mode": "static", "anchors": None, "orientation": None, "far_goal": "G2", "tracking": "pitch", "pitch_box_m": 2.0,
                "pitch": {"length_m": 105.0, "width_m": 68.0, "status": "assumed"}, "params": {}},
+    "ball": {"enabled": False, "model": "ball-rfdetr-n", "op_threshold": 0.55, "low_conf_threshold": 0.25,
+             "max_speed_px_s": 2500.0, "max_interp_gap": 6, "min_consec": 2, "roi_lost_frames": 3,
+             "blob_assist": True, "batch": "auto"},
 }
 
 # Panorama rule from T03 (cv/benchmarks/T03/report.md §3): 1x8 tiles over the pitch band y 6%..78%, 18% overlap.
@@ -172,6 +175,61 @@ def _parse_camera(raw: Any) -> CameraConfig:
 
 
 @dataclass(frozen=True)
+class BallConfig:
+    """cv-io-v1 v1.3 optional `ball` section (T17b)."""
+
+    enabled: bool = False
+    model: str = "ball-rfdetr-n"
+    op_threshold: float = 0.55
+    low_conf_threshold: float = 0.25
+    max_speed_px_s: float = 2500.0
+    max_interp_gap: int = 6
+    min_consec: int = 2
+    roi_lost_frames: int = 3
+    blob_assist: bool = True
+    batch: Any = "auto"
+
+    def as_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def _parse_ball(raw: Any) -> BallConfig | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise usage("config.ball must be an object")
+    _check_keys("ball", raw, set(DEFAULTS["ball"]))
+    b = {**DEFAULTS["ball"], **raw}
+    enabled = b["enabled"]
+    if not isinstance(enabled, bool):
+        raise usage("ball.enabled must be true or false")
+    if not isinstance(b["model"], str) or not b["model"]:
+        raise usage("ball.model must be a model name from models/registry.json")
+    op_thr = _num("ball", "op_threshold", b["op_threshold"], 0.0, 1.0)
+    low_thr = _num("ball", "low_conf_threshold", b["low_conf_threshold"], 0.0, 1.0)
+    if low_thr > op_thr:
+        raise usage("ball.low_conf_threshold must not exceed ball.op_threshold")
+    blob_assist = b["blob_assist"]
+    if not isinstance(blob_assist, bool):
+        raise usage("ball.blob_assist must be true or false")
+    batch = b["batch"]
+    if not (batch == "auto" or isinstance(batch, bool) or (isinstance(batch, int) and batch >= 1)):
+        raise usage(f"ball.batch must be 'auto', true, false or a positive integer, got {batch!r}")
+    return BallConfig(
+        enabled=enabled,
+        model=b["model"],
+        op_threshold=op_thr,
+        low_conf_threshold=low_thr,
+        max_speed_px_s=_num("ball", "max_speed_px_s", b["max_speed_px_s"], 50.0, 20000.0),
+        max_interp_gap=_int("ball", "max_interp_gap", b["max_interp_gap"], 0, 60),
+        min_consec=_int("ball", "min_consec", b["min_consec"], 1, 30),
+        roi_lost_frames=_int("ball", "roi_lost_frames", b["roi_lost_frames"], 0, 30),
+        blob_assist=blob_assist,
+        batch=batch,
+    )
+
+
+@dataclass(frozen=True)
 class RunConfig:
     detector: DetectorConfig
     tracker: TrackerSettings
@@ -182,10 +240,11 @@ class RunConfig:
     frames_end: int | None
     checkpoint_every: int
     camera: CameraConfig = CameraConfig()
+    ball: BallConfig | None = None
 
     def as_dict(self) -> dict[str, Any]:
         """The requested config with every default filled in."""
-        return {
+        out: dict[str, Any] = {
             "contract": CONTRACT,
             "detector": asdict(self.detector),
             "tracker": asdict(self.tracker),
@@ -195,6 +254,9 @@ class RunConfig:
             "checkpoint_every": self.checkpoint_every,
             "camera": self.camera.as_dict(),
         }
+        if self.ball is not None and self.ball.enabled:
+            out["ball"] = self.ball.as_dict()
+        return out
 
 
 def _rgb(section: str, value: Any) -> list[int]:
@@ -234,7 +296,7 @@ def parse_config(raw: Any) -> RunConfig:
     """Validate a config.json object; any problem is a `usage` error (exit 64)."""
     if not isinstance(raw, dict):
         raise usage("config must be a JSON object")
-    _check_keys("config", raw, {"contract", "detector", "tracker", "pitch_polygon", "team", "frames", "checkpoint_every", "camera"})
+    _check_keys("config", raw, {"contract", "detector", "tracker", "pitch_polygon", "team", "frames", "checkpoint_every", "camera", "ball"})
     if raw.get("contract") != CONTRACT:
         raise usage(f"config.contract must be {CONTRACT!r}, got {raw.get('contract')!r}")
 
@@ -315,6 +377,7 @@ def parse_config(raw: Any) -> RunConfig:
     camera_cfg = _parse_camera(raw.get("camera"))
     if camera_cfg.mode == "moving" and camera_cfg.tracking == "botsort_cmc" and tracker.name != "botsort":
         raise usage("camera.tracking 'botsort_cmc' needs tracker.name 'botsort'")
+    ball_cfg = _parse_ball(raw.get("ball"))
     return RunConfig(
         detector=detector,
         tracker=tracker,
@@ -325,6 +388,7 @@ def parse_config(raw: Any) -> RunConfig:
         frames_end=end,
         checkpoint_every=_int("config", "checkpoint_every", raw.get("checkpoint_every", DEFAULTS["checkpoint_every"]), 1),
         camera=camera_cfg,
+        ball=ball_cfg,
     )
 
 

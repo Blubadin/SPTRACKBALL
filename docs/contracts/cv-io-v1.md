@@ -1,6 +1,6 @@
 # สัญญา cv-io-v1: แอป ↔ โปรเซส CV (`sptb-cv`)
 
-- **สถานะ:** v1.1 (T00, 2 ธ.ค. 2026; แก้ตามรีวิวแยกแล้ว) · ผู้เขียน: Claude · ผู้ใช้: T13, T14, T17 (Python), T15 (CvHost), T06 (นำเข้า)
+- **สถานะ:** v1.3 (T17b, 15 ธ.ค. 2026; เพิ่ม optional `config.ball` และ `manifest.ball`) · ผู้เขียน: Claude · ผู้ใช้: T13, T14, T17 (Python), T15 (CvHost), T06 (นำเข้า)
 - **ที่มา:** โมเดลข้อมูลอยู่ใน `domain-v1.md` แนวคิด protocol ลอกจาก v2 `docs/contracts/worker-protocol.md`
 - **Risk:** R1 ถ้าแอปกับ CV นับเฟรมต่างกันแม้แค่ 1 เฟรม ทุกอย่างจะผิด
 - **การเปลี่ยนแปลง:**
@@ -203,3 +203,10 @@
   - หรือจุดอยู่นอกสนามเกิน 15 ม.
 - **`pitch_conf`:** 0.25 เมื่อไม่มีค่า residual ส่วนกรณีอื่นเขียนสูตรไว้ใน handoff ของ T30
 - **manifest `camera` อาจมีฟิลด์เพิ่ม:** `auto_inits`, `auto_init_attempts`, `geometry_*`, `orientation`, `sources`, `needs_anchor_spans`, `anchor_jump_m` (ผู้อ่านต้องข้ามฟิลด์ที่ไม่รู้จัก)
+
+## 11. (v1.3, 15 ธ.ค. 2026) เส้นทางบอล (`config.ball` และ `manifest.ball`, T17b)
+- **ค่าตั้งไม่บังคับ (`config.ball`):**
+  - `enabled` (`false` เป็นค่าเริ่มต้น): เมื่อเป็น `false` หรือไม่ระบุ คีย์ `ball` จะไม่ถูกเขียนลง `config_effective` / `manifest.json` และไม่เขียน `ball/` part เพื่อให้ผลลัพธ์เดิมเหมือนเดิมทุกบิต
+  - เมื่อ `enabled: true`: `{ "enabled": true, "model": "ball-rfdetr-n", "op_threshold": 0.55, "low_conf_threshold": 0.25, "max_speed_px_s": 2500.0, "max_interp_gap": 6, "min_consec": 2, "roi_lost_frames": 3, "blob_assist": true, "batch": "auto" }`
+- **`ball/` part:** เขียนตาม §6 (`frame:int64, state:string, x:float32?, y:float32?, confidence:float32, source:string`) เรียงตาม `frame`; ช่วงหายยาว (`> max_interp_gap`) หรือ blip ที่ไม่ยืนยันออกเป็น `state="unknown", x=null, y=null, confidence=0.0, source="cv"`; ช่วงหายสั้น (`<= max_interp_gap`) ออกเป็น `state="visible", source="interpolated"` โดยลดความมั่นใจ `<= min(end_confs) * 0.9^dist`
+- **`manifest.ball` (เฉพาะเมื่อ `ball.enabled = true`):** สรุปคุณภาพ `visible_frames`, `interpolated_frames`, `unknown_frames`, `not_visible_frames`, `coverage_pct`, `static_spots_suppressed`, `mean_confidence`, `label_caveat` (ระบุข้อจำกัดป้าย AI ตาม F-41)

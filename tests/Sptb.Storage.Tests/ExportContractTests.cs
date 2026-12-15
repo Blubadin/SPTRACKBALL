@@ -27,7 +27,7 @@ public sealed class ExportContractTests
         var from = text.IndexOf(Begin, StringComparison.Ordinal);
         var to = text.IndexOf(End, StringComparison.Ordinal);
         Assert.True(from >= 0 && to > from, "the generated block markers are missing");
-        var generated = "\n" + DataDictionary.Markdown();
+        var generated = "\n" + DataDictionary.Markdown(withTrackStats: true);
         var current = text[(from + Begin.Length)..to];
 
         if (Environment.GetEnvironmentVariable("SPTB_WRITE_CONTRACT") == "1")
@@ -44,7 +44,7 @@ public sealed class ExportContractTests
     {
         var text = File.ReadAllText(ContractPath());
         Assert.Contains(ExportConstants.FormatName, text, StringComparison.Ordinal);
-        foreach (var table in ExportSchema.All) Assert.Contains($"`{table.Name}.csv`", text, StringComparison.Ordinal);
+        foreach (var table in ExportSchema.All.Concat(ExportSchema.TrackStatsTables)) Assert.Contains($"`{table.Name}.csv`", text, StringComparison.Ordinal);
         Assert.Contains(ExportConstants.DictionaryCsvFileName, text, StringComparison.Ordinal);
         Assert.Contains(ExportConstants.DictionaryMarkdownFileName, text, StringComparison.Ordinal);
         Assert.Contains(ExportConstants.ManifestFileName, text, StringComparison.Ordinal);

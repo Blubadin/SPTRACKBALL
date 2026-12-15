@@ -299,6 +299,56 @@ internal static class ExportSchema
         .Req("description_en", ColType.String, "", "คำอธิบายภาษาอังกฤษ", "Description in English")
         .Opt("values", ColType.String, "", "ค่าที่เป็นไปได้ (ว่าง = ค่าอิสระ)", "Possible values (empty = free value)"));
 
+    // ------------------------------------------------------------------ export-v1.1 (T21b): the track statistics (T21a). Present only when the export asked for them; the 12 tables above are unchanged.
+
+    public static TableSpec TrackStatsSubjects { get; } = Build("track_stats_subjects",
+        "สถิติกายภาพจากแทร็ก: หนึ่งแถวต่อ (ผู้เล่นที่ยืนยันแล้ว หรือแทร็กที่ยังไม่มีผู้เล่น) ต่อครึ่ง และแถว total ของทั้งแมตช์ (ประมาณจากกล้องตัวเดียว ไม่ใช่ค่าวัดจริง; ค่าที่ไม่รู้ว่าง + เหตุผล)",
+        "Physical statistics from the tracks: one row per (confirmed player, or a track with no player) per half, and a total row for the whole match (an estimate from one camera, not a measurement; UNKNOWN is empty plus a reason)",
+        "subject order of the statistics (team in match order, players before unnamed tracks, then id); for each subject the halves in order, the frames outside every known half if there are any, then the total row", b => b
+            .Req("scope", ColType.String, "", "ขอบเขตของแถว: half = หนึ่งครึ่ง, outside_halves = เฟรมที่ไม่อยู่ในครึ่งใดที่รู้ขอบ, total = ทั้งแมตช์", "Scope of the row: half = one half, outside_halves = frames that lie in no half with known ends, total = the whole match", "half | outside_halves | total")
+            .Unk("half_index", ColType.Int64, "", "ลำดับครึ่ง (UNKNOWN: NotTagged = เฟรมนอกครึ่งที่รู้ขอบ, NotApplicable = แถว total)", "Half number (UNKNOWN: NotTagged = frames outside the known halves, NotApplicable = the total row)")
+            .Unk("team_id", ColType.String, GuidUnit, "ทีมของผู้เล่นหรือแทร็ก (ผู้เล่นที่ยืนยันใช้ทีมตามรายชื่อ)", "Team of the player or track (a confirmed player takes the roster team)")
+            .Unk("team_side", ColType.String, "", "ฝั่งของทีม (other = ทีมที่ไม่ใช่เหย้าหรือเยือนของแมตช์นี้)", "Side of the team (other = a team that is neither home nor away of this match)", "home | away | other")
+            .Unk("player_id", ColType.String, GuidUnit, "ผู้เล่นที่คนยืนยันว่าเป็นแทร็กเหล่านี้ (UNKNOWN NotTagged = ยังไม่มีใครยืนยัน แถวนี้เป็นของแทร็กเดียว)", "Player a person confirmed these tracks to be (UNKNOWN NotTagged = nobody confirmed; the row is about one track)")
+            .Req("track_ids", ColType.String, "guid; guid ...", "แทร็กที่ใช้ เรียงตามรหัส คั่นด้วย ;", "The tracks used, in id order, joined with ;")
+            .Unk("role", ColType.String, "", "บทบาท (UNKNOWN เมื่อแทร็กไม่ตรงกัน)", "Role (UNKNOWN when the tracks disagree)", "Player | Goalkeeper | Referee | Other")
+            .Metrics());
+
+    public static TableSpec TrackStatsTeams { get; } = Build("track_stats_teams",
+        "สถิติกายภาพรวมต่อทีม: หนึ่งแถวต่อ (ทีม, ครึ่ง) และแถว total (ระยะและเวลารวมกัน ความเร็วสูงสุดคือค่าสูงสุดของทุกคน)",
+        "Physical statistics added up per team: one row per (team, half) and a total row (distances and times add up; the maximum speed is the largest of all)",
+        "teams in match order, then teams not in the match, then the group with no known team; for each the halves in order, the frames outside every known half if there are any, then the total row", b => b
+            .Req("scope", ColType.String, "", "ขอบเขตของแถว", "Scope of the row", "half | outside_halves | total")
+            .Unk("half_index", ColType.Int64, "", "ลำดับครึ่ง", "Half number")
+            .Unk("team_id", ColType.String, GuidUnit, "ทีม (UNKNOWN = กลุ่มของผู้เล่นที่ไม่รู้ทีม)", "Team (UNKNOWN = the group of subjects with no known team)")
+            .Unk("team_side", ColType.String, "", "ฝั่งของทีม", "Side of the team", "home | away | other")
+            .Req("subject_count", ColType.Int64, "", "จำนวนผู้เล่น/แทร็กที่รวมกัน", "Number of players or tracks added together")
+            .Metrics());
+
+    public static TableSpec TeamShape { get; } = Build("team_shape",
+        "รูปทรงทีมตามเวลา: หนึ่งแถวต่อ (ทีม, ช่วงเวลา) ตามช่วงของ shape_interval_seconds ใน manifest (ค่าที่ไม่รู้ว่าง + เหตุผล; ไม่มีแถวสำหรับช่วงที่ทีมไม่มีใครมีตำแหน่งเลย)",
+        "Team shape over time: one row per (team, instant) at the interval of shape_interval_seconds in the manifest (UNKNOWN is empty plus a reason; there is no row for an instant at which nobody of the team has a position)",
+        "team in match order, then video id, then frame", b => b
+            .Req("team_id", ColType.String, GuidUnit, "ทีม", "Team")
+            .Req("team_side", ColType.String, "", "ฝั่งของทีม", "Side of the team", "home | away | other")
+            .Req("video_id", ColType.String, "sha256 hex", "วิดีโอของช่วงเวลานี้", "Video of this instant")
+            .Req("frame", ColType.Int64, "frame", "เฟรมของช่วงเวลา (เวลาอ้างอิงจริง)", "Frame of the instant (the real time reference)")
+            .Req("time_s", ColType.Float64, "s", "เวลาของเฟรมจากต้นวิดีโอ", "Time of the frame from the start of the video")
+            .Unk("half_index", ColType.Int64, "", "ครึ่งของช่วงเวลา", "Half of the instant")
+            .Req("players_used", ColType.Int64, "", "จำนวนผู้เล่นที่เห็นและใช้คำนวณรูปทรง", "Players seen at the instant and used for the shape")
+            .Unk("width_m", ColType.Float64, "m", "ความกว้าง = ช่วงตามแกน Y (UNKNOWN เมื่อเห็นผู้เล่นน้อยกว่าเกณฑ์ min_players_for_shape)", "Width = extent along Y (UNKNOWN when fewer players than min_players_for_shape were seen)")
+            .Unk("length_m", ColType.Float64, "m", "ความยาว = ช่วงตามแกน X", "Length = extent along X")
+            .Unk("hull_area_m2", ColType.Float64, "m2", "พื้นที่ convex hull", "Area of the convex hull")
+            .Unk("defensive_line_height_m", ColType.Float64, "m", "ระยะจากเส้นประตูตัวเองถึงผู้เล่นที่ถอยลึกสุดที่ไม่ใช่ผู้รักษาประตู (ต้องรู้ทิศบุกและขนาดสนาม)", "Distance from the own goal line to the rearmost player who is not a goalkeeper (needs the attacking direction and the pitch size)")
+            .Unk("line_means_x_m", ColType.String, "JSON array of m", "ค่าเฉลี่ย X ของแต่ละแนว จากประตูตัวเองไปประตูที่บุก (หมุนให้บุกซ้ายไปขวา) เป็นอาร์เรย์ JSON", "Mean X of each line from the own goal toward the attacked goal (turned to attack left to right), a JSON array")
+            .Unk("line_spacings_m", ColType.String, "JSON array of m", "ระยะห่างระหว่างแนวที่ติดกัน เป็นอาร์เรย์ JSON", "Distances between neighbouring lines, a JSON array"));
+
+    /// <summary>The three tables of export-v1.1 (the track statistics), in file order. They are written only when the export asks for them.</summary>
+    public static IReadOnlyList<TableSpec> TrackStatsTables { get; } = [TrackStatsSubjects, TrackStatsTeams, TeamShape];
+
+    /// <summary>Every data table including the track statistics tables, then the dictionary: what the dictionary of an export with statistics, and section 7 of the contract, describe.</summary>
+    public static IReadOnlyList<TableSpec> AllWithTrackStats { get; } = [.. All, .. TrackStatsTables, DictionaryTable];
+
     /// <summary>The table of a name, or null.</summary>
     public static TableSpec? Find(string name) => All.FirstOrDefault(t => string.Equals(t.Name, name, StringComparison.Ordinal));
 
@@ -321,6 +371,34 @@ internal static class ExportSchema
         private readonly List<ColumnSpec> _columns = [];
 
         public IReadOnlyList<ColumnSpec> Columns => _columns;
+
+        /// <summary>The columns every group of the track statistics has (T21b): coverage, distance, zones, speed, sprints and what was not counted. Zone <c>i</c> is zone <c>i</c> of <c>track_stats_options.speed_zones_kmh</c> in the manifest.</summary>
+        public TableBuilder Metrics()
+        {
+            Req("observed_s", ColType.Float64, "s", "เวลาที่มีตำแหน่งใช้ได้", "Time that has a usable position");
+            Req("observed_frames", ColType.Int64, "frame", "จำนวนเฟรมที่มีตำแหน่งใช้ได้", "Frames that have a usable position");
+            Req("points_given", ColType.Int64, "", "จำนวนจุดที่ได้รับ (ภายในตัวกรอง) ก่อนตัดทิ้ง", "Points given (inside the filter), before any were thrown away");
+            Req("points_dropped", ColType.Int64, "", "จำนวนจุดที่ถูกตัดทิ้ง (ไม่มีตำแหน่งสนาม ไม่ใช่ตัวเลข เฟรมซ้ำ จุดกระโดด ท่อนสั้น หรือจุดที่ CV เติม) นับแยกตามเหตุผลในโปรแกรม", "Points thrown away (no pitch position, not a number, a doubled frame, a spike, a short segment or a point CV filled in), counted by reason inside the program");
+            Unk("window_frames", ColType.Int64, "frame", "จำนวนเฟรมของครึ่งในตัวกรอง (UNKNOWN เมื่อไม่รู้ครึ่ง หรือเป็นแถวของทีม)", "Frames of the half inside the filter (UNKNOWN without a known half, and for a team row)");
+            Unk("fraction_of_window", ColType.Float64, "0-1", "เฟรมที่มีตำแหน่ง ÷ window_frames (% ครอบคลุมของครึ่ง)", "Observed frames divided by window_frames (coverage of the half)");
+            Req("span_frames", ColType.Int64, "frame", "จำนวนเฟรมจากเฟรมแรกถึงเฟรมสุดท้ายที่มีตำแหน่ง", "Frames from the first to the last observed frame");
+            Unk("fraction_of_span", ColType.Float64, "0-1", "เฟรมที่มีตำแหน่ง ÷ span_frames (% ครอบคลุมของช่วงที่แทร็กมีอยู่)", "Observed frames divided by span_frames (coverage of the life of the track)");
+            Unk("total_distance_m", ColType.Float64, "m", "ระยะรวม (ประมาณจากกล้อง; ไม่รวมก้าวที่ช้ากว่า zone_deadband_kmh; UNKNOWN เมื่อวัดก้าวไม่ได้เลย)", "Total distance (estimated from the camera; steps slower than zone_deadband_kmh are not counted; UNKNOWN when no step could be measured)");
+            for (var zone = 1; zone <= TrackStatsExportConstants.ZoneCount; zone++)
+            {
+                Unk($"zone{zone}_m", ColType.Float64, "m", $"ระยะในโซนความเร็วที่ {zone} (ขอบเขตของโซนอยู่ใน manifest: track_stats_options.speed_zones_kmh)", $"Distance in speed zone {zone} (the bounds of the zones are in the manifest: track_stats_options.speed_zones_kmh)");
+            }
+
+            Unk("max_speed_kmh", ColType.Float64, "km/h", "ความเร็วสูงสุด (จากตัวอย่างที่มีหน้าต่างเต็มเท่านั้น; ต่ำกว่าจริงได้สำหรับช่วงที่สั้นกว่า ~1 วินาที)", "Maximum speed (from samples with a full window only; it reads low for efforts shorter than about a second)");
+            Unk("mean_speed_kmh", ColType.Float64, "km/h", "ความเร็วเฉลี่ย = ระยะ ÷ เวลาของก้าว", "Mean speed = distance / step time");
+            Unk("sprints", ColType.Int64, "", "จำนวนสปรินต์ (ช่วงต่อเนื่องที่ความเร็ว ≥ sprint_threshold_kmh นาน ≥ min_sprint_seconds)", "Number of sprints (an unbroken run at or above sprint_threshold_kmh that lasts at least min_sprint_seconds)");
+            Req("step_s", ColType.Float64, "s", "เวลาที่ก้าวที่วัดได้ครอบคลุม (ฐานของระยะ ไม่เท่ากับ observed_s)", "Time covered by the measured steps (the basis of the distance; not the same as observed_s)");
+            Req("no_speed_s", ColType.Float64, "s", "วินาทีที่มีตำแหน่งแต่ไม่มีความเร็วใช้ได้ จึงไม่มีระยะ (ท่อนสั้นกว่าหน้าต่าง) เช่น ช่วงสั้นกว่า 1 วินาทีไม่มีความเร็ว", "Observed seconds with no usable speed, so no distance (a segment shorter than the window), for example a stretch shorter than one second has no speed");
+            Req("held_edge_s", ColType.Float64, "s", "วินาทีของก้าวที่ใช้ความเร็วจากตัวอย่างที่ใกล้ที่สุดที่มีหน้าต่างเต็ม (ขอบท่อน) ไม่ใช้กับความเร็วสูงสุดและสปรินต์", "Seconds of steps whose speed was held from the nearest full window at a segment edge; not used for the maximum speed or the sprints");
+            Req("distance_below_stationary_m", ColType.Float64, "m", "ระยะของก้าวที่ช้ากว่า zone_deadband_kmh ซึ่งไม่ได้นับใน total_distance_m (ส่วนใหญ่คือสัญญาณรบกวนของตำแหน่ง)", "Distance of steps slower than zone_deadband_kmh, which is not in total_distance_m (mostly position noise)");
+            Req("zone_deadband_kmh", ColType.Float64, "km/h", "ความเร็ว (กม./ชม.) ที่ต่ำกว่านี้ถือว่ายืนนิ่ง ไม่นับระยะ (0 = ปิด) ดังนั้นโซนแรกเริ่มที่ค่านี้จริง ๆ", "Speed (km/h) below which a step counts as standing still and adds no distance (0 = off), so the first zone really starts here");
+            return this;
+        }
 
         public TableBuilder Req(string name, ColType type, string unit, string th, string en, string values = "")
         {

@@ -73,6 +73,7 @@ public sealed class KitPrimaryUnknownTests
             pragma foreign_keys = off;
             alter table calibrations drop column model_kind;
             alter table calibrations drop column model_params_json;
+            drop table if exists project_settings;
             drop table if exists pitch_projection;
             alter table tracks drop column is_deleted;
             alter table tracks drop column cv_team_label;
@@ -149,7 +150,7 @@ public sealed class KitPrimaryUnknownTests
 
         using (var migrated = ProjectStore.Open(path))
         {
-            Assert.Equal(7, migrated.GetProjectInfo().SchemaVersion);
+            Assert.Equal(8, migrated.GetProjectInfo().SchemaVersion);
             Assert.Equal(path + ".bak-3", migrated.MigrationBackupPath);
             Assert.True(migrated.CheckIntegrity().IsOk);
 

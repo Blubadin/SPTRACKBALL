@@ -49,6 +49,18 @@ public sealed partial class ProjectStore
                 json.WriteBoolean("include_deleted_tracks", _request.IncludeDeletedTracks);
                 json.WriteEndObject();
 
+                if (_trackStats is { } stats)
+                {
+                    // export-v1.1: what the numbers of the three statistics tables were made with (every parameter, as text of the invariant culture), and which engine made them.
+                    json.WriteStartObject("track_stats_engine");
+                    json.WriteString("name", stats.EngineName);
+                    json.WriteString("version", stats.EngineVersion);
+                    json.WriteEndObject();
+                    json.WriteStartObject("track_stats_options");
+                    foreach (var (name, value) in stats.Options) json.WriteString(name, value);
+                    json.WriteEndObject();
+                }
+
                 json.WriteStartObject("left_out");
                 json.WriteNumber("deleted_events", _deletedEventsLeftOut);
                 json.WriteNumber("deleted_tracks", _deletedTracksLeftOut);

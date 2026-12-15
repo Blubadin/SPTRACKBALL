@@ -27,6 +27,9 @@ public static partial class AutomationIds
     /// <summary>Analyze export: check box: include deleted tracks.</summary>
     public const string AnalyzeExportDeletedTracks = "Analyze.Export.DeletedTracks";
 
+    /// <summary>Analyze export: check box: include the track statistics tables (T21b).</summary>
+    public const string AnalyzeExportTrackStats = "Analyze.Export.TrackStats";
+
     /// <summary>Analyze export: start button.</summary>
     public const string AnalyzeExportStart = "Analyze.Export.Start";
 

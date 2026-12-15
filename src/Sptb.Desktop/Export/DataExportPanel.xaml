@@ -23,7 +23,9 @@
                 <CheckBox AutomationProperties.AutomationId="Analyze.Export.Csv" Content="{loc:Tr Export_Csv}" IsChecked="{Binding Csv, Mode=TwoWay}" Margin="0,0,16,4"/>
                 <CheckBox AutomationProperties.AutomationId="Analyze.Export.Parquet" Content="{loc:Tr Export_Parquet}" IsChecked="{Binding Parquet, Mode=TwoWay}" Margin="0,0,16,4"/>
                 <CheckBox AutomationProperties.AutomationId="Analyze.Export.Sportscode" Content="{loc:Tr Export_Sportscode}" IsChecked="{Binding Sportscode, Mode=TwoWay}" Margin="0,0,16,4"/>
-                <CheckBox AutomationProperties.AutomationId="Analyze.Export.DeletedTracks" Content="{loc:Tr Export_DeletedTracks}" IsChecked="{Binding IncludeDeletedTracks, Mode=TwoWay}" Margin="0,0,0,4"/>
+                <CheckBox AutomationProperties.AutomationId="Analyze.Export.DeletedTracks" Content="{loc:Tr Export_DeletedTracks}" IsChecked="{Binding IncludeDeletedTracks, Mode=TwoWay}" Margin="0,0,16,4"/>
+                <CheckBox AutomationProperties.AutomationId="Analyze.Export.TrackStats" Content="{loc:Tr Export_TrackStats}" ToolTip="{loc:Tr Export_TrackStats_Help}"
+                          IsChecked="{Binding IncludeTrackStats, Mode=TwoWay}" Margin="0,0,0,4"/>
             </WrapPanel>
             <WrapPanel Margin="0,0,0,6">
                 <Button AutomationProperties.AutomationId="Analyze.Export.Start" Style="{StaticResource Button.Primary}" Content="{loc:Tr Export_Start}"

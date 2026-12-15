@@ -1,5 +1,116 @@
 # Handoffs — lane ana (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-15 (วัดเครื่องว่าง + ปรับความเร็ว T21b) — t21b-perf
+
+> Branch `task/t21b-track-analytics-ui` (worktree `C:\SPTRACKBALL_WT\t21b`) · **`scripts/verify.ps1` ผ่านเต็ม 0 warning (ทุกโปรเจกต์)** · **เกณฑ์ข้อ 7:** เปิดแท็บ 22×81k **ผ่านเกณฑ์ `≤ 3 s`** (`2.37–2.50 s`, ลดจาก `3.87–4.38 s`) และเปลี่ยนตัวกรอง UI ค้าง **`19–26 ms`** (ผ่าน `≤ 50 ms`) · ส่วน UI ค้างสูงสุดตอนเปิดแท็บครั้งแรก (cold open) ลดจาก **`527–560 ms` → `73–88 ms`** (ลด ~7×, ยังเกิน `50 ms` เล็กน้อยเฉพาะจังหวะ WPF inflate template ครั้งแรก) · ข้อ 9 (UIA บนโปรแกรมจริง) ยังเป็น **NOT RUN**
+
+## สิ่งที่ปรับเพิ่ม (อยู่ในขอบเขต Allowed Changes — ไม่แตะ `Sptb.Domain` / `Sptb.Analytics` และไม่อ่อนเทสต์)
+1. **Storage (`ProjectStore.Tracks.cs`, `ProjectStore.TrackStats.cs`):**
+   - เปลี่ยน `ReadAllPointsOfTracks` ไปใช้ `SQLitePCL.raw` statement ที่ prepare ครั้งเดียวต่อ connection (ตัด `count(*)` ที่สแกนตาราง `WITHOUT ROWID` ซ้ำสองรอบ, ตัดการจัดสรร `string` 1.8 ล้านตัวสำหรับคอลัมน์ `source`/`*_unk`, คงการตรวจข้อมูลเสียครบทุกคอลัมน์)
+   - เพิ่ม `CompactTrackPointList : IReadOnlyList<TrackPoint>` เก็บจุดแบบ chunk ของ value-type `CompactTrackPoint[512]` (~45 KB/chunk < 85 KB LOH, **0 managed reference** ภายในอาร์เรย์, ครบทั้ง 15 คอลัมน์แบบ lossless ตรงกับ `ListTrackPoints` ทุกบิต) → ลด live GC objects จาก ~1.8 ล้านตัวเหลือ ~3,500 อาร์เรย์ และลดเวลาหยุด GC รวมจาก **604–696 ms → 101–108 ms** (heap 470–500 MB → 299–304 MB)
+   - เพิ่มเทสต์ `The_compact_track_point_read_matches_ListTrackPoints_across_chunk_boundaries_and_unknown_variants` ใน `ExportTrackStatsTests.cs` (515 จุดข้ามขอบ 512 + แทร็กว่าง + ครบทุก `Source`/`UnknownReason` + indexer/bounds)
+2. **Desktop (`AnalyzeTrackPanel.xaml(.cs)`, `AnalyzeTrackCharts.cs`, `TrackAnalyzeViewModel.cs`):**
+   - เปลี่ยนตาราง `ItemsControl` + `SharedSizeGroup` (576 indexer bindings + DataTemplate ที่รื้อสร้างใหม่ทุกครั้ง) เป็น `AnalyzeTrackTableView` แบบ reuse แถวในที่เดิม (ใช้ `SetResourceReference` ธีมล้วน ไม่มีสีฝัง; เพิ่ม `AnalyzeTrackPanel.xaml.cs` ในเทสต์ตรวจสี) + เปิดเผย 6 section และสร้างแถวชุดละ 4 แถวที่ `DispatcherPriority.ContextIdle` เพื่อไม่ให้ layout ครั้งแรกบล็อกอินพุต
+   - ปรับ `AnalyzeHeatmapView` เป็น premultiplied `BitmapSource` 1 ชิ้นแทน `PushOpacity`/`Pop` ~1,768 ชั้น, แคช `Typeface`, รวมเส้นสนามเป็น `StreamGeometry` เดียว, และสตรีม `AnalyzeShapeChartView` แบบ 2-px envelope โดยไม่จัดสรร `List` ระหว่าง `OnRender`
+   - ปรับ `SyncChoices` ใน `TrackAnalyzeViewModel` ให้อัปเดต `_heatmapChoices` ในที่เดิม และแคช `SortMarks`
+
+## ตัวเลขวัดจริงบนเครื่องว่าง (Release, 22 แทร็ก × 81,000 จุด = 1,782,000 จุด, 3 รอบ)
+| รายการ | Baseline `967e5d6` (เครื่องว่าง, 3 รอบ) | หลังปรับ (เครื่องว่าง, 3 รอบ) | เกณฑ์แคปซูล |
+|---|---|---|---|
+| เปิดแท็บ → เห็นผลทั้งหมด | 4051 / 3870 / 4383 ms (**NOT MET**) | **2369 / 2504 / 2435 ms** (**MET**) | ≤ 3,000 ms |
+| อ่าน SQLite (worker) | 2564 / 2464 / 2810 ms | **959 / 966 / 921 ms** (~2.8× เร็วขึ้น) | — |
+| คำนวณ `TrackStatsCalculator` (worker) | 784 / 716 / 831 ms | **902 / 900 / 898 ms** | — |
+| สร้าง view (worker) | 111 / 111 / 125 ms | **97 / 124 / 129 ms** | — |
+| ขั้น `Apply` บน UI thread | 24.4 / 24.2 / 24.1 ms | **13.6 / 16.4 / 19.8 ms** (**MET**) | ≤ 50 ms |
+| GC หยุดทุก thread รวมตอนเปิด (heap) | 606 / 604 / 696 ms (470–500 MB) | **101 / 108 / 103 ms** (299–304 MB) | — |
+| UI thread ค้างนานสุดตอนเปิดแท็บ (cold) | 539 / 527 / 560 ms (**NOT MET**) | **73 / 81 / 88 ms** (ลด ~7×; ยัง > 50 ms เฉพาะ cold open) | ≤ 50 ms |
+| เปลี่ยนตัวกรอง (ไม่โหลดใหม่) · UI ค้างสุด | 981 / 874 / 858 ms · **364 / 323 / 307 ms** | **657 / 707 / 689 ms · 23 / 26 / 19 ms** (**MET**) | ≤ 50 ms |
+
+## ผลตรวจสอบหลังแก้
+- **`scripts/verify.ps1`:** **VERIFY PASSED** (Debug 0 warning/0 error, Release 0 warning/0 error; Foundation 3/3, Input 354/354, Analytics 461/461, CvHost 70/70 + 5 skip, Storage 349/349, Media 101/101 + 2 skip, Desktop 679/679 — ไม่มีเทสต์ perf แกว่งล้มแม้แต่ข้อเดียว)
+- **ตรวจ export ด้วย `C:\SPTRACKBALL\cv\.venv\Scripts\python.exe` (pyarrow 26.0.1):** **PASS** — `track_stats_subjects` (8×46), `track_stats_teams` (4×42), `team_shape` (240×20) อ่าน Parquet ได้ตรงกับ CSV ทุกเซลล์, ครบทุกคอลัมน์ใน `DATA_DICTIONARY.md`, `manifest.json` มี `track_stats_engine` (`T21a`) และ `track_stats_options` (25 รายการ)
+- **แก้หลังรีวิว R2 (`df513fb`):** แก้ครบ 2 MUST (`AnalyzeTrackPanel` resume progressive reveal หลัง `OnUnloaded`→`OnLoaded`, `AnalyzeTrackTableView` จัดการ `IsVisibleChanged` + บวก `_syncVersion` ใน `StartPendingRows`/`CancelPending` + เพิ่มเทสต์ red-first 2 ข้อ), 2 SHOULD (`sqlite3_busy_timeout` + `SqliteException.ThrowExceptionForRC`, ย้าย `SetBitmapScalingMode` เข้า constructor), และ 3 NIT (`<paramref>`, `Enum.GetNames`, guard `NaN` + `solid.Opacity`)
+- **ผลตรวจหลังแก้ R2:** `scripts/verify.ps1` **VERIFY PASSED** (Debug+Release 0 warning/0 error; Desktop 681/681, Storage 349/349, ทุกโปรเจกต์ 0 fail) · 22×81k perf (Release): เปิดแท็บ **2487 ms** (MET ≤ 3 s, apply 16.4 ms, cold block 80 ms), เปลี่ยนตัวกรอง **693 ms** (UI block 20 ms) — ไม่มีความถดถอยด้านความเร็ว
+
+---
+
+# Handoff — 2026-12-11 — T21b แท็บ "จากแทร็ก" (สถิติจากแทร็กในหน้า Analyze + export v1.1) — Claude Sonnet 5.5 (subagent)
+
+> Branch `task/t21b-track-analytics-ui` (worktree `C:\SPTRACKBALL_WT\t21b`) · **เกณฑ์ข้อ 7 (ความเร็ว) ยังไม่ผ่าน** ดูหัวข้อ "ข้อที่ไม่ผ่าน" · ข้อ 9 (UIA บนโปรแกรมจริง) NOT RUN · ไม่ได้ประกาศว่างาน "ผ่าน"
+
+## แก้หลังรีวิว R1 (ไม่มีข้อ MUST) — ยังไม่ได้รันเกณฑ์ข้อ 7 ซ้ำ
+- **S1+S2 projection:** `TrackAnalyzeViewModel.SetProjectionBusy` (เรียกจาก `ShellViewModel` ตามสถานะ `PitchProjectionService.HasPendingWork`) · ระหว่าง projection รัน แท็บ**ไม่อ่านจุดใหม่** แสดงข้อความ "ตำแหน่งกำลังคำนวณใหม่ ..." (TH+EN, id `Analyze.Track.ProjectionNote`) แล้วอ่านใหม่**ครั้งเดียว**เมื่อจบ · เปิดแท็บระหว่าง projection จะใช้ข้อมูลในหน่วยความจำ (ถ้าไม่มีเลยจึงอ่าน แล้วอ่านซ้ำอีกครั้งเมื่อจบ)
+- **S3 แคช:** ก่อนอ่านใหม่ปล่อยข้อมูลเก่าก่อน (`_input=null`) · เข้าแท็บซ้ำ: เทียบ change token (query เล็กๆ) ถ้าไม่เปลี่ยนไม่อ่านเลย · ถ้ามีการแจ้งว่าข้อมูลเปลี่ยนตอนแท็บซ่อน จะอ่านใหม่เสมอ · ทิ้งแคชหลังออกจากแท็บ 5 นาที (`CacheLifetime`) หรือเมื่อโปรเจกต์/วิดีโอเปลี่ยน · ยกเลิกการอ่านที่ค้างเมื่อออกจากแท็บหรือมีคำขอใหม่ที่ต้องอ่านเหมือนกัน (ตรวจ token ทุก 8,192 แถว; ตัวคำนวณของไลบรารีหยุดกลางทางไม่ได้ ผลจึงถูกทิ้ง)
+- **S4:** `ProjectStore.SetSettings/DeleteSettings` ใช้ `_db.Write` ครั้งเดียว · `TrackAnalyzeSettings.Save/ResetAll` ใช้ตัวนี้ · ถ้าบันทึกล้ม ช่องโซน/เกณฑ์กลับไปเป็นค่าที่เก็บไว้ ไม่ค้างค่าที่พิมพ์
+- **S5 ไฟล์นอกรายการที่แก้ (ขอประกาศ):** `src/Sptb.Storage/ProjectStore.TrackStats.cs` (ไฟล์ใหม่) และการ refactor `ReadTrackPointsInRange` ใน `src/Sptb.Storage/ProjectStore.Tracks.cs` (อ่านทีละแทร็กตามคีย์หลัก + นับแถวล่วงหน้า + รับ CancellationToken) · `ShellViewModel` และ `AnalyzeViewModel` ได้รับอนุมัติแล้ว (ต่อสายเล็กน้อย)
+- **NIT:** (a) ค่าโซนที่เก็บไว้อ่านไม่ได้ → แสดงข้อความบนแท็บ (TH+EN `Track_Zones_StoredUnreadable`) และ manifest `track_stats_options` เพิ่ม `stored_settings_unreadable_default_used` (ไม่มีรายการนี้ถ้าอ่านได้ทั้งหมด; อัปเดต `docs/contracts/export-v1.md`) (b) `TrackAnalyzeSettings.ParseNumber`: "12,5"→12.5, "1,234.5"/"1.234,5"/"1,234,5"→ปฏิเสธ (ไม่เดา) (c) ตัวนับ `LoadCount/ComputeCount` ใช้ `Interlocked`/`Volatile` (d) แถบความครอบคลุมใช้ `Physical.ZoneDeadbandKmh` และยอดรวมของทีมจากไลบรารี ไม่บวกรายคนเอง (e) golden hash เพิ่ม `teams.parquet`, `players.parquet`, `calibration_pairs.parquet`, `sportscode.xml` (ค่าจากโค้ดก่อน T21b ที่ commit `fd28452` ในไฟล์ worktree ชั่วคราวที่ลบแล้ว)
+- **ข้อ 7 ลองถูก ๆ:** ครอบการอ่าน+คำนวณด้วย `GCLatencyMode.SustainedLowLatency` (คืนค่าเดิมใน `finally`) · pre-size รายการจุดต่อแทร็กด้วย `count(*)` · perf test พิมพ์ `MemoryLoadBytes`/`PauseDurations` เพิ่ม · **ยังไม่ได้รัน perf test 22×81k** (GPU กำลังเทรน ใช้ RAM ~86%) → **ตัวเลขข้อ 7 รอบใหม่ PENDING** จนกว่าเครื่องว่าง · ผลของ SustainedLowLatency ยังไม่ได้วัด
+
+## ทำแล้ว
+- **Storage:** migration `0008_project_settings.sql` (ตาราง key/value เพิ่มอย่างเดียว, โปรเจกต์เก่าเปิดได้และได้ค่าเริ่มต้น) · `GetSetting/SetSetting/DeleteSetting` · `ReadTrackStatsSource` (อ่านแมตช์ ทีม ผู้เล่น ครึ่ง ทิศ วิดีโอ แทร็กที่ไม่ถูกลบ+จุดทั้งหมด) ใช้ร่วมกันทั้งหน้าจอและ export
+- **Export v1.0 → v1.1:** ตารางใหม่ 3 ตาราง (CSV+Parquet) `track_stats_subjects`, `track_stats_teams`, `team_shape` · manifest เพิ่ม `track_stats_engine`, `track_stats_options` · เขียนเฉพาะเมื่อเลือก (ช่อง "รวมสถิติจากแทร็ก", ปิดเป็นค่าเริ่มต้น) · ตารางเดิมไม่เปลี่ยน byte · `docs/contracts/export-v1.md` อัปเดต (สถานะ v1.1, §7 สร้างใหม่จาก `ExportSchema`, §8)
+- **Desktop:** แท็บ "จากแทร็ก" ใน AnalyzePage (แท็บ "จากแท็ก" ของ T20b อยู่ครบ) · ตัวกรอง: ครึ่ง, ช่วงเวลา (นาทีในครึ่ง), ทีม, ผู้เล่น/แทร็ก, รวมกรรมการ (ค่าเริ่มต้นไม่รวม) · ตารางกายภาพ (ระยะรวม ระยะต่อโซน ความเร็วสูงสุด สปรินต์ เวลาที่เห็น/ความครอบคลุม แถวรวมทีม เรียงได้ UNKNOWN เป็น "—" + เหตุผลใน tooltip) · แถบความครอบคลุม/ข้อจำกัด (ค่าจริงจาก T21a: `NoSpeedSeconds`, `HeldEdgeSeconds`, `DistanceBelowStationaryMetres`, `ZoneDeadbandKmh`) · ฮีตแมป · ตำแหน่งเฉลี่ย (จางและมีเครื่องหมายเมื่อความครอบคลุมต่ำกว่าเกณฑ์ ค่าเริ่มต้น 30%) · กราฟรูปทรงทีม (UNKNOWN = ช่องว่าง ไม่ลากเส้นข้าม · คลิกจุด/Enter = กระโดดไปเฟรมในวิดีโอผ่าน `JumpHandler` ของ T20b) · ตัวแก้โซนความเร็ว 5 โซน (ตรวจเรียงขึ้น/ไม่ติดลบ, คืนค่าเริ่มต้น, เก็บในโปรเจกต์, ใช้ทั้งหน้าจอและ export)
+- คำนวณนอก UI thread ด้วย `TrackStatsCalculator.Compute` เท่านั้น (Desktop ไม่คำนวณสถิติเอง) · ผลเก่าไม่ทับผลใหม่ (ลำดับคำขอ) · คำนวณใหม่เมื่อ: เข้าแท็บ, เปลี่ยนตัวกรอง/โซน/ทิศ/ภาษา, เปลี่ยนปรับเทียบ (`PitchProjectionService.FramesWritten`, debounce 500 ms), เปิด/ปิดโปรเจกต์/เปลี่ยนวิดีโอ
+- **แก้ประสิทธิภาพการอ่าน:** รอบแรกอ่านจุดทั้งแมตช์ใช้ **34 วินาที** (SQL `order by frame, track_id` ต้องเรียงทั้งตาราง 1.8 ล้านแถว) · เปลี่ยนเป็นอ่านทีละแทร็กตามคีย์หลัก ไม่มีการเรียง + อ่านพร้อมกันสูงสุด 8 connection → อ่านเหลือ ~3.5–4.0 วินาที · การอ่านหลาย connection แชร์ snapshot เดียวกันไม่ได้ จึงตรวจ "change token" (audit ล่าสุด, จำนวนแทร็ก, แถว pitch_projection) ทุก connection ถ้าไม่ตรงอ่านใหม่ (สูงสุด 3 รอบ) แล้วถอยไปอ่าน connection เดียวใน transaction เดียว · **แก้ข้อความ (หลังรีวิว R1):** การอ่านหลาย connection จับการแก้/นำเข้า/projection ที่จบแล้วได้ แต่ **ไม่จับ pitch projection ที่กำลังรัน** (มันเขียนทีละ 50,000 แถวโดยไม่เปลี่ยน token) จึงไม่ใช่ "สม่ำเสมอเสมอ" · Desktop แก้โดยไม่อ่านขณะ projection รัน (ดู "แก้หลังรีวิว R1") ส่วน export อ่านใน transaction เดียวเสมอ · มีเทสต์ที่เขียนแทรกกลางการอ่าน
+
+## ข้อที่ไม่ผ่าน (เกณฑ์ข้อ 7) — ต้องให้ Claude/บลูตัดสิน
+| วัด (Release, เครื่องนี้, CPU 16 ตัว, มีงาน CV อื่นรันอยู่) | ผล | เกณฑ์ |
+|---|---|---|
+| เปิดแท็บ → ผลบนจอ, 22 แทร็ก × 81,000 จุด | **5.7 s / 6.0 s** (2 รอบ; อ่าน 3.5–4.0 s + คำนวณ 1.0 s + สร้าง view 0.15 s + อื่น ๆ) | ≤ 3 s **ไม่ผ่าน** |
+| ขั้น apply บน UI thread | 29–47 ms | ≤ 50 ms ผ่าน |
+| UI thread ค้างนานสุดตอนเปิดแท็บ | **0.8–1.0 s** | ≤ 50 ms **ไม่ผ่าน** |
+| เปลี่ยนตัวกรอง (ไม่อ่านใหม่) | 1.1–1.5 s (คำนวณ ~0.5 s) · UI ค้างสูงสุด ~0.5–0.7 s | — |
+- **สาเหตุของ UI ค้าง = GC**: ขณะเปิดแท็บมี GC gen0 50 ครั้ง gen1 46 ครั้ง gen2 5 ครั้ง หยุดทุก thread รวม 1,013 ms (หยุดครั้งเดียวนานสุด ~0.8 s) เพราะต้องสร้างอ็อบเจ็กต์ `TrackPoint` 1.8 ล้านตัว (~340 MB) ที่ไม่ตายเลย · `TrackPoint` อยู่ใน Domain และ input ของ T21a ต้องการมันตรง ๆ จึงแก้ในงานนี้ไม่ได้ (ห้ามแตะ Domain/Analytics)
+- **ลองแล้วไม่ได้ผล:** `GCLatencyMode.LowLatency` ระหว่างอ่าน → แย่ลง (GC gen0 1,749 ครั้ง หยุดรวม 2.4 s, เปิดแท็บ 7.8 s) จึงถอยออกแล้ว
+- **ตัวเลือกให้บลูเลือก** (เสนอ): (ก) ตั้ง `System.GC.Server=true`/`Concurrent` ในแอปทั้งตัว (ผลข้างเคียง: กินแรมและเวลาเริ่มโปรแกรมมากขึ้น) · (ข) งาน T21c เพิ่มโครงเก็บจุดแบบกะทัดรัด (struct-of-arrays) ใน Analytics/Domain เพื่อลดอ็อบเจ็กต์ · (ค) แคชผลสถิติเป็นไฟล์ในโปรเจกต์ (เปิดครั้งถัดไปไม่ต้องอ่านใหม่) · (ง) ผ่อนเกณฑ์แบบ F-39 (ยอมรับเปิดครั้งแรกค้างนานกว่า) · เทสต์ใน repo **ไม่ล็อกเกณฑ์ 3 s/50 ms ให้ผ่านเทียม**: ตรวจเพียง < 20 s (กันถอยกลับไป 34 s) และ apply < 50 ms แล้วพิมพ์ "MET/NOT MET" ของเกณฑ์จริงไว้ใน output
+
+## ไฟล์ที่เปลี่ยน (45 ไฟล์ ดู `git diff --stat main...HEAD`)
+- Storage: `Schema/Migrations/0008_project_settings.sql`, `ProjectStore.Settings.cs`, `ProjectStore.TrackStats.cs`, `ProjectStore.Tracks.cs` (อ่านจุดต่อแทร็ก), `Export/ExportTrackStatsTypes.cs`, `Export/ExportJob.TrackStats.cs`, `Export/ExportSchema.cs`, `Export/ExportJob*.cs`, `Export/ExportTypes.cs`, `Export/DataDictionary.cs`
+- Desktop: `Analyze/TrackAnalyze{Settings,DataSource,View,ViewBuilder,ViewModel}.cs`, `Analyze/AnalyzeViewModel.cs`, `Pages/AnalyzePage.xaml`, `Pages/AnalyzeTrackPanel.xaml(.cs)`, `Pages/AnalyzeTrackCharts.cs`, `Export/TrackStatsExportMapper.cs`, `Export/DataExportViewModel.cs`, `Export/DataExportPanel.xaml`, `Shell/AutomationIds.TrackAnalyze.cs`, `Shell/AutomationIds.DataExport.cs`, `Shell/ShellViewModel.cs`, `Resources/Strings{.cs,.resx,.th.resx}` (99 คีย์ TH+EN)
+- เอกสาร: `docs/contracts/export-v1.md`
+- เทสต์: `Sptb.Desktop.Tests/TrackAnalyzeViewModelTests.cs`, `TrackAnalyzeBehaviourTests.cs`, `AutomationIdPolicyTests.cs` (+1 reviewed binding `{Binding RowId}`), `Sptb.Desktop.Tests.csproj` (ลิงก์ `TrackFixtures.cs` จาก Analytics.Tests), `Sptb.Storage.Tests/ExportTrackStatsTests.cs` + แก้ค่า schema version 7→8 ในเทสต์ migration เดิม
+- **นอกรายการไฟล์ที่แคปซูลระบุชัด:** `Shell/ShellViewModel.cs` และ `Analyze/AnalyzeViewModel.cs` (ต่อแท็บ, ผูก `FramesWritten`, ส่ง `JumpHandler`) — ไม่แก้ไม่ได้
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| `scripts/verify.ps1` (build Debug+Release 0 warning; test Release) | dev, CPU 16, มีงาน CV อื่นรัน | **FAIL 3 ข้อ ล้วนเป็นเทสต์ perf ที่โหลดแล้วแกว่ง** (ดูแถวล่าง) · Analytics 461/461, Input 354/354, Foundation 3/3, CvHost 70 (skip 5), Media 101 (skip 2) ผ่าน · Storage 339/340 · Desktop 645/647 |
+| ข้อที่ล้มใน verify: `TrackEditPerfTests` (Storage), `ReviewTracksFullMatchPerfTests.A_cache_miss_..p95_within_150_ms`, `TimelineRenderPerfTests.Scrolling_timeline_..p95_within_16_ms` | | รันซ้ำเดี่ยว: TrackEditPerf **PASS**, ReviewTracks p95 **PASS**, Timeline **FAIL 1 ครั้ง (p95 19.4 ms) แล้ว PASS 2 ครั้ง** · ทั้งสามไม่เกี่ยวกับโค้ดนี้ |
+| `AnalyzeViewModelTests.Three_thousand_events_show_the_cards_in_half_a_second..` (T20b) | | ล้มแบบไม่คงที่ใต้โหลด: 531 ms / 534 ms / refresh block 51 ms; **PASS เดี่ยว 1 ครั้ง** (ไม่ได้เทียบกับ main เพราะไม่แตะ worktree อื่น; แท็บ wrapper อาจเพิ่มต้นทุนเล็กน้อย — ให้ Claude วัดเทียบ main) |
+| `TrackAnalyzeViewModelTests` + `TrackAnalyzeBehaviourTests` (ไม่รวมเทสต์ 22×81k) | | PASS ทั้งหมด |
+| เทสต์ 22×81,000 จุด (`A_full_match_of_22_tracks_...`) | | ผ่านเกณฑ์ที่ใส่ในเทสต์ (< 20 s, apply < 50 ms) แต่เกณฑ์แคปซูล 3 s/50 ms = **NOT MET** (ตัวเลขด้านบน) |
+| Storage `ExportTrackStatsTests` (รวม golden hash 11 ไฟล์ v1.0, migration v7→v8, change-token retry) | | PASS 29/29 (รวม TrackEditPerf) |
+| อ่านผล export จริงด้วย `cv\.venv` (pyarrow 26.0.1 + csv; **pandas ไม่มีใน venv จึงใช้ pyarrow แทน**) | | PASS: 3 ตาราง CSV = Parquet (8/4/240 แถว) คอลัมน์ตรงกัน ค่าตรงกัน คอลัมน์ตรงพจนานุกรม manifest มี 2 รายการใหม่ |
+| UIA บนโปรแกรมจริง | | **NOT RUN** — ไม่ได้เปิดโปรแกรมจริง (ต้องมีวิดีโอจริง+โปรเจกต์ และเครื่องมีงาน CV รันอยู่) · แทนด้วยเทสต์ automation peer ในโปรเจกต์: แท็บสลับผ่าน `ISelectionItemProvider`, id ของ control ครบและไม่ซ้ำ, ชื่อของกราฟทั้ง 3 ไม่ว่าง |
+
+## เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 verify.ps1 ไม่มี warning | **ยังไม่ผ่านเต็ม** | build 0 warning/0 error ทั้ง Debug/Release · แต่ test ล้ม 3 ข้อ perf แกว่ง (ข้างบน) |
+| 2 ตัวเลข = `TrackStatsCalculator` ทุกตัวกรอง (red-first) | ทำแล้ว | `TrackAnalyzeViewModelTests` theory 12 ตัวกรอง (ทั้งหมด, ครึ่ง 1/2, ช่วงเวลา, ทีมเหย้า/เยือน/ไม่ทราบ, ผู้เล่น, ไม่มีผู้เล่น, กรรมการ, ผสม) |
+| 3 UNKNOWN มองเห็น | ทำแล้ว | ไม่มีปรับเทียบ → "—"+เหตุผล; ไม่ทราบขนาดสนาม; ไม่ทราบครึ่ง (เหตุผลตามไลบรารี `MissingData`); กราฟรูปทรงไม่ลากเส้นข้ามช่องว่าง (`ShapeRuns`); แถบข้อจำกัดใช้ค่าจริงของ T21a |
+| 4 คำนวณใหม่ตามเหตุการณ์, ผลเก่าไม่ทับใหม่ | ทำแล้ว (มีข้อจำกัด) | เทสต์ทุก `TrackDataChange`, debounce รวม 200 การแจ้งเป็นการอ่าน 1 ครั้ง, ผลที่ถูกหน่วงไม่ถูกนำขึ้นจอ · **ข้อจำกัด:** การแก้แทร็ก/ยืนยันผู้เล่น/นำเข้า CV/เปลี่ยนครึ่งหรือทิศ ที่ทำ **ในหน้าอื่น** ถูกหยิบเมื่อกลับเข้าแท็บ (เข้าแท็บอ่านใหม่เสมอ); CV นำเข้าเสร็จเบื้องหลังตอนเปิดแท็บค้างอยู่ **ยังไม่ผูกสด** (ไม่ได้แก้ VM หน้า Review) |
+| 5 โซน: เปลี่ยนแล้วตัวเลขเปลี่ยน, เก็บข้ามการเปิดใหม่, โปรเจกต์เก่า, ค่าไม่ถูกต้องถูกปฏิเสธ | ทำแล้ว | เทสต์ store จริง 4 แทร็ก: เก็บ/เปิดใหม่/คืนค่าเริ่มต้น (ลบค่า), ติดลบ/ไม่เรียง/เท่ากัน/ไม่ใช่ตัวเลข/ว่าง → ข้อความมีเลขโซน ไม่บันทึกอะไร, เปอร์เซ็นต์ความครอบคลุม 0–100, ใช้ "," เป็นจุดทศนิยม |
+| 6 export | ทำแล้ว | ดูตารางทดสอบ: ตรงหน้าจอ (ทั้งแมตช์), UNKNOWN = ว่าง+เหตุผล, export ซ้ำสองครั้ง byte เท่ากัน, ตารางเดิม = golden hash, พจนานุกรม = `ExportSchema`, pyarrow อ่านได้จริง (pandas ไม่มี) |
+| 7 ความเร็ว 22×81k | **ไม่ผ่าน** | 5.7–6.0 s (เกณฑ์ 3 s); UI ค้าง 0.8–1.0 s (เกณฑ์ 50 ms); apply 29–47 ms ผ่าน |
+| 8 TH+EN, AutomationId, ไม่มีสี hard-code, เทสต์ T20b เดิมผ่าน | ทำแล้ว (T20b perf แกว่ง) | เทสต์ policy/resource/theme ผ่านใน verify · สแกนไม่พบสีใน 5 ไฟล์ใหม่ · heatmap คอนทราสต์ 2 ธีมวัดจริง · ย้าย `Style` property-element ของ control ใหม่ไปไว้ใน resources เพื่อให้ผ่านนโยบาย id · เทสต์ T20b perf ดูแถวด้านบน |
+| 9 UIA บนโปรแกรมจริง | **NOT RUN** | เหตุผลด้านบน (ทำ automation peer ในโปรเซสแทน) |
+
+## Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี
+
+## คำถามถึง Claude/บลู
+1. **เกณฑ์ข้อ 7** เลือกทางไหน (ก–ง ด้านบน)? ทางที่ผมแนะนำ: (ข)+(ค) เป็นงานถัดไป ส่วนตอนนี้ยอมรับแบบ F-39 หรือไม่
+2. ขอบเขตงาน: ต้องแก้ `ShellViewModel.cs` และ `AnalyzeViewModel.cs` (ไม่ได้ระบุในแคปซูล) — ยอมรับหรือไม่
+3. เลือกให้ track ทั้งหมดของทุกวิดีโอที่ผูกกับโปรเจกต์นับเป็นของแมตช์ (โมเดลข้อมูลไม่มีการผูกแทร็กกับแมตช์ ตรงกับ export-v1 §2) · ชื่อ engine version ใน manifest ใช้ `"T21a"` เพราะไลบรารีไม่มีหมายเลขเวอร์ชัน · เกณฑ์สปรินต์ตามขอบล่างของโซนบนสุด (`ToOptions()`) · จุดเฉลี่ยที่ไม่ทราบความครอบคลุมจะไม่จาง
+4. ไม่พบบั๊กใน T21a (ไม่ได้แก้ Analytics/Domain)
+
+## งานถัดไปที่ทำได้
+1. แก้เกณฑ์ข้อ 7 ตามที่บลูเลือก (แคชผลสถิติ/โครงเก็บจุดกะทัดรัด)
+2. ผูกการนำเข้า CV เสร็จเบื้องหลังกับ `NotifyDataChanged(TrackDataChange.CvImport)` (ต้องแก้ VM หน้า Review)
+3. รัน UIA บนโปรแกรมจริง (ข้อ 9) กับโปรเจกต์วิดีโอจริง
+4. วัดเทสต์ T20b perf เทียบ `main` เพื่อดูว่าแท็บ wrapper เพิ่มต้นทุนหรือไม่
+
 # Handoff — 2026-12-11 (รอบแก้ S-a หลังรีวิวซ้ำ) — T21a — Claude Sonnet 5.5 (subagent)
 
 > รีวิวซ้ำไม่พบข้อ MUST · รอบนี้แก้ SHOULD S-a ข้อเดียว + NIT · รัน `Sptb.Analytics.Tests` Release: **PASS 461/461** · verify.ps1 เต็ม NOT RUN (Claude รันเอง)

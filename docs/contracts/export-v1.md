@@ -1,6 +1,6 @@
 # สัญญา export-v1: ส่งออกข้อมูลดิบ (CSV, Parquet, พจนานุกรมข้อมูล, Sportscode XML)
 
-- **สถานะ:** v1.0 (T23, 10 ธ.ค. 2026) · ผู้เขียน: Claude Sonnet 5.5 (ร่าง, รอ Opus รีวิว) · ผู้ใช้: นักวิจัย/อาจารย์ที่ต้องเอาข้อมูลไปวิเคราะห์ต่อใน R, Python, SPSS, Excel (F-14, F-36) และโปรแกรม Hudl Sportscode
+- **สถานะ:** v1.1 (T21b, 11 ธ.ค. 2026: เพิ่ม 3 ตารางสถิติจากแทร็กต่อท้าย ส่งออกเมื่อผู้ใช้เลือก ตาราง 12 ตารางเดิมและไฟล์ที่ไม่เลือกสถิติไม่เปลี่ยนแม้แต่ไบต์เดียว) ต่อจาก v1.0 (T23, 10 ธ.ค. 2026) · ผู้เขียน: Claude Sonnet 5.5 (ร่าง, รอ Opus รีวิว) · ผู้ใช้: นักวิจัย/อาจารย์ที่ต้องเอาข้อมูลไปวิเคราะห์ต่อใน R, Python, SPSS, Excel (F-14, F-36) และโปรแกรม Hudl Sportscode
 - **ชื่อรูปแบบ (`export_format` ใน manifest):** `sptb-export-v1`
 - **การเปลี่ยนแปลง:** เพิ่มตารางใหม่หรือเพิ่มคอลัมน์ **ต่อท้าย** ตารางได้โดยไม่เปลี่ยนชื่อรูปแบบ (ผู้อ่านต้องอ่านคอลัมน์ตาม**ชื่อ** ไม่ใช่ตามตำแหน่ง) ส่วนการเปลี่ยนความหมาย ลบ เปลี่ยนชนิด เปลี่ยนหน่วย หรือเปลี่ยนลำดับแถวของคอลัมน์ที่มีอยู่ ต้องออกเป็น `sptb-export-v2`
 - ชื่อไฟล์ ชื่อคอลัมน์ และค่าในไฟล์เป็นภาษาอังกฤษ ส่วนคำอธิบายอยู่ใน `data_dictionary` เป็นไทยและอังกฤษ
@@ -464,6 +464,141 @@ Format / รูปแบบ: sptb-export-v1
 | 25 | manifest_sha256 | string | sha256 hex | never |  | SHA-256 ของข้อความ manifest.json ของ CV ตามที่เก็บไว้ในโปรเจกต์ก่อนตัดพาธออก (ไว้ตรวจที่มา) | SHA-256 of the text of the CV manifest.json as stored in the project, before the paths were taken out (to check where manifest_json came from) |  |
 | 26 | manifest_json | string | JSON | never |  | manifest.json ของ CV ทั้งก้อน แต่ตัดพาธของเครื่องผู้ใช้ออก: video.path เป็น null และข้อความที่เป็นพาธเต็มเหลือเฉพาะชื่อไฟล์ | The whole CV manifest.json with the paths of the user's machine taken out: video.path is null and every text that is a full path is reduced to its file name |  |
 
+## track_stats_subjects
+
+- TH: สถิติกายภาพจากแทร็ก: หนึ่งแถวต่อ (ผู้เล่นที่ยืนยันแล้ว หรือแทร็กที่ยังไม่มีผู้เล่น) ต่อครึ่ง และแถว total ของทั้งแมตช์ (ประมาณจากกล้องตัวเดียว ไม่ใช่ค่าวัดจริง; ค่าที่ไม่รู้ว่าง + เหตุผล)
+- EN: Physical statistics from the tracks: one row per (confirmed player, or a track with no player) per half, and a total row for the whole match (an estimate from one camera, not a measurement; UNKNOWN is empty plus a reason)
+- Order / ลำดับแถว: subject order of the statistics (team in match order, players before unnamed tracks, then id); for each subject the halves in order, the frames outside every known half if there are any, then the total row
+
+| # | column | type | unit | null | reason column | TH | EN | values |
+|---|---|---|---|---|---|---|---|---|
+| 1 | scope | string |  | never |  | ขอบเขตของแถว: half = หนึ่งครึ่ง, outside_halves = เฟรมที่ไม่อยู่ในครึ่งใดที่รู้ขอบ, total = ทั้งแมตช์ | Scope of the row: half = one half, outside_halves = frames that lie in no half with known ends, total = the whole match | half \| outside_halves \| total |
+| 2 | half_index | int64 |  | unknown | half_index_unknown_reason | ลำดับครึ่ง (UNKNOWN: NotTagged = เฟรมนอกครึ่งที่รู้ขอบ, NotApplicable = แถว total) | Half number (UNKNOWN: NotTagged = frames outside the known halves, NotApplicable = the total row) |  |
+| 3 | half_index_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ half_index (ว่างเมื่อรู้ค่า) | Why half_index is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 4 | team_id | string | guid | unknown | team_id_unknown_reason | ทีมของผู้เล่นหรือแทร็ก (ผู้เล่นที่ยืนยันใช้ทีมตามรายชื่อ) | Team of the player or track (a confirmed player takes the roster team) |  |
+| 5 | team_id_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ team_id (ว่างเมื่อรู้ค่า) | Why team_id is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 6 | team_side | string |  | unknown | team_side_unknown_reason | ฝั่งของทีม (other = ทีมที่ไม่ใช่เหย้าหรือเยือนของแมตช์นี้) | Side of the team (other = a team that is neither home nor away of this match) | home \| away \| other |
+| 7 | team_side_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ team_side (ว่างเมื่อรู้ค่า) | Why team_side is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 8 | player_id | string | guid | unknown | player_id_unknown_reason | ผู้เล่นที่คนยืนยันว่าเป็นแทร็กเหล่านี้ (UNKNOWN NotTagged = ยังไม่มีใครยืนยัน แถวนี้เป็นของแทร็กเดียว) | Player a person confirmed these tracks to be (UNKNOWN NotTagged = nobody confirmed; the row is about one track) |  |
+| 9 | player_id_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ player_id (ว่างเมื่อรู้ค่า) | Why player_id is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 10 | track_ids | string | guid; guid ... | never |  | แทร็กที่ใช้ เรียงตามรหัส คั่นด้วย ; | The tracks used, in id order, joined with ; |  |
+| 11 | role | string |  | unknown | role_unknown_reason | บทบาท (UNKNOWN เมื่อแทร็กไม่ตรงกัน) | Role (UNKNOWN when the tracks disagree) | Player \| Goalkeeper \| Referee \| Other |
+| 12 | role_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ role (ว่างเมื่อรู้ค่า) | Why role is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 13 | observed_s | float64 | s | never |  | เวลาที่มีตำแหน่งใช้ได้ | Time that has a usable position |  |
+| 14 | observed_frames | int64 | frame | never |  | จำนวนเฟรมที่มีตำแหน่งใช้ได้ | Frames that have a usable position |  |
+| 15 | points_given | int64 |  | never |  | จำนวนจุดที่ได้รับ (ภายในตัวกรอง) ก่อนตัดทิ้ง | Points given (inside the filter), before any were thrown away |  |
+| 16 | points_dropped | int64 |  | never |  | จำนวนจุดที่ถูกตัดทิ้ง (ไม่มีตำแหน่งสนาม ไม่ใช่ตัวเลข เฟรมซ้ำ จุดกระโดด ท่อนสั้น หรือจุดที่ CV เติม) นับแยกตามเหตุผลในโปรแกรม | Points thrown away (no pitch position, not a number, a doubled frame, a spike, a short segment or a point CV filled in), counted by reason inside the program |  |
+| 17 | window_frames | int64 | frame | unknown | window_frames_unknown_reason | จำนวนเฟรมของครึ่งในตัวกรอง (UNKNOWN เมื่อไม่รู้ครึ่ง หรือเป็นแถวของทีม) | Frames of the half inside the filter (UNKNOWN without a known half, and for a team row) |  |
+| 18 | window_frames_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ window_frames (ว่างเมื่อรู้ค่า) | Why window_frames is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 19 | fraction_of_window | float64 | 0-1 | unknown | fraction_of_window_unknown_reason | เฟรมที่มีตำแหน่ง ÷ window_frames (% ครอบคลุมของครึ่ง) | Observed frames divided by window_frames (coverage of the half) |  |
+| 20 | fraction_of_window_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ fraction_of_window (ว่างเมื่อรู้ค่า) | Why fraction_of_window is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 21 | span_frames | int64 | frame | never |  | จำนวนเฟรมจากเฟรมแรกถึงเฟรมสุดท้ายที่มีตำแหน่ง | Frames from the first to the last observed frame |  |
+| 22 | fraction_of_span | float64 | 0-1 | unknown | fraction_of_span_unknown_reason | เฟรมที่มีตำแหน่ง ÷ span_frames (% ครอบคลุมของช่วงที่แทร็กมีอยู่) | Observed frames divided by span_frames (coverage of the life of the track) |  |
+| 23 | fraction_of_span_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ fraction_of_span (ว่างเมื่อรู้ค่า) | Why fraction_of_span is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 24 | total_distance_m | float64 | m | unknown | total_distance_m_unknown_reason | ระยะรวม (ประมาณจากกล้อง; ไม่รวมก้าวที่ช้ากว่า zone_deadband_kmh; UNKNOWN เมื่อวัดก้าวไม่ได้เลย) | Total distance (estimated from the camera; steps slower than zone_deadband_kmh are not counted; UNKNOWN when no step could be measured) |  |
+| 25 | total_distance_m_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ total_distance_m (ว่างเมื่อรู้ค่า) | Why total_distance_m is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 26 | zone1_m | float64 | m | unknown | zone1_m_unknown_reason | ระยะในโซนความเร็วที่ 1 (ขอบเขตของโซนอยู่ใน manifest: track_stats_options.speed_zones_kmh) | Distance in speed zone 1 (the bounds of the zones are in the manifest: track_stats_options.speed_zones_kmh) |  |
+| 27 | zone1_m_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ zone1_m (ว่างเมื่อรู้ค่า) | Why zone1_m is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 28 | zone2_m | float64 | m | unknown | zone2_m_unknown_reason | ระยะในโซนความเร็วที่ 2 (ขอบเขตของโซนอยู่ใน manifest: track_stats_options.speed_zones_kmh) | Distance in speed zone 2 (the bounds of the zones are in the manifest: track_stats_options.speed_zones_kmh) |  |
+| 29 | zone2_m_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ zone2_m (ว่างเมื่อรู้ค่า) | Why zone2_m is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 30 | zone3_m | float64 | m | unknown | zone3_m_unknown_reason | ระยะในโซนความเร็วที่ 3 (ขอบเขตของโซนอยู่ใน manifest: track_stats_options.speed_zones_kmh) | Distance in speed zone 3 (the bounds of the zones are in the manifest: track_stats_options.speed_zones_kmh) |  |
+| 31 | zone3_m_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ zone3_m (ว่างเมื่อรู้ค่า) | Why zone3_m is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 32 | zone4_m | float64 | m | unknown | zone4_m_unknown_reason | ระยะในโซนความเร็วที่ 4 (ขอบเขตของโซนอยู่ใน manifest: track_stats_options.speed_zones_kmh) | Distance in speed zone 4 (the bounds of the zones are in the manifest: track_stats_options.speed_zones_kmh) |  |
+| 33 | zone4_m_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ zone4_m (ว่างเมื่อรู้ค่า) | Why zone4_m is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 34 | zone5_m | float64 | m | unknown | zone5_m_unknown_reason | ระยะในโซนความเร็วที่ 5 (ขอบเขตของโซนอยู่ใน manifest: track_stats_options.speed_zones_kmh) | Distance in speed zone 5 (the bounds of the zones are in the manifest: track_stats_options.speed_zones_kmh) |  |
+| 35 | zone5_m_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ zone5_m (ว่างเมื่อรู้ค่า) | Why zone5_m is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 36 | max_speed_kmh | float64 | km/h | unknown | max_speed_kmh_unknown_reason | ความเร็วสูงสุด (จากตัวอย่างที่มีหน้าต่างเต็มเท่านั้น; ต่ำกว่าจริงได้สำหรับช่วงที่สั้นกว่า ~1 วินาที) | Maximum speed (from samples with a full window only; it reads low for efforts shorter than about a second) |  |
+| 37 | max_speed_kmh_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ max_speed_kmh (ว่างเมื่อรู้ค่า) | Why max_speed_kmh is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 38 | mean_speed_kmh | float64 | km/h | unknown | mean_speed_kmh_unknown_reason | ความเร็วเฉลี่ย = ระยะ ÷ เวลาของก้าว | Mean speed = distance / step time |  |
+| 39 | mean_speed_kmh_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ mean_speed_kmh (ว่างเมื่อรู้ค่า) | Why mean_speed_kmh is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 40 | sprints | int64 |  | unknown | sprints_unknown_reason | จำนวนสปรินต์ (ช่วงต่อเนื่องที่ความเร็ว ≥ sprint_threshold_kmh นาน ≥ min_sprint_seconds) | Number of sprints (an unbroken run at or above sprint_threshold_kmh that lasts at least min_sprint_seconds) |  |
+| 41 | sprints_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ sprints (ว่างเมื่อรู้ค่า) | Why sprints is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 42 | step_s | float64 | s | never |  | เวลาที่ก้าวที่วัดได้ครอบคลุม (ฐานของระยะ ไม่เท่ากับ observed_s) | Time covered by the measured steps (the basis of the distance; not the same as observed_s) |  |
+| 43 | no_speed_s | float64 | s | never |  | วินาทีที่มีตำแหน่งแต่ไม่มีความเร็วใช้ได้ จึงไม่มีระยะ (ท่อนสั้นกว่าหน้าต่าง) เช่น ช่วงสั้นกว่า 1 วินาทีไม่มีความเร็ว | Observed seconds with no usable speed, so no distance (a segment shorter than the window), for example a stretch shorter than one second has no speed |  |
+| 44 | held_edge_s | float64 | s | never |  | วินาทีของก้าวที่ใช้ความเร็วจากตัวอย่างที่ใกล้ที่สุดที่มีหน้าต่างเต็ม (ขอบท่อน) ไม่ใช้กับความเร็วสูงสุดและสปรินต์ | Seconds of steps whose speed was held from the nearest full window at a segment edge; not used for the maximum speed or the sprints |  |
+| 45 | distance_below_stationary_m | float64 | m | never |  | ระยะของก้าวที่ช้ากว่า zone_deadband_kmh ซึ่งไม่ได้นับใน total_distance_m (ส่วนใหญ่คือสัญญาณรบกวนของตำแหน่ง) | Distance of steps slower than zone_deadband_kmh, which is not in total_distance_m (mostly position noise) |  |
+| 46 | zone_deadband_kmh | float64 | km/h | never |  | ความเร็ว (กม./ชม.) ที่ต่ำกว่านี้ถือว่ายืนนิ่ง ไม่นับระยะ (0 = ปิด) ดังนั้นโซนแรกเริ่มที่ค่านี้จริง ๆ | Speed (km/h) below which a step counts as standing still and adds no distance (0 = off), so the first zone really starts here |  |
+
+## track_stats_teams
+
+- TH: สถิติกายภาพรวมต่อทีม: หนึ่งแถวต่อ (ทีม, ครึ่ง) และแถว total (ระยะและเวลารวมกัน ความเร็วสูงสุดคือค่าสูงสุดของทุกคน)
+- EN: Physical statistics added up per team: one row per (team, half) and a total row (distances and times add up; the maximum speed is the largest of all)
+- Order / ลำดับแถว: teams in match order, then teams not in the match, then the group with no known team; for each the halves in order, the frames outside every known half if there are any, then the total row
+
+| # | column | type | unit | null | reason column | TH | EN | values |
+|---|---|---|---|---|---|---|---|---|
+| 1 | scope | string |  | never |  | ขอบเขตของแถว | Scope of the row | half \| outside_halves \| total |
+| 2 | half_index | int64 |  | unknown | half_index_unknown_reason | ลำดับครึ่ง | Half number |  |
+| 3 | half_index_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ half_index (ว่างเมื่อรู้ค่า) | Why half_index is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 4 | team_id | string | guid | unknown | team_id_unknown_reason | ทีม (UNKNOWN = กลุ่มของผู้เล่นที่ไม่รู้ทีม) | Team (UNKNOWN = the group of subjects with no known team) |  |
+| 5 | team_id_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ team_id (ว่างเมื่อรู้ค่า) | Why team_id is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 6 | team_side | string |  | unknown | team_side_unknown_reason | ฝั่งของทีม | Side of the team | home \| away \| other |
+| 7 | team_side_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ team_side (ว่างเมื่อรู้ค่า) | Why team_side is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 8 | subject_count | int64 |  | never |  | จำนวนผู้เล่น/แทร็กที่รวมกัน | Number of players or tracks added together |  |
+| 9 | observed_s | float64 | s | never |  | เวลาที่มีตำแหน่งใช้ได้ | Time that has a usable position |  |
+| 10 | observed_frames | int64 | frame | never |  | จำนวนเฟรมที่มีตำแหน่งใช้ได้ | Frames that have a usable position |  |
+| 11 | points_given | int64 |  | never |  | จำนวนจุดที่ได้รับ (ภายในตัวกรอง) ก่อนตัดทิ้ง | Points given (inside the filter), before any were thrown away |  |
+| 12 | points_dropped | int64 |  | never |  | จำนวนจุดที่ถูกตัดทิ้ง (ไม่มีตำแหน่งสนาม ไม่ใช่ตัวเลข เฟรมซ้ำ จุดกระโดด ท่อนสั้น หรือจุดที่ CV เติม) นับแยกตามเหตุผลในโปรแกรม | Points thrown away (no pitch position, not a number, a doubled frame, a spike, a short segment or a point CV filled in), counted by reason inside the program |  |
+| 13 | window_frames | int64 | frame | unknown | window_frames_unknown_reason | จำนวนเฟรมของครึ่งในตัวกรอง (UNKNOWN เมื่อไม่รู้ครึ่ง หรือเป็นแถวของทีม) | Frames of the half inside the filter (UNKNOWN without a known half, and for a team row) |  |
+| 14 | window_frames_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ window_frames (ว่างเมื่อรู้ค่า) | Why window_frames is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 15 | fraction_of_window | float64 | 0-1 | unknown | fraction_of_window_unknown_reason | เฟรมที่มีตำแหน่ง ÷ window_frames (% ครอบคลุมของครึ่ง) | Observed frames divided by window_frames (coverage of the half) |  |
+| 16 | fraction_of_window_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ fraction_of_window (ว่างเมื่อรู้ค่า) | Why fraction_of_window is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 17 | span_frames | int64 | frame | never |  | จำนวนเฟรมจากเฟรมแรกถึงเฟรมสุดท้ายที่มีตำแหน่ง | Frames from the first to the last observed frame |  |
+| 18 | fraction_of_span | float64 | 0-1 | unknown | fraction_of_span_unknown_reason | เฟรมที่มีตำแหน่ง ÷ span_frames (% ครอบคลุมของช่วงที่แทร็กมีอยู่) | Observed frames divided by span_frames (coverage of the life of the track) |  |
+| 19 | fraction_of_span_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ fraction_of_span (ว่างเมื่อรู้ค่า) | Why fraction_of_span is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 20 | total_distance_m | float64 | m | unknown | total_distance_m_unknown_reason | ระยะรวม (ประมาณจากกล้อง; ไม่รวมก้าวที่ช้ากว่า zone_deadband_kmh; UNKNOWN เมื่อวัดก้าวไม่ได้เลย) | Total distance (estimated from the camera; steps slower than zone_deadband_kmh are not counted; UNKNOWN when no step could be measured) |  |
+| 21 | total_distance_m_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ total_distance_m (ว่างเมื่อรู้ค่า) | Why total_distance_m is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 22 | zone1_m | float64 | m | unknown | zone1_m_unknown_reason | ระยะในโซนความเร็วที่ 1 (ขอบเขตของโซนอยู่ใน manifest: track_stats_options.speed_zones_kmh) | Distance in speed zone 1 (the bounds of the zones are in the manifest: track_stats_options.speed_zones_kmh) |  |
+| 23 | zone1_m_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ zone1_m (ว่างเมื่อรู้ค่า) | Why zone1_m is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 24 | zone2_m | float64 | m | unknown | zone2_m_unknown_reason | ระยะในโซนความเร็วที่ 2 (ขอบเขตของโซนอยู่ใน manifest: track_stats_options.speed_zones_kmh) | Distance in speed zone 2 (the bounds of the zones are in the manifest: track_stats_options.speed_zones_kmh) |  |
+| 25 | zone2_m_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ zone2_m (ว่างเมื่อรู้ค่า) | Why zone2_m is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 26 | zone3_m | float64 | m | unknown | zone3_m_unknown_reason | ระยะในโซนความเร็วที่ 3 (ขอบเขตของโซนอยู่ใน manifest: track_stats_options.speed_zones_kmh) | Distance in speed zone 3 (the bounds of the zones are in the manifest: track_stats_options.speed_zones_kmh) |  |
+| 27 | zone3_m_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ zone3_m (ว่างเมื่อรู้ค่า) | Why zone3_m is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 28 | zone4_m | float64 | m | unknown | zone4_m_unknown_reason | ระยะในโซนความเร็วที่ 4 (ขอบเขตของโซนอยู่ใน manifest: track_stats_options.speed_zones_kmh) | Distance in speed zone 4 (the bounds of the zones are in the manifest: track_stats_options.speed_zones_kmh) |  |
+| 29 | zone4_m_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ zone4_m (ว่างเมื่อรู้ค่า) | Why zone4_m is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 30 | zone5_m | float64 | m | unknown | zone5_m_unknown_reason | ระยะในโซนความเร็วที่ 5 (ขอบเขตของโซนอยู่ใน manifest: track_stats_options.speed_zones_kmh) | Distance in speed zone 5 (the bounds of the zones are in the manifest: track_stats_options.speed_zones_kmh) |  |
+| 31 | zone5_m_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ zone5_m (ว่างเมื่อรู้ค่า) | Why zone5_m is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 32 | max_speed_kmh | float64 | km/h | unknown | max_speed_kmh_unknown_reason | ความเร็วสูงสุด (จากตัวอย่างที่มีหน้าต่างเต็มเท่านั้น; ต่ำกว่าจริงได้สำหรับช่วงที่สั้นกว่า ~1 วินาที) | Maximum speed (from samples with a full window only; it reads low for efforts shorter than about a second) |  |
+| 33 | max_speed_kmh_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ max_speed_kmh (ว่างเมื่อรู้ค่า) | Why max_speed_kmh is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 34 | mean_speed_kmh | float64 | km/h | unknown | mean_speed_kmh_unknown_reason | ความเร็วเฉลี่ย = ระยะ ÷ เวลาของก้าว | Mean speed = distance / step time |  |
+| 35 | mean_speed_kmh_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ mean_speed_kmh (ว่างเมื่อรู้ค่า) | Why mean_speed_kmh is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 36 | sprints | int64 |  | unknown | sprints_unknown_reason | จำนวนสปรินต์ (ช่วงต่อเนื่องที่ความเร็ว ≥ sprint_threshold_kmh นาน ≥ min_sprint_seconds) | Number of sprints (an unbroken run at or above sprint_threshold_kmh that lasts at least min_sprint_seconds) |  |
+| 37 | sprints_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ sprints (ว่างเมื่อรู้ค่า) | Why sprints is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 38 | step_s | float64 | s | never |  | เวลาที่ก้าวที่วัดได้ครอบคลุม (ฐานของระยะ ไม่เท่ากับ observed_s) | Time covered by the measured steps (the basis of the distance; not the same as observed_s) |  |
+| 39 | no_speed_s | float64 | s | never |  | วินาทีที่มีตำแหน่งแต่ไม่มีความเร็วใช้ได้ จึงไม่มีระยะ (ท่อนสั้นกว่าหน้าต่าง) เช่น ช่วงสั้นกว่า 1 วินาทีไม่มีความเร็ว | Observed seconds with no usable speed, so no distance (a segment shorter than the window), for example a stretch shorter than one second has no speed |  |
+| 40 | held_edge_s | float64 | s | never |  | วินาทีของก้าวที่ใช้ความเร็วจากตัวอย่างที่ใกล้ที่สุดที่มีหน้าต่างเต็ม (ขอบท่อน) ไม่ใช้กับความเร็วสูงสุดและสปรินต์ | Seconds of steps whose speed was held from the nearest full window at a segment edge; not used for the maximum speed or the sprints |  |
+| 41 | distance_below_stationary_m | float64 | m | never |  | ระยะของก้าวที่ช้ากว่า zone_deadband_kmh ซึ่งไม่ได้นับใน total_distance_m (ส่วนใหญ่คือสัญญาณรบกวนของตำแหน่ง) | Distance of steps slower than zone_deadband_kmh, which is not in total_distance_m (mostly position noise) |  |
+| 42 | zone_deadband_kmh | float64 | km/h | never |  | ความเร็ว (กม./ชม.) ที่ต่ำกว่านี้ถือว่ายืนนิ่ง ไม่นับระยะ (0 = ปิด) ดังนั้นโซนแรกเริ่มที่ค่านี้จริง ๆ | Speed (km/h) below which a step counts as standing still and adds no distance (0 = off), so the first zone really starts here |  |
+
+## team_shape
+
+- TH: รูปทรงทีมตามเวลา: หนึ่งแถวต่อ (ทีม, ช่วงเวลา) ตามช่วงของ shape_interval_seconds ใน manifest (ค่าที่ไม่รู้ว่าง + เหตุผล; ไม่มีแถวสำหรับช่วงที่ทีมไม่มีใครมีตำแหน่งเลย)
+- EN: Team shape over time: one row per (team, instant) at the interval of shape_interval_seconds in the manifest (UNKNOWN is empty plus a reason; there is no row for an instant at which nobody of the team has a position)
+- Order / ลำดับแถว: team in match order, then video id, then frame
+
+| # | column | type | unit | null | reason column | TH | EN | values |
+|---|---|---|---|---|---|---|---|---|
+| 1 | team_id | string | guid | never |  | ทีม | Team |  |
+| 2 | team_side | string |  | never |  | ฝั่งของทีม | Side of the team | home \| away \| other |
+| 3 | video_id | string | sha256 hex | never |  | วิดีโอของช่วงเวลานี้ | Video of this instant |  |
+| 4 | frame | int64 | frame | never |  | เฟรมของช่วงเวลา (เวลาอ้างอิงจริง) | Frame of the instant (the real time reference) |  |
+| 5 | time_s | float64 | s | never |  | เวลาของเฟรมจากต้นวิดีโอ | Time of the frame from the start of the video |  |
+| 6 | half_index | int64 |  | unknown | half_index_unknown_reason | ครึ่งของช่วงเวลา | Half of the instant |  |
+| 7 | half_index_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ half_index (ว่างเมื่อรู้ค่า) | Why half_index is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 8 | players_used | int64 |  | never |  | จำนวนผู้เล่นที่เห็นและใช้คำนวณรูปทรง | Players seen at the instant and used for the shape |  |
+| 9 | width_m | float64 | m | unknown | width_m_unknown_reason | ความกว้าง = ช่วงตามแกน Y (UNKNOWN เมื่อเห็นผู้เล่นน้อยกว่าเกณฑ์ min_players_for_shape) | Width = extent along Y (UNKNOWN when fewer players than min_players_for_shape were seen) |  |
+| 10 | width_m_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ width_m (ว่างเมื่อรู้ค่า) | Why width_m is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 11 | length_m | float64 | m | unknown | length_m_unknown_reason | ความยาว = ช่วงตามแกน X | Length = extent along X |  |
+| 12 | length_m_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ length_m (ว่างเมื่อรู้ค่า) | Why length_m is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 13 | hull_area_m2 | float64 | m2 | unknown | hull_area_m2_unknown_reason | พื้นที่ convex hull | Area of the convex hull |  |
+| 14 | hull_area_m2_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ hull_area_m2 (ว่างเมื่อรู้ค่า) | Why hull_area_m2 is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 15 | defensive_line_height_m | float64 | m | unknown | defensive_line_height_m_unknown_reason | ระยะจากเส้นประตูตัวเองถึงผู้เล่นที่ถอยลึกสุดที่ไม่ใช่ผู้รักษาประตู (ต้องรู้ทิศบุกและขนาดสนาม) | Distance from the own goal line to the rearmost player who is not a goalkeeper (needs the attacking direction and the pitch size) |  |
+| 16 | defensive_line_height_m_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ defensive_line_height_m (ว่างเมื่อรู้ค่า) | Why defensive_line_height_m is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 17 | line_means_x_m | string | JSON array of m | unknown | line_means_x_m_unknown_reason | ค่าเฉลี่ย X ของแต่ละแนว จากประตูตัวเองไปประตูที่บุก (หมุนให้บุกซ้ายไปขวา) เป็นอาร์เรย์ JSON | Mean X of each line from the own goal toward the attacked goal (turned to attack left to right), a JSON array |  |
+| 18 | line_means_x_m_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ line_means_x_m (ว่างเมื่อรู้ค่า) | Why line_means_x_m is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+| 19 | line_spacings_m | string | JSON array of m | unknown | line_spacings_m_unknown_reason | ระยะห่างระหว่างแนวที่ติดกัน เป็นอาร์เรย์ JSON | Distances between neighbouring lines, a JSON array |  |
+| 20 | line_spacings_m_unknown_reason | string |  | reason |  | เหตุผลที่ไม่รู้ค่าของ line_spacings_m (ว่างเมื่อรู้ค่า) | Why line_spacings_m is unknown (empty when the value is known) | NotObserved \| NotTagged \| LowConfidence \| NoCalibration \| Ambiguous \| NotApplicable \| MissingData |
+
 ## data_dictionary
 
 - TH: พจนานุกรมข้อมูลนี้: หนึ่งแถวต่อหนึ่งคอลัมน์ของทุกไฟล์ (รวมตัวมันเอง)
@@ -496,10 +631,14 @@ UTF-8 ไม่มี BOM, JSON จัดย่อหน้า 2 ช่อง, �
 | `project.project_id`, `project.schema_version`, `project.created_at`, `project.created_by_app_version` | ของไฟล์โปรเจกต์ |
 | `match.match_id`, `match.title` | แมตช์ที่ส่งออก |
 | `options` | `csv`, `parquet`, `sportscode`, `include_deleted_tracks` ที่ผู้ใช้เลือก |
+| `track_stats_engine` | **v1.1 เฉพาะเมื่อส่งออกสถิติจากแทร็ก:** `name`, `version` ของตัวคำนวณที่ทำตัวเลขใน `track_stats_subjects`, `track_stats_teams`, `team_shape` |
+| `track_stats_options` | **v1.1 เฉพาะเมื่อส่งออกสถิติจากแทร็ก:** ทุกพารามิเตอร์ที่ใช้คำนวณ (ชื่อ → ข้อความ ตามลำดับ) รวม `speed_zones_kmh` (ชื่อโซนและขอบล่าง km/h ของ `zone1_m` ถึง `zone5_m` ตามลำดับ ผู้ใช้แก้ได้) และเกณฑ์อื่น เช่น `zone_deadband_kmh`; ถ้าไม่ส่งออกสถิติ ไม่มีสองฟิลด์นี้ · ถ้าค่าที่เก็บไว้ในโปรเจกต์ (โซนความเร็ว / เกณฑ์ความครอบคลุม) อ่านไม่ได้ จึงใช้ค่าเริ่มต้น จะมีรายการ `stored_settings_unreadable_default_used` = ชื่อ key ที่ใช้ค่าเริ่มต้นแทน (คั่นด้วย `,`) · ถ้าอ่านได้ทั้งหมดไม่มีรายการนี้ |
 | `left_out` | `deleted_events`, `deleted_tracks` (ที่ไม่ส่งออก), `sportscode_events_without_exact_time` (เหตุการณ์ที่ไม่มีเวลาแม่นพอสำหรับ Sportscode §9) |
 | `videos[]` | `video_id`, `frame_count`, `frame_rate_num/den`, `is_constant_frame_rate`, `pts_sha256`, `pitch_projection` (`fingerprint`, `row_count`, `completed_at` ของการคำนวณตำแหน่งสนามของจุดแทร็ก หรือ null ถ้ายังไม่เคยคำนวณครบ), `pitch_projection_current` (`true` = ตำแหน่งสนามของจุดแทร็กคำนวณจากคาลิเบรตตามที่เป็นอยู่ตอนส่งออก, `false` = คาลิเบรตเปลี่ยนไปหรือยังไม่เคยคำนวณ จึงอาจเป็นค่าเก่า, `null` = ไม่ได้ตรวจ) |
 | `cv_runs[]` | `cv_run_id`, `video_id`, `contract_version`, `status`, `imported_at`, `models` (รายการ `{name, onnx_sha256, source_sha256, weights_license}` ตามลำดับใน manifest ของ CV, หรือ `null` ถ้า manifest ของ CV ไม่มีข้อมูลโมเดลครบ) |
 | `files[]` | ทุกไฟล์ยกเว้น manifest เอง: `name`, `kind` (`table`/`dictionary`/`sportscode`), `format` (`csv`/`parquet`/`md`/`xml`), `table`, `rows` (จำนวนแถวข้อมูล ไม่นับหัวตาราง; จำนวน instance สำหรับ Sportscode; null สำหรับ `md`), `bytes`, `sha256` (ตัวพิมพ์เล็ก), `video_id` (วิดีโอที่ไฟล์ Sportscode อ้างถึง เวลาในไฟล์นับจากต้นวิดีโอนั้น; `null` สำหรับไฟล์อื่น) |
+
+**ไฟล์ของ v1.1 (เมื่อเลือกส่งออกสถิติจากแทร็ก):** `track_stats_subjects.csv`, `track_stats_teams.csv`, `team_shape.csv` และ `.parquet` ของแต่ละตาราง (นับใน `files[]` เหมือนตารางอื่น; `data_dictionary` ของการส่งออกนั้นอธิบาย 3 ตารางนี้ด้วย) · ตัวเลขทั้งหมดเป็น**ค่าประมาณจากกล้องตัวเดียว** (ระยะ ความเร็ว รูปทรงทีม) ค่าที่วัดไม่ได้ว่าง + เหตุผลตามกฎ §4 · ตัวกรองของการส่งออกคือ**ทั้งแมตช์** (ทุกครึ่ง ทุกทีม ไม่รวมกรรมการ)
 
 ผู้รับตรวจไฟล์ได้ด้วย `sha256` ใน `files[]` (ต้องตรงกับไฟล์จริง) และเทียบ `project.*`, `videos[].pts_sha256` กับโปรเจกต์ต้นทาง
 

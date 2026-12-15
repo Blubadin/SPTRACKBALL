@@ -1,0 +1,356 @@
+<UserControl x:Class="Sptb.Desktop.Pages.AnalyzeTrackPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:Sptb.Desktop.Localization"
+             xmlns:pages="clr-namespace:Sptb.Desktop.Pages"
+             xmlns:export="clr-namespace:Sptb.Desktop.Export">
+    <!-- "From tracks" tab of the Analyze page (T21b): the statistics of the tracks of the active match, drawn from the T21a calculator. DataContext: TrackAnalyzeViewModel.
+         UNKNOWN is a dash with its reason as a tool tip, never a zero. -->
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="Visible"/>
+
+        <Style x:Key="Track.Section" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Surface.Raised}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Border.Subtle}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="{DynamicResource Radius.Card}"/>
+            <Setter Property="Padding" Value="12"/>
+            <Setter Property="Margin" Value="0,0,0,12"/>
+        </Style>
+
+        <Style x:Key="Track.SectionTitle" TargetType="TextBlock" BasedOn="{StaticResource TextStyle.Body}">
+            <Setter Property="FontWeight" Value="{DynamicResource Font.Weight.SemiBold}"/>
+            <Setter Property="FontSize" Value="{DynamicResource Font.Size.Subtitle}"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+        </Style>
+
+        <!-- Shown only when the thing it is bound to is null (the chart or grid has no data, so the reason is shown instead). -->
+        <Style x:Key="Track.WhenNoData" TargetType="TextBlock" BasedOn="{StaticResource TextStyle.Secondary}">
+            <Setter Property="Visibility" Value="Collapsed"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,4,0,4"/>
+        </Style>
+        <Style x:Key="Track.HeatmapStyle" TargetType="pages:AnalyzeHeatmapView">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Heatmap.Data}" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="Track.MeanMapStyle" TargetType="pages:AnalyzeMeanMapView">
+            <Setter Property="Visibility" Value="Collapsed"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding MeanPositions.UnknownText}" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="Track.ShapeChartStyle" TargetType="pages:AnalyzeShapeChartView">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Shape.Data}" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Filters: half, time window inside the half, team, player, referees -->
+        <Border Grid.Row="0" Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="0,0,0,1" Padding="16,10">
+            <WrapPanel>
+                <StackPanel Margin="0,0,12,4" MinWidth="170">
+                    <TextBlock Text="{loc:Tr Analyze_Filter_Period}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,2"/>
+                    <ComboBox AutomationProperties.AutomationId="Analyze.Track.Filter.Period" AutomationProperties.Name="{loc:Tr Analyze_Filter_Period}"
+                              ItemsSource="{Binding PeriodOptions}" SelectedItem="{Binding SelectedPeriod, Mode=TwoWay}" DisplayMemberPath="DisplayName"/>
+                </StackPanel>
+                <StackPanel Margin="0,0,12,4" MinWidth="80">
+                    <TextBlock Text="{loc:Tr TrackAnalyze_Window_Start}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,2"/>
+                    <TextBox AutomationProperties.AutomationId="Analyze.Track.Window.Start" AutomationProperties.Name="{loc:Tr TrackAnalyze_Window_Start}" ToolTip="{loc:Tr TrackAnalyze_Window_Help}"
+                             Text="{Binding WindowStartText, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding CanUseWindow}"/>
+                </StackPanel>
+                <StackPanel Margin="0,0,12,4" MinWidth="80">
+                    <TextBlock Text="{loc:Tr TrackAnalyze_Window_End}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,2"/>
+                    <TextBox AutomationProperties.AutomationId="Analyze.Track.Window.End" AutomationProperties.Name="{loc:Tr TrackAnalyze_Window_End}" ToolTip="{loc:Tr TrackAnalyze_Window_Help}"
+                             Text="{Binding WindowEndText, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding CanUseWindow}"/>
+                </StackPanel>
+                <StackPanel Margin="0,0,12,4" MinWidth="200">
+                    <TextBlock Text="{loc:Tr Analyze_Filter_Team}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,2"/>
+                    <ComboBox AutomationProperties.AutomationId="Analyze.Track.Filter.Team" AutomationProperties.Name="{loc:Tr Analyze_Filter_Team}"
+                              ItemsSource="{Binding TeamOptions}" SelectedItem="{Binding SelectedTeam, Mode=TwoWay}" DisplayMemberPath="DisplayName"/>
+                </StackPanel>
+                <StackPanel Margin="0,0,12,4" MinWidth="240">
+                    <TextBlock Text="{loc:Tr Analyze_Filter_Player}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,2"/>
+                    <ComboBox AutomationProperties.AutomationId="Analyze.Track.Filter.Player" AutomationProperties.Name="{loc:Tr Analyze_Filter_Player}"
+                              ItemsSource="{Binding PlayerOptions}" SelectedItem="{Binding SelectedPlayer, Mode=TwoWay}" DisplayMemberPath="DisplayName"/>
+                </StackPanel>
+                <CheckBox AutomationProperties.AutomationId="Analyze.Track.IncludeReferees" Content="{loc:Tr TrackAnalyze_IncludeReferees}" ToolTip="{loc:Tr TrackAnalyze_IncludeReferees_Help}"
+                          IsChecked="{Binding IncludeReferees, Mode=TwoWay}" VerticalAlignment="Bottom" Margin="0,0,12,8"/>
+                <Button AutomationProperties.AutomationId="Analyze.Track.ClearFilters" Content="{loc:Tr Analyze_ClearFilters}" Command="{Binding ClearFiltersCommand}"
+                        VerticalAlignment="Bottom" Margin="0,0,8,4"/>
+                <Button AutomationProperties.AutomationId="Analyze.Track.Refresh" Content="{loc:Tr Analyze_Refresh}" ToolTip="{loc:Tr Analyze_Refresh_Help}"
+                        Command="{Binding RefreshCommand}" VerticalAlignment="Bottom" Margin="0,0,8,4"/>
+                <Button AutomationProperties.AutomationId="Analyze.Track.Export.Toggle" Content="{loc:Tr Analyze_Export_Toggle}" ToolTip="{loc:Tr Analyze_Export_Toggle_Help}"
+                        Command="{Binding Export.ToggleCommand}" VerticalAlignment="Bottom" Margin="0,0,0,4"/>
+            </WrapPanel>
+        </Border>
+
+        <ScrollViewer Grid.Row="1" AutomationProperties.AutomationId="Analyze.Track.Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="16">
+                <export:DataExportPanel AutomationProperties.AutomationId="Analyze.Track.Export.Panel" AutomationProperties.Name="{loc:Tr Export_Title}"
+                                        DataContext="{Binding Export}" Visibility="{Binding IsPanelOpen, Converter={StaticResource Visible}}"/>
+                <TextBlock AutomationProperties.AutomationId="Analyze.Track.Empty" Text="{Binding EmptyText}" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,8"
+                           Visibility="{Binding HasEmptyText, Converter={StaticResource Visible}}"/>
+                <Border Background="{DynamicResource Status.Error.Surface}" BorderBrush="{DynamicResource Status.Error}" BorderThickness="1" CornerRadius="{DynamicResource Radius.Control}"
+                        Padding="8,6" Margin="0,0,0,8" Visibility="{Binding HasError, Converter={StaticResource Visible}}">
+                    <StackPanel>
+                        <TextBlock AutomationProperties.AutomationId="Analyze.Track.Error" Text="{Binding ErrorText}" Style="{StaticResource TextStyle.Body}"/>
+                        <TextBlock AutomationProperties.AutomationId="Analyze.Track.ErrorDetail" Text="{Binding ErrorDetailText}" Style="{StaticResource TextStyle.Secondary}"
+                                   FontFamily="{DynamicResource Font.Family.Mono}"/>
+                    </StackPanel>
+                </Border>
+                <!-- A full bar that only appears (opacity) while a calculation runs, so showing it never moves what is below. -->
+                <ProgressBar AutomationProperties.AutomationId="Analyze.Track.Busy" AutomationProperties.Name="{loc:Tr Analyze_Busy_Name}" IsIndeterminate="False" Minimum="0" Maximum="1" Value="1"
+                             IsHitTestVisible="False" Margin="0,0,0,8">
+                    <ProgressBar.Style>
+                        <Style TargetType="ProgressBar">
+                            <Setter Property="Opacity" Value="0"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                                    <Setter Property="Opacity" Value="1"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ProgressBar.Style>
+                </ProgressBar>
+                <TextBlock AutomationProperties.AutomationId="Analyze.Track.Status" Text="{Binding StatusText}" Style="{StaticResource TextStyle.Body}" TextWrapping="Wrap" Margin="0,0,0,2"/>
+                <TextBlock AutomationProperties.AutomationId="Analyze.Track.ProjectionNote" Text="{Binding ProjectionNoteText}" Style="{StaticResource TextStyle.Body}" Foreground="{DynamicResource Status.Warning}"
+                           TextWrapping="Wrap" Margin="0,0,0,2" Visibility="{Binding HasProjectionNote, Converter={StaticResource Visible}}"/>
+                <TextBlock AutomationProperties.AutomationId="Analyze.Track.WindowError" Text="{Binding WindowErrorText}" Style="{StaticResource TextStyle.Body}" Foreground="{DynamicResource Status.Warning}"
+                           TextWrapping="Wrap" Margin="0,0,0,2" Visibility="{Binding HasWindowError, Converter={StaticResource Visible}}"/>
+                <TextBlock AutomationProperties.AutomationId="Analyze.Track.JumpMessage" Text="{Binding JumpText}" Style="{StaticResource TextStyle.Body}" Foreground="{DynamicResource Status.Warning}"
+                           Margin="0,0,0,2" Visibility="{Binding HasJumpText, Converter={StaticResource Visible}}"/>
+
+                <StackPanel x:Name="DataContainer" Margin="0,8,0,0" Visibility="Collapsed">
+                    <!-- Coverage and limitations: always visible -->
+                    <Border Style="{StaticResource Track.Section}">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Tr TrackAnalyze_Coverage_Title}" Style="{StaticResource Track.SectionTitle}"/>
+                            <TextBlock AutomationProperties.AutomationId="Analyze.Track.Coverage.Summary" Text="{Binding Coverage.SummaryText}" Style="{StaticResource TextStyle.Body}" TextWrapping="Wrap"/>
+                            <TextBlock AutomationProperties.AutomationId="Analyze.Track.Coverage.Points" Text="{Binding Coverage.PointsText}" Style="{StaticResource TextStyle.Secondary}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            <Button AutomationProperties.AutomationId="Analyze.Track.Limitations.Toggle" Content="{loc:Tr TrackAnalyze_Limitations_Toggle}" Command="{Binding ToggleLimitationsCommand}"
+                                    HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                            <TextBlock AutomationProperties.AutomationId="Analyze.Track.Limitations.Text" Text="{Binding Coverage.LimitationsText}" Style="{StaticResource TextStyle.Secondary}" TextWrapping="Wrap"
+                                       Margin="0,6,0,0" Visibility="{Binding ShowLimitations, Converter={StaticResource Visible}}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Physical table -->
+                    <Border x:Name="TableSection" Style="{StaticResource Track.Section}" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Tr TrackAnalyze_Table_Title}" Style="{StaticResource Track.SectionTitle}"/>
+                            <ScrollViewer AutomationProperties.AutomationId="Analyze.Track.Table.Scroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                                <StackPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="170"/>
+                                <ColumnDefinition Width="110"/>
+                                <ColumnDefinition Width="72"/>
+                                <ColumnDefinition Width="84"/>
+                                <ColumnDefinition Width="84"/>
+                                <ColumnDefinition Width="96"/>
+                                <ColumnDefinition Width="96"/>
+                                <ColumnDefinition Width="96"/>
+                                <ColumnDefinition Width="96"/>
+                                <ColumnDefinition Width="96"/>
+                                <ColumnDefinition Width="84"/>
+                                <ColumnDefinition Width="72"/>
+                                        </Grid.ColumnDefinitions>
+                                <Button Grid.Column="0" AutomationProperties.AutomationId="Analyze.Track.Sort.Name" AutomationProperties.Name="{Binding Headers[0].Text}"
+                                        Command="{Binding SortCommand}" CommandParameter="Name" Padding="6,4" HorizontalContentAlignment="Left" ToolTip="{loc:Tr TrackAnalyze_Sort_Help}">
+                                    <TextBlock TextWrapping="Wrap"><Run Text="{Binding Headers[0].Text, Mode=OneWay}"/><Run Text="{Binding SortMarks[Name], Mode=OneWay}"/></TextBlock>
+                                </Button>
+                                <Button Grid.Column="1" AutomationProperties.AutomationId="Analyze.Track.Sort.Team" AutomationProperties.Name="{Binding Headers[1].Text}"
+                                        Command="{Binding SortCommand}" CommandParameter="Team" Padding="6,4" HorizontalContentAlignment="Left" ToolTip="{loc:Tr TrackAnalyze_Sort_Help}">
+                                    <TextBlock TextWrapping="Wrap"><Run Text="{Binding Headers[1].Text, Mode=OneWay}"/><Run Text="{Binding SortMarks[Team], Mode=OneWay}"/></TextBlock>
+                                </Button>
+                                <Button Grid.Column="2" AutomationProperties.AutomationId="Analyze.Track.Sort.Observed" AutomationProperties.Name="{Binding Headers[2].Text}"
+                                        Command="{Binding SortCommand}" CommandParameter="Observed" Padding="6,4" HorizontalContentAlignment="Left" ToolTip="{loc:Tr TrackAnalyze_Sort_Help}">
+                                    <TextBlock TextWrapping="Wrap"><Run Text="{Binding Headers[2].Text, Mode=OneWay}"/><Run Text="{Binding SortMarks[Observed], Mode=OneWay}"/></TextBlock>
+                                </Button>
+                                <Button Grid.Column="3" AutomationProperties.AutomationId="Analyze.Track.Sort.Coverage" AutomationProperties.Name="{Binding Headers[3].Text}"
+                                        Command="{Binding SortCommand}" CommandParameter="Coverage" Padding="6,4" HorizontalContentAlignment="Left" ToolTip="{loc:Tr TrackAnalyze_Sort_Help}">
+                                    <TextBlock TextWrapping="Wrap"><Run Text="{Binding Headers[3].Text, Mode=OneWay}"/><Run Text="{Binding SortMarks[Coverage], Mode=OneWay}"/></TextBlock>
+                                </Button>
+                                <Button Grid.Column="4" AutomationProperties.AutomationId="Analyze.Track.Sort.Distance" AutomationProperties.Name="{Binding Headers[4].Text}"
+                                        Command="{Binding SortCommand}" CommandParameter="Distance" Padding="6,4" HorizontalContentAlignment="Left" ToolTip="{loc:Tr TrackAnalyze_Sort_Help}">
+                                    <TextBlock TextWrapping="Wrap"><Run Text="{Binding Headers[4].Text, Mode=OneWay}"/><Run Text="{Binding SortMarks[Distance], Mode=OneWay}"/></TextBlock>
+                                </Button>
+                                <Button Grid.Column="5" AutomationProperties.AutomationId="Analyze.Track.Sort.Zone1" AutomationProperties.Name="{Binding Headers[5].Text}"
+                                        Command="{Binding SortCommand}" CommandParameter="Zone1" Padding="6,4" HorizontalContentAlignment="Left" ToolTip="{loc:Tr TrackAnalyze_Sort_Help}">
+                                    <TextBlock TextWrapping="Wrap"><Run Text="{Binding Headers[5].Text, Mode=OneWay}"/><Run Text="{Binding SortMarks[Zone1], Mode=OneWay}"/></TextBlock>
+                                </Button>
+                                <Button Grid.Column="6" AutomationProperties.AutomationId="Analyze.Track.Sort.Zone2" AutomationProperties.Name="{Binding Headers[6].Text}"
+                                        Command="{Binding SortCommand}" CommandParameter="Zone2" Padding="6,4" HorizontalContentAlignment="Left" ToolTip="{loc:Tr TrackAnalyze_Sort_Help}">
+                                    <TextBlock TextWrapping="Wrap"><Run Text="{Binding Headers[6].Text, Mode=OneWay}"/><Run Text="{Binding SortMarks[Zone2], Mode=OneWay}"/></TextBlock>
+                                </Button>
+                                <Button Grid.Column="7" AutomationProperties.AutomationId="Analyze.Track.Sort.Zone3" AutomationProperties.Name="{Binding Headers[7].Text}"
+                                        Command="{Binding SortCommand}" CommandParameter="Zone3" Padding="6,4" HorizontalContentAlignment="Left" ToolTip="{loc:Tr TrackAnalyze_Sort_Help}">
+                                    <TextBlock TextWrapping="Wrap"><Run Text="{Binding Headers[7].Text, Mode=OneWay}"/><Run Text="{Binding SortMarks[Zone3], Mode=OneWay}"/></TextBlock>
+                                </Button>
+                                <Button Grid.Column="8" AutomationProperties.AutomationId="Analyze.Track.Sort.Zone4" AutomationProperties.Name="{Binding Headers[8].Text}"
+                                        Command="{Binding SortCommand}" CommandParameter="Zone4" Padding="6,4" HorizontalContentAlignment="Left" ToolTip="{loc:Tr TrackAnalyze_Sort_Help}">
+                                    <TextBlock TextWrapping="Wrap"><Run Text="{Binding Headers[8].Text, Mode=OneWay}"/><Run Text="{Binding SortMarks[Zone4], Mode=OneWay}"/></TextBlock>
+                                </Button>
+                                <Button Grid.Column="9" AutomationProperties.AutomationId="Analyze.Track.Sort.Zone5" AutomationProperties.Name="{Binding Headers[9].Text}"
+                                        Command="{Binding SortCommand}" CommandParameter="Zone5" Padding="6,4" HorizontalContentAlignment="Left" ToolTip="{loc:Tr TrackAnalyze_Sort_Help}">
+                                    <TextBlock TextWrapping="Wrap"><Run Text="{Binding Headers[9].Text, Mode=OneWay}"/><Run Text="{Binding SortMarks[Zone5], Mode=OneWay}"/></TextBlock>
+                                </Button>
+                                <Button Grid.Column="10" AutomationProperties.AutomationId="Analyze.Track.Sort.MaxSpeed" AutomationProperties.Name="{Binding Headers[10].Text}"
+                                        Command="{Binding SortCommand}" CommandParameter="MaxSpeed" Padding="6,4" HorizontalContentAlignment="Left" ToolTip="{loc:Tr TrackAnalyze_Sort_Help}">
+                                    <TextBlock TextWrapping="Wrap"><Run Text="{Binding Headers[10].Text, Mode=OneWay}"/><Run Text="{Binding SortMarks[MaxSpeed], Mode=OneWay}"/></TextBlock>
+                                </Button>
+                                <Button Grid.Column="11" AutomationProperties.AutomationId="Analyze.Track.Sort.Sprints" AutomationProperties.Name="{Binding Headers[11].Text}"
+                                        Command="{Binding SortCommand}" CommandParameter="Sprints" Padding="6,4" HorizontalContentAlignment="Left" ToolTip="{loc:Tr TrackAnalyze_Sort_Help}">
+                                    <TextBlock TextWrapping="Wrap"><Run Text="{Binding Headers[11].Text, Mode=OneWay}"/><Run Text="{Binding SortMarks[Sprints], Mode=OneWay}"/></TextBlock>
+                                </Button>
+                                    </Grid>
+                                    <pages:AnalyzeTrackTableView x:Name="RowsTable" AutomationProperties.AutomationId="Analyze.Track.Table" AutomationProperties.Name="{loc:Tr TrackAnalyze_Table_Title}" Rows="{Binding Rows}"/>
+                                </StackPanel>
+                            </ScrollViewer>
+                            <TextBlock Text="{loc:Tr TrackAnalyze_Table_Note}" Style="{StaticResource TextStyle.Secondary}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Heatmap -->
+                    <Border x:Name="HeatmapSection" Style="{StaticResource Track.Section}" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Tr TrackAnalyze_Heatmap_Title}" Style="{StaticResource Track.SectionTitle}"/>
+                            <ComboBox AutomationProperties.AutomationId="Analyze.Track.Heatmap.Choice" AutomationProperties.Name="{loc:Tr TrackAnalyze_Heatmap_Choice}"
+                                      ItemsSource="{Binding HeatmapChoices}" SelectedItem="{Binding SelectedHeatmap, Mode=TwoWay}" DisplayMemberPath="DisplayName" HorizontalAlignment="Left" MinWidth="280" Margin="0,0,0,6"/>
+                            <TextBlock AutomationProperties.AutomationId="Analyze.Track.Heatmap.Title" Text="{Binding Heatmap.Title}" Style="{StaticResource TextStyle.Body}" Margin="0,0,0,4"/>
+                            <pages:AnalyzeHeatmapView Style="{StaticResource Track.HeatmapStyle}" AutomationProperties.AutomationId="Analyze.Track.Heatmap.Pitch" AutomationProperties.Name="{loc:Tr TrackAnalyze_Heatmap_Title}"
+                                                      Data="{Binding Heatmap.Data}" Height="320" HorizontalAlignment="Stretch">
+                            </pages:AnalyzeHeatmapView>
+                            <TextBlock AutomationProperties.AutomationId="Analyze.Track.Heatmap.Unknown" Text="{Binding Heatmap.UnknownText}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Track.WhenNoData}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Heatmap.Data}" Value="{x:Null}">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock AutomationProperties.AutomationId="Analyze.Track.Heatmap.Status" Text="{Binding Heatmap.StatusText}" Style="{StaticResource TextStyle.Secondary}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Mean positions -->
+                    <Border x:Name="MeanSection" Style="{StaticResource Track.Section}" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Tr TrackAnalyze_Mean_Title}" Style="{StaticResource Track.SectionTitle}"/>
+                            <pages:AnalyzeMeanMapView Style="{StaticResource Track.MeanMapStyle}" AutomationProperties.AutomationId="Analyze.Track.Mean.Pitch" AutomationProperties.Name="{loc:Tr TrackAnalyze_Mean_Title}"
+                                                      Map="{Binding MeanPositions}" Height="360" HorizontalAlignment="Stretch">
+                            </pages:AnalyzeMeanMapView>
+                            <TextBlock AutomationProperties.AutomationId="Analyze.Track.Mean.Unknown" Text="{Binding MeanPositions.UnknownText}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Track.WhenNoData}">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding MeanPositions.UnknownText}" Value="{x:Null}">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock AutomationProperties.AutomationId="Analyze.Track.Mean.Status" Text="{Binding MeanPositions.StatusText}" Style="{StaticResource TextStyle.Secondary}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Team shape over time -->
+                    <Border x:Name="ShapeSection" Style="{StaticResource Track.Section}" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Tr TrackAnalyze_Shape_Title}" Style="{StaticResource Track.SectionTitle}"/>
+                            <ComboBox AutomationProperties.AutomationId="Analyze.Track.Shape.Metric" AutomationProperties.Name="{loc:Tr TrackAnalyze_Shape_Metric}"
+                                      ItemsSource="{Binding MetricChoices}" SelectedItem="{Binding SelectedMetric, Mode=TwoWay}" DisplayMemberPath="DisplayName" HorizontalAlignment="Left" MinWidth="220" Margin="0,0,0,6"/>
+                            <pages:AnalyzeShapeChartView Style="{StaticResource Track.ShapeChartStyle}" AutomationProperties.AutomationId="Analyze.Track.Shape.Chart" AutomationProperties.Name="{loc:Tr TrackAnalyze_Shape_Title}"
+                                                         Chart="{Binding Shape.Data}" JumpCommand="{Binding JumpCommand}" Height="260" HorizontalAlignment="Stretch">
+                            </pages:AnalyzeShapeChartView>
+                            <TextBlock AutomationProperties.AutomationId="Analyze.Track.Shape.Unknown" Text="{Binding Shape.UnknownText}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Track.WhenNoData}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Shape.Data}" Value="{x:Null}">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock AutomationProperties.AutomationId="Analyze.Track.Shape.Status" Text="{Binding Shape.StatusText}" Style="{StaticResource TextStyle.Secondary}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                            <TextBlock Text="{loc:Tr TrackAnalyze_Shape_Hint}" Style="{StaticResource TextStyle.Secondary}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Speed zones and coverage threshold -->
+                    <Border x:Name="ZonesSection" Style="{StaticResource Track.Section}" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Tr TrackAnalyze_Zones_Title}" Style="{StaticResource Track.SectionTitle}"/>
+                            <TextBlock Text="{loc:Tr TrackAnalyze_Zones_Help}" Style="{StaticResource TextStyle.Secondary}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                            <WrapPanel>
+                                <StackPanel Margin="0,0,12,6" Width="110">
+                                    <TextBlock Text="{Binding ZoneNames[0]}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,2"/>
+                                    <TextBox AutomationProperties.AutomationId="Analyze.Track.Zone.One" AutomationProperties.Name="{Binding ZoneNames[0]}" Text="{Binding Zone1Text, Mode=OneWay}" IsReadOnly="True"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,0,12,6" Width="110">
+                                    <TextBlock Text="{Binding ZoneNames[1]}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,2"/>
+                                    <TextBox AutomationProperties.AutomationId="Analyze.Track.Zone.Two" AutomationProperties.Name="{Binding ZoneNames[1]}" Text="{Binding Zone2Text, UpdateSourceTrigger=PropertyChanged}"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,0,12,6" Width="110">
+                                    <TextBlock Text="{Binding ZoneNames[2]}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,2"/>
+                                    <TextBox AutomationProperties.AutomationId="Analyze.Track.Zone.Three" AutomationProperties.Name="{Binding ZoneNames[2]}" Text="{Binding Zone3Text, UpdateSourceTrigger=PropertyChanged}"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,0,12,6" Width="110">
+                                    <TextBlock Text="{Binding ZoneNames[3]}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,2"/>
+                                    <TextBox AutomationProperties.AutomationId="Analyze.Track.Zone.Four" AutomationProperties.Name="{Binding ZoneNames[3]}" Text="{Binding Zone4Text, UpdateSourceTrigger=PropertyChanged}"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,0,12,6" Width="110">
+                                    <TextBlock Text="{Binding ZoneNames[4]}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,2"/>
+                                    <TextBox AutomationProperties.AutomationId="Analyze.Track.Zone.Five" AutomationProperties.Name="{Binding ZoneNames[4]}" Text="{Binding Zone5Text, UpdateSourceTrigger=PropertyChanged}"/>
+                                </StackPanel>
+                                <StackPanel Margin="0,0,12,6" Width="150">
+                                    <TextBlock Text="{loc:Tr TrackAnalyze_CoverageMin}" Style="{StaticResource TextStyle.Label}" Margin="0,0,0,2"/>
+                                    <TextBox AutomationProperties.AutomationId="Analyze.Track.CoverageMin" AutomationProperties.Name="{loc:Tr TrackAnalyze_CoverageMin}" ToolTip="{loc:Tr TrackAnalyze_CoverageMin_Help}"
+                                             Text="{Binding CoveragePercentText, UpdateSourceTrigger=PropertyChanged}"/>
+                                </StackPanel>
+                            </WrapPanel>
+                            <WrapPanel Margin="0,4,0,0">
+                                <Button AutomationProperties.AutomationId="Analyze.Track.Zones.Apply" Style="{StaticResource Button.Primary}" Content="{loc:Tr TrackAnalyze_Zones_Apply}" Command="{Binding ApplySettingsCommand}" Margin="0,0,8,4"/>
+                                <Button AutomationProperties.AutomationId="Analyze.Track.Zones.Restore" Content="{loc:Tr TrackAnalyze_Zones_Restore}" Command="{Binding RestoreDefaultsCommand}" Margin="0,0,8,4"/>
+                            </WrapPanel>
+                            <TextBlock AutomationProperties.AutomationId="Analyze.Track.Zones.Message" Text="{Binding ZoneMessageText}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                       Visibility="{Binding HasZoneMessage, Converter={StaticResource Visible}}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource TextStyle.Body}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ZoneMessageIsError}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource Status.Error}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

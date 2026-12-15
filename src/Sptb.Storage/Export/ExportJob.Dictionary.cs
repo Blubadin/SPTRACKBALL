@@ -15,7 +15,7 @@ public sealed partial class ProjectStore
             long rows = 0;
             using (var o = new TableOutput(spec, Path.Combine(_temp, ExportConstants.DictionaryCsvFileName), null))
             {
-                foreach (var table in ExportSchema.AllWithDictionary)
+                foreach (var table in _trackStats is null ? ExportSchema.AllWithDictionary : ExportSchema.AllWithTrackStats)
                 {
                     for (var i = 0; i < table.Columns.Count; i++)
                     {
@@ -42,7 +42,7 @@ public sealed partial class ProjectStore
             }
 
             AddFile(ExportConstants.DictionaryCsvFileName, "dictionary", "csv", spec.Name, rows);
-            File.WriteAllText(Path.Combine(_temp, ExportConstants.DictionaryMarkdownFileName), DataDictionary.Markdown(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.WriteAllText(Path.Combine(_temp, ExportConstants.DictionaryMarkdownFileName), DataDictionary.Markdown(withTrackStats: _trackStats is not null), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             AddFile(ExportConstants.DictionaryMarkdownFileName, "dictionary", "md", null, null);
         }
     }

@@ -82,6 +82,7 @@ public sealed partial class ProjectStore
             WriteCalibrations();
             WriteCalibrationPairs();
             WriteCvRuns();
+            WriteTrackStats();
 
             _ct.ThrowIfCancellationRequested();
             _progress.Report("dictionary", null);
@@ -227,6 +228,8 @@ public sealed partial class ProjectStore
                 _projections[video.Id] = Sql.Query(_c, _t, "select fingerprint, row_count, completed_at from pitch_projection where video_id = $p0", video.Id.Hex)
                     .Select(r => new PitchProjectionState(r.Str("fingerprint"), r.Long("row_count"), r.Time("completed_at"))).SingleOrDefault();
             }
+
+            ReadTrackStats();
         }
 
         private static Calibration ToCalibration(Row r) => new()
@@ -248,7 +251,7 @@ public sealed partial class ProjectStore
 
         private long TotalRows() =>
             1 + _teams.Count + _players.Count + _videos.Count + _periods.Count + _events.Count + _tracks.Count + _tracks.Sum(t => t.PointCount) + _ballCounts.Values.Sum() + _calibrations.Count
-            + _calibrations.Sum(c => (long)c.Pairs.Count) + _cvRuns.Count;
+            + _calibrations.Sum(c => (long)c.Pairs.Count) + _cvRuns.Count + TrackStatsRows();
 
         private static int CompareEvents(Event a, Event b)
         {

@@ -29,6 +29,8 @@
 ## ผลตรวจสอบหลังแก้
 - **`scripts/verify.ps1`:** **VERIFY PASSED** (Debug 0 warning/0 error, Release 0 warning/0 error; Foundation 3/3, Input 354/354, Analytics 461/461, CvHost 70/70 + 5 skip, Storage 349/349, Media 101/101 + 2 skip, Desktop 679/679 — ไม่มีเทสต์ perf แกว่งล้มแม้แต่ข้อเดียว)
 - **ตรวจ export ด้วย `C:\SPTRACKBALL\cv\.venv\Scripts\python.exe` (pyarrow 26.0.1):** **PASS** — `track_stats_subjects` (8×46), `track_stats_teams` (4×42), `team_shape` (240×20) อ่าน Parquet ได้ตรงกับ CSV ทุกเซลล์, ครบทุกคอลัมน์ใน `DATA_DICTIONARY.md`, `manifest.json` มี `track_stats_engine` (`T21a`) และ `track_stats_options` (25 รายการ)
+- **แก้หลังรีวิว R2 (`df513fb`):** แก้ครบ 2 MUST (`AnalyzeTrackPanel` resume progressive reveal หลัง `OnUnloaded`→`OnLoaded`, `AnalyzeTrackTableView` จัดการ `IsVisibleChanged` + บวก `_syncVersion` ใน `StartPendingRows`/`CancelPending` + เพิ่มเทสต์ red-first 2 ข้อ), 2 SHOULD (`sqlite3_busy_timeout` + `SqliteException.ThrowExceptionForRC`, ย้าย `SetBitmapScalingMode` เข้า constructor), และ 3 NIT (`<paramref>`, `Enum.GetNames`, guard `NaN` + `solid.Opacity`)
+- **ผลตรวจหลังแก้ R2:** `scripts/verify.ps1` **VERIFY PASSED** (Debug+Release 0 warning/0 error; Desktop 681/681, Storage 349/349, ทุกโปรเจกต์ 0 fail) · 22×81k perf (Release): เปิดแท็บ **2487 ms** (MET ≤ 3 s, apply 16.4 ms, cold block 80 ms), เปลี่ยนตัวกรอง **693 ms** (UI block 20 ms) — ไม่มีความถดถอยด้านความเร็ว
 
 ---
 

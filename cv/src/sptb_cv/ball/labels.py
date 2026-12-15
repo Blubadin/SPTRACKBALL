@@ -100,7 +100,8 @@ def read_labels_csv(path: Path | str) -> dict[int, BallLabel]:
     with Path(path).open("r", newline="", encoding="utf-8") as fh:
         reader = csv.reader(fh)
         header = next(reader, None)
-        if header is None or tuple(h.strip() for h in header) != CSV_HEADER:
+        # extra trailing columns (confirmed_by, seed_source, ... from T17a) are allowed; the first four are fixed
+        if header is None or tuple(h.strip() for h in header[: len(CSV_HEADER)]) != CSV_HEADER:
             raise ValueError(f"Bad ball label header in {path}: {header}")
         for line_no, row in enumerate(reader, start=2):
             if not row:

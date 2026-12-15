@@ -37,18 +37,26 @@ VIDEO = DATA / "soccertrack-v2" / "videos" / "117093" / "117093_panorama_1st_hal
 OUT = DATA / "reports" / "T17a"
 
 
-def session(path: Path, device_id: int):
+def session(path: Path, device_id: int, require_dml: bool = False):
     ort = runtime.import_onnxruntime()
     so = ort.SessionOptions()
     so.add_session_config_entry("session.intra_op.allow_spinning", "0")
     so.add_session_config_entry("session.inter_op.allow_spinning", "0")
-    return ort.InferenceSession(str(path), sess_options=so,
+    sess = ort.InferenceSession(str(path), sess_options=so,
                                 providers=[("DmlExecutionProvider", {"device_id": device_id}), "CPUExecutionProvider"])
+    active = list(sess.get_providers())
+    print(f"[onnx] {path.name} providers={active}", flush=True)
+    if "DmlExecutionProvider" not in active:
+        msg = f"DmlExecutionProvider not active for {path.name}; active providers={active}"
+        if require_dml:
+            raise RuntimeError(msg)
+        print(f"WARNING: {msg}", file=sys.stderr, flush=True)
+    return sess
 
 
-def zs_session(name: str, device_id: int):
+def zs_session(name: str, device_id: int, require_dml: bool = False):
     reg = models.load_registry()[name]
-    return session(paths.get_models_dir() / "onnx" / reg["onnx_filename"], device_id)
+    return session(paths.get_models_dir() / "onnx" / reg["onnx_filename"], device_id, require_dml=require_dml)
 
 
 def run_detection(args) -> None:
@@ -59,12 +67,16 @@ def run_detection(args) -> None:
     store = pickle.loads(pkl.read_bytes()) if pkl.is_file() else {"ours": {}, "zs": {}, "ms": {"ours": {}}}
     cap = cv2.VideoCapture(str(VIDEO))
     w, h = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    ours = TiledBallDetector(session(args.onnx, args.device_id), batch=args.batch)
+    ours_sess = session(args.onnx, args.device_id, require_dml=args.require_dml)
+    ours = TiledBallDetector(ours_sess, batch=args.batch)
+    store.setdefault("providers", {})["ours"] = list(ours_sess.get_providers())
     tiles = compute_pitch_tiles(w, h)
     zs = {}
     if not args.no_zero_shot:
         for m, strat in ZERO_SHOT:
-            zs[(m, strat)] = OnnxBallDetector(m, zs_session(m, args.device_id))
+            s_zs = zs_session(m, args.device_id, require_dml=args.require_dml)
+            zs[(m, strat)] = OnnxBallDetector(m, s_zs)
+            store["providers"][f"{m}/{strat}"] = list(s_zs.get_providers())
             store["zs"].setdefault(f"{m}/{strat}", {})
             store["ms"].setdefault(f"{m}/{strat}", {})
     warm = np.zeros((h, w, 3), np.uint8)
@@ -153,6 +165,7 @@ def main() -> int:
     ap.add_argument("--device-id", type=int, default=1)
     ap.add_argument("--batch", type=int, default=13)
     ap.add_argument("--no-zero-shot", action="store_true")
+    ap.add_argument("--require-dml", action="store_true", help="fail if DmlExecutionProvider is not active")
     ap.add_argument("--metrics-only", action="store_true")
     a = ap.parse_args()
     if not a.metrics_only:

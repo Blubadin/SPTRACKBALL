@@ -97,11 +97,17 @@ def test_grid_tiles_cover_the_whole_frame_with_the_overlap() -> None:
 
 def test_grid_tiles_band_only_covers_the_requested_rows() -> None:
     band = bt.grid_tiles(4096, 1080, tile=384, overlap=64, y_min=100, y_max=700)
-    assert all(y0 <= 100 or y0 + 384 >= 700 or True for _, y0 in band)
+    assert band, "expected at least one tile covering [100, 700)"
+    assert all(0 <= x0 <= 4096 - 384 and 0 <= y0 <= 1080 - 384 for x0, y0 in band)
+    assert all(y0 < 700 and y0 + 384 > 100 for _, y0 in band)
+    ys = sorted({y0 for _, y0 in band})
+    assert ys[0] <= 100 and ys[-1] + 384 >= 700
     cover = np.zeros((1080, 4096), bool)
     for x0, y0 in band:
         cover[y0 : y0 + 384, x0 : x0 + 384] = True
-    assert cover[100:700].all() and len(band) < len(bt.grid_tiles(4096, 1080, 384, 64))
+    assert cover[100:700].all()
+    assert not cover[:100].any() and not cover[ys[-1] + 384 :].any()
+    assert len(band) < len(bt.grid_tiles(4096, 1080, 384, 64))
 
 
 def test_tile_detections_to_full_frame_and_merge_overlaps() -> None:

@@ -75,7 +75,6 @@ def make_video(a, labels) -> None:
     dets = pickle.loads(pkl.read_bytes()) if pkl.is_file() else {}
     det = TiledBallDetector(session(a.onnx, a.device_id))
     cap.set(cv2.CAP_PROP_POS_FRAMES, start)
-    imgs_needed = []
     out_path = DEMO_DIR / "T17a_ball_117093_test.mp4"
     DEMO_DIR.mkdir(parents=True, exist_ok=True)
     container = av.open(str(out_path), "w")  # libx264 only for this local report video (same practice as T30)

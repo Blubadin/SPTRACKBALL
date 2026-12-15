@@ -185,16 +185,25 @@ def cmd_check_onnx(a) -> int:
     so.add_session_config_entry("session.inter_op.allow_spinning", "0")
     prov = [("DmlExecutionProvider", {"device_id": a.device_id}), "CPUExecutionProvider"]
     sess = ort.InferenceSession(str(onnx), sess_options=so, providers=prov)
-    print("providers", sess.get_providers(), "inputs", [(i.name, i.shape) for i in sess.get_inputs()],
+    active_providers = list(sess.get_providers())
+    print("providers", active_providers, "inputs", [(i.name, i.shape) for i in sess.get_inputs()],
           "outputs", [(o.name, o.shape) for o in sess.get_outputs()])
+    if "DmlExecutionProvider" not in active_providers:
+        msg = f"DmlExecutionProvider not active for {onnx.name}; active providers={active_providers}"
+        if getattr(a, "require_dml", False):
+            raise RuntimeError(msg)
+        print(f"WARNING: {msg}", file=sys.stderr)
     imgs = ref["imgs"]
     batch = np.concatenate([preprocess_rfdetr(im, 384, 384) for im in imgs])
     names = [o.name for o in sess.get_outputs()]
     out = dict(zip(names, sess.run(None, {sess.get_inputs()[0].name: batch})))
     boxes, logits = out.get("dets", out[names[0]]), out.get("labels", out[names[1]])
 
+    def sigmoid(x: np.ndarray) -> np.ndarray:
+        return 1.0 / (1.0 + np.exp(-np.clip(x, -88.0, 88.0)))
+
     def top(boxes_, logits_):
-        sc = 1 / (1 + np.exp(-logits_[..., 1]))
+        sc = sigmoid(logits_[..., 1])
         q = sc.argmax(1)
         i = np.arange(len(q))
         return sc[i, q], boxes_[i, q, 0] * 384, boxes_[i, q, 1] * 384
@@ -202,11 +211,12 @@ def cmd_check_onnx(a) -> int:
     s_t, x_t, y_t = top(ref["boxes"], ref["logits"])
     s_o, x_o, y_o = top(boxes, logits)
     res = {
+        "providers": active_providers,
         "n_tiles": int(len(imgs)),
         "max_abs_diff_centre_px": float(max(np.abs(x_t - x_o).max(), np.abs(y_t - y_o).max())),
         "max_abs_diff_score": float(np.abs(s_t - s_o).max()),
         "same_top_query_tiles": int((ref["logits"][..., 1].argmax(1) == logits[..., 1].argmax(1)).sum()),
-        "max_abs_diff_prob_all_queries": float(np.abs(1 / (1 + np.exp(-ref["logits"][..., 1])) - 1 / (1 + np.exp(-logits[..., 1]))).max()),
+        "max_abs_diff_prob_all_queries": float(np.abs(sigmoid(ref["logits"][..., 1]) - sigmoid(logits[..., 1])).max()),
     }
     # speed: batch 1 and batch 8, after warm-up
     for bs in (1, 8):
@@ -259,6 +269,7 @@ def main() -> int:
     r.add_argument("--n-neg", type=int, default=4)
     r.add_argument("--seed", type=int, default=2024)
     k.add_argument("--device-id", type=int, default=1, help="DirectML adapter (T03: 1 = RTX 4050)")
+    k.add_argument("--require-dml", action="store_true", help="fail if DmlExecutionProvider is not active")
     a = ap.parse_args()
     return {"cache": cmd_cache, "train": cmd_train, "export": cmd_export, "check-onnx": cmd_check_onnx, "ref-test": cmd_ref_test}[a.cmd](a)
 

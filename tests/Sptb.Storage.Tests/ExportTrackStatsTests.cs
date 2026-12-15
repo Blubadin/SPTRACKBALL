@@ -559,8 +559,8 @@ public sealed class ExportTrackStatsTests(ExportFixture fixture) : IClassFixture
             tCmd.Parameters["$id"].Value = Id(emptyTrack);
             tCmd.ExecuteNonQuery();
 
-            var sources = new[] { "Cv", "Human", "Interpolated", "Inferred", "Imported" };
-            var reasons = new[] { "NotObserved", "NotTagged", "LowConfidence", "NoCalibration", "Ambiguous", "NotApplicable", "MissingData" };
+            var sources = Enum.GetNames<Source>();
+            var reasons = Enum.GetNames<UnknownReason>();
             using var pCmd = raw.CreateCommand();
             pCmd.Transaction = tx;
             pCmd.CommandText = "insert into track_points(track_id, frame, x1, y1, x2, y2, foot_x, foot_y, pitch_x, pitch_y, pitch_unk, in_pitch, in_pitch_unk, source, confidence, confidence_unk) "

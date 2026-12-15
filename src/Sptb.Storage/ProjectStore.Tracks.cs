@@ -64,18 +64,17 @@ public sealed partial class ProjectStore
         "select p.frame, p.x1, p.y1, p.x2, p.y2, p.foot_x, p.foot_y, p.pitch_x, p.pitch_y, p.pitch_unk, p.in_pitch, p.in_pitch_unk, p.source, p.confidence, p.confidence_unk from track_points p where p.track_id = $p0 order by p.frame";
 
     /// <summary>
-    /// Reads every point of each track in <paramref name="trackIds"/> in frame order using one prepared <see cref="SQLitePCL.raw"/> statement and stores them in chunked value-type arrays
+    /// Reads every point of each track in <paramref name="tracks"/> at <paramref name="indices"/> in frame order using one prepared <see cref="SQLitePCL.raw"/> statement and stores them in chunked value-type arrays
     /// (<see cref="CompactTrackPointList"/>). This avoids: (1) a second full B-tree scan for <c>count(*)</c> on the WITHOUT ROWID table, (2) per-row managed string and <see cref="SqliteDataReader"/> allocations,
     /// and (3) keeping ~1.8 million managed <see cref="TrackPoint"/> objects alive on the GC heap (which caused 300–560 ms Gen2 stop-the-world pauses on the UI thread).
     /// </summary>
     private static void ReadAllPointsOfTracks(SqliteConnection c, List<Track> tracks, List<int> indices, IReadOnlyList<TrackPoint>[] destination, CancellationToken cancellationToken)
     {
         var db = c.Handle ?? throw new StorageException(StorageErrorCodes.Disposed, "The connection is closed.");
+        var timeoutMs = Math.Clamp(c.DefaultTimeout, 1, 300) * 1000;
+        SqliteException.ThrowExceptionForRC(raw.sqlite3_busy_timeout(db, timeoutMs), db);
         var rc = raw.sqlite3_prepare_v2(db, TrackPointsOfTrackSql, out var stmt);
-        if (rc != raw.SQLITE_OK)
-        {
-            throw new SqliteException(raw.sqlite3_errmsg(db).utf8_to_string(), rc);
-        }
+        SqliteException.ThrowExceptionForRC(rc, db);
 
         using (stmt)
         {
@@ -84,16 +83,10 @@ public sealed partial class ProjectStore
                 cancellationToken.ThrowIfCancellationRequested();
                 var trackId = tracks[index].Id;
                 rc = raw.sqlite3_reset(stmt);
-                if (rc != raw.SQLITE_OK)
-                {
-                    throw new SqliteException(raw.sqlite3_errmsg(db).utf8_to_string(), rc);
-                }
+                SqliteException.ThrowExceptionForRC(rc, db);
 
                 rc = raw.sqlite3_bind_text(stmt, 1, Sql.Id(trackId));
-                if (rc != raw.SQLITE_OK)
-                {
-                    throw new SqliteException(raw.sqlite3_errmsg(db).utf8_to_string(), rc);
-                }
+                SqliteException.ThrowExceptionForRC(rc, db);
 
                 destination[index] = ReadTrackPointsFromStatement(db, stmt, trackId, cancellationToken);
             }
@@ -198,7 +191,7 @@ public sealed partial class ProjectStore
 
         if (rc != raw.SQLITE_DONE)
         {
-            throw new SqliteException(raw.sqlite3_errmsg(db).utf8_to_string(), rc);
+            SqliteException.ThrowExceptionForRC(rc, db);
         }
 
         return new CompactTrackPointList(trackId, [.. chunks], count);

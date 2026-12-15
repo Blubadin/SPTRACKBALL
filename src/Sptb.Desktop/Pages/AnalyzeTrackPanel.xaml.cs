@@ -16,6 +16,8 @@ public partial class AnalyzeTrackPanel : UserControl
     private TrackAnalyzeViewModel? _vm;
     private int _revealVersion;
     private bool _showingData;
+    private bool _revealInProgress;
+    private bool _revealComplete;
 
     /// <summary>Creates the view.</summary>
     public AnalyzeTrackPanel()
@@ -59,6 +61,8 @@ public partial class AnalyzeTrackPanel : UserControl
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         _revealVersion++;
+        _revealInProgress = false;
+        RowsTable.CancelPending();
         if (_vm is not null)
         {
             _vm.PropertyChanged -= OnVmPropertyChanged;
@@ -79,15 +83,18 @@ public partial class AnalyzeTrackPanel : UserControl
     /// </summary>
     private void UpdateDataVisibility(bool hasData)
     {
-        if (hasData == _showingData)
-        {
-            return;
-        }
-
-        _showingData = hasData;
-        var version = ++_revealVersion;
         if (!hasData)
         {
+            if (!_showingData)
+            {
+                return;
+            }
+
+            _showingData = false;
+            _revealInProgress = false;
+            _revealComplete = false;
+            _revealVersion++;
+            RowsTable.CancelPending();
             DataContainer.Visibility = Visibility.Collapsed;
             foreach (var section in _progressiveSections)
             {
@@ -97,14 +104,40 @@ public partial class AnalyzeTrackPanel : UserControl
             return;
         }
 
+        if (_showingData && (_revealComplete || _revealInProgress))
+        {
+            return;
+        }
+
+        _showingData = true;
+        _revealInProgress = true;
+        var version = ++_revealVersion;
         DataContainer.Visibility = Visibility.Visible;
         RevealNextSection(version, 0);
     }
 
     private void RevealNextSection(int version, int index)
     {
-        if (version != _revealVersion || index >= _progressiveSections.Length)
+        if (version != _revealVersion)
         {
+            return;
+        }
+
+        while (index < _progressiveSections.Length && _progressiveSections[index].Visibility == Visibility.Visible)
+        {
+            if (index == 0 && RowsTable.HasPendingRows)
+            {
+                RowsTable.StartPendingRows(() => RevealNextSection(version, index + 1));
+                return;
+            }
+
+            index++;
+        }
+
+        if (index >= _progressiveSections.Length)
+        {
+            _revealInProgress = false;
+            _revealComplete = true;
             return;
         }
 
@@ -154,6 +187,12 @@ public sealed class AnalyzeTrackTableView : StackPanel
     private int _pendingStart;
     private Action? _onPendingDone;
 
+    /// <summary>Creates the table view.</summary>
+    public AnalyzeTrackTableView()
+    {
+        IsVisibleChanged += OnIsVisibleChanged;
+    }
+
     /// <summary>Gets or sets the rows to display.</summary>
     public IReadOnlyList<TrackTableRow>? Rows
     {
@@ -161,18 +200,43 @@ public sealed class AnalyzeTrackTableView : StackPanel
         set => SetValue(RowsProperty, value);
     }
 
+    internal bool HasPendingRows => _pendingRows is not null && _pendingStart < _pendingRows.Count;
+
+    /// <summary>Cancels any queued batch callback and clears the completion callback while keeping deferred rows ready to resume when shown again.</summary>
+    internal void CancelPending()
+    {
+        _syncVersion++;
+        _onPendingDone = null;
+    }
+
     /// <summary>Starts materializing any deferred new rows one small batch per dispatcher tick, then invokes <paramref name="onDone"/>.</summary>
     internal void StartPendingRows(Action onDone)
     {
-        if (_pendingRows is null || _pendingStart >= _pendingRows.Count)
+        if (!HasPendingRows)
         {
             onDone();
             return;
         }
 
         _onPendingDone = onDone;
-        var version = _syncVersion;
+        var version = ++_syncVersion;
         Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () => AppendBatch(version));
+    }
+
+    private void OnIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (IsVisible)
+        {
+            if (HasPendingRows)
+            {
+                var version = ++_syncVersion;
+                Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () => AppendBatch(version));
+            }
+        }
+        else
+        {
+            _syncVersion++;
+        }
     }
 
     private static void OnRowsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -235,7 +299,7 @@ public sealed class AnalyzeTrackTableView : StackPanel
 
     private void AppendBatch(int version)
     {
-        if (version != _syncVersion || _pendingRows is null)
+        if (version != _syncVersion || _pendingRows is null || !IsVisible)
         {
             return;
         }

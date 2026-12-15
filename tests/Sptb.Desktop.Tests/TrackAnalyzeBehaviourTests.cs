@@ -1177,6 +1177,150 @@ public sealed class TrackAnalyzeBehaviourTests(ITestOutputHelper output)
         }
     });
 
+    private static TrackTableRow MakeTableRow(int index)
+    {
+        var cells = Enumerable.Range(0, 12).Select(c => new TrackCell(c == 0 ? $"Player {index}" : $"{index}-{c}", null, false)).ToArray();
+        var sorts = Enumerable.Repeat<double?>(index, 12).ToArray();
+        return new TrackTableRow($"k{index}", $"Analyze.Track.Row{index}", false, false, cells, sorts);
+    }
+
+    [Fact]
+    public Task Unloading_the_panel_mid_reveal_and_reloading_resumes_and_reveals_all_sections() => Sta.RunAsync(async () =>
+    {
+        var tracks = new List<TrackWithPoints>();
+        for (var n = 1; n <= 10; n++)
+        {
+            var t = MakeTrack(n);
+            tracks.Add(With(t, Points(t, 0, 200, i => (20 + (n * 5), 10 + (n * 3)))));
+        }
+
+        var (vm, _) = Counting(TrackFixtures.Input(tracks));
+        using var disposeVm = vm;
+        _ = new ApplicationThemeService(Application.Current.Resources, ThemeKind.Dark);
+        var panel = new AnalyzeTrackPanel { DataContext = vm };
+        var tabs = new TabControl();
+        tabs.Items.Add(new TabItem { Header = "Events", Content = new Border() });
+        tabs.Items.Add(new TabItem { Header = "Tracks", Content = panel });
+        tabs.SelectedIndex = 1;
+        var window = new Window
+        {
+            Content = tabs,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -20000,
+            Top = -20000,
+            Width = 1280,
+            Height = 900,
+            ShowActivated = false,
+            ShowInTaskbar = false,
+        };
+        window.Show();
+        try
+        {
+            await Sta.DrainAsync();
+            Assert.True(panel.IsLoaded);
+
+            // Start loading data: HasData becomes true and queues progressive ContextIdle reveals.
+            await vm.ActivateAsync();
+            Assert.True(vm.HasData);
+            Assert.True(vm.Rows.Count > 8);
+
+            // Let at most one ContextIdle tick run (TableSection may reveal, later sections remain Collapsed), then switch tabs to trigger OnUnloaded mid-reveal.
+            await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+            Assert.Equal(Visibility.Collapsed, panel.ZonesSection.Visibility);
+            tabs.SelectedIndex = 0;
+            await Sta.DrainAsync();
+            Assert.False(panel.IsLoaded);
+            Assert.Equal(Visibility.Collapsed, panel.ZonesSection.Visibility);
+
+            // Switch back to the Tracks tab: OnLoaded must resume revealing every still-collapsed section and all remaining table rows.
+            tabs.SelectedIndex = 1;
+            await Sta.DrainAsync();
+            Assert.True(panel.IsLoaded);
+            Assert.Equal(Visibility.Visible, panel.DataContainer.Visibility);
+            Assert.Equal(Visibility.Visible, panel.TableSection.Visibility);
+            Assert.Equal(Visibility.Visible, panel.HeatmapSection.Visibility);
+            Assert.Equal(Visibility.Visible, panel.MeanSection.Visibility);
+            Assert.Equal(Visibility.Visible, panel.ShapeSection.Visibility);
+            Assert.Equal(Visibility.Visible, panel.ZonesSection.Visibility);
+            Assert.Equal(vm.Rows.Count, panel.RowsTable.Children.Count);
+            Assert.All(panel.RowsTable.Children.Cast<UIElement>(), child => Assert.Equal(Visibility.Visible, child.Visibility));
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public Task Growing_table_rows_while_invisible_materializes_all_rows_when_visible_again_without_duplicates() => Sta.RunAsync(async () =>
+    {
+        _ = new ApplicationThemeService(Application.Current.Resources, ThemeKind.Dark);
+        var table = new AnalyzeTrackTableView();
+        var window = new Window
+        {
+            Content = table,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -20000,
+            Top = -20000,
+            Width = 1280,
+            Height = 900,
+            ShowActivated = false,
+            ShowInTaskbar = false,
+        };
+        window.Show();
+        try
+        {
+            // Seed 2 rows while visible.
+            table.Rows = Enumerable.Range(0, 2).Select(MakeTableRow).ToList();
+            await Sta.DrainAsync();
+            Assert.Equal(2, table.Children.Count);
+
+            // Phase A: Hide the table, grow Rows past _pool.Count, then make visible WITHOUT calling StartPendingRows.
+            table.Visibility = Visibility.Collapsed;
+            await Sta.DrainAsync();
+            Assert.False(table.IsVisible);
+
+            table.Rows = Enumerable.Range(0, 9).Select(MakeTableRow).ToList();
+            await Sta.DrainAsync();
+            Assert.Equal(2, table.Children.Count); // deferred while invisible
+
+            table.Visibility = Visibility.Visible;
+            Assert.True(table.IsVisible);
+            await Sta.DrainAsync();
+            Assert.Equal(9, table.Children.Count);
+
+            // Phase B: Hide again, grow further, then make visible AND invoke StartPendingRows twice (must supersede without duplicate rows or duplicate callbacks).
+            table.Visibility = Visibility.Collapsed;
+            await Sta.DrainAsync();
+            Assert.False(table.IsVisible);
+
+            table.Rows = Enumerable.Range(0, 16).Select(MakeTableRow).ToList();
+            await Sta.DrainAsync();
+            Assert.Equal(9, table.Children.Count);
+
+            var doneCalls = 0;
+            table.Visibility = Visibility.Visible;
+            Assert.True(table.IsVisible);
+            table.StartPendingRows(() => doneCalls++);
+            table.StartPendingRows(() => doneCalls++);
+            await Sta.DrainAsync();
+
+            Assert.Equal(16, table.Children.Count);
+            Assert.Equal(1, doneCalls);
+            for (var i = 0; i < 16; i++)
+            {
+                var border = Assert.IsType<Border>(table.Children[i]);
+                Assert.Equal(Visibility.Visible, border.Visibility);
+                var firstCell = AllOf<TextBlock>(border).First();
+                Assert.Equal($"Player {i}", firstCell.Text);
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     private static double Luminance(Color c)
     {
         static double Channel(byte v)

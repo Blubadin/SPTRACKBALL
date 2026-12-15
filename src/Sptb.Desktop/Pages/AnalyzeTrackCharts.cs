@@ -141,6 +141,12 @@ public sealed class AnalyzeHeatmapView : AnalyzeThemedView
     private const double Pad = 12;
     private const double ScaleHeight = 22;
 
+    /// <summary>Creates the heatmap view.</summary>
+    public AnalyzeHeatmapView()
+    {
+        RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.NearestNeighbor);
+    }
+
     /// <summary>Gets or sets the grid.</summary>
     public HeatmapData? Data
     {
@@ -181,6 +187,7 @@ public sealed class AnalyzeHeatmapView : AnalyzeThemedView
             {
                 // One premultiplied BGRA bitmap instead of thousands of PushOpacity/Pop render layers (same pixel colours, sub-millisecond render).
                 var c = solid.Color;
+                var brushAlpha = (c.A / 255.0) * Math.Clamp(solid.Opacity, 0.0, 1.0);
                 var stride = data.Columns * 4;
                 var pixels = new byte[data.Rows * stride];
                 var invMax = 1.0 / data.MaxSeconds;
@@ -191,12 +198,12 @@ public sealed class AnalyzeHeatmapView : AnalyzeThemedView
                     for (var col = 0; col < data.Columns; col++)
                     {
                         var seconds = data.Seconds[rowOffset + col];
-                        if (seconds <= 0)
+                        if (!(seconds > 0))
                         {
                             continue;
                         }
 
-                        var alpha = Math.Clamp(seconds * invMax, 0.04, 1.0) * 0.85 * (c.A / 255.0);
+                        var alpha = Math.Clamp(seconds * invMax, 0.04, 1.0) * 0.85 * brushAlpha;
                         var p = pixelRow + (col * 4);
                         pixels[p] = (byte)Math.Round(c.B * alpha);
                         pixels[p + 1] = (byte)Math.Round(c.G * alpha);
@@ -207,7 +214,6 @@ public sealed class AnalyzeHeatmapView : AnalyzeThemedView
 
                 var bitmap = BitmapSource.Create(data.Columns, data.Rows, 96, 96, PixelFormats.Pbgra32, null, pixels, stride);
                 bitmap.Freeze();
-                RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.NearestNeighbor);
                 drawingContext.DrawImage(bitmap, pitch);
             }
             else
@@ -219,7 +225,7 @@ public sealed class AnalyzeHeatmapView : AnalyzeThemedView
                     for (var col = 0; col < data.Columns; col++)
                     {
                         var seconds = data.Seconds[(row * data.Columns) + col];
-                        if (seconds <= 0)
+                        if (!(seconds > 0))
                         {
                             continue;
                         }

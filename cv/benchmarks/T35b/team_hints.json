@@ -1,0 +1,16 @@
+{
+  "note": "Outfield shirt colours of the two teams, set by AI (Claude Sonnet 5.5) after looking at ONE frame per clip (the middle frame; ambiguous clips also a 1:1 crop). Not checked by a person. A = the team listed first (117093 keeps the T35a pilot choice: A white, B blue; other clips: lighter shirt = A). An empty string means the AI was not sure: prepare.py then sends no hint for that team (F-33: unknown stays UNKNOWN). Goalkeepers and referees wear other colours and are not covered by the hint.",
+  "set_by": "AI (Claude Sonnet 5.5)",
+  "clips": {
+    "117092": {"A": "white shirts", "B": "blue shirts", "seen": "night clip, floodlit; 1:1 crop of the centre-left group showed blue and white shirts; a person in black near the centre circle is not a player"},
+    "117093": {"A": "white shirts", "B": "blue shirts", "seen": "same as the T35a pilot (checked again on the middle frame)"},
+    "118575": {"A": "cream beige shirts", "B": "blue shirts", "seen": "crop showed cream/khaki shirts with dark shorts vs blue; referee in black"},
+    "118576": {"A": "white shirts", "B": "blue shirts", "seen": "crop showed white vs blue shirts"},
+    "118577": {"A": "cream beige shirts", "B": "red shirts", "seen": "crop showed red shirts vs cream/beige shirts; one person in cream with black shorts near the centre may be the referee"},
+    "118578": {"A": "white shirts", "B": "blue shirts", "seen": "night clip, floodlit; overview only, white vs blue visible near the right penalty area"},
+    "128057": {"A": "white shirts", "B": "blue shirts", "seen": "overview only"},
+    "128058": {"A": "white shirts", "B": "blue shirts", "seen": "overview only; one person in dark blue near the touchline is not a player"},
+    "132831": {"A": "yellow shirts", "B": "blue shirts", "seen": "overview only, yellow vs blue clearly separated; a person in black near the right touchline is not a player"},
+    "132877": {"A": "white shirts", "B": "blue shirts", "seen": "overview only; the light team looks white or light grey, a few players in black may be referees or goalkeepers"}
+  }
+}

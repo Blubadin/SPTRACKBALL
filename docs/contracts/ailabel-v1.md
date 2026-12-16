@@ -118,3 +118,15 @@ path ทุกอันใน `packet.json` เป็น absolute (อิงจ�
 3. ความเห็นตรงกันของ AI สองตัวไม่ได้แปลว่าถูก (อคติเดียวกันได้ เช่น F-43)
 4. ตัวเลข P/R ไม่นับเฟรมที่ AI ข้าม (`skip_unusable`): ดูอัตรา skip ข้างตัวเลขเสมอ (ข้ามเฟรมยากมาก = ตัวเลขดูดีเกินจริง) · recall/F1 ของชุดย่อยตาม confidence เทียบกับเฉลยทั้งหมด จึงรายงานเป็น n/a
 5. บอลและจุดสนามตรวจกับ MOT ไม่ได้ (MOT ไม่มี) จึงเป็นข้อมูลเชิงสำรวจจนกว่าจะมีเฉลยของคน
+
+## 8. ส่งออกชุดข้อมูล (`export`, T35b)
+`python -m sptb_cv ailabel export --packets-dir <โฟลเดอร์ใบงาน> [<โฟลเดอร์ที่ 2> ...] [--out-dir <absolute>] [--answer-name answer.json]` · ค่าเริ่มต้นของ `--out-dir` คือ `%SPTB_DATA_DIR%\labels\ai\export` · รวม `answer.json` ที่ **ผ่าน validate** จากหลายโฟลเดอร์เป็นชุดเดียว · ไม่ใส่ภาพ ไม่เข้า git
+
+- **`labels.jsonl`** (ASCII, เรียงตาม clip, frame, proposal; หนึ่งบรรทัดต่อหนึ่งกล่อง): `clip`, `frame`, `split`, `arm` (`adjudicate` หรือ `scratch` จากใบงาน), `frame_width`, `frame_height`, `box` `{x1,y1,x2,y2}` (พิกเซลภาพเต็ม), `role`, `team`, `confidence`, `source`, `proposal_id` (null เมื่อเป็น `missed`), `cv_score` (null เมื่อเป็น `missed`), `labeler`, `prompt_version`, `packet_hash`
+- **`source`:** `ok` = กล่อง CV ตามที่เสนอ · `adjust` = กล่องที่ AI แก้ · `missed` = กล่องที่ AI เพิ่ม · proposal ที่ verdict เป็น `wrong` หรือ `unknown` **ไม่ถูกส่งออก**
+- **เฟรมที่ไม่ส่งออก:** ไม่มี `answer.json` (`unknown_missing_answer`) หรือไม่ผ่าน validate (`unknown_invalid`, เก็บข้อผิดพลาด 5 ข้อแรกไว้) = UNKNOWN นับใน manifest ห้ามตีความว่า "ไม่มีคนในเฟรม" · `skip_unusable` เป็นคำตอบที่ถูกต้องแต่ไม่มีกล่อง นับแยก
+- **`split` ตามคลิป ไม่ใช่ตามเฟรม:** `eval` = 117093, 118578, 132877 (คลิปที่มีเฉลย MOT ของคนและใช้วัดตัวแทร็ก ห้ามเอาไปเทรน) · `train` = คลิปอื่นทั้งหมด
+- **`labeler` / `prompt_version`:** คัดลอกจากคำตอบ ไม่เขียนทับ (ป้ายทุกอันเป็นของ AI ตาม F-41/F-46)
+- **`manifest.json`** (`ailabel-export-v1`): `labels_sha256`, `packets_dirs`, `eval_clips`, `split_rule`, `unknown_policy`, `totals` (เฟรม, ส่งออก, skip, UNKNOWN, กล่อง, แยกตาม source/role), `splits`, `clips` (ต่อคลิป), `labelers`, `prompt_versions`, `frames` (สถานะรายเฟรม) · (clip, frame) เดียวกันอยู่ในสองโฟลเดอร์ = ข้อผิดพลาด (ไม่เดาว่าอันไหนชนะ)
+- **ผู้ใช้ชุดนี้ต้องกรอง `role` / `team` = `unknown` เอง:** export ไม่ตัดแถวที่ AI ตอบ `unknown` ออก (กล่องยังถูกเก็บ แต่บทบาทหรือทีมไม่ทราบ) · ห้ามนับ `unknown` เป็นผู้เล่นหรือทีมใดทีมหนึ่ง · แถวจาก arm `scratch` เป็น `missed` ทั้งหมด ต้องแยกด้วยฟิลด์ `arm` (manifest มี `arms`)
+- ข้อควรระวังเดิมใน §7 ใช้กับชุดนี้ทั้งหมด: ความเห็นตรงกันของ AI ไม่ใช่ความแม่นยำ

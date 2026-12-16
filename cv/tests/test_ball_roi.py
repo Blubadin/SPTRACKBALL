@@ -57,3 +57,82 @@ def test_select_tiles_switches_between_roi_and_acquisition() -> None:
     acq = select_tiles(4096, 1080, pitch_polygon=poly, pred_xy=(2000.0, 400.0), lost_frames=4, roi_lost_frames=3)
     assert len(acq) > 4
     assert acq == acquisition_tiles(4096, 1080, pitch_polygon=poly)
+
+
+# --- shared runner/benchmark step (sptb_cv.ball.pipeline) and the raw/assemble split of TiledBallDetector ---
+
+from sptb_cv.ball.pipeline import BallStepParams, ball_step  # noqa: E402
+from sptb_cv.ball.tiled import TiledBallDetector  # noqa: E402
+from sptb_cv.ball.tracker import BallTracker, BallTrackerParams  # noqa: E402
+
+
+class _FakeSession:
+    """Emits one ball at the tile centre (score 0.98) in every tile and a weak one (score 0.3) near the corner."""
+
+    class _N:
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+    def get_inputs(self):
+        return [self._N("input")]
+
+    def get_outputs(self):
+        return [self._N("dets"), self._N("labels")]
+
+    def run(self, _names, feed):
+        b = int(next(iter(feed.values())).shape[0])
+        dets = np.zeros((b, 300, 4), dtype=np.float32)
+        labels = np.full((b, 300, 2), -10.0, dtype=np.float32)
+        dets[:, 0] = [0.5, 0.5, 0.04, 0.04]
+        labels[:, 0, 1] = 4.0
+        dets[:, 1] = [0.1, 0.1, 0.04, 0.04]
+        labels[:, 1, 1] = -0.85  # sigmoid ~ 0.30
+        return [dets, labels]
+
+
+def test_assemble_of_raw_tile_dets_equals_detect_frame_at_every_threshold() -> None:
+    det = TiledBallDetector(_FakeSession(), batch=4)
+    frame = np.zeros((500, 900, 3), dtype=np.uint8)
+    origins = [(0, 0), (320, 0), (516, 116)]
+    raws = det.raw_tile_dets(frame, origins, 0.1)  # cached ONCE at a low floor ...
+    for thr in (0.1, 0.25, 0.5, 0.9):  # ... re-assembled at any higher threshold, exactly as detect_frame would
+        expected = det.detect_frame(frame, score_threshold=thr, tiles=origins)
+        np.testing.assert_allclose(det.assemble(origins, raws, thr), expected)
+
+
+def test_ball_step_uses_roi_when_locked_and_frame_based_loss_and_returns_rows() -> None:
+    class _Det:
+        def __init__(self) -> None:
+            self.tile_calls: list[int] = []
+
+        def detect_frame(self, img, score_threshold=0.0, tiles=None):
+            self.tile_calls.append(len(tiles))
+            f = len(self.tile_calls) - 1
+            return np.array([[1000.0 + 5.0 * f, 400.0, 0.9]])
+
+    tracker = BallTracker(BallTrackerParams(fps=25.0, min_consec=2))
+    det = _Det()
+    img = np.zeros((1080, 4096, 3), dtype=np.uint8)
+    params = BallStepParams(blob_assist=False)
+    poly = [[0.0, 100.0], [4096.0, 100.0], [4096.0, 900.0], [0.0, 900.0]]
+    infos = []
+    rows: list = []
+    for f in range(4):
+        r, info = ball_step(tracker, det, img, f, params, poly)
+        rows.extend(r)
+        infos.append(info)
+    assert [i.roi_mode for i in infos] == [False, False, True, True]  # acquisition until the lock exists, then ROI
+    assert infos[0].n_tiles > 4 and all(1 <= i.n_tiles <= 4 for i in infos[2:])
+    assert [r.frame for r in rows] == [0, 1, 2, 3]
+
+
+def test_ball_step_blob_assist_drops_low_score_detection_without_a_blob() -> None:
+    class _Det:
+        def detect_frame(self, img, score_threshold=0.0, tiles=None):
+            return np.array([[300.0, 300.0, 0.30]])  # below op_threshold, nothing white at that spot
+
+    img = np.full((800, 800, 3), (40, 135, 45), dtype=np.uint8)
+    for assist, expect_dets in ((True, 0), (False, 1)):
+        tracker = BallTracker()
+        _, info = ball_step(tracker, _Det(), img, 0, BallStepParams(blob_assist=assist, op_threshold=0.55, low_conf_threshold=0.25), None)
+        assert info.n_dets == expect_dets

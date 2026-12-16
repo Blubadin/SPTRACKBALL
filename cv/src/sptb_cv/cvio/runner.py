@@ -21,8 +21,7 @@ import numpy as np
 
 import sptb_cv
 from sptb_cv import models
-from sptb_cv.ball.blob_filter import confirm_low_score_detection
-from sptb_cv.ball.roi import select_tiles
+from sptb_cv.ball.pipeline import BallStepParams, ball_step
 from sptb_cv.ball.table import ball_table
 from sptb_cv.ball.tiled import TiledBallDetector
 from sptb_cv.ball.tracker import BallFrame, BallTracker, BallTrackerParams
@@ -939,31 +938,20 @@ class Run:
     def _ball_step(self, f: int, frame_img: np.ndarray) -> None:
         state = self.state
         assert state is not None and state.ball_tracker is not None and self.ball_detector is not None and self.ball_cfg is not None
-        h, w = frame_img.shape[:2]
-        pred_xy = state.ball_tracker.predicted_position(f)
-        tiles = select_tiles(
-            w,
-            h,
-            pitch_polygon=self.cfg_polygon,
-            pred_xy=pred_xy,
-            lost_frames=state.ball_tracker.lost_frames_at(f),
-            roi_lost_frames=self.ball_cfg.roi_lost_frames,
+        rows, _ = ball_step(
+            state.ball_tracker,
+            self.ball_detector,
+            frame_img,
+            f,
+            BallStepParams(
+                op_threshold=self.ball_cfg.op_threshold,
+                low_conf_threshold=self.ball_cfg.low_conf_threshold,
+                roi_lost_frames=self.ball_cfg.roi_lost_frames,
+                blob_assist=self.ball_cfg.blob_assist,
+            ),
+            self.cfg_polygon,
         )
-        dets = self.ball_detector.detect_frame(frame_img, score_threshold=self.ball_cfg.low_conf_threshold, tiles=tiles)
-        if len(dets) and self.ball_cfg.blob_assist:
-            keep = np.ones(len(dets), dtype=bool)
-            for i, (cx, cy, sc) in enumerate(dets):
-                if sc < self.ball_cfg.op_threshold:
-                    keep[i] = confirm_low_score_detection(
-                        frame_img,
-                        float(cx),
-                        float(cy),
-                        float(sc),
-                        pitch_polygon=self.cfg_polygon,
-                        min_score=self.ball_cfg.low_conf_threshold,
-                    )
-            dets = dets[keep]
-        self.pending_ball.extend(state.ball_tracker.step(f, dets))
+        self.pending_ball.extend(rows)
 
     def _pitch_pack(self, frames, boxes) -> tuple:
         if not self.moving:

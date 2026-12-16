@@ -1,8 +1,15 @@
 # Handoffs — lane cv (ใหม่สุดอยู่บนสุด)
 
-# Handoff — 2026-12-16 — T35b (export ป้าย AI + เตรียมใบงาน adjudicate 20 เฟรม/คลิป) — Claude Sonnet 5.5 sub-agent
+# Handoff — 2026-12-16 — T35b (R1 fixes) (export ป้าย AI + เตรียมใบงาน adjudicate 20 เฟรม/คลิป) — Claude Sonnet 5.5 sub-agent
 
 **ส่งให้ Claude รีวิว R1 · ยังไม่ประกาศว่าผ่าน** · **ทำเฉพาะส่วนของ Sonnet ใน worktree (ข้อ 1-5 ของแคปซูล)**: ยังไม่ได้ติดป้าย ยังไม่ได้รัน detection ของ 7 คลิป ยังไม่ได้วัดเกณฑ์ข้อ 2-6 · **ป้ายทุกอันที่ได้จะเป็นของ AI ไม่ใช่คน (F-41/F-46)**
+
+## แก้ตามรีวิว R1 (commit ถัดจาก 2fe5fc7; ไม่แตะ data/คำตอบ)
+- **MINOR-1** `export` ใส่ `arm` (จากใบงาน) ทุกแถว + `arms` ใน manifest + `arm` รายเฟรม · เทสต์แดงก่อน (KeyError) แล้วเขียว
+- **MINOR-2** `run_folders.json` เก็บ path แบบสัมพัทธ์กับ `SPTB_DATA_DIR` (เช่น `runs/T14/base_117093`, `labels/ai/117093/pilot_adjudicate_s35`; path absolute ก็ยังใช้ได้) · `prepare.py` join ด้วย `paths.get_data_dir()` · `make_run_configs.py` ใช้ data-dir helper อยู่แล้ว ไม่ต้องแก้ · คำสั่ง `python C:\SPTRACKBALL_WT\t35b\cv\benchmarks\T35b\prepare.py` ใช้ได้เหมือนเดิม (ทดสอบ dry-run แล้ว)
+- **MINOR-3** `excluded_frames` โยน FileNotFoundError ถ้าโฟลเดอร์ที่ระบุไม่มี `index.json` (ตรวจด้วยมือ)
+- **NIT** `export` อ่านเลขเฟรมใน try และข้ามโฟลเดอร์ที่ชื่อไม่ใช่ `f<ตัวเลข>` (มีเทสต์) · สัญญา §8 บอกว่าผู้ใช้ต้องกรอง role/team = unknown เอง · `prepare.py` บันทึก `excluded_from`/`n_excluded_frames` ใน `index.json` และรายงานของคลิปที่ตัดเฟรม (ใช้กับใบงานที่สร้างใหม่ ใบงาน 117093 ที่มีอยู่แล้วไม่ถูกแก้)
+- ทดสอบ: `pytest cv\tests\test_ailabel_*.py` → **PASS 81 passed** (79 + 2 ใหม่)
 
 ## ทำแล้ว
 - **`sptb_cv ailabel export`** (`ailabel/export.py` ใหม่ + ลงทะเบียนคำสั่งย่อยใน `ailabel/cli.py` เท่านั้น): รวม `answer.json` ที่ผ่าน validate จากหลายโฟลเดอร์ใบงานเป็น `labels.jsonl` (หนึ่งแถวต่อกล่อง) + `manifest.json` · `ok` ใช้กล่อง CV, `adjust` ใช้กล่องที่ AI แก้, `missed` ส่งออก, `wrong`/`unknown` ไม่ส่งออก · split ตามคลิป (eval = 117093/118578/132877, train = ที่เหลือ) · `labeler`/`prompt_version` คัดลอกจากคำตอบ ไม่เขียนทับ · เฟรมที่ไม่มีคำตอบหรือไม่ผ่าน validate = UNKNOWN นับใน manifest ไม่ส่งออก · `skip_unusable` นับแยก · (clip, frame) ซ้ำข้ามโฟลเดอร์ = ข้อผิดพลาด · ผลเรียงแน่นอน (รันซ้ำได้ไฟล์เดิม)

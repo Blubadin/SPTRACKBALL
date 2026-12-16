@@ -58,13 +58,13 @@ def make_run(tmp_path, monkeypatch):
     """Factory: ``make_run(clip, frames, mutate=None)`` writes a packet run folder with answers for each frame."""
     monkeypatch.setenv("SPTB_DATA_DIR", str(tmp_path / "data"))
 
-    def factory(clip: str, frames: list[int], run_id: str = "r", answers: bool = True):
+    def factory(clip: str, frames: list[int], run_id: str = "r", answers: bool = True, arm: str = "adjudicate"):
         root = tmp_path / "runs" / clip / run_id
         pk = {}
         for f in frames:
             frame = np.full((H, W, 3), 90 + f % 50, np.uint8)
             pk[f] = packets.build_packet(frame, f, clip, run_id, root / f"f{f:06d}", PROPS, CFG,
-                                         video_info={"name": f"{clip}.mp4", "sha256": "0"})
+                                         video_info={"name": f"{clip}.mp4", "sha256": "0"}, arm=arm)
             if answers:
                 (root / f"f{f:06d}" / "answer.json").write_text(json.dumps(_answer(pk[f])), encoding="utf-8")
         return root, pk
@@ -219,3 +219,24 @@ def test_cli_export_writes_files(make_run, tmp_path, capsys):
     out = json.loads(capsys.readouterr().out)
     assert out["totals"]["boxes"] == 3
     assert (tmp_path / "o" / "manifest.json").is_file()
+
+
+def test_rows_and_manifest_record_the_arm(make_run, tmp_path):
+    adj, _ = make_run("117093", [1], run_id="adj")
+    scr, _ = make_run("128057", [2], run_id="scr", arm="scratch")
+    export.export_labels([adj, scr], tmp_path / "out")
+    arms = {r["clip"]: r["arm"] for r in _rows(tmp_path / "out")}
+    assert arms == {"117093": "adjudicate", "128057": "scratch"}
+    man = json.loads((tmp_path / "out" / "manifest.json").read_text(encoding="utf-8"))
+    assert man["arms"] == ["adjudicate", "scratch"]
+    assert {f["clip"]: f["arm"] for f in man["frames"]} == {"117093": "adjudicate", "128057": "scratch"}
+
+
+def test_non_numeric_folder_names_are_skipped(make_run, tmp_path):
+    root, _ = make_run("117093", [5])
+    junk = root / "final"
+    junk.mkdir()
+    (junk / "packet.json").write_text("{}", encoding="utf-8")
+    export.export_labels([root], tmp_path / "out")
+    man = json.loads((tmp_path / "out" / "manifest.json").read_text(encoding="utf-8"))
+    assert man["totals"]["frames"] == 1

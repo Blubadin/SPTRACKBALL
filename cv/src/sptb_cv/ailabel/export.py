@@ -49,7 +49,7 @@ def _box(d: dict) -> dict:
 def _rows_of(packet: dict, answer: dict, split: str) -> list[dict]:
     """Rows of one valid, ``done`` frame: ok -> CV box, adjust -> corrected box, missed -> AI box."""
     base = {
-        "clip": packet["clip"], "frame": int(packet["frame"]), "split": split,
+        "clip": packet["clip"], "frame": int(packet["frame"]), "split": split, "arm": packet.get("arm", "adjudicate"),
         "frame_width": int(packet["frame_width"]), "frame_height": int(packet["frame_height"]),
     }
     tail = {"labeler": answer["labeler"], "prompt_version": answer["prompt_version"],
@@ -74,13 +74,14 @@ def _rows_of(packet: dict, answer: dict, split: str) -> list[dict]:
 
 def _frame_entry(frame_dir: Path, answer_name: str, split_fn) -> tuple[dict, list[dict]]:
     """Judge one ``f<frame>`` folder: returns (manifest entry, exported rows)."""
-    fno = int(frame_dir.name[1:])
-    entry = {"clip": None, "frame": fno, "split": None, "status": None, "boxes": 0}
+    entry = {"clip": None, "frame": None, "arm": None, "split": None, "status": None, "boxes": 0}
     try:
+        entry["frame"] = int(frame_dir.name[1:])  # provisional; the packet's own frame number replaces it
         packet = validate.load_packet(frame_dir / "packet.json")
         entry["clip"] = str(packet["clip"])
         entry["split"] = split_fn(entry["clip"])
         entry["frame"] = int(packet["frame"])
+        entry["arm"] = packet.get("arm", "adjudicate")
     except (OSError, ValueError, KeyError) as exc:
         entry.update(status="unknown_invalid", errors=[f"packet: cannot read ({exc})"])
         return entry, []
@@ -118,6 +119,8 @@ def export_labels(
     seen: dict[tuple, Path] = {}
     for root in roots:
         for fdir in validate.packet_dirs(root):
+            if not fdir.name[1:].isdigit():  # only f<frame> folders are packets
+                continue
             entry, frame_rows = _frame_entry(fdir, answer_name, split_of)
             key = (entry["clip"], entry["frame"])
             if entry["clip"] is not None and key in seen:
@@ -129,7 +132,7 @@ def export_labels(
     if not entries:
         raise ValueError(f"no packets (f*/packet.json) found under {[str(r) for r in roots]}")
 
-    entries.sort(key=lambda e: (e["clip"] or "", e["frame"]))
+    entries.sort(key=lambda e: (e["clip"] or "", e["frame"] if e["frame"] is not None else -1))
     rows.sort(key=lambda r: (r["clip"], r["frame"], {"ok": 0, "adjust": 0, "missed": 1}[r["source"]],
                              r["proposal_id"] if r["proposal_id"] is not None else 10**9, r["box"]["x1"], r["box"]["y1"]))
 
@@ -162,6 +165,7 @@ def export_labels(
         "answer_name": answer_name,
         "packets_dirs": [str(r) for r in roots],
         "eval_clips": list(EVAL_CLIPS),
+        "arms": sorted({e["arm"] for e in entries if e["arm"]}),
         "split_rule": SPLIT_RULE,
         "unknown_policy": UNKNOWN_POLICY,
         "totals": {

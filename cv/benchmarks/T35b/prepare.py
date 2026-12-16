@@ -35,14 +35,25 @@ def load_json(name: str) -> dict:
     return json.loads((HERE / name).read_text(encoding="utf-8"))
 
 
-def excluded_frames(clip: str, folders: dict) -> set[int]:
-    """Frames of ``clip`` already used by earlier packet runs listed under ``exclude_frames_from``."""
+def data_path(p: str | Path) -> Path:
+    """Paths in run_folders.json are relative to SPTB_DATA_DIR (an absolute path is kept as it is)."""
+    return paths.get_data_dir() / p
+
+
+def excluded_frames(clip: str, folders: dict) -> tuple[set[int], list[str]]:
+    """Frames of ``clip`` already used by earlier packet runs listed under ``exclude_frames_from``, and those folders.
+
+    A listed folder without ``index.json`` is an error: skipping it silently would let a labelled frame be reused.
+    """
     out: set[int] = set()
+    used: list[str] = []
     for d in folders.get("exclude_frames_from", {}).get(clip, []):
-        idx = Path(d) / "index.json"
-        if idx.is_file():
-            out |= set(json.loads(idx.read_text(encoding="utf-8"))["frames"])
-    return out
+        idx = data_path(d) / "index.json"
+        if not idx.is_file():
+            raise FileNotFoundError(f"{clip}: excluded packet folder has no index.json: {idx}")
+        out |= set(json.loads(idx.read_text(encoding="utf-8"))["frames"])
+        used.append(str(data_path(d)))
+    return out, used
 
 
 def pick_excluding(n_frames: int, n: int, seed: int, excluded: set[int]) -> list[int]:
@@ -99,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
     clips = args.clips or list(folders["runs"])
     report = []
     for clip in clips:
-        run_dir = Path(folders["runs"][clip])
+        run_dir = data_path(folders["runs"][clip])
         video = packets.default_video_path(clip)
         cap = cv2.VideoCapture(str(video))
         n_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
@@ -112,22 +123,28 @@ def main(argv: list[str] | None = None) -> int:
         if (out_dir / "index.json").is_file() and not args.redo:
             report.append({"clip": clip, "status": "exists", "out_dir": str(out_dir)})
             continue
-        excl = excluded_frames(clip, folders)
+        excl, excl_dirs = excluded_frames(clip, folders)
         frames = pick_excluding(n_frames, args.n, args.seed, excl)
         hint = hints.get(clip, {})
         team_a, team_b = (hint.get("A") or None), (hint.get("B") or None)
         if args.dry_run:
             report.append({"clip": clip, "status": "dry-run", "frames": frames, "n_excluded": len(excl),
-                           "team_a": team_a, "team_b": team_b})
+                           "excluded_from": excl_dirs, "team_a": team_a, "team_b": team_b})
             continue
         with mock.patch.object(packets, "pick_frames", lambda nf, n, seed, lo, hi, _f=frames: list(_f)):
             summary = packets.make_packets(
                 clip=clip, n=len(frames), seed=args.seed, run_id=args.run_id, out_dir=out_dir,
                 detections_run=run_dir, min_score=args.min_score, team_a=team_a, team_b=team_b, arm="adjudicate")
+        if excl_dirs:  # record which earlier runs were excluded (index.json is not part of any packet hash)
+            idx_path = Path(summary["out_dir"]) / "index.json"
+            idx = json.loads(idx_path.read_text(encoding="utf-8"))
+            idx["excluded_from"] = excl_dirs
+            idx["n_excluded_frames"] = len(excl)
+            idx_path.write_text(json.dumps(idx, indent=1), encoding="utf-8")
         report.append({"clip": clip, "status": "made", "out_dir": summary["out_dir"], "frames": summary["frames"],
                        "n_packets": summary["n_packets"], "n_images": summary["n_images"],
                        "total_bytes": summary["total_bytes"], "n_proposals_total": summary["n_proposals_total"],
-                       "n_excluded_frames": len(excl), "team_a": team_a, "team_b": team_b})
+                       "n_excluded_frames": len(excl), "excluded_from": excl_dirs, "team_a": team_a, "team_b": team_b})
     sys.stdout.write(json.dumps(report, indent=1) + "\n")
     return 0
 

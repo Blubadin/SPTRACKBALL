@@ -1,18 +1,18 @@
 {
-  "note": "clip -> folder of the `sptb_cv run` output whose detections/ are the CV proposals for that clip. The first three exist already (T14, YOLOX-M tiled, min_score 0.1; prepare.py keeps boxes with score >= 0.3). The other seven are made by the main session with the commands in docs/plan/handoffs/cv.md (T35b); prepare.py skips a clip until its manifest.json says status=completed and frames_done covers the whole clip.",
+  "note": "clip -> folder (relative to SPTB_DATA_DIR; an absolute path is also accepted) of the `sptb_cv run` output whose detections/ are the CV proposals for that clip. The first three exist already (T14, YOLOX-M tiled, min_score 0.1; prepare.py keeps boxes with score >= 0.3). The other seven are made by the main session with the commands in docs/plan/handoffs/cv.md (T35b); prepare.py skips a clip until its manifest.json says status=completed and frames_done covers the whole clip.",
   "runs": {
-    "117093": "C:\\SPTRACKBALL\\data\\runs\\T14\\base_117093",
-    "118578": "C:\\SPTRACKBALL\\data\\runs\\T14\\team_118578",
-    "132877": "C:\\SPTRACKBALL\\data\\runs\\T14\\team_132877",
-    "117092": "C:\\SPTRACKBALL\\data\\runs\\T35b\\det_117092",
-    "118575": "C:\\SPTRACKBALL\\data\\runs\\T35b\\det_118575",
-    "118576": "C:\\SPTRACKBALL\\data\\runs\\T35b\\det_118576",
-    "118577": "C:\\SPTRACKBALL\\data\\runs\\T35b\\det_118577",
-    "128057": "C:\\SPTRACKBALL\\data\\runs\\T35b\\det_128057",
-    "128058": "C:\\SPTRACKBALL\\data\\runs\\T35b\\det_128058",
-    "132831": "C:\\SPTRACKBALL\\data\\runs\\T35b\\det_132831"
+    "117093": "runs/T14/base_117093",
+    "118578": "runs/T14/team_118578",
+    "132877": "runs/T14/team_132877",
+    "117092": "runs/T35b/det_117092",
+    "118575": "runs/T35b/det_118575",
+    "118576": "runs/T35b/det_118576",
+    "118577": "runs/T35b/det_118577",
+    "128057": "runs/T35b/det_128057",
+    "128058": "runs/T35b/det_128058",
+    "132831": "runs/T35b/det_132831"
   },
   "exclude_frames_from": {
-    "117093": ["C:\\SPTRACKBALL\\data\\labels\\ai\\117093\\pilot_adjudicate_s35"]
+    "117093": ["labels/ai/117093/pilot_adjudicate_s35"]
   }
 }

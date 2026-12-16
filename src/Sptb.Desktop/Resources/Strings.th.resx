@@ -2948,4 +2948,52 @@
   <data name="Export_TrackStats_Help" xml:space="preserve">
     <value>เพิ่มตาราง track_stats_subjects, track_stats_teams และ team_shape (ทั้งแมตช์ ไม่รวมผู้ตัดสิน ใช้โซนความเร็วของโปรเจกต์นี้) และรายการ track_stats_options กับ track_stats_engine ในไฟล์ manifest ปิดไว้: ผลส่งออกเหมือนเดิม</value>
   </data>
+  <data name="Calibrate_Section_Mask" xml:space="preserve">
+    <value>หน้ากากสนาม</value>
+  </data>
+  <data name="Calibrate_Mask_Hint" xml:space="preserve">
+    <value>ตรวจจับขอบสนามจากสีหญ้าหรือแก้ไขจุดโพลีกอน บันทึกแยกตามวิดีโอสำหรับ CV</value>
+  </data>
+  <data name="Calibrate_Mask_Detect" xml:space="preserve">
+    <value>ตรวจจับจากสีหญ้า</value>
+  </data>
+  <data name="Calibrate_Mask_Edit" xml:space="preserve">
+    <value>แก้ไขขอบสนาม</value>
+  </data>
+  <data name="Calibrate_Mask_Save" xml:space="preserve">
+    <value>บันทึกหน้ากาก</value>
+  </data>
+  <data name="Calibrate_Mask_Clear" xml:space="preserve">
+    <value>ล้างหน้ากาก</value>
+  </data>
+  <data name="Calibrate_Mask_None" xml:space="preserve">
+    <value>ยังไม่มีหน้ากากสนาม (UNKNOWN)</value>
+  </data>
+  <data name="Calibrate_Mask_Status" xml:space="preserve">
+    <value>{0} จุด · {1}</value>
+  </data>
+  <data name="Calibrate_Mask_StatusUnsaved" xml:space="preserve">
+    <value>{0} จุด · {1} (ยังไม่บันทึก)</value>
+  </data>
+  <data name="Calibrate_Mask_GrassPct" xml:space="preserve">
+    <value>หญ้า {0}%</value>
+  </data>
+  <data name="Calibrate_Mask_SavedTag" xml:space="preserve">
+    <value>บันทึกแล้ว</value>
+  </data>
+  <data name="Calibrate_Mask_Saved" xml:space="preserve">
+    <value>บันทึกหน้ากากสนามแล้ว ({0} จุด)</value>
+  </data>
+  <data name="Calibrate_Mask_Cleared" xml:space="preserve">
+    <value>ล้างหน้ากากสนามแล้ว</value>
+  </data>
+  <data name="Calibrate_Mask_NotWide" xml:space="preserve">
+    <value>ไม่ใช่ช็อตมุมกว้าง</value>
+  </data>
+  <data name="Calibrate_Mask_DetectFailed" xml:space="preserve">
+    <value>ตรวจไม่พบสนามมุมกว้างในเฟรมนี้ (UNKNOWN)</value>
+  </data>
+  <data name="Calibrate_Mask_EditHint" xml:space="preserve">
+    <value>ลากจุดยอด คลิกเส้นเพื่อแทรกจุด คลิกขวาจุดเพื่อลบ (อย่างน้อย 3 จุด)</value>
+  </data>
 </root>

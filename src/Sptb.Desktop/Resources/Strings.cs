@@ -2510,4 +2510,22 @@ public static class Strings
 
     /// <summary>Key of "Adds the tables track_stats_subjects, track_stats_teams and team_shape (whole match, referees left out, with the speed zones of this project) and the manifest entries track_stats_options and track_stats_engine. Off: the export is the same as before.".</summary>
     public const string ExportTrackStatsHelp = "Export_TrackStats_Help";
+
+    // --- T28 Pitch Mask (Calibrate) ---
+    public const string CalibrateSectionMask = "Calibrate_Section_Mask";
+    public const string CalibrateMaskHint = "Calibrate_Mask_Hint";
+    public const string CalibrateMaskDetect = "Calibrate_Mask_Detect";
+    public const string CalibrateMaskEdit = "Calibrate_Mask_Edit";
+    public const string CalibrateMaskSave = "Calibrate_Mask_Save";
+    public const string CalibrateMaskClear = "Calibrate_Mask_Clear";
+    public const string CalibrateMaskNone = "Calibrate_Mask_None";
+    public const string CalibrateMaskStatus = "Calibrate_Mask_Status";
+    public const string CalibrateMaskStatusUnsaved = "Calibrate_Mask_StatusUnsaved";
+    public const string CalibrateMaskGrassPct = "Calibrate_Mask_GrassPct";
+    public const string CalibrateMaskSavedTag = "Calibrate_Mask_SavedTag";
+    public const string CalibrateMaskSaved = "Calibrate_Mask_Saved";
+    public const string CalibrateMaskCleared = "Calibrate_Mask_Cleared";
+    public const string CalibrateMaskNotWide = "Calibrate_Mask_NotWide";
+    public const string CalibrateMaskDetectFailed = "Calibrate_Mask_DetectFailed";
+    public const string CalibrateMaskEditHint = "Calibrate_Mask_EditHint";
 }

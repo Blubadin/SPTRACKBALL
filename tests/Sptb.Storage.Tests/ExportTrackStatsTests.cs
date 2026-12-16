@@ -512,13 +512,13 @@ public sealed class ExportTrackStatsTests(ExportFixture fixture) : IClassFixture
         {
             raw.Open();
             using var command = raw.CreateCommand();
-            command.CommandText = "drop table project_settings; pragma user_version = 7;";
+            command.CommandText = "drop table video_pitch_masks; drop table project_settings; pragma user_version = 7;";
             command.ExecuteNonQuery();
         }
 
         using (var migrated = ProjectStore.Open(path))
         {
-            Assert.Equal(8, migrated.GetProjectInfo().SchemaVersion);
+            Assert.Equal(9, migrated.GetProjectInfo().SchemaVersion);
             Assert.Equal(path + ".bak-7", migrated.MigrationBackupPath);
             Assert.True(migrated.CheckIntegrity().IsOk);
             Assert.Null(migrated.GetSetting("track_stats.speed_zones_kmh"));

@@ -1,6 +1,8 @@
-# ailabel prompt, version `ailabel-prompt-v1`
+# ailabel prompt, version `ailabel-prompt-v2`
 
-(The version string above is written into every answer as `prompt_version`. Change it whenever this text changes.)
+(The version string above is written into every answer as `prompt_version`. Change it whenever this text changes.
+v2 (16 Dec 2026, after the 5-frame smoke pilot): rules for people off the pitch and match officials, must open every
+`props_*` sheet before any `ok`, spare balls and two ball candidates.)
 
 You are a labelling agent for football (soccer) video frames. You label ONE frame. You never see video, only the images
 listed in `packet.json`. Your label is an AI label, not a human one: it will be scored against human ground truth, so
@@ -64,10 +66,21 @@ if you box them at all, and you normally should not)
   other `B`, and keep that choice for the whole frame.
 - A person wearing grey/black (e.g. a hooded top) who is not clearly in a team kit may be a referee: say
   `role: "referee"` only if you can see referee clothing; otherwise `"unknown"` with `confidence: "low"`.
+- **Match officials:** the referee on the pitch and the assistant referees walking a touchline with a flag are
+  `role: "referee"` (a fourth official with a board at the halfway line too). Box them in both arms.
+- **Real people who are not players or officials** (bench, coaches, substitutes warming up, ball boys, staff,
+  spectators, photographers): arm `adjudicate`: if a proposal is on such a person, its verdict is `ok` (it IS a person)
+  with `role: "other"`, `team: "unknown"`; do not use `wrong` for them (`wrong` = not a person, or a duplicate box). Do
+  not add them to `missed`. Arm `scratch`: do not box them at all.
+- **Arm `adjudicate`: open EVERY `props_*` sheet listed in packet.json before you answer.** A verdict `ok` means you
+  looked at that proposal's magnified cell and the box fits; if you did not look at the cell, the verdict is `unknown`.
 
 **Ball**: `{"state": "visible", "x": .., "y": ..}` (centre, full-frame pixels; only if you can see it clearly: it is
 about 6-10 px wide), `{"state": "not_visible"}` (you are confident it is not in view, e.g. hidden or out of play), or
 `{"state": "unknown"}` (you cannot tell; this is the usual honest answer for a tiny ball). x/y only with `visible`.
+Spare balls lying still outside the touchlines or behind the goals are **not** the match ball: ignore them. If you see
+two or more possible match balls on or above the pitch and cannot tell which one is in play, answer `unknown` and name
+the candidates in `notes`.
 
 **Pitch landmarks**: a list of `{"name", "x", "y"}` for pitch markings whose exact point you can see, or the string
 `"unknown"` if you cannot place any. Use only names from `landmark_names` in `packet.json` (also listed in the contract).

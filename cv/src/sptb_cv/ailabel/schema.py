@@ -7,7 +7,7 @@ import json
 
 PACKET_SCHEMA = "ailabel-packet-v1"
 ANSWER_SCHEMA = "ailabel-answer-v1"
-PROMPT_VERSION = "ailabel-prompt-v1"
+PROMPT_VERSION = "ailabel-prompt-v2"
 PROMPT_FILE = "cv/tools/ailabel_prompt.md"  # relative to the repository root
 
 STATUSES = ("done", "skip_unusable")  # skip_unusable: replay / close-up / unreadable frame

@@ -74,10 +74,10 @@ def test_still_real_ball_is_not_suppressed_and_is_visible_throughout() -> None:
 
 def test_slow_real_ball_under_one_px_per_frame_stays_visible() -> None:
     tracker = BallTracker(BallTrackerParams(fps=25.0, min_consec=2))
-    seq = [_dets((300.0 + 0.5 * f, 200.0, 0.8)) for f in range(80)]
-    rows = _run_all(tracker, seq)
+    rows = _run_all(tracker, [_dets((300.0 + 0.5 * f, 200.0, 0.8)) for f in range(80)])
     assert len(rows) == 80
     assert all(r.state == "visible" and r.source == "cv" for r in rows)
+    assert tracker.static_spots_suppressed == 0
 
 
 def test_second_kickoff_later_in_run_is_visible() -> None:
@@ -105,21 +105,90 @@ def test_suppressed_spot_expires_when_unseen_so_a_real_still_ball_there_is_visib
     assert all(r.state == "visible" for r in rows[60:80])
 
 
-def test_ball_passing_through_a_suppressed_spot_is_not_dropped() -> None:
+def test_ball_passing_through_a_suppressed_spot_is_still_a_cv_detection() -> None:
+    """A chronic FP is suppressed while the ball is elsewhere; the ball then rolls right over the FP spot."""
     params = BallTrackerParams(fps=25.0, min_consec=2, static_min_hits=5, static_radius_px=10.0, max_speed_px_s=3000.0)
     tracker = BallTracker(params)
-    seq: list[np.ndarray] = []
-    for f in range(60):
-        pts = [(500.0, 300.0, 0.6)]  # chronic FP at (500, 300)
-        if f < 30:
-            pts.append((100.0, 200.0 + f, 0.9))  # real ball elsewhere (slowly) while FP gets suppressed
-        else:
-            pts.append((100.0 + 14.0 * (f - 29), 330.0 - 1.0 * (f - 29), 0.9))  # then rolls over the FP spot
-        seq.append(_dets(*pts))
+    seq = [_dets((500.0, 300.0, 0.6), (60.0 + 14.0 * f, 300.0, 0.9)) for f in range(60)]  # crosses x=500 at f~31
     rows = _run_all(tracker, seq)
+    assert tracker.static_spots_suppressed >= 1
     assert len(rows) == 60
-    # every frame has a visible real-ball row (no gap while crossing x~500 around frame 58)
-    assert all(r.state == "visible" for r in rows[:58])
+    # frames 28..36 straddle the crossing: must be real detections (not interpolated over a dropped gap)
+    for r in rows[28:37]:
+        assert r.state == "visible" and r.source == "cv", r
+        assert r.x == pytest.approx(60.0 + 14.0 * r.frame, abs=1.0)
+
+
+def test_slow_creeping_ball_alone_is_never_counted_as_a_static_spot() -> None:
+    tracker = BallTracker(BallTrackerParams(fps=25.0, min_consec=2))
+    rows = _run_all(tracker, [_dets((300.0 + 0.5 * f, 200.0, 0.8)) for f in range(120)])
+    assert tracker.static_spots_suppressed == 0
+    assert all(r.state == "visible" and r.source == "cv" for r in rows)
+
+
+FP_XY = (500.0, 500.0)
+
+
+def _on_fp(r: BallFrame) -> bool:
+    return r.x is not None and abs(r.x - FP_XY[0]) < 5 and abs(r.y - FP_XY[1]) < 5
+
+
+def test_static_fp_that_wins_the_lock_is_suppressed_when_a_moving_ball_competes() -> None:
+    """(A) FP is stronger (0.8) than the real moving ball (0.7) and wins the first lock: the tracker must move to the ball."""
+    tracker = BallTracker(BallTrackerParams())
+    seq = [_dets((FP_XY[0], FP_XY[1], 0.8), (100.0 + 6.0 * f, 900.0 - f, 0.7)) for f in range(300)]
+    rows = _run_all(tracker, seq)
+    assert len(rows) == 300
+    assert tracker.static_spots_suppressed >= 1
+    assert sum(_on_fp(r) for r in rows) <= 15  # only the first frames, until the competitor run proves it is static
+    assert all(r.state == "visible" and not _on_fp(r) for r in rows[30:])
+
+
+def test_fresh_static_fp_near_the_path_before_an_occlusion_does_not_keep_the_lock() -> None:
+    """(B3) an FP appears near the ball path just before a 6-frame occlusion; the lock must come back to the ball."""
+    tracker = BallTracker(BallTrackerParams())
+
+    def dets(f: int) -> np.ndarray:
+        pts = []
+        if f >= 60:
+            pts.append((FP_XY[0], FP_XY[1], 0.6))
+        if not 62 <= f < 68:
+            pts.append((200.0 + 5.0 * f, 560.0, 0.9))
+        return _dets(*pts)
+
+    rows = _run_all(tracker, [dets(f) for f in range(300)])
+    assert len(rows) == 300
+    assert sum(_on_fp(r) for r in rows) <= 15
+    assert all(r.state == "visible" and not _on_fp(r) for r in rows[90:])
+
+
+def test_occlusion_right_after_crossing_a_suppressed_spot_does_not_hand_the_lock_to_the_fp() -> None:
+    # large spot radius: during the occlusion the PREDICTION stays on the FP spot, which must not hand the lock back
+    tracker = BallTracker(BallTrackerParams(static_radius_px=40.0))
+
+    def dets(f: int) -> np.ndarray:
+        pts = [(FP_XY[0], FP_XY[1], 0.6)]
+        if not 64 <= f < 70:  # ball (y=500, 5 px/frame) crosses the FP at f=60 and is hidden for 6 frames right after
+            pts.append((200.0 + 5.0 * f, 500.0, 0.9))
+        return _dets(*pts)
+
+    rows = _run_all(tracker, [dets(f) for f in range(150)])
+    assert len(rows) == 150
+    # the ball itself is within 5 px of the FP only around f=59..61; everywhere else a row on the FP would be the false positive
+    assert not any(_on_fp(r) for r in rows[40:] if not 58 <= r.frame <= 62)
+    assert all(r.state == "visible" for r in rows[40:])  # occluded frames are interpolated, not guessed on the FP
+    for r in rows[64:70]:
+        assert r.source == "interpolated" and r.x == pytest.approx(200.0 + 5.0 * r.frame, abs=8.0), r
+
+
+def test_lone_static_candidate_is_never_suppressed_even_with_weak_noise_elsewhere() -> None:
+    """A still ball with only sub-op_threshold noise around it (no real competitor) stays visible."""
+    tracker = BallTracker(BallTrackerParams())
+    rng = np.random.default_rng(3)
+    seq = [_dets((800.0, 400.0, 0.7), (float(rng.uniform(0, 2000)), float(rng.uniform(0, 900)), 0.3)) for _ in range(100)]
+    rows = _run_all(tracker, seq)
+    assert tracker.static_spots_suppressed == 0
+    assert all(r.state == "visible" and abs(r.x - 800.0) < 1 for r in rows)
 
 
 def test_nan_and_inf_detections_are_ignored() -> None:

@@ -22,6 +22,7 @@ class BallTrackerParams:
     static_max_disp_px: float = 4.0
     process_noise: float = 400.0
     meas_noise: float = 16.0
+    static_competitor_frames: int = 5  # consecutive frames a non-static candidate >= op_threshold must co-exist to suppress a spot
     static_expire_frames: int = 120  # a static spot unseen for this many FRAMES is forgotten (even if suppressed)
     detect_stride: int = 1  # detector runs every Nth frame; every skipped frame still gets exactly one output row
 
@@ -43,6 +44,7 @@ class _StaticSpot:
     hits: int
     last_frame: int
     suppressed: bool = False
+    comp_run: int = 0  # consecutive frames a non-static competitor (>= op_threshold, other spot) was present
 
 
 class BallTracker:
@@ -148,18 +150,17 @@ class BallTracker:
         lim = self.params.static_expire_frames
         self._static_spots = [sp for sp in self._static_spots if (frame - sp.last_frame) <= lim]
 
-    def _release_spots_under_track(self, frame: int) -> None:
-        """A locked track predicted to pass over a suppressed spot is the ball there, not a false positive."""
-        pred = self.predicted_position(frame) if self._last_confirmed is not None else None
-        if pred is None:
-            return
-        for sp in self._static_spots:
-            if sp.suppressed and math.hypot(pred[0] - sp.x, pred[1] - sp.y) <= self.params.static_radius_px:
-                sp.suppressed = False
-                sp.hits = 0
+    def _track_is_crossing(self, frame: int, sp: _StaticSpot) -> bool:
+        """True when the locked track was last confirmed close to ``sp`` and is predicted onto it (ball rolling over the spot)."""
+        lc = self._last_confirmed
+        if self._state is None or lc is None or lc.x is None or lc.y is None:
+            return False
+        pred = self.predicted_position(frame)
+        r = self.params.static_radius_px
+        return pred is not None and math.hypot(pred[0] - sp.x, pred[1] - sp.y) <= r and math.hypot(lc.x - sp.x, lc.y - sp.y) <= 3.0 * r
 
     def _drop_suppressed(self, frame: int, dets: np.ndarray) -> np.ndarray:
-        """Remove detections that fall on an already-suppressed static spot (keeps that spot alive while seen)."""
+        """Remove detections on an already-suppressed static spot (keeps that spot alive while seen)."""
         if len(dets) == 0 or not any(sp.suppressed for sp in self._static_spots):
             return dets
         keep = np.ones(len(dets), dtype=bool)
@@ -167,35 +168,67 @@ class BallTracker:
             sp = self._spot_at(float(dx), float(dy))
             if sp is not None and sp.suppressed:
                 sp.last_frame = frame
-                keep[i] = False
+                # A detection sitting ON the false positive (within static_max_disp_px of its centre) is always dropped:
+                # during an occlusion it is the only candidate and must not take the lock. Only a detection clearly
+                # off-centre, while the confirmed ball is predicted onto the spot, is the real ball rolling over it.
+                off_centre = math.hypot(float(dx) - sp.x, float(dy) - sp.y) > self.params.static_max_disp_px
+                if not (off_centre and self._track_is_crossing(frame, sp)):
+                    keep[i] = False
         return dets[keep]
 
-    def _count_static(self, frame: int, dets: np.ndarray, chosen: int | None) -> None:
-        """Accumulate stationary-cluster hits from detections NOT used as the tracked ball.
+    def _count_static(self, frame: int, dets: np.ndarray) -> list[_StaticSpot]:
+        """Accumulate stationary-cluster hits from ALL detections (the tracked one included) and suppress spots.
 
-        The detection selected as the ball never counts: a real ball that sits still (kick-off, free kick, corner,
-        penalty) or creeps < 1 px/frame must not be mistaken for a chronic false positive.
+        A spot is suppressed only when it is stationary (``static_min_hits``) AND a competing NON-static candidate
+        (score >= op_threshold, on a different spot whose own hits are below ``static_min_hits``) co-existed for
+        ``static_competitor_frames`` consecutive frames. A still real ball with no such competitor (kick-off, free
+        kick, corner, penalty) is therefore never suppressed, while a static false positive that wins the lock over a
+        moving ball is. Returns the spots suppressed on this frame.
         """
         p = self.params
-        for i, (dx, dy, _) in enumerate(dets):
-            if chosen is not None and i == chosen:
-                continue
+        touched: list[tuple[_StaticSpot, float]] = []
+        for dx, dy, sc in dets:
             matched = self._spot_at(float(dx), float(dy))
             if matched is None:
-                self._static_spots.append(_StaticSpot(float(dx), float(dy), 1, frame, False))
+                matched = _StaticSpot(float(dx), float(dy), 1, frame, False)
+                self._static_spots.append(matched)
+            elif matched.suppressed:
+                matched.last_frame = frame
                 continue
-            if math.hypot(dx - matched.x, dy - matched.y) <= p.static_max_disp_px:
+            elif math.hypot(dx - matched.x, dy - matched.y) <= p.static_max_disp_px:
                 matched.hits += 1
                 matched.x = 0.8 * matched.x + 0.2 * float(dx)
                 matched.y = 0.8 * matched.y + 0.2 * float(dy)
+                matched.last_frame = frame
             else:
                 matched.hits = max(1, matched.hits - 1)
+                matched.comp_run = 0
                 matched.x = float(dx)
                 matched.y = float(dy)
-            matched.last_frame = frame
-            if not matched.suppressed and matched.hits >= p.static_min_hits:
-                matched.suppressed = True
+                matched.last_frame = frame
+            touched.append((matched, float(sc)))
+        movers = [sp for sp, sc in touched if sc >= p.op_threshold and sp.hits < p.static_min_hits]
+        newly: list[_StaticSpot] = []
+        seen: set[int] = set()
+        for sp, _ in touched:
+            if id(sp) in seen:
+                continue
+            seen.add(id(sp))
+            if any(m is not sp for m in movers):
+                sp.comp_run += 1
+            else:
+                sp.comp_run = 0
+            if sp.hits >= p.static_min_hits and sp.comp_run >= p.static_competitor_frames and not sp.suppressed:
+                sp.suppressed = True
                 self.static_spots_suppressed += 1
+                newly.append(sp)
+        return newly
+
+    def _drop_lock(self) -> None:
+        self._state = None
+        self._cov = None
+        self._last_kf_frame = None
+        self._last_confirmed = None
 
     def _within_velocity_gate(self, f0: int, x0: float, y0: float, f1: int, x1: float, y1: float) -> bool:
         dt = max(1.0 / max(1.0, self.params.fps), float(abs(f1 - f0)) / max(1.0, self.params.fps))
@@ -307,11 +340,16 @@ class BallTracker:
             self._tentative.clear()  # chain can no longer be continued: its frames are final
 
         self._expire_static_spots(frame)
-        self._release_spots_under_track(frame)
         arr = self._drop_suppressed(frame, arr)
 
         chosen_idx = self._pick_detection(frame, arr)
-        self._count_static(frame, arr, chosen_idx)
+        for sp in self._count_static(frame, arr):
+            lc = self._last_confirmed
+            if self._state is not None and lc is not None and lc.x is not None and lc.y is not None \
+                    and math.hypot(lc.x - sp.x, lc.y - sp.y) <= p.static_radius_px:
+                self._drop_lock()  # the lock sat on the spot that was just proven static: let the competitor acquire
+            if chosen_idx is not None and math.hypot(arr[chosen_idx, 0] - sp.x, arr[chosen_idx, 1] - sp.y) <= p.static_radius_px:
+                chosen_idx = None
 
         if chosen_idx is not None:
             dx, dy, sc = (float(v) for v in arr[chosen_idx])
@@ -356,10 +394,7 @@ class BallTracker:
             self._lost_frames = frame - self._last_confirmed.frame
             if self._lost_frames > p.max_interp_gap:
                 # Lost for more than max_interp_gap FRAMES -> drop lock so the next acquisition starts fresh
-                self._state = None
-                self._cov = None
-                self._last_kf_frame = None
-                self._last_confirmed = None
+                self._drop_lock()
 
         return self._emit_closed(self._closed_boundary(frame))
 

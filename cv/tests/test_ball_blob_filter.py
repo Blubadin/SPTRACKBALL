@@ -58,3 +58,23 @@ def test_propose_recovery_tiles_ranks_tile_with_ball_first() -> None:
     tiles = [(0, 150), (384, 150), (768, 150)]
     ranked = propose_recovery_tiles(frame, tiles, tile=384, top_k=1)
     assert ranked == [(768, 150)]
+
+
+def test_confirm_low_score_without_pitch_polygon_skips_the_grass_check() -> None:
+    """Consistent with white_on_grass_candidates: no polygon -> no grass-surround requirement."""
+    frame = np.full((600, 800, 3), (60, 50, 50), dtype=np.uint8)  # no grass anywhere
+    cv2.circle(frame, (400, 320), 4, (245, 245, 245), -1)
+    assert len(white_on_grass_candidates(frame, pitch_polygon=None)) >= 1
+    assert confirm_low_score_detection(frame, 400.0, 320.0, score=0.30, pitch_polygon=None)
+    # with a polygon the grass check still applies to a ball inside it
+    poly = [[50.0, 150.0], [750.0, 150.0], [780.0, 580.0], [20.0, 580.0]]
+    assert not confirm_low_score_detection(frame, 400.0, 320.0, score=0.30, pitch_polygon=poly)
+
+
+def test_confirm_low_score_non_finite_inputs_return_false_instead_of_raising() -> None:
+    frame = _make_pitch_frame()
+    nan, inf = float("nan"), float("inf")
+    assert not confirm_low_score_detection(frame, nan, 320.0, score=0.30)
+    assert not confirm_low_score_detection(frame, 400.0, nan, score=0.30)
+    assert not confirm_low_score_detection(frame, inf, 320.0, score=0.30)
+    assert not confirm_low_score_detection(frame, 400.0, 320.0, score=nan)

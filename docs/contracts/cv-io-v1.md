@@ -6,6 +6,7 @@
 - **การเปลี่ยนแปลง:**
   - เพิ่มคอลัมน์หรือข้อความแบบไม่บังคับได้ใน `cv-io-v1.x` ผู้อ่านต้องไม่สนคอลัมน์ที่ไม่รู้จัก
   - เปลี่ยนความหมายต้องออกเป็น v2 ผู้อ่านต้องปฏิเสธไฟล์ที่ major version ไม่ตรง
+  - **v1.3 (15 ธ.ค. 2026, T17b):** เพิ่ม optional `config.ball` และ `manifest.ball` (§11); `ball/` ใช้ schema เดิมใน §6 โดยไม่เปลี่ยนความหมาย (ผู้อ่านเก่าที่ไม่รู้จักคีย์ `ball` ยังอ่านไฟล์ได้) · R1 fixes (16 ธ.ค. 2026): ระบุการติดป้ายแถวเมื่อ `detect_stride > 1` และค่า `null` ของ `coverage_pct`/`mean_confidence` ใน §11
 
 ## 1. คำสั่ง
 ```
@@ -102,7 +103,7 @@
 | `detections/` | ผลตรวจจับหลัง NMS 1 แถวต่อกล่อง | `frame`, `x1` |
 | `tracks/` | ผลแทร็ก 1 แถวต่อ (track, frame) | `frame`, `track_id` |
 | `teams/` | (เมื่อเปิด team) 1 แถวต่อ track | `track_id` |
-| `ball/` | (สงวนไว้ให้ T17) 1 แถวต่อเฟรม | `frame` |
+| `ball/` | (เมื่อเปิด `config.ball`, §11) **1 แถวต่อเฟรม** ทุกเฟรมในช่วง `frames` ไม่ซ้ำ ไม่ข้าม | `frame` |
 | `checkpoint/` | สถานะสำหรับ `--resume` | – |
 
 **คอลัมน์ (ชื่อตรงตัว ชนิด Arrow ไม่มีชนิด list เพื่อให้ Parquet.Net อ่านง่าย):**
@@ -210,3 +211,10 @@
   - เมื่อ `enabled: true`: `{ "enabled": true, "model": "ball-rfdetr-n", "op_threshold": 0.55, "low_conf_threshold": 0.25, "max_speed_px_s": 2500.0, "max_interp_gap": 6, "min_consec": 2, "roi_lost_frames": 3, "blob_assist": true, "batch": "auto" }`
 - **`ball/` part:** เขียนตาม §6 (`frame:int64, state:string, x:float32?, y:float32?, confidence:float32, source:string`) เรียงตาม `frame`; ช่วงหายยาว (`> max_interp_gap`) หรือ blip ที่ไม่ยืนยันออกเป็น `state="unknown", x=null, y=null, confidence=0.0, source="cv"`; ช่วงหายสั้น (`<= max_interp_gap`) ออกเป็น `state="visible", source="interpolated"` โดยลดความมั่นใจ `<= min(end_confs) * 0.9^dist`
 - **`manifest.ball` (เฉพาะเมื่อ `ball.enabled = true`):** สรุปคุณภาพ `visible_frames`, `interpolated_frames`, `unknown_frames`, `not_visible_frames`, `coverage_pct`, `static_spots_suppressed`, `mean_confidence`, `label_caveat` (ระบุข้อจำกัดป้าย AI ตาม F-41)
+  - `coverage_pct` เป็น `null` (ไม่ใช่ `0.0`) เมื่อไม่มีแถวเลย หรือทุกแถวเป็น `unknown` (= ไม่มีข้อมูล ไม่ใช่ "ครอบคลุม 0%") · `mean_confidence` เป็น `null` เมื่อไม่มีแถว `visible` เลย · `static_spots_suppressed` นับ**ครั้งที่จุดนิ่งถูกกด** (จุดเดียวอาจถูกกดซ้ำหลังหมดอายุ)
+- **หนึ่งแถวต่อเฟรมเสมอ (รวมเมื่อ `detector.detect_stride > 1`):** ตัวตรวจบอลรันเฉพาะเฟรมตรวจจับ (`start + i*detect_stride` และเฟรมสุดท้าย) แต่ `ball/` ยังต้องมีแถวทุกเฟรม โดยเฟรมที่ข้ามไปติดป้ายแบบซื่อสัตย์ดังนี้:
+  - เฟรมที่อยู่ระหว่างการตรวจจับที่ยืนยันแล้วสองครั้งที่ห่างกัน **`<= max_interp_gap` เฟรม** (นับเป็นเฟรม ไม่ใช่จำนวนรอบตรวจ) และผ่าน velocity gate → `state="visible", source="interpolated"` (ความมั่นใจลดตามสูตรข้างบน) และนับเป็น `interpolated_frames`
+  - ช่วงที่ห่างกัน **`> max_interp_gap` เฟรม** (เช่น `detect_stride = 10` กับ `max_interp_gap = 6`) → `state="unknown", x=null, y=null, confidence=0.0, source="cv"` ไม่เดา ดังนั้นเมื่อ `detect_stride > max_interp_gap + 1` เฟรมที่ถูกข้ามทั้งหมดเป็น `unknown`
+  - ตัวนับการหาย (`lost_frames`, `roi_lost_frames`, การทิ้งล็อก) นับเป็น **เฟรม** (`frame - เฟรมที่ยืนยันล่าสุด`) ไม่ใช่จำนวนรอบตรวจ: ล็อกถูกทิ้งเมื่อรอบตรวจที่พลาดทำให้ห่างจากเฟรมที่ยืนยันล่าสุดเกิน `max_interp_gap` เฟรม (กับ `detect_stride > max_interp_gap` การพลาดรอบเดียวก็ทิ้งล็อก)
+  - ตัวเชื่อมโซ่ตอนหาบอลใหม่ (`min_consec`) ยอมให้ห่างกันได้ `max(max_interp_gap, detect_stride - 1)` เฟรม
+  - แต่ละเฟรมถูกเขียนออกมา**ครั้งเดียว** (ห้ามมีแถวซ้ำต่อเฟรม; ตัวนำเข้าฝั่งแอปจะ error `ball has two rows for one frame`)

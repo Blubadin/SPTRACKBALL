@@ -7,6 +7,7 @@ This module is an *assist* only (tile ranking / low-score confirmation), never t
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 
 import cv2
@@ -123,7 +124,7 @@ def confirm_low_score_detection(
     min_grass_surround: float = 0.15,
 ) -> bool:
     """True when a low-score detection is backed by a white-on-grass blob (or airborne white blob)."""
-    if score < min_score:
+    if not (math.isfinite(cx) and math.isfinite(cy) and math.isfinite(score)) or score < min_score:
         return False
     h, w = frame_bgr.shape[:2]
     ix, iy = int(round(cx)), int(round(cy))
@@ -140,8 +141,8 @@ def confirm_low_score_detection(
     sub_wc = wc[max(0, ly - r) : ly + r + 1, max(0, lx - r) : lx + r + 1]
     if sub_dog.size == 0 or float(sub_dog.max()) < min_dog or float(sub_wc.max()) < min_white:
         return False
-    if is_above_pitch_polygon(cx, cy, pitch_polygon):
-        return True
+    if pitch_polygon is None or is_above_pitch_polygon(cx, cy, pitch_polygon):
+        return True  # no polygon: no grass-surround requirement (same rule as white_on_grass_candidates)
     d = _expected_ball_diam(cy)
     return _grass_surround_ratio(frame_bgr, ix, iy, max(3, int(round(d * 0.6)))) >= min_grass_surround
 
@@ -153,7 +154,11 @@ def propose_recovery_tiles(
     top_k: int = 4,
     pitch_polygon: Sequence[Sequence[float]] | np.ndarray | None = None,
 ) -> list[tuple[int, int]]:
-    """Rank ``candidate_tiles`` by strongest white-on-grass blob response for fast recovery."""
+    """Rank ``candidate_tiles`` by strongest white-on-grass blob response for fast recovery.
+
+    NOTE (T17b R1): currently NOT called by the runner. Restricting the recovery scan to the top-k blob tiles would
+    trade recall for speed and has not been benchmarked, so the runner scans every acquisition tile instead.
+    """
     if not candidate_tiles or top_k <= 0:
         return []
     cands = white_on_grass_candidates(frame_bgr, pitch_polygon=pitch_polygon, max_candidates=40)

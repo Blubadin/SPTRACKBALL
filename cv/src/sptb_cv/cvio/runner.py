@@ -455,6 +455,7 @@ class Run:
                             max_speed_px_s=cfg.ball.max_speed_px_s,
                             max_interp_gap=cfg.ball.max_interp_gap,
                             min_consec=cfg.ball.min_consec,
+                            detect_stride=stride,
                         )
                     )
                     if self.ball_enabled and cfg.ball is not None
@@ -945,7 +946,7 @@ class Run:
             h,
             pitch_polygon=self.cfg_polygon,
             pred_xy=pred_xy,
-            lost_frames=state.ball_tracker.lost_frames,
+            lost_frames=state.ball_tracker.lost_frames_at(f),
             roi_lost_frames=self.ball_cfg.roi_lost_frames,
         )
         dets = self.ball_detector.detect_frame(frame_img, score_threshold=self.ball_cfg.low_conf_threshold, tiles=tiles)
@@ -1096,9 +1097,10 @@ class Run:
                 "interpolated_frames": interp,
                 "unknown_frames": unk,
                 "not_visible_frames": nvis,
-                "coverage_pct": round(100.0 * (vis + interp) / total_b, 2) if total_b else 0.0,
+                # null (not 0.0) when there is no data at all or every row is UNKNOWN: "no information", not "0 %"
+                "coverage_pct": round(100.0 * (vis + interp) / total_b, 2) if total_b and unk < total_b else None,
                 "static_spots_suppressed": int(state.ball_tracker.static_spots_suppressed),
-                "mean_confidence": round(float(bs["conf_sum"]) / cc, 4) if cc else 0.0,
+                "mean_confidence": round(float(bs["conf_sum"]) / cc, 4) if cc else None,
                 "label_caveat": "F-41: ball-rfdetr-n trained/evaluated on AI-confirmed labels (117093), not human-verified",
             }
         done = 0 if state.frames_done_end is None else state.frames_done_end - start + 1

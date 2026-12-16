@@ -22,6 +22,8 @@ class BallTrackerParams:
     static_max_disp_px: float = 4.0
     process_noise: float = 400.0
     meas_noise: float = 16.0
+    static_expire_frames: int = 120  # a static spot unseen for this many FRAMES is forgotten (even if suppressed)
+    detect_stride: int = 1  # detector runs every Nth frame; every skipped frame still gets exactly one output row
 
 
 @dataclass(frozen=True)
@@ -59,6 +61,9 @@ class BallTracker:
         self._confirmed_count: int = 0
         self._lost_frames: int = 0
 
+        self._last_step_frame: int | None = None
+        self._emitted_upto: int | None = None  # highest frame already returned to the caller (never re-emitted)
+
         self._tentative: list[tuple[int, float, float, float]] = []
         self._pending: dict[int, BallFrame] = {}
         self._static_spots: list[_StaticSpot] = []
@@ -66,6 +71,13 @@ class BallTracker:
 
     @property
     def lost_frames(self) -> int:
+        """FRAMES (not detector steps) between the last confirmed detection and the last processed step."""
+        return self._lost_frames
+
+    def lost_frames_at(self, frame: int) -> int:
+        """Frames since the last confirmed detection, as seen just before processing ``frame`` (0 if it was last frame)."""
+        if self._state is not None and self._last_confirmed is not None:
+            return max(0, frame - self._last_confirmed.frame - 1)
         return self._lost_frames
 
     def predicted_position(self, frame: int) -> tuple[float, float] | None:
@@ -124,84 +136,103 @@ class BallTracker:
         self._last_kf_frame = frame
         return float(self._state[0]), float(self._state[1])
 
-    def _update_static_spots(self, frame: int, dets: np.ndarray) -> np.ndarray:
-        """Track stationary false-positive clusters and filter out detections on suppressed spots."""
-        if len(dets) == 0:
+    def _spot_at(self, x: float, y: float) -> _StaticSpot | None:
+        r = self.params.static_radius_px
+        for sp in self._static_spots:
+            if math.hypot(x - sp.x, y - sp.y) <= r:
+                return sp
+        return None
+
+    def _expire_static_spots(self, frame: int) -> None:
+        """Forget spots not seen for ``static_expire_frames`` frames (suppressed or not) so state stays bounded."""
+        lim = self.params.static_expire_frames
+        self._static_spots = [sp for sp in self._static_spots if (frame - sp.last_frame) <= lim]
+
+    def _release_spots_under_track(self, frame: int) -> None:
+        """A locked track predicted to pass over a suppressed spot is the ball there, not a false positive."""
+        pred = self.predicted_position(frame) if self._last_confirmed is not None else None
+        if pred is None:
+            return
+        for sp in self._static_spots:
+            if sp.suppressed and math.hypot(pred[0] - sp.x, pred[1] - sp.y) <= self.params.static_radius_px:
+                sp.suppressed = False
+                sp.hits = 0
+
+    def _drop_suppressed(self, frame: int, dets: np.ndarray) -> np.ndarray:
+        """Remove detections that fall on an already-suppressed static spot (keeps that spot alive while seen)."""
+        if len(dets) == 0 or not any(sp.suppressed for sp in self._static_spots):
             return dets
-        p = self.params
         keep = np.ones(len(dets), dtype=bool)
         for i, (dx, dy, _) in enumerate(dets):
-            matched: _StaticSpot | None = None
-            for sp in self._static_spots:
-                if math.hypot(dx - sp.x, dy - sp.y) <= p.static_radius_px:
-                    matched = sp
-                    break
+            sp = self._spot_at(float(dx), float(dy))
+            if sp is not None and sp.suppressed:
+                sp.last_frame = frame
+                keep[i] = False
+        return dets[keep]
+
+    def _count_static(self, frame: int, dets: np.ndarray, chosen: int | None) -> None:
+        """Accumulate stationary-cluster hits from detections NOT used as the tracked ball.
+
+        The detection selected as the ball never counts: a real ball that sits still (kick-off, free kick, corner,
+        penalty) or creeps < 1 px/frame must not be mistaken for a chronic false positive.
+        """
+        p = self.params
+        for i, (dx, dy, _) in enumerate(dets):
+            if chosen is not None and i == chosen:
+                continue
+            matched = self._spot_at(float(dx), float(dy))
             if matched is None:
                 self._static_spots.append(_StaticSpot(float(dx), float(dy), 1, frame, False))
+                continue
+            if math.hypot(dx - matched.x, dy - matched.y) <= p.static_max_disp_px:
+                matched.hits += 1
+                matched.x = 0.8 * matched.x + 0.2 * float(dx)
+                matched.y = 0.8 * matched.y + 0.2 * float(dy)
             else:
-                disp = math.hypot(dx - matched.x, dy - matched.y)
-                if disp <= p.static_max_disp_px:
-                    matched.hits += 1
-                    matched.x = 0.8 * matched.x + 0.2 * float(dx)
-                    matched.y = 0.8 * matched.y + 0.2 * float(dy)
-                else:
-                    matched.hits = max(1, matched.hits - 1)
-                    matched.x = float(dx)
-                    matched.y = float(dy)
-                matched.last_frame = frame
-                if not matched.suppressed and matched.hits >= p.static_min_hits:
-                    matched.suppressed = True
-                    self.static_spots_suppressed += 1
-                if matched.suppressed:
-                    keep[i] = False
-        # Prune stale non-suppressed spots to keep state bounded
-        self._static_spots = [
-            sp for sp in self._static_spots if sp.suppressed or (frame - sp.last_frame) <= 120
-        ]
-        return dets[keep]
+                matched.hits = max(1, matched.hits - 1)
+                matched.x = float(dx)
+                matched.y = float(dy)
+            matched.last_frame = frame
+            if not matched.suppressed and matched.hits >= p.static_min_hits:
+                matched.suppressed = True
+                self.static_spots_suppressed += 1
 
     def _within_velocity_gate(self, f0: int, x0: float, y0: float, f1: int, x1: float, y1: float) -> bool:
         dt = max(1.0 / max(1.0, self.params.fps), float(abs(f1 - f0)) / max(1.0, self.params.fps))
         max_dist = self.params.max_speed_px_s * dt + self.params.gate_base_px
         return math.hypot(x1 - x0, y1 - y0) <= max_dist
 
-    def _pick_detection(self, frame: int, dets: np.ndarray) -> tuple[float, float, float] | None:
+    def _pick_detection(self, frame: int, dets: np.ndarray) -> int | None:
+        """Index into ``dets`` of the detection taken as the ball for ``frame`` (or None)."""
         if len(dets) == 0:
             return None
         p = self.params
-        # Filter by low_conf_threshold
-        valid = dets[dets[:, 2] >= p.low_conf_threshold]
-        if len(valid) == 0:
+        idxs = np.nonzero(dets[:, 2] >= p.low_conf_threshold)[0]
+        if len(idxs) == 0:
             return None
 
         if self._state is not None and self._last_confirmed is not None:
             pred = self.predicted_position(frame)
             assert pred is not None
             px, py = pred
-            best: tuple[float, float, float] | None = None
+            best: int | None = None
             best_dist = float("inf")
-            for dx, dy, sc in valid:
-                # Must pass velocity gate against both prediction and last confirmed
+            for i in idxs:
+                dx, dy = float(dets[i, 0]), float(dets[i, 1])
                 if not self._within_velocity_gate(
-                    self._last_confirmed.frame,
-                    float(self._last_confirmed.x),
-                    float(self._last_confirmed.y),
-                    frame,
-                    float(dx),
-                    float(dy),
+                    self._last_confirmed.frame, float(self._last_confirmed.x), float(self._last_confirmed.y), frame, dx, dy
                 ):
                     continue
-                d = math.hypot(float(dx) - px, float(dy) - py)
+                d = math.hypot(dx - px, dy - py)
                 if d < best_dist:
                     best_dist = d
-                    best = (float(dx), float(dy), float(sc))
+                    best = int(i)
             return best
 
         # Not locked: prefer >= op_threshold, else strongest >= low_conf_threshold
-        high = valid[valid[:, 2] >= p.op_threshold]
-        pool = high if len(high) > 0 else valid
-        idx = int(np.argmax(pool[:, 2]))
-        return (float(pool[idx, 0]), float(pool[idx, 1]), float(pool[idx, 2]))
+        high = idxs[dets[idxs, 2] >= p.op_threshold]
+        pool = high if len(high) > 0 else idxs
+        return int(pool[int(np.argmax(dets[pool, 2]))])
 
     def _interpolate_gap(self, a: BallFrame, b: BallFrame) -> None:
         gap = b.frame - a.frame - 1
@@ -214,6 +245,8 @@ class BallTracker:
         base_conf = min(a.confidence, b.confidence)
         span = float(b.frame - a.frame)
         for f in range(a.frame + 1, b.frame):
+            if self._emitted_upto is not None and f <= self._emitted_upto:
+                continue
             t = float(f - a.frame) / span
             ix = a.x + t * (b.x - a.x)
             iy = a.y + t * (b.y - a.y)
@@ -228,25 +261,63 @@ class BallTracker:
                 source="interpolated",
             )
 
-    def _emit_closed(self, up_to_frame: int) -> list[BallFrame]:
-        closed_keys = sorted(f for f in self._pending if f <= up_to_frame)
-        return [self._pending.pop(f) for f in closed_keys]
+    def _closed_boundary(self, frame: int) -> int:
+        """Frames strictly below the returned value can no longer change (see module notes in step())."""
+        b = frame + 1
+        if self._state is not None and self._last_confirmed is not None:
+            # a later detection can only interpolate frames AFTER the last confirmed one
+            b = min(b, self._last_confirmed.frame + 1)
+        if self._tentative:
+            # a later detection can confirm the open acquisition chain, rewriting every frame from its first point
+            b = min(b, self._tentative[0][0])
+        return b
+
+    def _emit_closed(self, boundary: int) -> list[BallFrame]:
+        closed_keys = sorted(f for f in self._pending if f < boundary)
+        out = [self._pending.pop(f) for f in closed_keys]
+        if out:
+            self._emitted_upto = out[-1].frame if self._emitted_upto is None else max(self._emitted_upto, out[-1].frame)
+        return out
+
+    def _link_gap(self) -> int:
+        """Largest frame gap (frames strictly between two detections) that still links an acquisition chain."""
+        return max(self.params.max_interp_gap, self.params.detect_stride - 1)
 
     def step(self, frame: int, dets: np.ndarray) -> list[BallFrame]:
-        """Process detections ``(N, 3)`` ``(cx, cy, score)`` for ``frame``, returning closed ``BallFrame`` rows."""
+        """Process detections ``(N, 3)`` ``(cx, cy, score)`` for ``frame``, returning closed ``BallFrame`` rows.
+
+        ``frame`` must increase between calls but need not be contiguous (``detect_stride > 1``): every skipped
+        frame still receives exactly one row (``unknown`` unless a short gap is bridged between two confirmed
+        detections, in which case it is ``interpolated``). Each frame is returned exactly once.
+        """
         p = self.params
+        if self._last_step_frame is not None and frame <= self._last_step_frame:
+            raise ValueError(f"BallTracker.step frames must increase: got {frame} after {self._last_step_frame}")
         arr = np.asarray(dets, dtype=np.float64).reshape(-1, 3) if len(dets) else np.empty((0, 3), dtype=np.float64)
-        arr = self._update_static_spots(frame, arr)
+        if len(arr):
+            arr = arr[np.isfinite(arr).all(axis=1)]
 
-        # Default pending entry for this frame is unknown
+        if self._last_step_frame is not None:
+            for f in range(self._last_step_frame + 1, frame):  # frames the detector skipped
+                self._pending.setdefault(f, BallFrame(frame=f, state="unknown", x=None, y=None, confidence=0.0, source="cv"))
         self._pending[frame] = BallFrame(frame=frame, state="unknown", x=None, y=None, confidence=0.0, source="cv")
+        self._last_step_frame = frame
 
-        chosen = self._pick_detection(frame, arr)
-        if chosen is not None:
-            dx, dy, sc = chosen
+        if self._tentative and frame - self._tentative[-1][0] - 1 > self._link_gap():
+            self._tentative.clear()  # chain can no longer be continued: its frames are final
+
+        self._expire_static_spots(frame)
+        self._release_spots_under_track(frame)
+        arr = self._drop_suppressed(frame, arr)
+
+        chosen_idx = self._pick_detection(frame, arr)
+        self._count_static(frame, arr, chosen_idx)
+
+        if chosen_idx is not None:
+            dx, dy, sc = (float(v) for v in arr[chosen_idx])
             if self._state is not None and self._last_confirmed is not None:
                 # Locked: update Kalman and emit confirmed
-                fx, fy = self._kf_update(frame, dx, dy)
+                self._kf_update(frame, dx, dy)
                 cur = BallFrame(frame=frame, state="visible", x=dx, y=dy, confidence=sc, source="cv")
                 # Check if we just bridged a short gap from _last_confirmed
                 if frame - self._last_confirmed.frame > 1:
@@ -259,7 +330,7 @@ class BallTracker:
                 # Tentative acquisition buffer
                 if self._tentative:
                     pf, px, py, _ = self._tentative[-1]
-                    if not self._within_velocity_gate(pf, px, py, frame, dx, dy) or (frame - pf - 1) > p.max_interp_gap:
+                    if not self._within_velocity_gate(pf, px, py, frame, dx, dy):
                         self._tentative.clear()
                 self._tentative.append((frame, dx, dy, sc))
                 if len(self._tentative) >= p.min_consec:
@@ -281,21 +352,18 @@ class BallTracker:
                     self._lost_frames = 0
                     self._confirmed_count += len(self._tentative)
                     self._tentative.clear()
-        else:
-            if self._state is not None:
-                self._lost_frames += 1
-                if self._lost_frames > p.max_interp_gap:
-                    # Lost too long -> drop lock so next acquisition starts fresh
-                    self._state = None
-                    self._cov = None
-                    self._last_kf_frame = None
-                    self._last_confirmed = None
+        elif self._state is not None and self._last_confirmed is not None:
+            self._lost_frames = frame - self._last_confirmed.frame
+            if self._lost_frames > p.max_interp_gap:
+                # Lost for more than max_interp_gap FRAMES -> drop lock so the next acquisition starts fresh
+                self._state = None
+                self._cov = None
+                self._last_kf_frame = None
+                self._last_confirmed = None
 
-        horizon = max(p.max_interp_gap, p.min_consec) + 1
-        return self._emit_closed(frame - horizon)
+        return self._emit_closed(self._closed_boundary(frame))
 
     def flush(self) -> list[BallFrame]:
         """Finalize and return all remaining pending frames at EOF."""
         self._tentative.clear()
-        keys = sorted(self._pending.keys())
-        return [self._pending.pop(k) for k in keys]
+        return self._emit_closed(max(self._pending, default=-1) + 1)

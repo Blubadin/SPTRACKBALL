@@ -35,6 +35,12 @@ public partial class VideoSurface : UserControl
     /// <summary>Gets the overlay rectangles currently drawn (for tests and later tasks).</summary>
     public IReadOnlyList<Rectangle> OverlayRectangles => [.. OverlayCanvas.Children.OfType<Rectangle>()];
 
+    /// <summary>Gets the ball marker ellipses currently drawn (for tests).</summary>
+    public IReadOnlyList<Ellipse> BallEllipses => [.. OverlayCanvas.Children.OfType<Ellipse>()];
+
+    /// <summary>Gets the ball trail polylines currently drawn (for tests).</summary>
+    public IReadOnlyList<Polyline> BallTrails => [.. OverlayCanvas.Children.OfType<Polyline>()];
+
     /// <summary>Gets the mapping from source pixels to the overlay canvas at its current size.</summary>
     public LetterboxMapper Mapper
     {
@@ -110,7 +116,7 @@ public partial class VideoSurface : UserControl
 
     private void OnVideoChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(VideoViewModel.SourceWidth) or nameof(VideoViewModel.SourceHeight) or nameof(VideoViewModel.Frame) or "" or null)
+        if (e.PropertyName is nameof(VideoViewModel.SourceWidth) or nameof(VideoViewModel.SourceHeight) or nameof(VideoViewModel.Frame) or nameof(VideoViewModel.BallOverlay) or "" or null)
         {
             RedrawOverlays();
         }
@@ -192,5 +198,57 @@ public partial class VideoSurface : UserControl
                 OverlayCanvas.Children.Add(label);
             }
         }
+
+        DrawBallOverlay(video.BallOverlay, map);
+    }
+
+    private void DrawBallOverlay(BallOverlay ball, LetterboxMapper map)
+    {
+        if (ball.Current is not { } cur)
+        {
+            return;
+        }
+
+        foreach (var seg in ball.Segments)
+        {
+            var polyline = new Polyline { StrokeThickness = 2.0, SnapsToDevicePixels = false };
+            polyline.SetResourceReference(Shape.StrokeProperty, seg.IsInterpolated ? "Overlay.BallInterpolated" : "Overlay.Ball");
+            if (seg.IsInterpolated)
+            {
+                polyline.StrokeDashArray = [3.0, 2.0];
+            }
+
+            foreach (var pt in seg.Points)
+            {
+                var (px, py) = map.SourceToControl(pt.X, pt.Y);
+                polyline.Points.Add(new Point(px, py));
+            }
+
+            OverlayCanvas.Children.Add(polyline);
+        }
+
+        const double radius = 6.0;
+        var (cx, cy) = map.SourceToControl(cur.X, cur.Y);
+        var marker = new Ellipse
+        {
+            Width = radius * 2.0,
+            Height = radius * 2.0,
+            StrokeThickness = 2.0,
+        };
+        if (cur.IsInterpolated)
+        {
+            marker.Fill = System.Windows.Media.Brushes.Transparent;
+            marker.SetResourceReference(Shape.StrokeProperty, "Overlay.BallInterpolated");
+            marker.StrokeDashArray = [3.0, 2.0];
+        }
+        else
+        {
+            marker.SetResourceReference(Shape.FillProperty, "Overlay.Ball");
+            marker.SetResourceReference(Shape.StrokeProperty, "Overlay.Ball");
+        }
+
+        Canvas.SetLeft(marker, cx - radius);
+        Canvas.SetTop(marker, cy - radius);
+        OverlayCanvas.Children.Add(marker);
     }
 }

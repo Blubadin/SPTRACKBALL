@@ -38,6 +38,7 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
     private readonly Func<VideoInfo, IReadOnlyList<OverlayBox>>? _overlays;
     private readonly List<OverlayBox> _baseOverlays = [];
     private readonly List<OverlayBox> _trackOverlays = [];
+    private BallOverlay _ballOverlay = BallOverlay.Empty;
     private readonly FrameMailbox _mailbox = new();
     private int _paintQueued;
     private WriteableBitmap? _bitmap;
@@ -178,7 +179,10 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
         }
     }
 
-    /// <summary>Gets the boxes drawn over the video, in source pixels.</summary>
+    /// <summary>Gets the current frame's ball overlay (marker + broken trail); <see cref="BallOverlay.Empty"/> when UNKNOWN.</summary>
+    public BallOverlay BallOverlay => _ballOverlay;
+
+    /// <summary>Gets the overlay boxes drawn over the video.</summary>
     public ObservableCollection<OverlayBox> Overlays { get; } = [];
 
     /// <summary>Gets the UI dispatcher used to marshal background updates.</summary>
@@ -231,6 +235,7 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
         _inputError = null;
         _baseOverlays.Clear();
         _trackOverlays.Clear();
+        _ballOverlay = BallOverlay.Empty;
         Overlays.Clear();
         PresentedFrame = -1;
         IsPlaying = false;
@@ -248,9 +253,27 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
         RebuildOverlays();
     }
 
+    /// <summary>Sets the ball overlay for the presented frame.</summary>
+    public void SetBallOverlay(BallOverlay overlay)
+    {
+        ArgumentNullException.ThrowIfNull(overlay);
+        if (Equals(_ballOverlay, overlay))
+        {
+            return;
+        }
+
+        _ballOverlay = overlay;
+        OnPropertyChanged(nameof(BallOverlay));
+    }
+
+    /// <summary>Clears the ball overlay.</summary>
+    public void ClearBallOverlay() => SetBallOverlay(BallOverlay.Empty);
+
     /// <summary>Clears dynamic track overlays, leaving only any base overlays (e.g. simulated player markers).</summary>
     public void ClearTrackOverlays()
     {
+        _ballOverlay = BallOverlay.Empty;
+        OnPropertyChanged(nameof(BallOverlay));
         if (_trackOverlays.Count == 0)
         {
             return;

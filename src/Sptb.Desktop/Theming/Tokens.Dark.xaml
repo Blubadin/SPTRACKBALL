@@ -45,4 +45,6 @@
     <SolidColorBrush x:Key="Overlay.TeamA" Color="#FF9E4A"/>
     <SolidColorBrush x:Key="Overlay.TeamB" Color="#5CB8FF"/>
     <SolidColorBrush x:Key="Overlay.Unknown" Color="#B0B0B0"/>
+    <SolidColorBrush x:Key="Overlay.Ball" Color="#FFE040"/>
+    <SolidColorBrush x:Key="Overlay.BallInterpolated" Color="#FFD166"/>
 </ResourceDictionary>

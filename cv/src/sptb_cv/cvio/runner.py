@@ -21,6 +21,10 @@ import numpy as np
 
 import sptb_cv
 from sptb_cv import models
+from sptb_cv.ball.pipeline import BallStepParams, ball_step
+from sptb_cv.ball.table import ball_table
+from sptb_cv.ball.tiled import TiledBallDetector
+from sptb_cv.ball.tracker import BallFrame, BallTracker, BallTrackerParams
 from sptb_cv.cvio.config import CONTRACT, RunConfig, parse_config, resolve_batch, resolve_tiles
 from sptb_cv.cvio.errors import EXIT_CANCELLED, EXIT_OK, CvError, usage
 from sptb_cv.cvio.messages import CancelWatcher, Emitter, Throttle
@@ -162,6 +166,8 @@ class RunState:
     camera_pending: list = dataclasses.field(default_factory=list)  # camera rows not yet written
     merged: bool = False  # tracker v2: the offline merge of broken tracks has been applied to the written parts
     cam_recent: dict = dataclasses.field(default_factory=dict)  # frame -> (H image->pitch | None, state, residual_px)
+    ball_tracker: Any = None  # BallTracker (cv-io-v1 §6 `ball/`), only when ball.enabled
+    ball_stats: dict[str, Any] | None = None  # accumulated ball summary counters across --resume
 
 
 def _write_checkpoint(out: Path, state: RunState) -> tuple[str, str]:
@@ -224,6 +230,7 @@ class Run:
         self.out: Path | None = None
         self.pending_det: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
         self.pending_trk: list[tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, list[str]]] = []
+        self.pending_ball: list[BallFrame] = []
         self.session_elapsed_base = 0.0
         self.team_params = TeamParams()
         self.team_references: dict[str, Any] | None = None
@@ -232,6 +239,9 @@ class Run:
         self.cam_params = None
         self.last_boxes = np.empty((0, 4))
         self.anchor_count = 0
+        self.ball_enabled = False
+        self.ball_cfg = None
+        self.ball_detector: TiledBallDetector | None = None
 
     # ---- setup -----------------------------------------------------------------------------------------------
 
@@ -356,6 +366,42 @@ class Run:
             "weights_license": reg_entry.get("weights_license"),
             "input_size": [spec.input_height, spec.input_width],
         }
+        model_records = [model_record]
+        self.ball_enabled = bool(cfg.ball is not None and cfg.ball.enabled)
+        self.ball_cfg = cfg.ball
+        if self.ball_enabled:
+            assert cfg.ball is not None
+            try:
+                ball_reg = models.load_registry()[cfg.ball.model]
+            except KeyError as exc:
+                raise usage(f"ball.model {cfg.ball.model!r} is not in models/registry.json") from exc
+            try:
+                ball_onnx_path, ball_onnx_sha = models.resolve_onnx_path(cfg.ball.model, "static")
+            except models.HashMismatchError as exc:
+                raise CvError("model_hash_mismatch", str(exc)) from exc
+            except FileNotFoundError as exc:
+                raise CvError("model_hash_mismatch", f"model file missing: {exc}") from exc
+            self._check_cancel_before_start()
+            ball_session, _, _, _ = create_session(ball_onnx_path, args.device, self.emitter)
+            self._check_cancel_before_start()
+            if cfg.ball.batch is False or (cfg.ball.batch == "auto" and device == "cpu"):
+                ball_batch = 1
+            elif isinstance(cfg.ball.batch, int) and not isinstance(cfg.ball.batch, bool):
+                ball_batch = int(cfg.ball.batch)
+            else:
+                ball_batch = 13
+            self.ball_detector = TiledBallDetector(ball_session, batch=ball_batch)
+            model_records.append(
+                {
+                    "name": cfg.ball.model,
+                    "variant": "static",
+                    "onnx_filename": ball_onnx_path.name,
+                    "onnx_sha256": ball_onnx_sha,
+                    "source_sha256": ball_reg.get("source_sha256"),
+                    "weights_license": ball_reg.get("weights_license"),
+                    "input_size": [384, 384],
+                }
+            )
 
         # ---- fresh run or resume (cv-io-v1 §8) ----------------------------------------------------------------
         old = None
@@ -399,6 +445,33 @@ class Run:
                 decoded_through_eof=False,
                 team=TeamAccumulator() if cfg.team_enabled else None,
                 camera=self._make_camera(index) if self.moving else None,
+                ball_tracker=(
+                    BallTracker(
+                        BallTrackerParams(
+                            fps=fps,
+                            op_threshold=cfg.ball.op_threshold,
+                            low_conf_threshold=cfg.ball.low_conf_threshold,
+                            max_speed_px_s=cfg.ball.max_speed_px_s,
+                            max_interp_gap=cfg.ball.max_interp_gap,
+                            min_consec=cfg.ball.min_consec,
+                            detect_stride=stride,
+                        )
+                    )
+                    if self.ball_enabled and cfg.ball is not None
+                    else None
+                ),
+                ball_stats=(
+                    {
+                        "visible_frames": 0,
+                        "interpolated_frames": 0,
+                        "unknown_frames": 0,
+                        "not_visible_frames": 0,
+                        "conf_sum": 0.0,
+                        "conf_count": 0,
+                    }
+                    if self.ball_enabled
+                    else None
+                ),
             )
         self.state = state
         self.session_elapsed_base = state.elapsed_s
@@ -434,7 +507,7 @@ class Run:
             "parts": state.parts,
             "config_requested": cfg.as_dict(),
             "config_effective": config_effective,
-            "models": [model_record],
+            "models": model_records,
             "runtime": {
                 "python": platform.python_version(),
                 "sptb_cv": sptb_cv.__version__,
@@ -550,6 +623,8 @@ class Run:
                 "after the last frame (completed runs only) tracks of the same person that were broken by occlusion or "
                 "missed detections are given one ID; frames in between stay without rows"
             )
+        if cfg.ball is not None and cfg.ball.enabled:
+            eff["ball"] = cfg.ball.as_dict()
         return eff
 
     # ---- moving camera (T30) ---------------------------------------------------------------------------------------
@@ -715,7 +790,7 @@ class Run:
                         item = (f, None, img)  # camera registration needs every frame, the detector only the stride ones
                     else:
                         item = (f, prepare_batch(img, spec, regions, layout=self.layout),
-                                img if (cfg.team_enabled or moving or cfg.tracker.name == "v2") else None)
+                                img if (cfg.team_enabled or moving or cfg.tracker.name == "v2" or self.ball_enabled) else None)
                     if not put(q, item):
                         return
                 put(q, ("eof", reader.reached_clean_eof))
@@ -815,6 +890,8 @@ class Run:
             stop.set()
         producer.join(timeout=5)
         inferer.join(timeout=5)
+        if state.ball_tracker is not None:
+            self.pending_ball.extend(state.ball_tracker.flush())
         self._flush(index, start, end)
         self._merge_tracks(index, start, end)
         self._write_teams(end)
@@ -855,6 +932,26 @@ class Run:
         state.prev_obs = {int(i): (np.asarray(b, dtype=np.float64), float(c)) for i, b, c in zip(ids, tboxes, tconf)}
         state.prev_detect_frame = f
         state.frames_done_end = f
+        if state.ball_tracker is not None and self.ball_detector is not None and frame_img is not None:
+            self._ball_step(f, frame_img)
+
+    def _ball_step(self, f: int, frame_img: np.ndarray) -> None:
+        state = self.state
+        assert state is not None and state.ball_tracker is not None and self.ball_detector is not None and self.ball_cfg is not None
+        rows, _ = ball_step(
+            state.ball_tracker,
+            self.ball_detector,
+            frame_img,
+            f,
+            BallStepParams(
+                op_threshold=self.ball_cfg.op_threshold,
+                low_conf_threshold=self.ball_cfg.low_conf_threshold,
+                roi_lost_frames=self.ball_cfg.roi_lost_frames,
+                blob_assist=self.ball_cfg.blob_assist,
+            ),
+            self.cfg_polygon,
+        )
+        self.pending_ball.extend(rows)
 
     def _pitch_pack(self, frames, boxes) -> tuple:
         if not self.moving:
@@ -893,6 +990,21 @@ class Run:
             if rows:
                 state.parts["camera"].append(PartWriter(out, "camera", state.parts["camera"]).write(camera_table(rows)))
                 state.camera_pending = [r for r in state.camera_pending if r[0] > state.frames_done_end]
+        if self.pending_ball and state.ball_stats is not None:
+            for bf in self.pending_ball:
+                if bf.state == "visible":
+                    if bf.source == "interpolated":
+                        state.ball_stats["interpolated_frames"] += 1
+                    else:
+                        state.ball_stats["visible_frames"] += 1
+                    state.ball_stats["conf_sum"] += float(bf.confidence)
+                    state.ball_stats["conf_count"] += 1
+                elif bf.state == "not_visible":
+                    state.ball_stats["not_visible_frames"] += 1
+                else:
+                    state.ball_stats["unknown_frames"] += 1
+            state.parts["ball"].append(PartWriter(out, "ball", state.parts["ball"]).write(ball_table(self.pending_ball)))
+            self.pending_ball = []
         state.elapsed_s = self.session_elapsed_base + (time.monotonic() - self.t0)
         if state.frames_done_end is None:
             return
@@ -960,6 +1072,25 @@ class Run:
         cam = self._camera_manifest()
         if cam is not None:
             self.manifest["camera"] = cam
+        if self.ball_enabled and state.ball_tracker is not None and state.ball_stats is not None:
+            bs = state.ball_stats
+            vis = int(bs["visible_frames"])
+            interp = int(bs["interpolated_frames"])
+            unk = int(bs["unknown_frames"])
+            nvis = int(bs["not_visible_frames"])
+            total_b = vis + interp + unk + nvis
+            cc = int(bs["conf_count"])
+            self.manifest["ball"] = {
+                "visible_frames": vis,
+                "interpolated_frames": interp,
+                "unknown_frames": unk,
+                "not_visible_frames": nvis,
+                # null (not 0.0) when there is no data at all or every row is UNKNOWN: "no information", not "0 %"
+                "coverage_pct": round(100.0 * (vis + interp) / total_b, 2) if total_b and unk < total_b else None,
+                "static_spots_suppressed": int(state.ball_tracker.static_spots_suppressed),
+                "mean_confidence": round(float(bs["conf_sum"]) / cc, 4) if cc else None,
+                "label_caveat": "F-41: ball-rfdetr-n trained/evaluated on AI-confirmed labels (117093), not human-verified",
+            }
         done = 0 if state.frames_done_end is None else state.frames_done_end - start + 1
         el = max(state.elapsed_s, 1e-9)
         self.manifest["timing"] = {"elapsed_s": round(state.elapsed_s, 3), "fps": round(done / el, 3)}

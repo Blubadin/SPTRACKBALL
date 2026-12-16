@@ -39,6 +39,10 @@ public static class CvConfigBuilder
             ["checkpoint_every"] = AtLeast(options.CheckpointEvery ?? 500, 1, "checkpoint_every"),
             ["camera"] = Camera(options.Camera ?? new CvCameraOptions()),
         };
+        if (options.Ball is { } ball)
+        {
+            root["ball"] = Ball(ball);
+        }
 
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream, WriterOptions))
@@ -221,6 +225,25 @@ public static class CvConfigBuilder
         }
 
         return camera;
+    }
+
+    private static JsonObject Ball(CvBallOptions b)
+    {
+        if (b.Model is { } model && string.IsNullOrWhiteSpace(model)) throw Bad("ball.model must not be empty.");
+        var obj = new JsonObject
+        {
+            ["enabled"] = b.Enabled ?? false,
+        };
+        if (b.Model is not null) obj["model"] = b.Model;
+        if (b.OpThreshold is { } op) obj["op_threshold"] = Finite(op, "ball.op_threshold");
+        if (b.LowConfThreshold is { } low) obj["low_conf_threshold"] = Finite(low, "ball.low_conf_threshold");
+        if (b.MaxSpeedPxS is { } spd) obj["max_speed_px_s"] = Finite(spd, "ball.max_speed_px_s");
+        if (b.MaxInterpGap is { } gap) obj["max_interp_gap"] = AtLeast(gap, 0, "ball.max_interp_gap");
+        if (b.MinConsec is { } minC) obj["min_consec"] = AtLeast(minC, 1, "ball.min_consec");
+        if (b.RoiLostFrames is { } roiL) obj["roi_lost_frames"] = AtLeast(roiL, 0, "ball.roi_lost_frames");
+        if (b.BlobAssist is { } blob) obj["blob_assist"] = blob;
+        if (b.Batch is { } batch) obj["batch"] = Batch(batch);
+        return obj;
     }
 
     private static string? AbsolutePath(string? path, string field)

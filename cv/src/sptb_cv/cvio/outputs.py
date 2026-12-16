@@ -14,6 +14,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from sptb_cv.ball.table import BALL_SCHEMA, ball_table
 from sptb_cv.eval.pitch import point_in_polygon
 
 DETECTION_SCHEMA = pa.schema(
@@ -238,7 +239,7 @@ def read_parts(out_dir: Path, manifest: dict[str, Any], name: str) -> pa.Table:
     """Concatenate exactly the parts the manifest lists (cv-io-v1 §6); unlisted files are ignored."""
     moving = ((manifest.get("config_effective") or {}).get("camera") or {}).get("mode") == "moving"
     schema = {"detections": DETECTION_SCHEMA, "tracks": TRACK_SCHEMA_MOVING if moving else TRACK_SCHEMA,
-              "camera": CAMERA_SCHEMA}.get(name)
+              "camera": CAMERA_SCHEMA, "ball": BALL_SCHEMA}.get(name)
     parts = manifest.get("parts", {}).get(name, [])
     tables = [pq.read_table(Path(out_dir) / name / p) for p in parts]
     if not tables:

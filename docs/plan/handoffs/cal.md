@@ -1,3 +1,94 @@
+# Handoff — 2026-12-16 — T28 (หน้ากากสนามจากสีหญ้า + แก้ polygon ใน Calibrate + กรองช็อตมุมกว้าง) — Sonnet 5.5
+
+## สถานะ: ทำครบตามขอบเขตแคปซูลแล้ว รอบลูรีวิว · ผมไม่ประกาศว่า "ผ่าน" แทนบลู
+สาขา `task/t28-pitch-grass-mask` (worktree `C:\SPTRACKBALL_WT\t28`) แตกจาก main `0550792` · งานนี้ Antigravity เริ่มไว้ ~29 ไฟล์โดยไม่มี handoff; Sonnet รับต่อ ตรวจรายข้อ แก้ที่ผิด แล้วทดสอบ
+
+## รับต่อจาก Antigravity
+**ที่ได้รับมา (commit `0fe5492` "T28 WIP snapshot (inherited from Antigravity, unreviewed)" เก็บไว้ตามที่เป็นก่อนตรวจ):** แก้ 19 ไฟล์ + ใหม่ 10 ไฟล์ ตามรายการด้านล่าง ไม่มี handoff
+
+**ตรวจรายข้อเทียบแคปซูล (ข้อ "ทำอะไร" 1-4 และ Acceptance 1-4):**
+| รายการ | สถานะที่รับมา | ผลตรวจ |
+|---|---|---|
+| Python `grass.py` (คง `grass_mask`/`grass_ratio`/`ShotFilter(0.35, 0.45)` เดิม, `extract_pitch_polygon`, `WideAngleShotClassifier`, `scan_video_shots`) | มีครบ | ถูก · API เดิมเข้ากันได้ (เรียก `grass_mask(img)` ไม่ใส่คีย์เวิร์ด = พฤติกรรม T30 เดิม; `grass_ratio` เพิ่มกันภาพว่าง) · ไม่พบจุดแก้ |
+| `pitch_mask_cli.py` + คำสั่ง `pitch-mask` / `shot-filter` ใน `__main__.py` | มีครบ | ถูก (ทดสอบ CLI ผ่าน) |
+| C# `GrassPitchMask.cs` อัลกอริทึมเดียวกับ Python | มี แต่ **บั๊ก 1 จุด** | **แก้แล้ว** (ดูด้านล่าง) |
+| `PitchMask` domain, migration `0009_pitch_polygon.sql`, `ProjectStore.PitchMask.cs` (≥3 จุด finite, AuditEntry, `.bak-8`) | มีครบ | ถูก · ไม่แก้ |
+| `domain-v1.md` v1.9 | มี | ถูก · ไม่แก้ |
+| การ์ด Pitch Mask ใน Calibrate (TH+EN, AutomationId, token สี, ลาก/แทรก/ลบ ≥3, บันทึก/ล้าง) | มีเกือบครบ | **เพิ่ม** AutomationId 2 จุดที่ขาด + กันคลิกว่างตอนแก้หน้ากากไม่ให้สร้างจุดคาลิเบรตโดยไม่ตั้งใจ |
+| `ReviewTracksConfigFactory` ส่ง `PitchPolygon` (null เมื่อไม่มี), ไม่แตะ `ReviewTracksViewModel.cs` | มีครบ | ถูก · ไม่แก้ |
+| เทสต์ Storage 7 ไฟล์ที่แก้ | แก้เลข schema 8→9 | ดูหัวข้อ "เทสต์ Storage" ด้านล่าง |
+
+**เก็บไว้ไม่แก้ (ตรวจแล้วถูก):** `grass.py`, `pitch_mask_cli.py`, `__main__.py`, `PitchMask.cs`, `0009_pitch_polygon.sql`, `ProjectStore.PitchMask.cs`, `domain-v1.md`, `CalibratePageViewModel.cs`, `Strings*.cs/.resx` (16 คีย์ TH+EN ตรงกัน), `ReviewTracksConfigFactory.cs`, เทสต์ Python 2 ไฟล์, `PitchMaskStorageTests.cs`, `CalibratePitchMaskTests.cs`
+
+**แก้ (commit `0a73ded`):**
+1. **บั๊ก overload ใน `GrassPitchMask.DetectFromBgra32`:** มี 2 overload `(span,w,h,workWidth=320)` กับ `(span,w,h,stride,workWidth=320)` เรียก 4 อาร์กิวเมนต์ `(pixels, w, h, stride)` แล้ว C# เลือกอันแรก → **stride ถูกใช้เป็น workWidth** = ประมวลผลที่ความละเอียดเต็ม (HD ~370 ms, เกณฑ์ < 30 ms ล้มทุกครั้ง ไม่ใช่แค่เครื่องช้า) และ stride จริงถูกมองเป็น width×4 (แถวมี padding จะอ่านผิด) · red-first: เพิ่มเทสต์ `Row_stride_larger_than_width_times_four_is_honoured_...` (stride = width×4+64) แดงจริง IoU 0.7887 → ลบ overload แรกทิ้ง เหลือ overload เดียวที่มี stride → เทสต์ใหม่ + เทสต์ความเร็วผ่าน (Release)
+2. `CalibratePage.xaml` + `AutomationIds.Calibrate.cs`: เพิ่ม `Calibrate.Mask.Warning` และ `Calibrate.Mask.EditHint` (TextBlock 2 ตัวที่ไม่มี AutomationId)
+3. `CalibrateImageView.cs`: ตอนเปิด "แก้ไขขอบสนาม" คลิกซ้ายที่ว่าง (ไม่โดนจุดยอด/เส้นหน้ากาก/จุดคาลิเบรต) ไม่เริ่มจุดคาลิเบรตใหม่ · **ไม่มีเทสต์อัตโนมัติ** (เป็นโค้ดเมาส์ของ FrameworkElement) ตรวจด้วยตาบนโปรแกรมจริงยัง NOT RUN
+
+**ย้อนกลับ (revert):** ไม่มีไฟล์นอกรายการ Allowed · รายการที่ตรวจเพิ่ม: `git diff main...HEAD --stat` ไม่มีไฟล์ใน "ห้ามแตะ" (ball/**, cvio/**, CvHost, Video, MiniMap*, ReviewTracksViewModel.cs, Projection, Tokens*, cv-io-v1.md)
+
+### เทสต์ Storage ที่ Antigravity แก้ (ต้องเป็นแค่การเลื่อนเลข schema)
+| ไฟล์ | สิ่งที่เปลี่ยน | ตัดสิน |
+|---|---|---|
+| `PlaylistTests.cs`, `ProjectStoreTests.cs`, `TrackEditTests.cs`, `ExportTrackStatsTests.cs`, `PitchProjectionStorageTests.cs` | `Assert.Equal(8, ...SchemaVersion)` → `9` เท่านั้น | เก็บ (แค่เลื่อนเลข) |
+| `CalibrationStorageTests.cs` | เลื่อนเลข 8→9 **และ** เพิ่ม `drop table video_pitch_masks;` ในสคริปต์ที่ถอย schema เป็น v6 | **เก็บไว้ ต่างจากคำสั่ง "เลขเท่านั้น" 1 จุด:** สคริปต์นี้จำลองไฟล์ v6 โดยลบตาราง/คอลัมน์ที่ migration 7..9 สร้าง ถ้าไม่ลบ `video_pitch_masks` migration 0009 จะ `create table` ซ้ำแล้วล้ม (เป็นส่วนของการเลื่อน schema เดียวกัน ไม่ใช่เปลี่ยนความหมายเทสต์) |
+| `KitPrimaryUnknownTests.cs` | เลื่อนเลข 8→9 **และ** เพิ่ม `drop table if exists video_pitch_masks;` ในสคริปต์ถอยเป็น v3 | เก็บ เหตุผลเดียวกัน |
+| `MigrationAndOpenTests.cs` (อยู่ในรายการ Allowed) | เทสต์ "ขั้นทดสอบ 8→9" เลื่อนเป็น 9→10 (`.bak-8` → `.bak-9`) เพราะ 9 เป็นขั้นจริงแล้ว + `drop table video_pitch_masks` ในสคริปต์ถอย | เก็บ · การย้าย v8→v9 **ของจริง** (ข้อมูลเดิมครบ + `.bak-8`) ทดสอบใน `PitchMaskStorageTests.Migrating_v8_project_to_v9_creates_bak_8_and_preserves_all_data` |
+ถ้าบลู/Claude ต้องการ "เลขเท่านั้น" เคร่งครัด ต้องย้ายการถอย schema 2 บรรทัดนั้นไปไว้ในไฟล์ที่อนุญาต (แต่เทสต์ 2 ข้อนั้นจะล้ม)
+
+## แก้ตามรีวิวอิสระ (independent review fixes)
+รีวิวอิสระสรุปว่า merge ได้ ไม่มี blocker/major · แก้รายการเล็กต่อไปนี้ใน commit ใหม่ (red-first เท่าที่ทดสอบได้ระดับ VM)
+- **M1/M2 การเลือกจุดยอด:** ย้ายสถานะ "จุดยอดที่เลือก" จาก `CalibrateImageView` ไปไว้ใน `CalibratePageViewModel.SelectedPitchMaskVertex` (+ `SelectPitchMaskVertex`, `ClearPitchMaskSelection`) เพื่อทดสอบได้ · รีเซ็ตเป็น -1 เมื่อ: ตรวจจับใหม่, โหลดหน้ากากจากโปรเจกต์/เปลี่ยนวิดีโอ, ล้าง, ปิดโหมดแก้ไข, กด Escape · ลบจุดที่ index ต่ำกว่า = เลื่อนการเลือกลง 1, ลบจุดที่เลือก = -1 · แทรกจุดก่อนจุดที่เลือก = เลื่อนขึ้น 1 · ลูกศร/Delete ถูกใช้เฉพาะตอนกำลังแก้ไขและมีจุดที่เลือกอยู่จริง (ไม่กลืนปุ่มอื่น) · เทสต์ `Vertex_selection_follows_edit_mode_removal_and_polygon_replacement` (แดงก่อน: คอมไพล์ไม่ผ่านเพราะยังไม่มี API)
+- **M3:** `OnMouseLeftButtonDown` ตรวจ `HitPair` (จุดคาลิเบรต) ก่อน `HitMaskEdge` (ลำดับ: จุดยอดหน้ากาก > จุดคาลิเบรต > เส้นหน้ากาก) · ไม่มีเทสต์อัตโนมัติ (โค้ดเมาส์), NOT RUN บนแอปจริง
+- **M4:** `GrassPitchMask` เปลี่ยน `Math.Clamp(workWidth, 32, width)` เป็น `Math.Min(Math.Max(workWidth, 32), width)` กันเฟรมกว้าง 16-31 px โยน exception · เทสต์ `Frames_narrower_than_the_minimum_work_width_do_not_throw` (3 ขนาด) แดงจริง (`ArgumentException '32' cannot be greater than ...`) แล้วเขียว
+- **NIT:** ล้างหน้ากากล้มเหลวแสดงข้อความของตัวเอง (คีย์ใหม่ `Calibrate_Mask_ClearFailed` TH+EN) ไม่ยืม `Calibrate_SaveFailed` · เทสต์ `A_failed_clear_shows_its_own_message_...`
+- **NIT:** `sptb_cv shot-filter` ที่ `--enter-below` > `--resume-above` ออกด้วยรหัส usage 64 (เดิม 1) · เทสต์ `test_shot_filter_cli_rejects_inverted_thresholds_with_usage_exit_code` แดงก่อนแก้
+- รันเฉพาะที่แตะ (Release): `GrassPitchMaskTests` 11/11, Desktop `CalibratePitchMask|TextResource|AutomationIdPolicy|ThaiText` 49/49, Foundation (BoundaryTests) 3/3, pytest `test_shot_filter.py` + `test_camera_grass_mask.py` 13/13 · build 0 Warning · **ไม่ได้รัน `verify.ps1` เต็ม** ตามคำสั่ง (ผู้ประสานงานจะรันเมื่อเครื่องว่าง)
+- **งานต่อที่ยังไม่ทำ:** (M5) ส่งโพลีกอนคงที่ไปให้ CV แม้โหมดกล้องเคลื่อนที่ (กล้องแพน โพลีกอนเดียวไม่ตรงทุกเฟรม) · (M6) ยังไม่มีทางวาดหน้ากากเองเมื่อ auto-detect ได้ UNKNOWN · ตัวเลือก: ธง "แก้ไขหลังตรวจจับ" เพื่อให้หน้ากากอัตโนมัติที่ไม่ได้แตะบันทึกเป็น `Source.Cv`
+
+## ทำแล้ว (สรุปทั้งงาน)
+- Python: HSV grass mask แบบปรับได้ (`adaptive=True`), `extract_pitch_polygon` (close/open, largest component, fill holes, convex hull + approxPolyDP 4-16 จุด, คืน `polygon=None` เมื่อไม่ใช่สนามมุมกว้าง), `WideAngleShotClassifier` (hysteresis + coverage + ความสูงผู้เล่น + กันแฟลช), `scan_video_shots`, CLI `pitch-mask` / `shot-filter`
+- C#: `GrassPitchMask.DetectFromBgra32` อัลกอริทึมเดียวกัน (BGRA32, ไม่มี dependency ใหม่)
+- Storage: ตาราง `video_pitch_masks`, `SavePitchMask`/`GetPitchMask`/`ListPitchMasks`/`DeletePitchMask` (+AuditEntry), schema 8→9 สร้าง `.bak-8`
+- UI: การ์ด Pitch Mask ในหน้า Calibrate, วาด polygon โปร่งแสง, ลากจุด/คลิกเส้นแทรก/คลิกขวาจุดลบ/ปุ่มลูกศร+Delete, บันทึก/ล้าง
+- `ReviewTracksConfigFactory.ReadMatchContext` อ่านหน้ากากทุกวิดีโอแล้วส่งเป็น `CvConfigOptions.PitchPolygon` (null เมื่อไม่มี)
+
+## ไฟล์ที่เปลี่ยน
+ดู `git diff --stat main...HEAD` (30 ไฟล์) · Python: `camera/grass.py`, `camera/pitch_mask_cli.py`, `__main__.py`, `tests/test_camera_grass_mask.py`, `tests/test_shot_filter.py` · .NET: `Sptb.Domain/PitchMask.cs`, `Sptb.Analytics/Calibration/GrassPitchMask.cs`, `Sptb.Storage/Schema/Migrations/0009_pitch_polygon.sql`, `Sptb.Storage/ProjectStore.PitchMask.cs`, `Sptb.Desktop/Pages/CalibratePage.xaml|ViewModel|ImageView`, `Shell/AutomationIds.Calibrate.cs`, `Resources/Strings.cs|.resx|.th.resx`, `Review/ReviewTracksConfigFactory.cs` · เทสต์: `GrassPitchMaskTests`, `PitchMaskStorageTests`, `CalibratePitchMaskTests` + เลื่อนเลข schema 8 ไฟล์ Storage.Tests · Docs: `domain-v1.md` (v1.9), handoff นี้
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| `C:\SPTRACKBALL\cv\.venv\Scripts\python -m pytest cv\tests\test_camera_grass_mask.py cv\tests\test_shot_filter.py cv\tests\test_camera_*.py cv\tests\test_cvio_camera.py -q -p no:cacheprovider` (รันใน worktree, `pythonpath=src` ของ worktree) | เครื่องบลู (แชร์กับเบนช์มาร์กหนัก) | **PASS 56/56** (12 ข้อของ T28 + ชุดกล้อง T30 เดิมทั้งหมด = เข้ากันย้อนหลัง) |
+| pytest ทั้งชุด `cv\tests` | - | **NOT RUN** (ใช้ ~2 ชม. บนเครื่องที่โหลดอยู่) |
+| `scripts/verify.ps1` รอบ 1 (ก่อนแก้ overload) | เดียวกัน | Build Debug+Release **0 Warning 0 Error** · Test Release: FAIL 2 ข้อ: `GrassPitchMaskTests.Detection_on_hd_frame_is_fast_under_budget` (**บั๊กจริง** 355-450 ms, แก้แล้ว) และ `RunnerFakeTests.Hash_and_index_progress_alone_keep_the_stall_watchdog_quiet` (ข้อวัดเวลา ไม่เกี่ยวกับงานนี้; รันซ้ำเดี่ยว 2 รอบ PASS 70/70) · Foundation 3, Input 354, Analytics 467/468, Storage 352, Media 101 (+2 skip), Desktop **683/683** PASS |
+| `scripts/verify.ps1` รอบ 2 (หลังแก้ overload, commit `0a73ded`) | เดียวกัน | Build 0 Warning 0 Error · Test Release **exit 1 จากเทสต์วัดเวลา 6 ข้อที่เครื่องโหลดหนัก (ไม่แตะโค้ดที่เทสต์ใช้):** Input `GamepadPollerTests.A_held_control_keeps_a_steady_stream...`, CvHost `RunnerFakeTests...stall_watchdog_quiet`, Storage `TrackEditPerfTests...81000_points` (split median 2443 ms, เกณฑ์ 1000) + `ExportPerfTests...22_tracks...60_seconds` (150.5 s, เกณฑ์ 60), Desktop `ReviewTracksFullMatchPerfTests...p95_within_150_ms` (607.8 ms) + `PitchProjectionPerfTests...stop...` (1050 ms, เกณฑ์ 1000) · ที่เหลือ PASS: Foundation 3, Analytics **469/469** (รวม `GrassPitchMaskTests` 8 ข้อ รวมความเร็ว < 30 ms Release), Media 101 (+2 skip), Desktop 681/683 · `TextResourceTests`/`AutomationIdPolicyTests`/`BoundaryTests` อยู่ใน Desktop/Foundation และ PASS (ไม่อยู่ในรายการที่ล้ม) |
+| รันซ้ำเฉพาะที่ล้มรอบ 2 (Release) | เดียวกัน | CvHost: **PASS 70/70** (2 รอบ) · Input `GamepadPollerTests`: FAIL 1/10 ซ้ำ (เครื่องยังโหลด) · Storage `TrackEditPerfTests`: FAIL ซ้ำ (split median 1691 ms) · Desktop 2 ข้อ: FAIL ซ้ำ (p95 179.5 ms) · **ผลไม่เหมือนรอบ 1 ที่ Storage/Desktop ผ่านครบ** → เป็นเรื่องโหลดเครื่อง (ตรงกับ handoff T16p ที่ TrackEditPerf ล้มแบบเดียวกัน) · ผมไม่ได้ลองรันเทสต์เหล่านี้บน main เพื่อยืนยัน (ห้ามแตะ checkout main) |
+| UIA / ลองกดบนโปรแกรมจริง (ลาก จุดยอด คลิกเส้น คลิกขวา ธีมมืด/สว่าง) | - | **NOT RUN** (ไม่มี UIA test ของหน้านี้; ไม่ได้เปิดแอปรอบนี้) |
+| วัดความแม่นหน้ากากบนคลิปจริง | - | **NOT RUN** (ทดสอบเฉพาะภาพสังเคราะห์: IoU ≥ 0.90 ทั้ง Python/C#) |
+
+## เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 Red-first (Python+C#) | ทำแล้ว | non-pitch/close-up → `polygon=None` + `is_wide_shot=False` ทั้ง Python (`test_non_grass_studio_frame_...`, `test_closeup_frame_...`) และ C# (`Non_grass_frame_...`, `Closeup_frame_...`) · สี่เหลี่ยมคางหมูเขียว IoU ≥ 0.90 ทั้ง Python (`test_synthetic_green_trapezoid_...`) และ C# (`Synthetic_green_trapezoid_...`, 3 สีหญ้า, padded stride) · `WideAngleShotClassifier` ตัด close-up/กราฟิก/แฟลช 1 เฟรมโดยไม่ตัดช็อตกว้าง (`test_shot_filter.py` 4 ข้อ) · red-first ของไฟล์ที่รับมา: **ตรวจย้อนหลังไม่ได้** (เทสต์มากับโค้ด); ส่วนที่ผมเพิ่ม (padded stride) แดงก่อนแก้จริง |
+| 2 Storage & Migration | ทำแล้ว | `PitchMaskStorageTests` 3 ข้อ: round-trip + AuditEntry, ปฏิเสธ <3 จุด/ไม่ finite/source ผิด, migration v8→v9 ข้อมูลครบ + `.bak-8` |
+| 3 Calibrate UI & Wiring | ทำแล้ว (ส่วนที่ทดสอบได้) | `CalibratePitchMaskTests`: ตรวจจับ/ย้าย/แทรก/ลบ (ไม่ต่ำกว่า 3)/บันทึก/โหลดใหม่/ล้าง ผ่าน VM · `ReviewTracksConfigFactory` มีหน้ากาก → `pitch_polygon` ใน config, ไม่มี → null · **การลาก/คลิกด้วยเมาส์จริงบนโปรแกรม: NOT RUN** (ไม่มี UIA test ของ `CalibrateImageView`) |
+| 4 Full Verification | ยังไม่ครบ: build 0 warning, เทสต์ของงานนี้และเทสต์ที่ตรวจ TH+EN/AutomationId/Boundary ผ่าน แต่ `verify.ps1` ทั้งชุดยังเป็น exit 1 เพราะเทสต์วัดเวลา 6 ข้อล้มตอนเครื่องโหลด (ไม่เกี่ยวกับงานนี้) ต้องรันซ้ำตอนเครื่องว่างจึงจะเขียวทั้งชุด | ดูตารางทดสอบ |
+
+## Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี (ใช้ OpenCV/NumPy ที่มีอยู่ฝั่ง Python; C# เขียนเอง)
+
+## คำถามถึง Claude/บลู
+- เทสต์ Storage 2 ไฟล์ (`CalibrationStorageTests`, `KitPrimaryUnknownTests`) มีบรรทัด `drop table ... video_pitch_masks` เพิ่มนอกจากเลขเวอร์ชัน เก็บไว้ (ดูตารางด้านบน) · ต้องการให้ย้อนหรือเก็บ?
+- แหล่งของหน้ากากที่ผู้ใช้ตรวจจับอัตโนมัติแล้วกดบันทึกถูกเก็บเป็น `Source.Human` เสมอ (ไม่แยกว่าไม่ได้แก้) · แคปซูลมีค่า `Cv` ไว้ แต่ยังไม่มีทางที่ UI ใช้ · ต้องการให้แยกไหม
+
+## งานถัดไปที่ทำได้
+1. ตรวจ UI ด้วยตาบนโปรแกรมจริง (ลาก/แทรก/ลบจุด, ธีมมืด/สว่าง) และเพิ่ม UIA test ถ้าบลูต้องการ
+2. วัดคุณภาพหน้ากากบนคลิปจริง (008/117093 ฯลฯ) เทียบ polygon ที่คนวาด — **NOT RUN** ที่นี่ (ทดสอบแค่ภาพสังเคราะห์)
+3. ต่อ `shot-filter` เข้ากับ pipeline (ตอนนี้เป็น CLI เดี่ยว ไม่ได้ถูกเรียกจาก runner ตามขอบเขตแคปซูล)
+
+---
+
 # Handoff — 2026-12-10 — T16p (ระยะ A + ระยะ B) — Sonnet 5.5
 
 ## สถานะ: ทำระยะ B ครบตามที่บลูเลือก (F-40) · ผมไม่ประกาศว่า "ผ่าน" แทนบลู

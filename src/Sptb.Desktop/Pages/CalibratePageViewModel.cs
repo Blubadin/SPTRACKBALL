@@ -1,6 +1,9 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Sptb.Analytics.Calibration;
 using Sptb.Desktop.Localization;
 using Sptb.Desktop.MatchSetup;
@@ -197,6 +200,15 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
     private double _panY;
     private int _frameSliderChanging;
 
+    private List<ImagePoint> _pitchMaskVertices = [];
+    private bool _isEditingPitchMask;
+    private int _selectedPitchMaskVertex = -1;
+    private bool _pitchMaskSavedInStore;
+    private bool _pitchMaskUnsaved;
+    private double? _pitchMaskGrassRatio;
+    private bool _pitchMaskNotWideWarning;
+    private Func<string>? _pitchMaskStatusOverride;
+
     /// <summary>Gets or sets what is called after a calibration was saved or deleted or the pitch size was confirmed (T16m: the pitch positions of the track points are worked out again). Called on the UI thread; it must return at once.</summary>
     internal Action? ProjectionInputsChanged { get; set; }
 
@@ -224,6 +236,10 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
         NewCommand = new RelayCommand(_ => StartNew(), _ => HasVideo);
         OpenSavedCommand = new RelayCommand(_ => OpenSelectedSaved(), _ => _selectedSaved is not null);
         DeleteCommand = new AsyncRelayCommand(DeleteAsync, ShowFailure, () => _selectedSaved is not null && HasProject);
+
+        DetectPitchMaskCommand = new RelayCommand(_ => DetectPitchMaskFromPresentedFrame(), _ => HasVideo && _video.Frame is BitmapSource);
+        SavePitchMaskCommand = new AsyncRelayCommand(SavePitchMaskAsync, error => ReportPitchMaskFailure(error, clearing: false), () => CanWork && _pitchMaskVertices.Count >= 3);
+        ClearPitchMaskCommand = new AsyncRelayCommand(ClearPitchMaskAsync, error => ReportPitchMaskFailure(error, clearing: true), () => CanWork && (_pitchMaskVertices.Count > 0 || _pitchMaskSavedInStore));
 
         _video.PropertyChanged += OnVideoChanged;
         if (_project is not null)
@@ -554,6 +570,283 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
         OnPropertyChanged(nameof(IsG1Right));
         OnPropertyChanged(nameof(DiagramSide));
         OnPropertyChanged(nameof(DiagramText));
+    }
+
+    // ------------------------------------------------------------------ pitch mask (T28)
+
+    /// <summary>Gets the current pitch boundary polygon vertices in display image pixels (empty when UNKNOWN).</summary>
+    public IReadOnlyList<ImagePoint> PitchMaskVertices => _pitchMaskVertices;
+
+    /// <summary>Gets whether a valid pitch mask polygon (at least 3 vertices) is currently present.</summary>
+    public bool HasPitchMask => _pitchMaskVertices.Count >= 3;
+
+    /// <summary>Gets or sets whether interactive polygon vertex/edge editing is enabled in the image view.</summary>
+    public bool IsEditingPitchMask
+    {
+        get => _isEditingPitchMask;
+        set
+        {
+            if (SetProperty(ref _isEditingPitchMask, value))
+            {
+                if (!value)
+                {
+                    SetSelectedPitchMaskVertex(-1);
+                }
+
+                OnPropertyChanged(nameof(PitchMaskStatusText));
+            }
+        }
+    }
+
+    /// <summary>Gets the selected polygon vertex (for the arrow keys and Delete), or -1 when none; always -1 unless editing.</summary>
+    public int SelectedPitchMaskVertex => _selectedPitchMaskVertex;
+
+    /// <summary>Selects vertex <paramref name="index"/> while editing. Returns false (and selects nothing) when not editing or the index is out of range.</summary>
+    public bool SelectPitchMaskVertex(int index)
+    {
+        if (!_isEditingPitchMask || index < 0 || index >= _pitchMaskVertices.Count)
+        {
+            SetSelectedPitchMaskVertex(-1);
+            return false;
+        }
+
+        SetSelectedPitchMaskVertex(index);
+        return true;
+    }
+
+    /// <summary>Clears the selected polygon vertex.</summary>
+    public void ClearPitchMaskSelection() => SetSelectedPitchMaskVertex(-1);
+
+    private void SetSelectedPitchMaskVertex(int index)
+    {
+        if (_selectedPitchMaskVertex != index)
+        {
+            _selectedPitchMaskVertex = index;
+            OnPropertyChanged(nameof(SelectedPitchMaskVertex));
+        }
+    }
+
+    /// <summary>Gets the grass ratio from the last auto-detection run, or null if loaded from storage or cleared.</summary>
+    public double? PitchMaskGrassRatio => _pitchMaskGrassRatio;
+
+    /// <summary>Gets whether the last auto-detection flagged the frame as not a wide pitch shot.</summary>
+    public bool PitchMaskNotWideWarning => _pitchMaskNotWideWarning;
+
+    /// <summary>Gets the warning text when the frame is not a wide pitch shot, or empty.</summary>
+    public string PitchMaskWarningText => _pitchMaskNotWideWarning ? Text[Strings.CalibrateMaskNotWide] : string.Empty;
+
+    /// <summary>Gets the status text for the Pitch Mask card.</summary>
+    public string PitchMaskStatusText
+    {
+        get
+        {
+            if (_pitchMaskStatusOverride is not null)
+            {
+                return _pitchMaskStatusOverride();
+            }
+
+            if (_pitchMaskVertices.Count < 3)
+            {
+                return Text[Strings.CalibrateMaskNone];
+            }
+
+            var detail = _pitchMaskGrassRatio is { } r
+                ? Text.Format(Strings.CalibrateMaskGrassPct, Math.Round(r * 100.0).ToString("0", CultureInfo.InvariantCulture))
+                : Text[Strings.CalibrateMaskSavedTag];
+
+            return Text.Format(
+                _pitchMaskUnsaved ? Strings.CalibrateMaskStatusUnsaved : Strings.CalibrateMaskStatus,
+                _pitchMaskVertices.Count.ToString(CultureInfo.InvariantCulture),
+                detail);
+        }
+    }
+
+    /// <summary>Gets the auto-detect from grass command.</summary>
+    public RelayCommand DetectPitchMaskCommand { get; }
+
+    /// <summary>Gets the save pitch mask command.</summary>
+    public AsyncRelayCommand SavePitchMaskCommand { get; }
+
+    /// <summary>Gets the clear pitch mask command.</summary>
+    public AsyncRelayCommand ClearPitchMaskCommand { get; }
+
+    /// <summary>Detects a pitch mask polygon from a BGRA32 pixel buffer of the current frame.</summary>
+    /// <returns>True when a wide pitch polygon was detected; false when the frame is not a wide pitch shot (UNKNOWN).</returns>
+    public bool DetectPitchMaskFromBgra32(ReadOnlySpan<byte> bgra32, int width, int height, int stride)
+    {
+        var proposal = GrassPitchMask.DetectFromBgra32(bgra32, width, height, stride);
+        _pitchMaskGrassRatio = proposal.GrassRatio;
+        _pitchMaskNotWideWarning = !proposal.IsWideShot;
+        SetSelectedPitchMaskVertex(-1);
+
+        if (proposal.Polygon is { Count: >= 3 } poly)
+        {
+            _pitchMaskVertices = [.. poly];
+            _pitchMaskUnsaved = true;
+            _pitchMaskStatusOverride = null;
+            RaisePitchMaskChanged();
+            return true;
+        }
+
+        _pitchMaskStatusOverride = () => Text[Strings.CalibrateMaskDetectFailed];
+        RaisePitchMaskChanged();
+        return false;
+    }
+
+    /// <summary>Moves polygon vertex <paramref name="index"/> to <paramref name="point"/> (clamped to image bounds).</summary>
+    public bool MovePitchMaskVertex(int index, ImagePoint point)
+    {
+        var (w, h) = SourceSize;
+        if (index < 0 || index >= _pitchMaskVertices.Count || w <= 0 || h <= 0 || !double.IsFinite(point.X) || !double.IsFinite(point.Y))
+        {
+            return false;
+        }
+
+        _pitchMaskVertices =
+        [
+            .. _pitchMaskVertices.Select((p, i) => i == index
+                ? new ImagePoint(Math.Clamp(point.X, 0, w), Math.Clamp(point.Y, 0, h))
+                : p),
+        ];
+        _pitchMaskUnsaved = true;
+        _pitchMaskStatusOverride = null;
+        RaisePitchMaskChanged();
+        return true;
+    }
+
+    /// <summary>Inserts a new vertex after <paramref name="edgeIndex"/> at <paramref name="point"/> (clamped to image bounds).</summary>
+    public bool InsertPitchMaskVertex(int edgeIndex, ImagePoint point)
+    {
+        var (w, h) = SourceSize;
+        if (edgeIndex < 0 || edgeIndex >= _pitchMaskVertices.Count || w <= 0 || h <= 0 || !double.IsFinite(point.X) || !double.IsFinite(point.Y))
+        {
+            return false;
+        }
+
+        var clamped = new ImagePoint(Math.Clamp(point.X, 0, w), Math.Clamp(point.Y, 0, h));
+        var next = new List<ImagePoint>(_pitchMaskVertices);
+        next.Insert(edgeIndex + 1, clamped);
+        _pitchMaskVertices = next;
+        if (_selectedPitchMaskVertex > edgeIndex)
+        {
+            SetSelectedPitchMaskVertex(_selectedPitchMaskVertex + 1);
+        }
+
+        _pitchMaskUnsaved = true;
+        _pitchMaskStatusOverride = null;
+        RaisePitchMaskChanged();
+        return true;
+    }
+
+    /// <summary>Removes polygon vertex <paramref name="index"/> while enforcing at least 3 vertices.</summary>
+    public bool RemovePitchMaskVertex(int index)
+    {
+        if (index < 0 || index >= _pitchMaskVertices.Count || _pitchMaskVertices.Count <= 3)
+        {
+            return false;
+        }
+
+        var next = new List<ImagePoint>(_pitchMaskVertices);
+        next.RemoveAt(index);
+        _pitchMaskVertices = next;
+        if (_selectedPitchMaskVertex == index)
+        {
+            SetSelectedPitchMaskVertex(-1);
+        }
+        else if (_selectedPitchMaskVertex > index)
+        {
+            SetSelectedPitchMaskVertex(_selectedPitchMaskVertex - 1);
+        }
+
+        _pitchMaskUnsaved = true;
+        _pitchMaskStatusOverride = null;
+        RaisePitchMaskChanged();
+        return true;
+    }
+
+    private void DetectPitchMaskFromPresentedFrame()
+    {
+        if (_video.Frame is not BitmapSource bitmap)
+        {
+            return;
+        }
+
+        BitmapSource bgra = bitmap.Format == PixelFormats.Bgra32
+            ? bitmap
+            : new FormatConvertedBitmap(bitmap, PixelFormats.Bgra32, null, 0);
+        var width = bgra.PixelWidth;
+        var height = bgra.PixelHeight;
+        var stride = width * 4;
+        var pixels = new byte[height * stride];
+        bgra.CopyPixels(new Int32Rect(0, 0, width, height), pixels, stride, 0);
+        DetectPitchMaskFromBgra32(pixels, width, height, stride);
+    }
+
+    private async Task SavePitchMaskAsync()
+    {
+        if (_video.Info is not { } info || _pitchMaskVertices.Count < 3)
+        {
+            return;
+        }
+
+        var videoId = VideoId.Parse(info.VideoId);
+        var vertices = _pitchMaskVertices.ToList();
+        await RunQueuedAsync(store =>
+        {
+            store.SavePitchMask(new PitchMask(videoId, vertices, Source.Human, Actor, DateTimeOffset.UtcNow), Actor);
+        }).ConfigureAwait(true);
+
+        _pitchMaskSavedInStore = true;
+        _pitchMaskUnsaved = false;
+        var count = vertices.Count;
+        _pitchMaskStatusOverride = () => Text.Format(Strings.CalibrateMaskSaved, count.ToString(CultureInfo.InvariantCulture));
+        RaisePitchMaskChanged();
+    }
+
+    private async Task ClearPitchMaskAsync()
+    {
+        if (_video.Info is not { } info)
+        {
+            return;
+        }
+
+        var videoId = VideoId.Parse(info.VideoId);
+        await RunQueuedAsync(store =>
+        {
+            store.DeletePitchMask(videoId, Actor);
+        }).ConfigureAwait(true);
+
+        _pitchMaskVertices = [];
+        _isEditingPitchMask = false;
+        SetSelectedPitchMaskVertex(-1);
+        _pitchMaskSavedInStore = false;
+        _pitchMaskUnsaved = false;
+        _pitchMaskGrassRatio = null;
+        _pitchMaskNotWideWarning = false;
+        _pitchMaskStatusOverride = () => Text[Strings.CalibrateMaskCleared];
+        OnPropertyChanged(nameof(IsEditingPitchMask));
+        RaisePitchMaskChanged();
+    }
+
+    internal void ReportPitchMaskFailure(Exception error, bool clearing)
+    {
+        var message = error.Message;
+        var key = clearing ? Strings.CalibrateMaskClearFailed : Strings.CalibrateSaveFailed;
+        _pitchMaskStatusOverride = () => Text.Format(key, message);
+        OnPropertyChanged(nameof(PitchMaskStatusText));
+    }
+
+    private void RaisePitchMaskChanged()
+    {
+        OnPropertyChanged(nameof(PitchMaskVertices));
+        OnPropertyChanged(nameof(HasPitchMask));
+        OnPropertyChanged(nameof(PitchMaskGrassRatio));
+        OnPropertyChanged(nameof(PitchMaskNotWideWarning));
+        OnPropertyChanged(nameof(PitchMaskWarningText));
+        OnPropertyChanged(nameof(PitchMaskStatusText));
+        DetectPitchMaskCommand.RaiseCanExecuteChanged();
+        SavePitchMaskCommand.RaiseCanExecuteChanged();
+        ClearPitchMaskCommand.RaiseCanExecuteChanged();
     }
 
     // ------------------------------------------------------------------ camera model (T16p)
@@ -1384,16 +1677,31 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
         double? length = null;
         double? width = null;
         IReadOnlyList<Calibration> calibrations = [];
+        PitchMask? pitchMask = null;
         return RunQueuedAsync(
             store =>
             {
                 var match = ActiveMatchResolver.Resolve(store);
                 length = match is not null && match.PitchLength.TryGetValue(out var l) ? l : null;
                 width = match is not null && match.PitchWidth.TryGetValue(out var w) ? w : null;
-                calibrations = VideoId.TryParse(videoHex, out var id) ? store.ListCalibrations(id) : [];
+                if (VideoId.TryParse(videoHex, out var id))
+                {
+                    calibrations = store.ListCalibrations(id);
+                    pitchMask = store.GetPitchMask(id);
+                }
             },
             () =>
             {
+                _pitchMaskSavedInStore = pitchMask is not null;
+                if (!_pitchMaskUnsaved)
+                {
+                    _pitchMaskVertices = pitchMask is not null ? [.. pitchMask.Vertices] : [];
+                    SetSelectedPitchMaskVertex(-1);
+                    _pitchMaskGrassRatio = null;
+                    _pitchMaskNotWideWarning = false;
+                    _pitchMaskStatusOverride = null;
+                    RaisePitchMaskChanged();
+                }
                 var known = length is not null && width is not null;
                 _confirmedLength = known ? length : null;
                 _confirmedWidth = known ? width : null;
@@ -1476,6 +1784,16 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
                 _redo.Clear();
                 _state = [];
                 _droppedNote = null;
+                _pitchMaskVertices = [];
+                _isEditingPitchMask = false;
+                SetSelectedPitchMaskVertex(-1);
+                _pitchMaskSavedInStore = false;
+                _pitchMaskUnsaved = false;
+                _pitchMaskGrassRatio = null;
+                _pitchMaskNotWideWarning = false;
+                _pitchMaskStatusOverride = null;
+                OnPropertyChanged(nameof(IsEditingPitchMask));
+                RaisePitchMaskChanged();
                 Saved.Clear();
                 SetSelectedSavedSilently(null);
                 ResetSpan();
@@ -1493,6 +1811,11 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
             }
 
             RaiseAvailability();
+        }
+
+        if (e.PropertyName is nameof(VideoViewModel.Frame) or "" or null)
+        {
+            DetectPitchMaskCommand.RaiseCanExecuteChanged();
         }
 
         if (e.PropertyName is nameof(VideoViewModel.PresentedFrame) or "" or null)
@@ -1531,11 +1854,13 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
         OnPropertyChanged(nameof(SourceSize));
         OnPropertyChanged(nameof(FrameSliderMaximum));
         OnPropertyChanged(nameof(FrameSliderValue));
-        foreach (var command in new[] { ZoomInCommand, ZoomOutCommand, ZoomFitCommand, SpanWholeCommand, NewCommand })
+        foreach (var command in new[] { ZoomInCommand, ZoomOutCommand, ZoomFitCommand, SpanWholeCommand, NewCommand, DetectPitchMaskCommand })
         {
             command.RaiseCanExecuteChanged();
         }
 
+        SavePitchMaskCommand.RaiseCanExecuteChanged();
+        ClearPitchMaskCommand.RaiseCanExecuteChanged();
         ConfirmPitchSizeCommand.RaiseCanExecuteChanged();
         Recompute();
     }

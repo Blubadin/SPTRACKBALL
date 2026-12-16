@@ -18,6 +18,7 @@ public sealed class CalibrateImageView : FrameworkElement
     private const double MarkerRadius = 7;
     private CalibratePageViewModel? _vm;
     private int _dragPair = -1;
+    private int _dragMaskVertex = -1;
     private bool _panning;
     private Point _panFrom;
 
@@ -102,6 +103,50 @@ public sealed class CalibrateImageView : FrameworkElement
         var lineBrush = Res("Overlay.TeamA", Brushes.Orange);
         var linePen = new Pen(lineBrush, 2);
         linePen.Freeze();
+
+        var maskVertices = _vm.PitchMaskVertices;
+        if (maskVertices.Count >= 3)
+        {
+            var maskBrush = Res("Overlay.TeamB", Brushes.DeepSkyBlue);
+            var maskFill = maskBrush.Clone();
+            maskFill.Opacity = 0.18;
+            maskFill.Freeze();
+            var maskPen = new Pen(maskBrush, 2);
+            maskPen.Freeze();
+
+            var polyGeom = new StreamGeometry();
+            using (var ctx = polyGeom.Open())
+            {
+                var p0 = mapper.SourceToControl(maskVertices[0].X, maskVertices[0].Y);
+                ctx.BeginFigure(new Point(p0.X, p0.Y), true, true);
+                for (var i = 1; i < maskVertices.Count; i++)
+                {
+                    var pi = mapper.SourceToControl(maskVertices[i].X, maskVertices[i].Y);
+                    ctx.LineTo(new Point(pi.X, pi.Y), true, false);
+                }
+            }
+
+            polyGeom.Freeze();
+            drawingContext.DrawGeometry(maskFill, maskPen, polyGeom);
+
+            if (_vm.IsEditingPitchMask)
+            {
+                var focusBrush = Res("Focus.Ring", Brushes.Cyan);
+                var outlinePen = new Pen(Res("Surface.Video", Brushes.Black), 2.5);
+                outlinePen.Freeze();
+                var handlePen = new Pen(maskBrush, 2);
+                handlePen.Freeze();
+                var selectedPen = new Pen(focusBrush, 2.5);
+                selectedPen.Freeze();
+                for (var i = 0; i < maskVertices.Count; i++)
+                {
+                    var c = mapper.SourceToControl(maskVertices[i].X, maskVertices[i].Y);
+                    var centre = new Point(c.X, c.Y);
+                    drawingContext.DrawEllipse(null, outlinePen, centre, 6, 6);
+                    drawingContext.DrawEllipse(maskBrush, i == _vm.SelectedPitchMaskVertex ? selectedPen : handlePen, centre, 5, 5);
+                }
+            }
+        }
         foreach (var polyline in _vm.OverlayPolylines)
         {
             if (polyline.Count < 2)
@@ -175,6 +220,73 @@ public sealed class CalibrateImageView : FrameworkElement
         return best;
     }
 
+    private int HitMaskVertex(Point at)
+    {
+        if (_vm is null || !_vm.IsEditingPitchMask)
+        {
+            return -1;
+        }
+
+        var mapper = Mapper;
+        var best = -1;
+        var bestDistance = HitRadius;
+        var verts = _vm.PitchMaskVertices;
+        for (var i = 0; i < verts.Count; i++)
+        {
+            var c = mapper.SourceToControl(verts[i].X, verts[i].Y);
+            var d = double.Hypot(c.X - at.X, c.Y - at.Y);
+            if (d <= bestDistance)
+            {
+                best = i;
+                bestDistance = d;
+            }
+        }
+
+        return best;
+    }
+
+    private bool HitMaskEdge(Point at, out int edgeIndex, out ImagePoint projectedSource)
+    {
+        edgeIndex = -1;
+        projectedSource = default;
+        if (_vm is null || !_vm.IsEditingPitchMask || _vm.PitchMaskVertices.Count < 3)
+        {
+            return false;
+        }
+
+        var mapper = Mapper;
+        var verts = _vm.PitchMaskVertices;
+        var bestDist = 8.0;
+        var found = false;
+
+        for (var i = 0; i < verts.Count; i++)
+        {
+            var a = mapper.SourceToControl(verts[i].X, verts[i].Y);
+            var b = mapper.SourceToControl(verts[(i + 1) % verts.Count].X, verts[(i + 1) % verts.Count].Y);
+            var dx = b.X - a.X;
+            var dy = b.Y - a.Y;
+            var lenSq = (dx * dx) + (dy * dy);
+            if (lenSq <= 1e-6)
+            {
+                continue;
+            }
+
+            var t = Math.Clamp((((at.X - a.X) * dx) + ((at.Y - a.Y) * dy)) / lenSq, 0.05, 0.95);
+            var px = a.X + (t * dx);
+            var py = a.Y + (t * dy);
+            var d = double.Hypot(at.X - px, at.Y - py);
+            if (d <= bestDist && Mapper.ControlToSource(px, py) is { } src)
+            {
+                bestDist = d;
+                edgeIndex = i;
+                projectedSource = new ImagePoint(src.X, src.Y);
+                found = true;
+            }
+        }
+
+        return found;
+    }
+
     private ImagePoint? ToSource(Point at) => Mapper.ControlToSource(at.X, at.Y) is { } s ? new ImagePoint(s.X, s.Y) : null;
 
     /// <inheritdoc/>
@@ -184,16 +296,33 @@ public sealed class CalibrateImageView : FrameworkElement
         base.OnMouseLeftButtonDown(e);
         Focus();
         var at = e.GetPosition(this);
-        var hit = HitPair(at);
-        if (hit >= 0 && _vm is not null)
+        var maskHit = HitMaskVertex(at);
+        var pairHit = HitPair(at);
+        if (maskHit >= 0 && _vm is not null)
         {
-            _dragPair = hit;
-            _vm.BeginDrag(hit);
+            _dragMaskVertex = maskHit;
+            _vm.SelectPitchMaskVertex(maskHit);
+            CaptureMouse();
+            InvalidateVisual();
+        }
+        else if (pairHit >= 0 && _vm is not null)
+        {
+            // A calibration marker wins over a mask edge, so a marker lying on the edge can still be grabbed.
+            _dragPair = pairHit;
+            _vm.BeginDrag(pairHit);
             CaptureMouse();
         }
-        else if (ToSource(at) is { } point)
+        else if (HitMaskEdge(at, out var edgeIdx, out var proj) && _vm is not null && _vm.InsertPitchMaskVertex(edgeIdx, proj))
         {
-            _vm?.BeginPoint(point);
+            _dragMaskVertex = edgeIdx + 1;
+            _vm.SelectPitchMaskVertex(edgeIdx + 1);
+            CaptureMouse();
+            InvalidateVisual();
+        }
+        else if (_vm is { IsEditingPitchMask: false } && ToSource(at) is { } point)
+        {
+            // While editing the pitch mask an empty click must not start a calibration pair by accident.
+            _vm.BeginPoint(point);
         }
 
         e.Handled = true;
@@ -205,7 +334,11 @@ public sealed class CalibrateImageView : FrameworkElement
         ArgumentNullException.ThrowIfNull(e);
         base.OnMouseMove(e);
         var at = e.GetPosition(this);
-        if (_dragPair >= 0 && _vm is not null && ToSource(at) is { } point)
+        if (_dragMaskVertex >= 0 && _vm is not null && ToSource(at) is { } maskPoint)
+        {
+            _vm.MovePitchMaskVertex(_dragMaskVertex, maskPoint);
+        }
+        else if (_dragPair >= 0 && _vm is not null && ToSource(at) is { } point)
         {
             var (w, h) = _vm.SourceSize;
             _vm.MovePair(_dragPair, new ImagePoint(Math.Clamp(point.X, 0, w), Math.Clamp(point.Y, 0, h)), remember: false);
@@ -223,6 +356,7 @@ public sealed class CalibrateImageView : FrameworkElement
     {
         base.OnMouseLeftButtonUp(e);
         _dragPair = -1;
+        _dragMaskVertex = -1;
         ReleaseMouseCapture();
     }
 
@@ -231,6 +365,17 @@ public sealed class CalibrateImageView : FrameworkElement
     {
         ArgumentNullException.ThrowIfNull(e);
         base.OnMouseDown(e);
+        if (e.ChangedButton == MouseButton.Right && _vm is not null && _vm.IsEditingPitchMask)
+        {
+            var hit = HitMaskVertex(e.GetPosition(this));
+            if (hit >= 0)
+            {
+                _vm.RemovePitchMaskVertex(hit);
+                e.Handled = true;
+                return;
+            }
+        }
+
         if (e.ChangedButton is MouseButton.Right or MouseButton.Middle)
         {
             _panning = true;
@@ -276,7 +421,37 @@ public sealed class CalibrateImageView : FrameworkElement
         if (e.Key == Key.Escape && _vm is not null)
         {
             _vm.CancelPending();
+            _vm.ClearPitchMaskSelection();
             e.Handled = true;
+        }
+        else if (_vm is not null && _vm.IsEditingPitchMask && _vm.SelectedPitchMaskVertex >= 0 && _vm.SelectedPitchMaskVertex < _vm.PitchMaskVertices.Count
+                 && e.Key is Key.Left or Key.Right or Key.Up or Key.Down or Key.Delete)
+        {
+            var selected = _vm.SelectedPitchMaskVertex;
+            var step = (Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? 10.0 : 1.0;
+            var cur = _vm.PitchMaskVertices[selected];
+            switch (e.Key)
+            {
+                case Key.Left:
+                    _vm.MovePitchMaskVertex(selected, cur with { X = cur.X - step });
+                    e.Handled = true;
+                    break;
+                case Key.Right:
+                    _vm.MovePitchMaskVertex(selected, cur with { X = cur.X + step });
+                    e.Handled = true;
+                    break;
+                case Key.Up:
+                    _vm.MovePitchMaskVertex(selected, cur with { Y = cur.Y - step });
+                    e.Handled = true;
+                    break;
+                case Key.Down:
+                    _vm.MovePitchMaskVertex(selected, cur with { Y = cur.Y + step });
+                    e.Handled = true;
+                    break;
+                case Key.Delete when _vm.RemovePitchMaskVertex(selected):
+                    e.Handled = true;
+                    break;
+            }
         }
     }
 }

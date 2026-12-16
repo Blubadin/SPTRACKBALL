@@ -10,7 +10,8 @@ namespace Sptb.Desktop.Review;
 public sealed record ReviewMatchContext(
     DomainMatch? Match,
     Team? HomeTeam,
-    Team? AwayTeam)
+    Team? AwayTeam,
+    IReadOnlyDictionary<VideoId, IReadOnlyList<ImagePoint>>? PitchMasks = null)
 {
     /// <summary>True when a real user-configured match (not the TagPage placeholder) is present.</summary>
     public bool HasConfiguredMatch => Match is not null && !ActiveMatchResolver.IsPlaceholder(Match);
@@ -32,19 +33,20 @@ public sealed record ReviewCvBuildResult(
 /// </summary>
 public static class ReviewTracksConfigFactory
 {
-    /// <summary>Reads the active match and its home/away teams from <paramref name="store"/> (call off the UI thread).</summary>
+    /// <summary>Reads the active match, its home/away teams, and any saved pitch masks from <paramref name="store"/> (call off the UI thread).</summary>
     public static ReviewMatchContext ReadMatchContext(ProjectStore store)
     {
         ArgumentNullException.ThrowIfNull(store);
+        var pitchMasks = store.ListPitchMasks().ToDictionary(m => m.VideoId, m => m.Vertices);
         var match = ActiveMatchResolver.Resolve(store);
         if (match is null)
         {
-            return new ReviewMatchContext(null, null, null);
+            return new ReviewMatchContext(null, null, null, pitchMasks);
         }
 
         var home = store.GetTeam(match.HomeTeamId);
         var away = store.GetTeam(match.AwayTeamId);
-        return new ReviewMatchContext(match, home, away);
+        return new ReviewMatchContext(match, home, away, pitchMasks);
     }
 
     /// <summary>
@@ -78,8 +80,17 @@ public static class ReviewTracksConfigFactory
             }
         }
 
+        IReadOnlyList<CvPoint>? pitchPolygon = null;
+        if (context.PitchMasks is not null
+            && context.PitchMasks.TryGetValue(video.Id, out var maskVertices)
+            && maskVertices.Count >= 3)
+        {
+            pitchPolygon = maskVertices.Select(p => new CvPoint(p.X, p.Y)).ToList();
+        }
+
         var options = new CvConfigOptions
         {
+            PitchPolygon = pitchPolygon,
             Team = teamOptions,
             Frames = frameRange,
             Camera = cameraOptions,

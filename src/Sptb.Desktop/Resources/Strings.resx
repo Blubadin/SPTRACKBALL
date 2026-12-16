@@ -2948,4 +2948,55 @@
   <data name="Export_TrackStats_Help" xml:space="preserve">
     <value>Adds the tables track_stats_subjects, track_stats_teams and team_shape (whole match, referees left out, with the speed zones of this project) and the manifest entries track_stats_options and track_stats_engine. Off: the export is the same as before.</value>
   </data>
+  <data name="Calibrate_Section_Mask" xml:space="preserve">
+    <value>Pitch mask</value>
+  </data>
+  <data name="Calibrate_Mask_Hint" xml:space="preserve">
+    <value>Detect the pitch boundary from grass colour or edit the polygon points. Saved per video for CV.</value>
+  </data>
+  <data name="Calibrate_Mask_Detect" xml:space="preserve">
+    <value>Auto-detect from grass</value>
+  </data>
+  <data name="Calibrate_Mask_Edit" xml:space="preserve">
+    <value>Edit mask</value>
+  </data>
+  <data name="Calibrate_Mask_Save" xml:space="preserve">
+    <value>Save mask</value>
+  </data>
+  <data name="Calibrate_Mask_Clear" xml:space="preserve">
+    <value>Clear mask</value>
+  </data>
+  <data name="Calibrate_Mask_None" xml:space="preserve">
+    <value>No pitch mask saved (UNKNOWN).</value>
+  </data>
+  <data name="Calibrate_Mask_Status" xml:space="preserve">
+    <value>{0} vertices · {1}</value>
+  </data>
+  <data name="Calibrate_Mask_StatusUnsaved" xml:space="preserve">
+    <value>{0} vertices · {1} (unsaved)</value>
+  </data>
+  <data name="Calibrate_Mask_GrassPct" xml:space="preserve">
+    <value>grass {0}%</value>
+  </data>
+  <data name="Calibrate_Mask_SavedTag" xml:space="preserve">
+    <value>saved</value>
+  </data>
+  <data name="Calibrate_Mask_Saved" xml:space="preserve">
+    <value>Pitch mask saved ({0} vertices).</value>
+  </data>
+  <data name="Calibrate_Mask_Cleared" xml:space="preserve">
+    <value>Pitch mask cleared.</value>
+  </data>
+  <data name="Calibrate_Mask_NotWide" xml:space="preserve">
+    <value>Not a wide pitch shot.</value>
+  </data>
+  <data name="Calibrate_Mask_DetectFailed" xml:space="preserve">
+    <value>Could not detect a wide pitch from this frame (UNKNOWN).</value>
+  </data>
+  <data name="Calibrate_Mask_EditHint" xml:space="preserve">
+    <value>Drag vertices, click an edge to insert, right-click a vertex to remove (min 3).</value>
+  </data>
+  <data name="Calibrate_Mask_ClearFailed" xml:space="preserve">
+    <value>Could not clear the pitch mask: {0}</value>
+  </data>
 </root>

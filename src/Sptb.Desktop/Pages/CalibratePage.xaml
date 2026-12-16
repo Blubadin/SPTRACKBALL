@@ -113,6 +113,34 @@
                             </StackPanel>
                         </Border>
 
+                        <!-- Pitch mask (T28) -->
+                        <Border Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
+                                CornerRadius="{DynamicResource Radius.Card}" Padding="12" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="{loc:Tr Calibrate_Section_Mask}" FontWeight="{DynamicResource Font.Weight.SemiBold}" Margin="0,0,0,4"/>
+                                <TextBlock Text="{loc:Tr Calibrate_Mask_Hint}" Style="{StaticResource TextStyle.Secondary}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                <WrapPanel Margin="0,0,0,6">
+                                    <Button AutomationProperties.AutomationId="Calibrate.Mask.Detect" Content="{loc:Tr Calibrate_Mask_Detect}"
+                                            Command="{Binding DetectPitchMaskCommand}" Margin="0,0,6,6"/>
+                                    <CheckBox AutomationProperties.AutomationId="Calibrate.Mask.Edit" Content="{loc:Tr Calibrate_Mask_Edit}"
+                                              IsChecked="{Binding IsEditingPitchMask, Mode=TwoWay}" IsEnabled="{Binding HasPitchMask}" VerticalAlignment="Center" Margin="0,0,6,6"/>
+                                </WrapPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                    <Button AutomationProperties.AutomationId="Calibrate.Mask.Save" Style="{StaticResource Button.Primary}" Content="{loc:Tr Calibrate_Mask_Save}"
+                                            Command="{Binding SavePitchMaskCommand}" Margin="0,0,6,0"/>
+                                    <Button AutomationProperties.AutomationId="Calibrate.Mask.Clear" Content="{loc:Tr Calibrate_Mask_Clear}"
+                                            Command="{Binding ClearPitchMaskCommand}"/>
+                                </StackPanel>
+                                <TextBlock AutomationProperties.AutomationId="Calibrate.Mask.Status" Text="{Binding PitchMaskStatusText}"
+                                           Style="{StaticResource TextStyle.Value}" TextWrapping="Wrap"/>
+                                <TextBlock AutomationProperties.AutomationId="Calibrate.Mask.Warning" Text="{Binding PitchMaskWarningText}" Style="{StaticResource TextStyle.Value}"
+                                           Foreground="{DynamicResource Status.Warning}" TextWrapping="Wrap"
+                                           Visibility="{Binding PitchMaskNotWideWarning, Converter={StaticResource Visible}}" Margin="0,4,0,0"/>
+                                <TextBlock AutomationProperties.AutomationId="Calibrate.Mask.EditHint" Text="{loc:Tr Calibrate_Mask_EditHint}" Style="{StaticResource TextStyle.Secondary}" TextWrapping="Wrap"
+                                           Visibility="{Binding IsEditingPitchMask, Converter={StaticResource Visible}}" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </Border>
+
                         <!-- Points and pairs -->
                         <Border Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
                                 CornerRadius="{DynamicResource Radius.Card}" Padding="12" Margin="0,0,0,12">

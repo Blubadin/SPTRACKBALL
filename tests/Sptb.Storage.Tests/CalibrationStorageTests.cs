@@ -86,7 +86,7 @@ public sealed class CalibrationStorageTests
         var saved = reopened.ListCalibrations(Kit.VideoId).Single();
         Assert.Equal(CalibrationModelKind.Cylinder, saved.ModelKind);
         Assert.Equal([1519.2845, 511.149], saved.ModelParams);
-        Assert.Equal(8, reopened.GetProjectInfo().SchemaVersion);
+        Assert.Equal(9, reopened.GetProjectInfo().SchemaVersion);
     }
 
     [Fact]
@@ -148,13 +148,13 @@ public sealed class CalibrationStorageTests
         {
             raw.Open();
             using var command = raw.CreateCommand();
-            command.CommandText = "alter table calibrations drop column model_kind; alter table calibrations drop column model_params_json; drop table project_settings; pragma user_version = 6;";
+            command.CommandText = "drop table video_pitch_masks; alter table calibrations drop column model_kind; alter table calibrations drop column model_params_json; drop table project_settings; pragma user_version = 6;";
             command.ExecuteNonQuery();
         }
 
         using (var migrated = ProjectStore.Open(path))
         {
-            Assert.Equal(8, migrated.GetProjectInfo().SchemaVersion);
+            Assert.Equal(9, migrated.GetProjectInfo().SchemaVersion);
             Assert.Equal(path + ".bak-6", migrated.MigrationBackupPath);
             var calibration = migrated.ListCalibrations(Kit.VideoId).Single();
             Assert.Equal(id, calibration.Id);

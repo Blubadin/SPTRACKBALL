@@ -43,6 +43,20 @@ def _build_parser() -> argparse.ArgumentParser:
     from sptb_cv.ailabel.cli import add_subparsers as add_ailabel_subparsers
 
     add_ailabel_subparsers(subparsers)
+    mask_parser = subparsers.add_parser("pitch-mask", help="Extract HSV grass pitch polygon proposal from an image or video frame")
+    mask_src = mask_parser.add_mutually_exclusive_group(required=True)
+    mask_src.add_argument("--image", help="path to an image file")
+    mask_src.add_argument("--video", help="path to a video file")
+    mask_parser.add_argument("--frame", type=int, default=0, help="frame index when --video is given (default: 0)")
+    mask_parser.add_argument("--out", default=None, help="optional path to write JSON output")
+
+    shot_parser = subparsers.add_parser("shot-filter", help="Scan a video and list wide-angle pitch shot segments")
+    shot_parser.add_argument("--video", required=True, help="path to a video file")
+    shot_parser.add_argument("--stride", type=int, default=1, help="sample every N frames (default: 1)")
+    shot_parser.add_argument("--min-segment", type=int, default=3, help="minimum sampled frames per wide segment (default: 3)")
+    shot_parser.add_argument("--enter-below", type=float, default=0.35, help="leave wide view when grass ratio drops below this")
+    shot_parser.add_argument("--resume-above", type=float, default=0.45, help="resume wide view when grass ratio rises above this")
+    shot_parser.add_argument("--out", default=None, help="optional path to write JSON output")
     return parser
 
 
@@ -82,6 +96,14 @@ def main(argv: list[str] | None = None) -> int:
         from sptb_cv.ailabel.cli import run_command as run_ailabel
 
         return run_ailabel(args)
+    if args.command == "pitch-mask":
+        from sptb_cv.camera.pitch_mask_cli import pitch_mask_command
+
+        return pitch_mask_command(args)
+    if args.command == "shot-filter":
+        from sptb_cv.camera.pitch_mask_cli import shot_filter_command
+
+        return shot_filter_command(args)
     return EXIT_USAGE
 
 

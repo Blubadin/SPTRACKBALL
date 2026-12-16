@@ -72,16 +72,7 @@ public static class GrassPitchMask
     private const int MinVertices = 4;
     private const int MaxVertices = 16;
 
-    /// <summary>Extracts a pitch polygon proposal from a tightly packed BGRA32 frame (<c>stride = width * 4</c>).</summary>
-    /// <param name="bgra32">Pixel bytes in BGRA32 order.</param>
-    /// <param name="width">Frame width in pixels.</param>
-    /// <param name="height">Frame height in pixels.</param>
-    /// <param name="workWidth">Internal downscaled working width (default 320 for sub-10 ms execution).</param>
-    /// <returns>A <see cref="PitchPolygonProposal"/>; <see cref="PitchPolygonProposal.Polygon"/> is null when the frame is not a wide pitch view.</returns>
-    public static PitchPolygonProposal DetectFromBgra32(ReadOnlySpan<byte> bgra32, int width, int height, int workWidth = 320) =>
-        DetectFromBgra32(bgra32, width, height, width * 4, workWidth);
-
-    /// <summary>Extracts a pitch polygon proposal from a BGRA32 frame buffer with explicit row stride.</summary>
+    /// <summary>Extracts a pitch polygon proposal from a BGRA32 frame buffer (a tightly packed frame has <c>stride = width * 4</c>).</summary>
     /// <param name="bgra32">Pixel bytes in BGRA32 order.</param>
     /// <param name="width">Frame width in pixels.</param>
     /// <param name="height">Frame height in pixels.</param>

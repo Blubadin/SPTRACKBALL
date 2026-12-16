@@ -133,10 +133,10 @@
                                 </StackPanel>
                                 <TextBlock AutomationProperties.AutomationId="Calibrate.Mask.Status" Text="{Binding PitchMaskStatusText}"
                                            Style="{StaticResource TextStyle.Value}" TextWrapping="Wrap"/>
-                                <TextBlock Text="{Binding PitchMaskWarningText}" Style="{StaticResource TextStyle.Value}"
+                                <TextBlock AutomationProperties.AutomationId="Calibrate.Mask.Warning" Text="{Binding PitchMaskWarningText}" Style="{StaticResource TextStyle.Value}"
                                            Foreground="{DynamicResource Status.Warning}" TextWrapping="Wrap"
                                            Visibility="{Binding PitchMaskNotWideWarning, Converter={StaticResource Visible}}" Margin="0,4,0,0"/>
-                                <TextBlock Text="{loc:Tr Calibrate_Mask_EditHint}" Style="{StaticResource TextStyle.Secondary}" TextWrapping="Wrap"
+                                <TextBlock AutomationProperties.AutomationId="Calibrate.Mask.EditHint" Text="{loc:Tr Calibrate_Mask_EditHint}" Style="{StaticResource TextStyle.Secondary}" TextWrapping="Wrap"
                                            Visibility="{Binding IsEditingPitchMask, Converter={StaticResource Visible}}" Margin="0,4,0,0"/>
                             </StackPanel>
                         </Border>

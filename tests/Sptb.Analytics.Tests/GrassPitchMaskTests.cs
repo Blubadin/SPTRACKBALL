@@ -164,6 +164,27 @@ public sealed class GrassPitchMaskTests
         Assert.True(iou >= 0.90, $"Expected polygon IoU >= 0.90, got {iou:0.0000}");
     }
 
+    [Fact]
+    public void Row_stride_larger_than_width_times_four_is_honoured_and_not_taken_for_the_work_width()
+    {
+        // Regression: the 4-argument call used to bind its stride to the work-width parameter (full-resolution run, stride ignored).
+        var (tight, width, height, gt) = BuildTrapezoidFrame();
+        const int pad = 64;
+        var stride = (width * 4) + pad;
+        var padded = new byte[stride * height];
+        for (var y = 0; y < height; y++)
+        {
+            Buffer.BlockCopy(tight, y * width * 4, padded, y * stride, width * 4);
+        }
+
+        var proposal = GrassPitchMask.DetectFromBgra32(padded, width, height, stride);
+
+        Assert.True(proposal.IsWideShot);
+        Assert.NotNull(proposal.Polygon);
+        var iou = PolygonIoU(proposal.Polygon!, gt, width, height);
+        Assert.True(iou >= 0.90, $"Expected polygon IoU >= 0.90 with padded rows, got {iou:0.0000}");
+    }
+
     [Theory]
     [InlineData(42, 138, 46)] // natural grass
     [InlineData(72, 148, 35)] // bluish artificial turf

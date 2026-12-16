@@ -321,9 +321,10 @@ public sealed class CalibrateImageView : FrameworkElement
                 _vm.BeginDrag(hit);
                 CaptureMouse();
             }
-            else if (ToSource(at) is { } point)
+            else if (_vm is { IsEditingPitchMask: false } && ToSource(at) is { } point)
             {
-                _vm?.BeginPoint(point);
+                // While editing the pitch mask an empty click must not start a calibration pair by accident.
+                _vm.BeginPoint(point);
             }
         }
 

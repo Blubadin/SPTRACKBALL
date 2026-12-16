@@ -23,4 +23,10 @@ public static partial class AutomationIds
 
     /// <summary>Calibrate (T28): status line for the pitch mask polygon (vertices, grass ratio, wide-shot warning).</summary>
     public const string CalibrateMaskStatus = "Calibrate.Mask.Status";
+
+    /// <summary>Calibrate (T28): warning line shown when the current frame is not a wide pitch shot.</summary>
+    public const string CalibrateMaskWarning = "Calibrate.Mask.Warning";
+
+    /// <summary>Calibrate (T28): hint line about dragging, inserting and removing polygon vertices (shown while editing).</summary>
+    public const string CalibrateMaskEditHint = "Calibrate.Mask.EditHint";
 }

@@ -42,3 +42,7 @@
   - **T21b** merge แล้ว (`3785890`, F-44): ปรับ `CompactTrackPointList` + `SQLitePCL.raw` + recycle ตาราง (`9eb1e17`/`df513fb`, ผ่าน R2 รีวิว + `scripts/verify.ps1` 0 warning) → เปิดแท็บ 22×81k เหลือ **2.37–2.50 s** (ผ่าน ≤ 3 s), filter UI block **19–26 ms** (ผ่าน ≤ 50 ms), cold-open block **73–88 ms** (F-44)
   - **T17a** merge แล้ว (`4f93ad5`, F-45): ผ่าน R1 รีวิว + แก้ `S1/S2/S3/S4/N3` (`48e4761`: แยก `sptb_cv.ball.tiling` ออกจากการเทรน + guard `grid_tiles` + 115 pytest passed) · ยอมรับผ่านบางส่วนตาม F-45
   - **ขั้น 3 เริ่มแล้ว:** `T28` (`task/t28-pitch-grass-mask`) และ `T17b` (`task/t17b-ball-trajectory`) เดินคู่ขนานกันแบบไม่ซ้อนไฟล์
+- **ความคืบหน้า 16 ธ.ค. 2026:**
+  - **T17b** (งานจาก Antigravity) รีวิว R1 แล้ว: pytest 418 ผ่าน, `verify.ps1` 0 warning แต่ต้องแก้ก่อน merge 3 ข้อหลัก (บอลนิ่งถูกตัดถาวร, แถวบอลซ้ำเมื่อ `min_consec` ≥ 3, `detect_stride` > 1) + วัด benchmark ใหม่แบบแทร็กต่อเนื่อง · ส่ง Sonnet แก้แล้ว
+  - **T28** (งานจาก Antigravity) ค้างครึ่งทาง ยังไม่ commit ไม่มี handoff
+  - **F-46:** เพิ่มแผนติดป้ายด้วย AI (`AI-LABELING.md`, แคปซูล `T35a`) เดินคู่ขนาน ไม่ซ้อนไฟล์กับ wave 5

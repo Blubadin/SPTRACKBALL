@@ -39,6 +39,10 @@ def _build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--config", required=True, help="absolute path of config.json (cv-io-v1 §2)")
     run_parser.add_argument("--device", choices=["auto", "dml", "cuda", "cpu"], default="auto")
     run_parser.add_argument("--resume", action="store_true", help="continue from the checkpoint in --out")
+
+    from sptb_cv.ailabel.cli import add_subparsers as add_ailabel_subparsers
+
+    add_ailabel_subparsers(subparsers)
     return parser
 
 
@@ -74,6 +78,10 @@ def main(argv: list[str] | None = None) -> int:
         from sptb_cv.cvio.cli import run_command
 
         return run_command(args)
+    if args.command == "ailabel":
+        from sptb_cv.ailabel.cli import run_command as run_ailabel
+
+        return run_ailabel(args)
     return EXIT_USAGE
 
 

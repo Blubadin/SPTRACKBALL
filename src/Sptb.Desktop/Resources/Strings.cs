@@ -2528,4 +2528,5 @@ public static class Strings
     public const string CalibrateMaskNotWide = "Calibrate_Mask_NotWide";
     public const string CalibrateMaskDetectFailed = "Calibrate_Mask_DetectFailed";
     public const string CalibrateMaskEditHint = "Calibrate_Mask_EditHint";
+    public const string CalibrateMaskClearFailed = "Calibrate_Mask_ClearFailed";
 }

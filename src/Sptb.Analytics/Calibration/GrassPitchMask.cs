@@ -86,7 +86,7 @@ public static class GrassPitchMask
             return new PitchPolygonProposal(null, 0, 0, false, GrassPitchMaskReason.InvalidFrame);
         }
 
-        var targetW = Math.Clamp(workWidth, 32, width);
+        var targetW = Math.Min(Math.Max(workWidth, 32), width);
         var targetH = Math.Max(16, (int)Math.Round(height * (targetW / (double)width)));
         var total = targetW * targetH;
 

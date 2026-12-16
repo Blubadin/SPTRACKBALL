@@ -139,3 +139,10 @@ def test_scan_video_shots_and_cli(tmp_path: Path, capsys: pytest.CaptureFixture[
     cli_payload = json.loads(capsys.readouterr().out)
     assert len(cli_payload["segments"]) == 2
     assert json.loads(out_json.read_text(encoding="utf-8"))["frames_scanned"] == len(frames)
+
+
+def test_shot_filter_cli_rejects_inverted_thresholds_with_usage_exit_code(tmp_path: Path) -> None:
+    code = cli_main.main(
+        ["shot-filter", "--video", str(tmp_path / "missing.avi"), "--enter-below", "0.6", "--resume-above", "0.4"]
+    )
+    assert code == 64

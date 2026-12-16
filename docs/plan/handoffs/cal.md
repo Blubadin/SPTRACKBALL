@@ -36,6 +36,16 @@
 | `MigrationAndOpenTests.cs` (อยู่ในรายการ Allowed) | เทสต์ "ขั้นทดสอบ 8→9" เลื่อนเป็น 9→10 (`.bak-8` → `.bak-9`) เพราะ 9 เป็นขั้นจริงแล้ว + `drop table video_pitch_masks` ในสคริปต์ถอย | เก็บ · การย้าย v8→v9 **ของจริง** (ข้อมูลเดิมครบ + `.bak-8`) ทดสอบใน `PitchMaskStorageTests.Migrating_v8_project_to_v9_creates_bak_8_and_preserves_all_data` |
 ถ้าบลู/Claude ต้องการ "เลขเท่านั้น" เคร่งครัด ต้องย้ายการถอย schema 2 บรรทัดนั้นไปไว้ในไฟล์ที่อนุญาต (แต่เทสต์ 2 ข้อนั้นจะล้ม)
 
+## แก้ตามรีวิวอิสระ (independent review fixes)
+รีวิวอิสระสรุปว่า merge ได้ ไม่มี blocker/major · แก้รายการเล็กต่อไปนี้ใน commit ใหม่ (red-first เท่าที่ทดสอบได้ระดับ VM)
+- **M1/M2 การเลือกจุดยอด:** ย้ายสถานะ "จุดยอดที่เลือก" จาก `CalibrateImageView` ไปไว้ใน `CalibratePageViewModel.SelectedPitchMaskVertex` (+ `SelectPitchMaskVertex`, `ClearPitchMaskSelection`) เพื่อทดสอบได้ · รีเซ็ตเป็น -1 เมื่อ: ตรวจจับใหม่, โหลดหน้ากากจากโปรเจกต์/เปลี่ยนวิดีโอ, ล้าง, ปิดโหมดแก้ไข, กด Escape · ลบจุดที่ index ต่ำกว่า = เลื่อนการเลือกลง 1, ลบจุดที่เลือก = -1 · แทรกจุดก่อนจุดที่เลือก = เลื่อนขึ้น 1 · ลูกศร/Delete ถูกใช้เฉพาะตอนกำลังแก้ไขและมีจุดที่เลือกอยู่จริง (ไม่กลืนปุ่มอื่น) · เทสต์ `Vertex_selection_follows_edit_mode_removal_and_polygon_replacement` (แดงก่อน: คอมไพล์ไม่ผ่านเพราะยังไม่มี API)
+- **M3:** `OnMouseLeftButtonDown` ตรวจ `HitPair` (จุดคาลิเบรต) ก่อน `HitMaskEdge` (ลำดับ: จุดยอดหน้ากาก > จุดคาลิเบรต > เส้นหน้ากาก) · ไม่มีเทสต์อัตโนมัติ (โค้ดเมาส์), NOT RUN บนแอปจริง
+- **M4:** `GrassPitchMask` เปลี่ยน `Math.Clamp(workWidth, 32, width)` เป็น `Math.Min(Math.Max(workWidth, 32), width)` กันเฟรมกว้าง 16-31 px โยน exception · เทสต์ `Frames_narrower_than_the_minimum_work_width_do_not_throw` (3 ขนาด) แดงจริง (`ArgumentException '32' cannot be greater than ...`) แล้วเขียว
+- **NIT:** ล้างหน้ากากล้มเหลวแสดงข้อความของตัวเอง (คีย์ใหม่ `Calibrate_Mask_ClearFailed` TH+EN) ไม่ยืม `Calibrate_SaveFailed` · เทสต์ `A_failed_clear_shows_its_own_message_...`
+- **NIT:** `sptb_cv shot-filter` ที่ `--enter-below` > `--resume-above` ออกด้วยรหัส usage 64 (เดิม 1) · เทสต์ `test_shot_filter_cli_rejects_inverted_thresholds_with_usage_exit_code` แดงก่อนแก้
+- รันเฉพาะที่แตะ (Release): `GrassPitchMaskTests` 11/11, Desktop `CalibratePitchMask|TextResource|AutomationIdPolicy|ThaiText` 49/49, Foundation (BoundaryTests) 3/3, pytest `test_shot_filter.py` + `test_camera_grass_mask.py` 13/13 · build 0 Warning · **ไม่ได้รัน `verify.ps1` เต็ม** ตามคำสั่ง (ผู้ประสานงานจะรันเมื่อเครื่องว่าง)
+- **งานต่อที่ยังไม่ทำ:** (M5) ส่งโพลีกอนคงที่ไปให้ CV แม้โหมดกล้องเคลื่อนที่ (กล้องแพน โพลีกอนเดียวไม่ตรงทุกเฟรม) · (M6) ยังไม่มีทางวาดหน้ากากเองเมื่อ auto-detect ได้ UNKNOWN · ตัวเลือก: ธง "แก้ไขหลังตรวจจับ" เพื่อให้หน้ากากอัตโนมัติที่ไม่ได้แตะบันทึกเป็น `Source.Cv`
+
 ## ทำแล้ว (สรุปทั้งงาน)
 - Python: HSV grass mask แบบปรับได้ (`adaptive=True`), `extract_pitch_polygon` (close/open, largest component, fill holes, convex hull + approxPolyDP 4-16 จุด, คืน `polygon=None` เมื่อไม่ใช่สนามมุมกว้าง), `WideAngleShotClassifier` (hysteresis + coverage + ความสูงผู้เล่น + กันแฟลช), `scan_video_shots`, CLI `pitch-mask` / `shot-filter`
 - C#: `GrassPitchMask.DetectFromBgra32` อัลกอริทึมเดียวกัน (BGRA32, ไม่มี dependency ใหม่)

@@ -202,6 +202,7 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
 
     private List<ImagePoint> _pitchMaskVertices = [];
     private bool _isEditingPitchMask;
+    private int _selectedPitchMaskVertex = -1;
     private bool _pitchMaskSavedInStore;
     private bool _pitchMaskUnsaved;
     private double? _pitchMaskGrassRatio;
@@ -237,8 +238,8 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
         DeleteCommand = new AsyncRelayCommand(DeleteAsync, ShowFailure, () => _selectedSaved is not null && HasProject);
 
         DetectPitchMaskCommand = new RelayCommand(_ => DetectPitchMaskFromPresentedFrame(), _ => HasVideo && _video.Frame is BitmapSource);
-        SavePitchMaskCommand = new AsyncRelayCommand(SavePitchMaskAsync, ShowPitchMaskFailure, () => CanWork && _pitchMaskVertices.Count >= 3);
-        ClearPitchMaskCommand = new AsyncRelayCommand(ClearPitchMaskAsync, ShowPitchMaskFailure, () => CanWork && (_pitchMaskVertices.Count > 0 || _pitchMaskSavedInStore));
+        SavePitchMaskCommand = new AsyncRelayCommand(SavePitchMaskAsync, error => ReportPitchMaskFailure(error, clearing: false), () => CanWork && _pitchMaskVertices.Count >= 3);
+        ClearPitchMaskCommand = new AsyncRelayCommand(ClearPitchMaskAsync, error => ReportPitchMaskFailure(error, clearing: true), () => CanWork && (_pitchMaskVertices.Count > 0 || _pitchMaskSavedInStore));
 
         _video.PropertyChanged += OnVideoChanged;
         if (_project is not null)
@@ -587,8 +588,41 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
         {
             if (SetProperty(ref _isEditingPitchMask, value))
             {
+                if (!value)
+                {
+                    SetSelectedPitchMaskVertex(-1);
+                }
+
                 OnPropertyChanged(nameof(PitchMaskStatusText));
             }
+        }
+    }
+
+    /// <summary>Gets the selected polygon vertex (for the arrow keys and Delete), or -1 when none; always -1 unless editing.</summary>
+    public int SelectedPitchMaskVertex => _selectedPitchMaskVertex;
+
+    /// <summary>Selects vertex <paramref name="index"/> while editing. Returns false (and selects nothing) when not editing or the index is out of range.</summary>
+    public bool SelectPitchMaskVertex(int index)
+    {
+        if (!_isEditingPitchMask || index < 0 || index >= _pitchMaskVertices.Count)
+        {
+            SetSelectedPitchMaskVertex(-1);
+            return false;
+        }
+
+        SetSelectedPitchMaskVertex(index);
+        return true;
+    }
+
+    /// <summary>Clears the selected polygon vertex.</summary>
+    public void ClearPitchMaskSelection() => SetSelectedPitchMaskVertex(-1);
+
+    private void SetSelectedPitchMaskVertex(int index)
+    {
+        if (_selectedPitchMaskVertex != index)
+        {
+            _selectedPitchMaskVertex = index;
+            OnPropertyChanged(nameof(SelectedPitchMaskVertex));
         }
     }
 
@@ -643,6 +677,7 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
         var proposal = GrassPitchMask.DetectFromBgra32(bgra32, width, height, stride);
         _pitchMaskGrassRatio = proposal.GrassRatio;
         _pitchMaskNotWideWarning = !proposal.IsWideShot;
+        SetSelectedPitchMaskVertex(-1);
 
         if (proposal.Polygon is { Count: >= 3 } poly)
         {
@@ -692,6 +727,11 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
         var next = new List<ImagePoint>(_pitchMaskVertices);
         next.Insert(edgeIndex + 1, clamped);
         _pitchMaskVertices = next;
+        if (_selectedPitchMaskVertex > edgeIndex)
+        {
+            SetSelectedPitchMaskVertex(_selectedPitchMaskVertex + 1);
+        }
+
         _pitchMaskUnsaved = true;
         _pitchMaskStatusOverride = null;
         RaisePitchMaskChanged();
@@ -709,6 +749,15 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
         var next = new List<ImagePoint>(_pitchMaskVertices);
         next.RemoveAt(index);
         _pitchMaskVertices = next;
+        if (_selectedPitchMaskVertex == index)
+        {
+            SetSelectedPitchMaskVertex(-1);
+        }
+        else if (_selectedPitchMaskVertex > index)
+        {
+            SetSelectedPitchMaskVertex(_selectedPitchMaskVertex - 1);
+        }
+
         _pitchMaskUnsaved = true;
         _pitchMaskStatusOverride = null;
         RaisePitchMaskChanged();
@@ -769,6 +818,7 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
 
         _pitchMaskVertices = [];
         _isEditingPitchMask = false;
+        SetSelectedPitchMaskVertex(-1);
         _pitchMaskSavedInStore = false;
         _pitchMaskUnsaved = false;
         _pitchMaskGrassRatio = null;
@@ -778,10 +828,11 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
         RaisePitchMaskChanged();
     }
 
-    private void ShowPitchMaskFailure(Exception error)
+    internal void ReportPitchMaskFailure(Exception error, bool clearing)
     {
         var message = error.Message;
-        _pitchMaskStatusOverride = () => Text.Format(Strings.CalibrateSaveFailed, message);
+        var key = clearing ? Strings.CalibrateMaskClearFailed : Strings.CalibrateSaveFailed;
+        _pitchMaskStatusOverride = () => Text.Format(key, message);
         OnPropertyChanged(nameof(PitchMaskStatusText));
     }
 
@@ -1645,6 +1696,7 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
                 if (!_pitchMaskUnsaved)
                 {
                     _pitchMaskVertices = pitchMask is not null ? [.. pitchMask.Vertices] : [];
+                    SetSelectedPitchMaskVertex(-1);
                     _pitchMaskGrassRatio = null;
                     _pitchMaskNotWideWarning = false;
                     _pitchMaskStatusOverride = null;
@@ -1734,6 +1786,7 @@ public sealed class CalibratePageViewModel : LocalizedObject, IDisposable
                 _droppedNote = null;
                 _pitchMaskVertices = [];
                 _isEditingPitchMask = false;
+                SetSelectedPitchMaskVertex(-1);
                 _pitchMaskSavedInStore = false;
                 _pitchMaskUnsaved = false;
                 _pitchMaskGrassRatio = null;

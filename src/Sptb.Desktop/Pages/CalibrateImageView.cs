@@ -19,7 +19,6 @@ public sealed class CalibrateImageView : FrameworkElement
     private CalibratePageViewModel? _vm;
     private int _dragPair = -1;
     private int _dragMaskVertex = -1;
-    private int _selectedMaskVertex = -1;
     private bool _panning;
     private Point _panFrom;
 
@@ -144,7 +143,7 @@ public sealed class CalibrateImageView : FrameworkElement
                     var c = mapper.SourceToControl(maskVertices[i].X, maskVertices[i].Y);
                     var centre = new Point(c.X, c.Y);
                     drawingContext.DrawEllipse(null, outlinePen, centre, 6, 6);
-                    drawingContext.DrawEllipse(maskBrush, i == _selectedMaskVertex ? selectedPen : handlePen, centre, 5, 5);
+                    drawingContext.DrawEllipse(maskBrush, i == _vm.SelectedPitchMaskVertex ? selectedPen : handlePen, centre, 5, 5);
                 }
             }
         }
@@ -298,34 +297,32 @@ public sealed class CalibrateImageView : FrameworkElement
         Focus();
         var at = e.GetPosition(this);
         var maskHit = HitMaskVertex(at);
+        var pairHit = HitPair(at);
         if (maskHit >= 0 && _vm is not null)
         {
             _dragMaskVertex = maskHit;
-            _selectedMaskVertex = maskHit;
+            _vm.SelectPitchMaskVertex(maskHit);
             CaptureMouse();
             InvalidateVisual();
+        }
+        else if (pairHit >= 0 && _vm is not null)
+        {
+            // A calibration marker wins over a mask edge, so a marker lying on the edge can still be grabbed.
+            _dragPair = pairHit;
+            _vm.BeginDrag(pairHit);
+            CaptureMouse();
         }
         else if (HitMaskEdge(at, out var edgeIdx, out var proj) && _vm is not null && _vm.InsertPitchMaskVertex(edgeIdx, proj))
         {
             _dragMaskVertex = edgeIdx + 1;
-            _selectedMaskVertex = edgeIdx + 1;
+            _vm.SelectPitchMaskVertex(edgeIdx + 1);
             CaptureMouse();
             InvalidateVisual();
         }
-        else
+        else if (_vm is { IsEditingPitchMask: false } && ToSource(at) is { } point)
         {
-            var hit = HitPair(at);
-            if (hit >= 0 && _vm is not null)
-            {
-                _dragPair = hit;
-                _vm.BeginDrag(hit);
-                CaptureMouse();
-            }
-            else if (_vm is { IsEditingPitchMask: false } && ToSource(at) is { } point)
-            {
-                // While editing the pitch mask an empty click must not start a calibration pair by accident.
-                _vm.BeginPoint(point);
-            }
+            // While editing the pitch mask an empty click must not start a calibration pair by accident.
+            _vm.BeginPoint(point);
         }
 
         e.Handled = true;
@@ -374,7 +371,6 @@ public sealed class CalibrateImageView : FrameworkElement
             if (hit >= 0)
             {
                 _vm.RemovePitchMaskVertex(hit);
-                _selectedMaskVertex = Math.Min(_selectedMaskVertex, _vm.PitchMaskVertices.Count - 1);
                 e.Handled = true;
                 return;
             }
@@ -425,32 +421,34 @@ public sealed class CalibrateImageView : FrameworkElement
         if (e.Key == Key.Escape && _vm is not null)
         {
             _vm.CancelPending();
+            _vm.ClearPitchMaskSelection();
             e.Handled = true;
         }
-        else if (_vm is not null && _vm.IsEditingPitchMask && _selectedMaskVertex >= 0 && _selectedMaskVertex < _vm.PitchMaskVertices.Count)
+        else if (_vm is not null && _vm.IsEditingPitchMask && _vm.SelectedPitchMaskVertex >= 0 && _vm.SelectedPitchMaskVertex < _vm.PitchMaskVertices.Count
+                 && e.Key is Key.Left or Key.Right or Key.Up or Key.Down or Key.Delete)
         {
+            var selected = _vm.SelectedPitchMaskVertex;
             var step = (Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? 10.0 : 1.0;
-            var cur = _vm.PitchMaskVertices[_selectedMaskVertex];
+            var cur = _vm.PitchMaskVertices[selected];
             switch (e.Key)
             {
                 case Key.Left:
-                    _vm.MovePitchMaskVertex(_selectedMaskVertex, cur with { X = cur.X - step });
+                    _vm.MovePitchMaskVertex(selected, cur with { X = cur.X - step });
                     e.Handled = true;
                     break;
                 case Key.Right:
-                    _vm.MovePitchMaskVertex(_selectedMaskVertex, cur with { X = cur.X + step });
+                    _vm.MovePitchMaskVertex(selected, cur with { X = cur.X + step });
                     e.Handled = true;
                     break;
                 case Key.Up:
-                    _vm.MovePitchMaskVertex(_selectedMaskVertex, cur with { Y = cur.Y - step });
+                    _vm.MovePitchMaskVertex(selected, cur with { Y = cur.Y - step });
                     e.Handled = true;
                     break;
                 case Key.Down:
-                    _vm.MovePitchMaskVertex(_selectedMaskVertex, cur with { Y = cur.Y + step });
+                    _vm.MovePitchMaskVertex(selected, cur with { Y = cur.Y + step });
                     e.Handled = true;
                     break;
-                case Key.Delete when _vm.RemovePitchMaskVertex(_selectedMaskVertex):
-                    _selectedMaskVertex = Math.Min(_selectedMaskVertex, _vm.PitchMaskVertices.Count - 1);
+                case Key.Delete when _vm.RemovePitchMaskVertex(selected):
                     e.Handled = true;
                     break;
             }

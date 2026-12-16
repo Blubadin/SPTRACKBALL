@@ -186,6 +186,30 @@ public sealed class GrassPitchMaskTests
     }
 
     [Theory]
+    [InlineData(16, 16)]
+    [InlineData(24, 20)]
+    [InlineData(31, 31)]
+    public void Frames_narrower_than_the_minimum_work_width_do_not_throw(int width, int height)
+    {
+        var pixels = new byte[width * height * 4];
+        for (var i = 0; i < pixels.Length; i += 4)
+        {
+            pixels[i] = 40;
+            pixels[i + 1] = 145;
+            pixels[i + 2] = 45;
+            pixels[i + 3] = 255;
+        }
+
+        var proposal = GrassPitchMask.DetectFromBgra32(pixels, width, height, width * 4);
+
+        // All-green tiny frame: whatever the verdict is, it must be a valid proposal (polygon null = UNKNOWN, or finite points inside the frame).
+        if (proposal.Polygon is { } poly)
+        {
+            Assert.All(poly, p => Assert.True(p.X >= 0 && p.X <= width && p.Y >= 0 && p.Y <= height));
+        }
+    }
+
+    [Theory]
     [InlineData(42, 138, 46)] // natural grass
     [InlineData(72, 148, 35)] // bluish artificial turf
     [InlineData(28, 84, 34)]  // night floodlight dark grass

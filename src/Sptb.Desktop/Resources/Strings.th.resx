@@ -2996,4 +2996,7 @@
   <data name="Calibrate_Mask_EditHint" xml:space="preserve">
     <value>ลากจุดยอด คลิกเส้นเพื่อแทรกจุด คลิกขวาจุดเพื่อลบ (อย่างน้อย 3 จุด)</value>
   </data>
+  <data name="Calibrate_Mask_ClearFailed" xml:space="preserve">
+    <value>ล้างหน้ากากสนามไม่ได้: {0}</value>
+  </data>
 </root>

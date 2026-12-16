@@ -85,6 +85,9 @@ def shot_filter_command(args: argparse.Namespace) -> int:
     if args.stride < 1 or args.min_segment < 1:
         sys.stderr.write("sptb_cv shot-filter: --stride and --min-segment must be >= 1\n")
         return 64
+    if not args.enter_below <= args.resume_above:
+        sys.stderr.write("sptb_cv shot-filter: --enter-below must not exceed --resume-above\n")
+        return 64
     try:
         clf = WideAngleShotClassifier(
             enter_below=args.enter_below,

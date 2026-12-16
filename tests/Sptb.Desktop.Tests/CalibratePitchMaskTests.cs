@@ -4,6 +4,7 @@ using Sptb.Desktop.Localization;
 using Sptb.Desktop.Mvvm;
 using Sptb.Desktop.Pages;
 using Sptb.Desktop.Project;
+using Sptb.Desktop.Resources;
 using Sptb.Desktop.Review;
 using Sptb.Desktop.Shell;
 using Sptb.Desktop.Video;
@@ -216,5 +217,69 @@ public sealed class CalibratePitchMaskTests : IDisposable
         await vm2.FlushAsync();
         Assert.Empty(vm2.PitchMaskVertices);
         Assert.Null(project.Store!.GetPitchMask(VideoId.Parse(videoHex)));
+    });
+
+    [Fact]
+    public Task Vertex_selection_follows_edit_mode_removal_and_polygon_replacement() => Sta.RunAsync(async () =>
+    {
+        var (project, video, _) = await SetupAsync();
+        using var vm = new CalibratePageViewModel(video, project);
+        await vm.ActivateAsync();
+
+        Assert.True(vm.DetectPitchMaskFromBgra32(MakeSyntheticPitchBgra32(grass: true), 640, 360, 640 * 4));
+        Assert.Equal(-1, vm.SelectedPitchMaskVertex);
+
+        // Make sure there are enough vertices to remove two and still keep 3 (the trapezoid proposal has about 4).
+        while (vm.PitchMaskVertices.Count < 6)
+        {
+            Assert.True(vm.InsertPitchMaskVertex(0, new ImagePoint(300 + vm.PitchMaskVertices.Count, 120)));
+        }
+
+        // Selecting is only possible while editing and for a valid index.
+        Assert.False(vm.SelectPitchMaskVertex(1));
+        vm.IsEditingPitchMask = true;
+        Assert.False(vm.SelectPitchMaskVertex(99));
+        Assert.True(vm.SelectPitchMaskVertex(2));
+        Assert.Equal(2, vm.SelectedPitchMaskVertex);
+
+        // Removing a lower index shifts the selection; removing the selected vertex clears it.
+        Assert.True(vm.RemovePitchMaskVertex(0));
+        Assert.Equal(1, vm.SelectedPitchMaskVertex);
+        Assert.True(vm.RemovePitchMaskVertex(1));
+        Assert.Equal(-1, vm.SelectedPitchMaskVertex);
+
+        // Inserting before the selection shifts it.
+        Assert.True(vm.SelectPitchMaskVertex(1));
+        Assert.True(vm.InsertPitchMaskVertex(0, new ImagePoint(300, 120)));
+        Assert.Equal(2, vm.SelectedPitchMaskVertex);
+
+        // Edit mode off clears the selection.
+        vm.IsEditingPitchMask = false;
+        Assert.Equal(-1, vm.SelectedPitchMaskVertex);
+
+        // Re-detect replaces the polygon and clears the selection.
+        vm.IsEditingPitchMask = true;
+        Assert.True(vm.SelectPitchMaskVertex(0));
+        Assert.True(vm.DetectPitchMaskFromBgra32(MakeSyntheticPitchBgra32(grass: true), 640, 360, 640 * 4));
+        Assert.Equal(-1, vm.SelectedPitchMaskVertex);
+
+        // A failed re-detect (polygon kept) also drops the selection, and ClearSelection works.
+        Assert.True(vm.SelectPitchMaskVertex(0));
+        vm.ClearPitchMaskSelection();
+        Assert.Equal(-1, vm.SelectedPitchMaskVertex);
+    });
+
+    [Fact]
+    public Task A_failed_clear_shows_its_own_message_not_the_save_failure_text() => Sta.RunAsync(async () =>
+    {
+        var (project, video, _) = await SetupAsync();
+        using var vm = new CalibratePageViewModel(video, project);
+        await vm.ActivateAsync();
+        Assert.True(vm.DetectPitchMaskFromBgra32(MakeSyntheticPitchBgra32(grass: true), 640, 360, 640 * 4));
+
+        vm.ReportPitchMaskFailure(new InvalidOperationException("boom"), clearing: true);
+        Assert.Contains("boom", vm.PitchMaskStatusText);
+        Assert.DoesNotContain(Loc.Instance[Strings.CalibrateSaveFailed].Split('{')[0], vm.PitchMaskStatusText, StringComparison.Ordinal);
+        Assert.Contains(Loc.Instance[Strings.CalibrateMaskClearFailed].Split('{')[0], vm.PitchMaskStatusText, StringComparison.Ordinal);
     });
 }

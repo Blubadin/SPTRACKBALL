@@ -2996,4 +2996,7 @@
   <data name="Calibrate_Mask_EditHint" xml:space="preserve">
     <value>Drag vertices, click an edge to insert, right-click a vertex to remove (min 3).</value>
   </data>
+  <data name="Calibrate_Mask_ClearFailed" xml:space="preserve">
+    <value>Could not clear the pitch mask: {0}</value>
+  </data>
 </root>

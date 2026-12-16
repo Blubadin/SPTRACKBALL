@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using Sptb.Desktop.Pages;
 using Sptb.Desktop.Projection;
 using Sptb.Desktop.Review;
@@ -11,30 +12,82 @@ namespace Sptb.Desktop.Tests;
 public sealed class BallProjectionAndMiniMapTests
 {
     [Fact]
-    public async Task Pitch_projection_service_projects_visible_ball_points_alongside_tracks()
+    public async Task Pitch_projection_service_projects_imported_ball_rows_and_leaves_unknown_and_human_rows_intact()
     {
         using var project = new SyntheticMatchProject(2, 10, ProjectionKit.ImageWidth, ProjectionKit.ImageHeight, ProjectionKit.FootYOffset);
         ProjectionKit.SaveMatch(project, 105, 68);
         project.Store.SaveCalibration(ProjectionKit.Calibrate(project.VideoId, 0, 9), ProjectionKit.Actor);
 
-        // Insert ball points via Storage import / direct CvRun or check ListBallPointsInRange + PitchProjectionService
-        // Note: SyntheticMatchProject already has a store + video; let's verify BallProjection via UpdateBallPitchPositions + PitchProjectionService
-        // by importing a CV run or checking PitchProjectionService with synthetic ball points.
-        var video = project.Store.ListVideos()[0];
-        var run = project.Store.ListCvRuns(video.Id)[0];
-        // Add ball_points via ProjectStore.ImportCvRunAsync is tested in BallStorageTests; here we verify PitchProjectionService
-        // projects any visible known ball_points when present in the DB.
-        Assert.NotNull(run);
+        // Ball rows exactly as the CV import writes them (state/img/pitch columns), made from known pitch points through the synthetic camera.
+        var truth = new Dictionary<long, PitchPoint>
+        {
+            [0] = new(30, 20),
+            [1] = new(60, 40),
+            [4] = new(80, 10),
+        };
+        var imageOf = truth.ToDictionary(kv => kv.Key, kv => ProjectionKit.ToImage(kv.Value));
+        InsertBallRows(project, imageOf);
 
         using var svc = new PitchProjectionService(() => project.Store);
         svc.RequestRecompute();
-        var deadline = DateTime.UtcNow.AddSeconds(10);
-        while (DateTime.UtcNow < deadline && (svc.Phase == PitchProjectionPhase.Computing || svc.Phase == PitchProjectionPhase.Idle))
+        await svc.WaitIdleAsync().WaitAsync(TimeSpan.FromSeconds(60));
+        Assert.Equal(PitchProjectionPhase.UpToDate, svc.Phase);
+
+        var rows = project.Store.ListBallPoints(project.VideoId).ToDictionary(r => r.Frame);
+        Assert.Equal(5, rows.Count);
+
+        // Visible rows with a known image point got the pitch position of that point (within a few centimetres).
+        foreach (var frame in new long[] { 0, 1, 4 })
         {
-            await Task.Delay(25);
+            var row = rows[frame];
+            Assert.True(row.Pitch.IsKnown, $"frame {frame} must have a pitch position");
+            Assert.InRange(Math.Abs(row.Pitch.Value.X - truth[frame].X), 0, 0.1);
+            Assert.InRange(Math.Abs(row.Pitch.Value.Y - truth[frame].Y), 0, 0.1);
+            Assert.Equal(imageOf[frame], row.Image.Value); // the picture position is never touched
         }
 
-        Assert.Equal(PitchProjectionPhase.UpToDate, svc.Phase);
+        // UNKNOWN rows (CV did not find the ball) stay UNKNOWN: no position is invented.
+        Assert.False(rows[2].State.IsKnown);
+        Assert.False(rows[2].Image.IsKnown);
+        Assert.False(rows[2].Pitch.IsKnown);
+
+        // A Source=Human row keeps its source and picture position (and gets the pitch position of THAT picture point).
+        Assert.Equal(Source.Human, rows[4].Source);
+        Assert.Equal(Source.Interpolated, rows[1].Source);
+        Assert.Equal(Source.Cv, rows[0].Source);
+    }
+
+    private static void InsertBallRows(SyntheticMatchProject project, IReadOnlyDictionary<long, ImagePoint> image)
+    {
+        var connectionString = new SqliteConnectionStringBuilder { DataSource = project.ProjectPath, Mode = SqliteOpenMode.ReadWrite, Pooling = false }.ToString();
+        using var connection = new SqliteConnection(connectionString);
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "pragma foreign_keys = on";
+        command.ExecuteNonQuery();
+        void Insert(long frame, string? state, string? stateUnk, ImagePoint? img, string source, double confidence)
+        {
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = "insert into ball_points(video_id, frame, state, state_unk, img_x, img_y, img_unk, pitch_x, pitch_y, pitch_unk, source, confidence, confidence_unk, cv_run_id) "
+                + "values ($v, $f, $s, $su, $x, $y, $iu, null, null, 'NoCalibration', $src, $c, null, $run)";
+            cmd.Parameters.AddWithValue("$v", project.VideoId.Hex);
+            cmd.Parameters.AddWithValue("$f", frame);
+            cmd.Parameters.AddWithValue("$s", (object?)state ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$su", (object?)stateUnk ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$x", img is { } i ? i.X : DBNull.Value);
+            cmd.Parameters.AddWithValue("$y", img is { } j ? j.Y : DBNull.Value);
+            cmd.Parameters.AddWithValue("$iu", img is null ? "NotObserved" : DBNull.Value);
+            cmd.Parameters.AddWithValue("$src", source);
+            cmd.Parameters.AddWithValue("$c", confidence);
+            cmd.Parameters.AddWithValue("$run", source == "Human" ? DBNull.Value : project.RunId.ToString("D"));
+            cmd.ExecuteNonQuery();
+        }
+
+        Insert(0, "Visible", null, image[0], "Cv", 0.9);
+        Insert(1, "Visible", null, image[1], "Interpolated", 0.7);
+        Insert(2, null, "NotObserved", null, "Cv", 0.0);
+        Insert(3, "NotVisible", null, null, "Cv", 0.0);
+        Insert(4, "Visible", null, image[4], "Human", 1.0);
     }
 
     [Fact]

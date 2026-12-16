@@ -179,7 +179,6 @@ public sealed class VideoViewModel : LocalizedObject, IDisposable
         }
     }
 
-    /// <summary>Gets the boxes drawn over the video, in source pixels.</summary>
     /// <summary>Gets the current frame's ball overlay (marker + broken trail); <see cref="BallOverlay.Empty"/> when UNKNOWN.</summary>
     public BallOverlay BallOverlay => _ballOverlay;
 

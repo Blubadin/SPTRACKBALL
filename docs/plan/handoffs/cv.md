@@ -4,12 +4,51 @@
 
 **ส่งให้รีวิว · ยังไม่ประกาศว่าผ่าน** · **ข้อจำกัดตาม F-41:** ป้ายบอลชุด 117093 (`117093_1st.csv`) ยืนยันโดย AI (Claude) ไม่ใช่คน ตัวเลขบนชุด `val` (112 เฟรม) และ `test` (267 เฟรม) ด้านล่างจึงเป็นการเทียบกับป้าย AI ที่มีความคลาดเคลื่อนราว 10–20 px
 
+## R1 fixes (16 ธ.ค. 2026 · commit บน `task/t17b-ball-trajectory` · ยังไม่ประกาศว่าผ่าน)
+**ข้อจำกัดตาม F-41 ใช้กับตัวเลขทุกตัวในส่วนนี้:** ป้ายบอล 117093 ยืนยันโดย AI (Claude) ไม่ใช่คน คลาดเคลื่อนราว 10-20 px
+
+| ข้อ | สิ่งที่แก้ | ไฟล์ |
+|---|---|---|
+| M1 | บอลที่นิ่ง (เตะเริ่ม/ฟรีคิก/คอร์เนอร์/จุดโทษ) หรือเคลื่อน < 1 px/เฟรม **ไม่ถูกกดเป็นจุดนิ่งปลอมอีก**: ตรวจจับที่ถูกเลือกเป็นบอลไม่นับเข้า static spot (นับเฉพาะตัวที่ไม่ได้ใช้เป็นบอล) · จุดที่ถูกกดหมดอายุเมื่อไม่เห็น `static_expire_frames` (120) เฟรม และถูกปล่อยเมื่อบอลที่ล็อกอยู่คาดว่าจะผ่านจุดนั้น · **ข้อแลกเปลี่ยน:** ถ้ามีจุดปลอมนิ่งอยู่ลำพังโดยไม่มีบอลจริง ตัวติดตามจะมองว่าเป็นบอลนิ่ง (แยกไม่ได้จากบอลจริงที่วางนิ่ง) และการกดจะเกิดเฉพาะตอนมีบอลจริงอยู่ที่อื่น | `ball/tracker.py` |
+| M2 | แถวเฟรมซ้ำ (ทำให้นำเข้า error "ball has two rows for one frame"): แทน `horizon` คงที่ด้วยขอบเขตปิดแบบพลวัต (เฟรมที่ยังถูกเขียนทับได้ = หลังเฟรมที่ยืนยันล่าสุดตอนล็อก หรือตั้งแต่จุดแรกของโซ่ที่ยังเปิดอยู่) · โซ่ที่ต่อไม่ได้แล้วถูกปิดทันที · เฟรมที่ส่งออกไปแล้วไม่ถูกเขียนใหม่ | `ball/tracker.py` |
+| M3 | `detect_stride > 1`: **1 แถวต่อเฟรมเสมอ** (ตัวติดตามเติมเฟรมที่ข้ามเป็น `unknown` แล้วเติม `interpolated` เฉพาะเมื่อห่าง ≤ `max_interp_gap` เฟรม) · ตัวนับหาย/ทิ้งล็อก/`roi_lost_frames` นับเป็น**เฟรม** (`lost_frames_at(f)`) · `detect_stride` ส่งเข้า `BallTrackerParams` · เขียนกติกาไว้ใน cv-io-v1 §11 | `ball/tracker.py`, `cvio/runner.py`, `docs/contracts/cv-io-v1.md` |
+| M4 | เบนช์มาร์กเขียนใหม่ให้รัน**ตัวติดตามต่อเนื่อง**ตามช่วง (segment) ผ่าน `ball/pipeline.py::ball_step` ซึ่งเป็นฟังก์ชันเดียวกับที่ runner เรียก (ดูตัวเลขด้านล่าง) | `ball/pipeline.py` (ใหม่), `ball/tiled.py`, `cvio/runner.py`, `cv/benchmarks/T17b/bench_117093.py` |
+| M5 | เทสต์ .NET เดิม (ไม่ได้ทดสอบอะไร) แทนด้วยเทสต์ที่ใส่แถวบอลแบบที่ CV import เขียนลง DB (Visible/Interpolated/Unknown/NotVisible/Human) แล้วรัน `PitchProjectionService` จริง: แถว Visible ได้ตำแหน่งสนามตรงกับจุดจริง (คลาด ≤ 0.1 ม.), แถว Unknown ยัง unknown, แถว Human คง `Source=Human` และพิกัดภาพเดิม (ลองปิดการเขียนบอลใน service แล้วเทสต์ล้ม = ไม่ vacuous) · เทสต์ velocity gate เขียนใหม่ให้มีตรวจจับเดียวต่อเฟรมและมี meta-test ว่าล้มเมื่อปิด gate | `tests/.../BallProjectionAndMiniMapTests.cs`, `cv/tests/test_ball_tracker.py` |
+| m6 | `confirm_low_score_detection` ไม่ใช้เช็กหญ้าล้อมรอบเมื่อไม่มี `pitch_polygon` (ตรงกับ `white_on_grass_candidates`) | `ball/blob_filter.py` |
+| m7 | **ไม่ได้เดินสาย `propose_recovery_tiles` เข้า runner** (การจำกัดการสแกนเหลือ top-k ไทล์ตาม blob จะแลกกับ recall และยังไม่ได้วัด) ฟังก์ชันยังอยู่พร้อมเทสต์ แต่ใส่หมายเหตุว่า runner ไม่เรียก · **แก้ข้อความด้านล่างที่เคยอ้างว่า blob assist "ช่วยจัดอันดับไทล์ recovery"**: ในโปรแกรมจริง blob assist ใช้เฉพาะยืนยันตรวจจับคะแนนต่ำ | `ball/blob_filter.py`, handoff |
+| m8 | `manifest.ball.coverage_pct` เป็น `null` เมื่อไม่มีแถวหรือทุกแถว `unknown`, `mean_confidence` เป็น `null` เมื่อไม่มีแถว `visible` (เดิม `0.0`) · แก้ §11 | `cvio/runner.py`, `cv-io-v1.md` |
+| n11/n12/n14/n15 | `<summary>` ซ้ำใน `VideoViewModel` ลบแล้ว · เบนช์ไม่ฮาร์ดโค้ด `C:\SPTRACKBALL\...` (ใช้ `paths` และ path สัมพันธ์กับไฟล์) · ตรวจจับค่า NaN/inf ไม่ทำให้ crash (blob filter และ tracker กรองทิ้ง) · เพิ่มบรรทัด changelog v1.3 ใน cv-io-v1.md | หลายไฟล์ |
+
+### เบนช์มาร์กใหม่ 117093 (ตัวติดตามต่อเนื่อง · DirectML `device_id=1` · F-41: เทียบกับป้าย AI)
+- **วิธี:** รวมเฟรมที่ติดป้ายที่ห่างกัน ≤ 30 เฟรมเป็น segment แล้วรันต่อเนื่องทีละเฟรมด้วย tracker ตัวเดียวต่อ segment (วอร์มอัพ 10 เฟรมก่อนเฟรมแรกที่ติดป้าย) ผ่าน `ball_step` · val: 98 segment / 1462 เฟรมที่รัน (482 เฟรมประเมิน) · test: 218 segment / 3730 เฟรมที่รัน (1550 เฟรมประเมิน) · **ข้อจำกัด:** tracker เริ่มใหม่ทุก segment (ต่ำกว่าการรันรวดทั้งครึ่งแรก) ไม่ได้รันทั้งครึ่งแรกต่อค่าพารามิเตอร์ (ใหญ่เกิน)
+- **กวาดบน val เท่านั้น (เกณฑ์ F1@10px):** `low_conf_threshold` {0.20, 0.25, 0.35, 0.45} → F1 = 0.8020 / 0.7959 / **0.8163** / 0.8065 เลือก **0.35** (ไม่ใช่ tie) · `op_threshold` {0.45, 0.55, 0.65} ที่ low=0.35 → F1 **เท่ากันทั้งสาม (0.8163) = tie** (op_threshold ไม่มีผลกับ val ในช่วงนี้) เก็บค่าเริ่มต้น 0.55 · **หมายเหตุ:** ค่าเริ่มต้น `ball.low_conf_threshold` ใน runner/config ยัง 0.25 (ผมไม่ได้เปลี่ยนค่าเริ่มต้น ให้ Claude/บลูตัดสินใจ)
+- **val ค่าเริ่มต้น (low=0.25):** R@10 0.7647, P@10 0.8298, FP/เฟรม@10 0.1429, coverage 94.4%, interpolated 18.0% ของแถว visible
+- **test ครั้งเดียว (low=0.35, op=0.55):** R@10 **0.7046** (T17a raw 0.671) · P@10 **0.8267** · FP/เฟรม@10 **0.1311** (T17a raw 0.217; หมายเหตุ: ตัวติดตามออกได้ ≤ 1 จุด/เฟรม จึงเทียบกับ raw ตรง ๆ ไม่ได้เต็มที่) · R@20 0.7089, P@20 0.8317, FP/เฟรม@20 0.1273 · coverage 89.74% ของเฟรมที่ประเมิน · interpolated 14.59% ของแถว visible (แถว interpolated นับรวมในตัวเลข R/P)
+- **ความเร็ว (test, ทุกไทล์ถูกอนุมานจริง ไม่ใช้แคช):** ขั้น `ball_step` เฉลี่ย **499.9 ms/เฟรม** (โหมด ROI 94.7 ms × 2910 เฟรม, โหมดสแกน 1937.7 ms × 820 เฟรม; เฉลี่ย 9.33 ไทล์/เฟรม) รวมถอดรหัสภาพ 544.5 ms/เฟรม → เร็วกว่า T17a เดิม 2092 ms ราว 4.2× · **ตัวเลขเวลานี้ไม่แม่น:** เครื่องใช้ร่วมกับงานอื่น และช่วงต้นของรอบ test ทับกับ `verify.ps1` ที่รันพร้อมกัน (val ค่าเริ่มต้น 529.6 ms/เฟรม, ROI 122.7 ms)
+- ตัวเลขชุดเก่า (R@10 0.6878, FP 0.176, 690 ms ในหัวข้อ "ทำแล้ว" ด้านล่าง) มาจากเบนช์เดิมที่สร้าง tracker ใหม่ต่อเฟรมที่ติดป้ายและกวาด `op_threshold` ที่เสมอกันทั้งสามค่า **ใช้ไม่ได้ ให้ถือชุดนี้แทน**
+- รายงานดิบ: `C:\SPTRACKBALL\data\reports\T17b\bench_117093_continuous.json` (นอก git)
+
+### ทดสอบหลังแก้ R1
+| คำสั่ง | ผล |
+|---|---|
+| `pytest cv\tests\test_ball_*.py test_cvio_*.py test_cli_*.py test_train_ball_*.py -q` (cv\.venv) | **PASS** 335 passed, 1 skipped (21 นาที 37 วินาที) · เทสต์ใหม่ R1: tracker 77 เคส (รวม property-style 60 ชุดค่า min_consec x max_interp_gap x stride 1/3/10), CLI stride 3/10 + manifest null, blob filter NaN/ไม่มี polygon, `ball_step`/`assemble` |
+| `pytest cv\tests -q` (ชุดเต็ม ~2 ชม.) | **NOT RUN** (ใช้เวลานานบนเครื่องที่ใช้ร่วมกัน รันเฉพาะชุดบอล/cvio/cli/train_ball) |
+| `scripts/verify.ps1` (Debug+Release, 0 warning 0 error) | **PASS** exit 0: Foundation 3/3, Input 354/354, Analytics 461/461, CvHost 72/72 (+5 skip), Storage 350/350, Media 101/101 (+2 skip), Desktop 685/685 · รอบแรก (รันพร้อมเบนช์มาร์ก) `TrackEditPerfTests` และ `ExportPerfTests` ล้มด้านเวลาเพราะเครื่องโหลด (ไม่ได้แตะ Storage) รอบสองบนเครื่องว่างผ่านทั้งหมด |
+| เบนช์มาร์ก `bench_117093.py` เต็ม (val sweep 6 รอบ + test ครั้งเดียว) | **รันจริงเสร็จ** (ดูตัวเลขด้านบน) |
+| UIA บนโปรแกรมจริง, `--resume` กับ stride > 1, รันทั้งครึ่งแรกต่อเนื่อง | **NOT RUN** |
+
+### ที่ยังไม่ได้ทำ / ข้อจำกัดที่รู้
+- `propose_recovery_tiles` ไม่ถูกเรียกจาก runner (m7)
+- ตัวติดตามที่ล็อกบนจุดนิ่งปลอมที่อยู่ลำพังจะไม่ปล่อย (ดู M1 ข้อแลกเปลี่ยน) และจุดปลอมที่ทับตำแหน่งจุดเตะจริงหลังถูกกดแล้วยังถูกกดจนกว่าจะหมดอายุหรือบอลที่ล็อกจะผ่าน
+- ไม่ได้ทดสอบ `--resume` กับ `detect_stride > 1` ใน CLI (มีเทสต์ resume เฉพาะ stride 1)
+- UIA บนโปรแกรมจริง และการเดินทางเต็มครึ่งแรกต่อเนื่อง: NOT RUN
+
 ## ทำแล้ว
 - **Pitch-strip & Kalman ROI (`cv/src/sptb_cv/ball/roi.py`):** จำกัดไทล์ค้นหาใหม่ตาม `pitch_polygon` (หรือแถบพาโนรามา `y ∈ [6%, 78%]` เมื่อไม่มี polygon) และใช้ ROI 1–4 ไทล์ 384×384 รอบตำแหน่งทำนายของ Kalman ขณะล็อกได้หรือหาย ≤ 3 เฟรม
-- **White-on-grass blob assist (`cv/src/sptb_cv/ball/blob_filter.py`):** DoG ช่องความสว่างขาว (`min BGR`) + ล้อมด้วยหญ้าเขียวสำหรับช่วยจัดอันดับไทล์ recovery และยืนยันผลคะแนนต่ำ โดย**ไม่ตัดบอลลอยฟ้าเหนือขอบ `pitch_polygon`**
+- **White-on-grass blob assist (`cv/src/sptb_cv/ball/blob_filter.py`):** DoG ช่องความสว่างขาว (`min BGR`) + ล้อมด้วยหญ้าเขียวสำหรับยืนยันผลคะแนนต่ำ (R1: runner ไม่ได้ใช้จัดอันดับไทล์ recovery) โดย**ไม่ตัดบอลลอยฟ้าเหนือขอบ `pitch_polygon`**
 - **Ball Trajectory Tracker (`cv/src/sptb_cv/ball/tracker.py`):** Kalman 2D ความเร็วคงที่ + velocity gate (`max_speed_px_s`) + ตัดจุดปลอมที่นิ่งซ้ำ (จุดโทษ/จุดกลางสนาม/บอลสำรองข้างสนาม) + เติมช่วงหายสั้น (`≤ max_interp_gap`, ค่าเริ่ม 6 เฟรม) ด้วย `source="interpolated"` และความมั่นใจ `≤ min(end_confs) * 0.9^dist` + ช่วงหายยาว/blip เฟรมเดียวออก `state="unknown", x=None, y=None, confidence=0.0` (ห้ามเดา) + pickle-safe สำหรับ `--resume`
 - **CV Runner & `cv-io-v1` v1.3 (`ball/table.py`, `ball/tiled.py`, `cvio/{config,outputs,runner}.py`, `docs/contracts/cv-io-v1.md`):** เพิ่ม optional `config.ball` (`enabled=false` เป็นค่าเริ่มต้นเพื่อให้ manifest เดิมเหมือนเดิมทุกบิต), เขียน `ball/part-*.parquet` (`cv-io-v1 §6`) และ `manifest.ball` summary เมื่อ `enabled=true`
-- **Benchmark บน 117093 (`cv/benchmarks/T17b/bench_117093.py` · DirectML `device_id=1`):** เลือก `op_threshold = 0.45` จาก `val` (112 เฟรม) เท่านั้น แล้วประเมินบน `test` (267 เฟรม, 237 มีบอล) ครั้งเดียว:
+- **[ถูกแทนที่ด้วยหัวข้อ R1 ด้านบน ใช้ตัวเลขเก่านี้ไม่ได้] Benchmark บน 117093 (`cv/benchmarks/T17b/bench_117093.py` · DirectML `device_id=1`):** เลือก `op_threshold = 0.45` จาก `val` (112 เฟรม) เท่านั้น แล้วประเมินบน `test` (267 เฟรม, 237 มีบอล) ครั้งเดียว:
   - **Test (`op_threshold=0.45`, DirectML `DmlExecutionProvider`, F-41 AI-label caveat):**
     - `R@10px` = **0.6878** (T17a raw 0.671), `P@10px` = **0.7762**, `FP/เฟรม@10px` = **0.1760** (ลดจาก T17a raw **0.217**)
     - `R@20px` = **0.6920**, `P@20px` = **0.7810**, `FP/เฟรม@20px` = **0.1723**

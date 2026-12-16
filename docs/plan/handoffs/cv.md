@@ -1,5 +1,90 @@
 # Handoffs — lane cv (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-16 — T35b (export ป้าย AI + เตรียมใบงาน adjudicate 20 เฟรม/คลิป) — Claude Sonnet 5.5 sub-agent
+
+**ส่งให้ Claude รีวิว R1 · ยังไม่ประกาศว่าผ่าน** · **ทำเฉพาะส่วนของ Sonnet ใน worktree (ข้อ 1-5 ของแคปซูล)**: ยังไม่ได้ติดป้าย ยังไม่ได้รัน detection ของ 7 คลิป ยังไม่ได้วัดเกณฑ์ข้อ 2-6 · **ป้ายทุกอันที่ได้จะเป็นของ AI ไม่ใช่คน (F-41/F-46)**
+
+## ทำแล้ว
+- **`sptb_cv ailabel export`** (`ailabel/export.py` ใหม่ + ลงทะเบียนคำสั่งย่อยใน `ailabel/cli.py` เท่านั้น): รวม `answer.json` ที่ผ่าน validate จากหลายโฟลเดอร์ใบงานเป็น `labels.jsonl` (หนึ่งแถวต่อกล่อง) + `manifest.json` · `ok` ใช้กล่อง CV, `adjust` ใช้กล่องที่ AI แก้, `missed` ส่งออก, `wrong`/`unknown` ไม่ส่งออก · split ตามคลิป (eval = 117093/118578/132877, train = ที่เหลือ) · `labeler`/`prompt_version` คัดลอกจากคำตอบ ไม่เขียนทับ · เฟรมที่ไม่มีคำตอบหรือไม่ผ่าน validate = UNKNOWN นับใน manifest ไม่ส่งออก · `skip_unusable` นับแยก · (clip, frame) ซ้ำข้ามโฟลเดอร์ = ข้อผิดพลาด · ผลเรียงแน่นอน (รันซ้ำได้ไฟล์เดิม)
+- **เทสต์ red-first** `cv/tests/test_ailabel_export.py` 12 เทสต์ (รันแดงก่อนมี `export.py`: ImportError) ครอบ: wrong/unknown ไม่ออก, ok=กล่อง CV, adjust=กล่องแก้, missed, split ตามคลิป, labeler คงเดิม, เฟรมไม่มีคำตอบ/JSON เสีย/ตอบไม่ครบ = UNKNOWN, skip_unusable, manifest/hash, ซ้ำข้ามโฟลเดอร์, deterministic, out-dir เริ่มต้น, ผ่าน CLI
+- **`cv/benchmarks/T35b/prepare.py`**: ต่อ 1 คลิปที่ผล `sptb_cv run` ครบ (manifest `status=completed` และ `frames_done` ครอบทั้งคลิป) เรียก `make_packets` แบบ adjudicate 20 เฟรม seed 36 ทั้งคลิป min_score 0.3 run-id `t35b_s36` · ตัดเฟรมที่เคยใช้ (`exclude_frames_from` = นำร่อง s35 ของ 117093 รวม 40 เฟรม) โดยแทนเฟรมที่ชนด้วยเฟรมอื่นใน stratum เดิมแบบ deterministic (`make_packets` ไม่มีตัวเลือกยกเว้นเฟรม จึง patch `pick_frames` ภายในสคริปต์; ทดสอบทางชนด้วยมือแล้ว: ไม่ซ้ำ ครบ 20 stratum) · คลิปที่ run ยังไม่เสร็จถูกข้ามและแสดงเหตุผล (รันซ้ำได้โดยไม่ต้องแก้) · map คลิป→โฟลเดอร์ run อยู่ใน `cv/benchmarks/T35b/run_folders.json` (3 คลิปมี run แล้วที่ `data\runs\T14\`, อีก 7 คลิปชี้ไป `data\runs\T35b\det_<clip>` ที่ session หลักต้องสร้าง)
+- **`cv/benchmarks/T35b/make_run_configs.py`** (เพิ่มเอง นอกรายการ แต่อยู่ใต้ `cv/benchmarks/T35b/**`): เขียน config ของ `sptb_cv run` สำหรับ 7 คลิป ไปที่ `data\runs\T35b\cfg_<clip>.json` (ไฟล์ config ผ่าน `parse_config` ครบ 7 ไฟล์) · detector/tracker เหมือน config ฐานของ T14 (YOLOX-M tiled, min_score 0.1, ByteTrack, team ปิด) · `pitch_polygon` จาก grass mask (T28) บนเฟรมกลาง **ดูภาพซ้อนแล้ว** 117092 และ 5 คลิปวันนี้ครอบสนามพอ · 132831 ตัดสนามไปครึ่งหนึ่ง จึงตั้ง `pitch_polygon: null` (ได้กล่อง false positive มากขึ้นแต่ไม่พลาดผู้เล่น) · ไม่ได้รัน detection
+- **`cv/benchmarks/T35b/team_hints.json`**: สีเสื้อสองทีมต่อ 10 คลิป ดูเฟรมกลางคลิปละ 1 เฟรม (คลิปที่กำกวมดูภาพครอป 1:1 เพิ่ม) · **ตั้งโดย AI (Claude Sonnet 5.5) ไม่ได้ให้คนตรวจ** · เว้นว่างได้ (ส่ง hint ว่าง = ไม่ส่ง) แต่ตอนนี้ไม่มีคลิปไหนว่าง
+- **ใบงานจริง 3 คลิป (ไม่มีคำตอบ ยังไม่ได้ติดป้าย):** `data\labels\ai\<clip>\t35b_s36`
+
+| คลิป | โฟลเดอร์ run ที่ใช้ | ใบงาน | ภาพ | กล่องที่ CV เสนอ | ขนาด | ข้ามเฟรมนำร่อง |
+|---|---|---|---|---|---|---|
+| 117093 | `runs\T14\base_117093` | 20 | 167 | 707 | 56.4 MB | ตัด 40 เฟรม s35 ไม่ชน |
+| 118578 | `runs\T14\team_118578` | 20 | 167 | 703 | 36.8 MB | - |
+| 132877 | `runs\T14\team_132877` | 20 | 168 | 715 | 53.5 MB | - |
+
+  เฟรม 117093: 114, 353, 724, 1016, 1326, 1761, 2073, 2212, 2666, 2893, 3123, 3334, 3854, 4045, 4318, 4743, 4848, 5153, 5400, 5720 · ตรวจแล้ว: `validate --packets-dir` เห็นใบงานครบ 20/20 ต่อคลิป (missing เพราะยังไม่มีคำตอบ ไม่มีใบงานเสีย) · เปิดดู overview ของ 132877 f000114 และแผ่น props_0 ของ 117093 f000724 ด้วยตา: ตาราง พิกัด หมายเลขกล่องถูกต้อง · ข้อสังเกต: CV เสนอทั้งผู้ชมและม้านั่งข้างสนาม (คาดไว้ ให้ AI ตัดสิน `wrong`) · team hint ใส่ในใบงานแล้ว (`task.team_hint`)
+
+## Team hints ที่เลือก (A / B)
+| คลิป | A | B | ดูจาก |
+|---|---|---|---|
+| 117092 | white | blue | ครอป 1:1 (คลิปกลางคืน มืด) |
+| 117093 | white | blue | เหมือนนำร่อง |
+| 118575 | cream/beige | blue | ครอป 1:1 |
+| 118576 | white | blue | ครอป 1:1 |
+| 118577 | cream/beige | red | ครอป 1:1 (มีคนเสื้อครีมกางเกงดำใกล้วงกลาง อาจเป็นกรรมการ) |
+| 118578 | white | blue | ภาพรวม |
+| 128057 | white | blue | ภาพรวม |
+| 128058 | white | blue | ภาพรวม |
+| 132831 | yellow | blue | ภาพรวม (แยกชัด) |
+| 132877 | white | blue | ภาพรวม (ทีมสว่างเป็นขาวหรือเทาอ่อน) |
+ผู้รักษาประตูและกรรมการใส่สีอื่น (prompt v2 บอกให้ตอบ `team: unknown` ถ้าไม่ชัด)
+
+## คำสั่ง detection สำหรับ 7 คลิปที่ยังไม่มี run (ให้ session หลักรัน ทีละคลิป เมื่อการ์ดจอว่าง)
+config ถูกเขียนไว้แล้วที่ `C:\SPTRACKBALL\data\runs\T35b\cfg_<clip>.json` (สร้างใหม่ได้ด้วย `python cv\benchmarks\T35b\make_run_configs.py`) · ใช้ค่าเดียวกับ T14 (`--device dml`, `--resume` ได้) · เวลาจริงของ T14 บนเครื่องนี้: 553 s (การ์ดจอว่าง) ถึง ~2500 s ต่อคลิป (แชร์การ์ดจอ) · จาก `C:\SPTRACKBALL_WT\t35b\cv\src` (หรือ `cv\src` ของ main หลัง merge) ด้วย `C:\SPTRACKBALL\cv\.venv\Scripts\python`:
+```
+mkdir C:\SPTRACKBALL\data\runs\T35b
+foreach ($c in '117092','118575','118576','118577','128057','128058','132831') {
+  python -m sptb_cv run --video C:\SPTRACKBALL\data\soccertrack-v2\mot\clips\$c.mp4 --out C:\SPTRACKBALL\data\runs\T35b\det_$c --config C:\SPTRACKBALL\data\runs\T35b\cfg_$c.json --device dml --resume > C:\SPTRACKBALL\data\runs\T35b\log_$c.jsonl 2> C:\SPTRACKBALL\data\runs\T35b\err_$c.txt
+}
+```
+(PowerShell: ตั้ง `$env:PYTHONPATH = 'C:\SPTRACKBALL_WT\t35b\cv\src'` ก่อนถ้ารันนอกโฟลเดอร์ `cv\src`) · โฟลเดอร์ผลลัพธ์ = `C:\SPTRACKBALL\data\runs\T35b\det_<clip>` (ตรงกับ `run_folders.json`) · เสร็จแล้วรัน `python cv\benchmarks\T35b\prepare.py` ซ้ำ (จะทำใบงานเฉพาะคลิปที่ run ครบ และข้ามคลิปที่ทำแล้ว) · ข้อสังเกต: ใช้ tracker ตามเดิมเพื่อความเหมือน T14 แต่ prepare.py ใช้แค่ `detections/` (ถ้าอยากประหยัดเวลา ผลแทร็กไม่ได้ถูกใช้)
+
+## ไฟล์ที่เปลี่ยน
+- ใหม่: `cv/src/sptb_cv/ailabel/export.py`, `cv/tests/test_ailabel_export.py`, `cv/benchmarks/T35b/{prepare.py,make_run_configs.py,run_folders.json,team_hints.json}`
+- แก้: `cv/src/sptb_cv/ailabel/cli.py` (เพิ่มคำสั่งย่อย `export` เท่านั้น), `docs/contracts/ailabel-v1.md` (เพิ่ม §8 export เท่านั้น), `docs/plan/handoffs/cv.md` (ไฟล์นี้)
+- ไม่แตะ: `ball/**`, `cvio/**`, `camera/**`, `ailabel/{packets,schema,validate,evaluate}.py`, `cv/tools/ailabel_prompt.md`, .NET, `docs/licenses.md` (ไม่มี dependency ใหม่)
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| (เขียนเทสต์ก่อน) `pytest cv\tests\test_ailabel_export.py` ก่อนมี `export.py` | เครื่องบลู | FAIL ตามคาด (ImportError: ยังไม่มี `sptb_cv.ailabel.export`) |
+| `C:\SPTRACKBALL\cv\.venv\Scripts\python -m pytest cv\tests\test_ailabel_*.py -q -p no:cacheprovider` (จาก worktree) | เครื่องบลู | **PASS 79 passed** (เดิม 67 + ใหม่ 12) |
+| `sptb_cv ailabel export` บนใบงานจริง 117093+132877 (ยังไม่มีคำตอบ) | เครื่องบลู | PASS รันได้: 40 เฟรม = UNKNOWN ทั้งหมด 0 กล่อง (ไม่ล้ม) |
+| `prepare.py` บน 3 คลิป | เครื่องบลู | PASS (ตัวเลขข้างบน) |
+| `pytest cv\tests -q` ทั้งชุด | – | NOT RUN (~2 ชม. ใช้เครื่องร่วม; แตะแค่ `ailabel/cli.py` บวกโมดูลใหม่) |
+| `scripts/verify.ps1` | – | NOT RUN (ไม่แตะ .NET) |
+| ติดป้ายจริง / evaluate / export บนคำตอบจริง / kappa | – | NOT RUN (ส่วนของ session หลัก) |
+| detection ของ 7 คลิป | – | NOT RUN (ห้ามตามแคปซูล) |
+
+## เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 เทสต์ใหม่ผ่านและเทสต์ ailabel เดิมผ่าน | ทำแล้ว | 79 passed |
+| 2 200 ใบงาน ผ่าน validate >= 95% | ยังไม่ทำ | มีใบงาน 60/200 (3 คลิป); ผ่าน validate ต้องรอคำตอบ |
+| 3 F1 / precision บน 3 คลิป eval | ยังไม่ทำ | รอติดป้าย |
+| 4 kappa ผู้ติดสองตัว | ยังไม่ทำ | รอติดป้าย (ต้องเขียนข้อควรระวัง: เริ่มจาก proposal ชุดเดียวกัน) |
+| 5 export ทุกแถวมี `labeler` เป็น AI + manifest ระบุ split | โค้ดพร้อม | `labeler` คัดลอกจากคำตอบ (ไม่ได้บังคับค่า "AI" ใน export: ตรวจที่ `manifest.labelers`) |
+| 6 รายงาน `data/reports/T35b/` | ยังไม่ทำ | session หลัก |
+
+## Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี
+
+## คำถามถึง Claude/บลู
+- `prepare.py` ใช้ `unittest.mock.patch.object(packets, "pick_frames", ...)` เพื่อป้อนเฟรมที่ตัดเฟรมนำร่องแล้ว เพราะ `packets.py` ห้ามแตะและไม่มีทางยกเว้นเฟรม · ถ้าต้องการให้ `make-packets` มี `--frames`/`--exclude-index` ที่ถูกต้องควรเป็นแคปซูลแยก
+- `export` ไม่ปฏิเสธ labeler ที่ไม่ใช่ AI (แคปซูลสั่งว่า "ห้ามเขียนทับ" ไม่ใช่ "ห้ามรับ") · ถ้าอยากให้บังคับค่านำหน้า `AI` บอกได้
+- การตั้ง team hint ของ 118575/118577 ใช้คำว่า "cream/beige" (เสื้อสีครีม/เบจ) ซึ่งกำกวมกว่าขาว/ฟ้า · kappa ของ team บนสองคลิปนี้อาจต่ำเพราะสีเสื้อ ไม่ใช่เพราะผู้ติดป้าย
+
+## งานถัดไปที่ทำได้
+1. รัน detection 7 คลิปตามคำสั่งข้างบน แล้ว `prepare.py` เพื่อได้ 200 ใบงาน
+2. ส่ง Sonnet ผู้ติดป้ายทีละ 5 เฟรม + ผู้ติดตัวที่สอง 20 เฟรม แล้ว `validate` / `evaluate` (3 คลิป eval) / `export --packets-dir <10 โฟลเดอร์ t35b_s36>`
+
+
 # Handoff — 2026-12-16 — T35a (เครื่องมือติดป้ายด้วย AI + ใบงานนำร่อง 117093) — Claude Sonnet 5.5 sub-agent
 
 **ส่งให้ Claude รีวิว R1 · ยังไม่ประกาศว่าผ่าน** · **การติดป้ายนำร่อง (เกณฑ์ข้อ 5) ยังไม่ได้ทำ** (เป็นงานของ session หลักหลังรีวิว) · **ป้ายทุกอันที่เครื่องมือนี้ผลิตมาจาก AI (Claude) ไม่ใช่คน (F-41/F-46)**

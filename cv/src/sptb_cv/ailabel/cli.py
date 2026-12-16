@@ -48,6 +48,11 @@ def add_subparsers(sub) -> None:
     ev.add_argument("--worst", type=int, default=5, help="write overlay images for the N worst frames (0 = none)")
     ev.add_argument("--name", default=None, help="report file stem (default pilot, or pilot_scratch for arm scratch)")
 
+    ex = ps.add_parser("export", help="merge validated answers of several packet folders into labels.jsonl + manifest.json")
+    ex.add_argument("--packets-dir", nargs="+", required=True, help="one or more run folders with f<frame>/packet.json")
+    ex.add_argument("--out-dir", default=None, help="absolute output folder (default SPTB_DATA_DIR/labels/ai/export)")
+    ex.add_argument("--answer-name", default="answer.json")
+
     cp = ps.add_parser("compare", help="side-by-side of two pilot.json reports (e.g. adjudicate vs scratch)")
     cp.add_argument("--a", required=True)
     cp.add_argument("--b", required=True)
@@ -105,6 +110,11 @@ def run_command(args) -> int:
                            iou_thresholds=tuple(args.iou), worst_n=args.worst, name=args.name)
         _dump({"report_json": rep["files"]["json"], "report_md": rep["files"]["md"], "arm": rep["arm"],
                "frames": rep["frames"], "boxes_vs_mot": rep["boxes_vs_mot"], "inter_labeler": rep["inter_labeler"]})
+        return 0
+    if cmd == "export":
+        from sptb_cv.ailabel.export import export_labels
+
+        _dump(export_labels(args.packets_dir, args.out_dir, args.answer_name))
         return 0
     if cmd == "compare":
         from sptb_cv.ailabel.evaluate import compare_reports

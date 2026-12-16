@@ -200,3 +200,14 @@ def test_manifest_ball_summary_is_null_when_every_frame_is_unknown(tmp_path: Pat
     assert manifest["ball"]["coverage_pct"] is None
     assert manifest["ball"]["mean_confidence"] is None
     assert manifest["ball"]["unknown_frames"] == 10
+
+
+def test_default_low_conf_threshold_is_0_35_everywhere_f47() -> None:
+    from sptb_cv.ball.pipeline import BallStepParams
+    from sptb_cv.ball.tracker import BallTrackerParams
+
+    cfg = parse_config({"contract": "cv-io-v1", "ball": {"enabled": True}})
+    assert cfg.ball is not None and cfg.ball.low_conf_threshold == 0.35
+    assert cfg.as_dict()["ball"]["low_conf_threshold"] == 0.35
+    assert BallTrackerParams().low_conf_threshold == 0.35
+    assert BallStepParams().low_conf_threshold == 0.35

@@ -51,7 +51,7 @@ T17A_RAW_FP_PER_FRAME = 0.217
 T17A_RAW_MS_PER_FRAME = 2092.0
 T17A_RAW_RECALL_10 = 0.671
 CACHE_FLOOR = 0.15  # raw per-tile detections are cached at this score floor; sweep values must be >= it
-DEFAULT_LOW = 0.25
+DEFAULT_LOW = 0.35
 DEFAULT_OP = 0.55
 LOW_GRID = (0.20, 0.25, 0.35, 0.45)
 OP_GRID = (0.45, 0.55, 0.65)
@@ -309,7 +309,7 @@ def main() -> None:
         "f1_at_10px": {str(k): round(_f1(v), 4) for k, v in low_results.items()},
         "chosen": best_low,
         "tie": len({round(_f1(r), 6) for r in low_results.values()}) < len(low_results),
-        "note": "ties keep the default (0.25); identical F1 for several values = the parameter has no effect on val",
+        "note": "ties keep the default (DEFAULT_LOW = 0.35, F-47); identical F1 for several values = the parameter has no effect on val",
     }
     # 3. op_threshold sweep at the chosen low_conf_threshold
     op_results = {DEFAULT_OP: low_results[best_low]}

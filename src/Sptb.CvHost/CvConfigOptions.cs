@@ -273,7 +273,7 @@ public sealed record CvBallOptions
     /// <summary><c>ball.op_threshold</c>; contract default is 0.55.</summary>
     public double? OpThreshold { get; init; }
 
-    /// <summary><c>ball.low_conf_threshold</c>; contract default is 0.25.</summary>
+    /// <summary><c>ball.low_conf_threshold</c>; contract default is 0.35 (F-47).</summary>
     public double? LowConfThreshold { get; init; }
 
     /// <summary><c>ball.max_speed_px_s</c>; contract default is 2500.0.</summary>

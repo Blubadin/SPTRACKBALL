@@ -34,7 +34,7 @@ DEFAULTS: dict[str, Any] = {
     "checkpoint_every": 500,
     "camera": {"mode": "static", "anchors": None, "orientation": None, "far_goal": "G2", "tracking": "pitch", "pitch_box_m": 2.0,
                "pitch": {"length_m": 105.0, "width_m": 68.0, "status": "assumed"}, "params": {}},
-    "ball": {"enabled": False, "model": "ball-rfdetr-n", "op_threshold": 0.55, "low_conf_threshold": 0.25,
+    "ball": {"enabled": False, "model": "ball-rfdetr-n", "op_threshold": 0.55, "low_conf_threshold": 0.35,
              "max_speed_px_s": 2500.0, "max_interp_gap": 6, "min_consec": 2, "roi_lost_frames": 3,
              "blob_assist": True, "batch": "auto"},
 }
@@ -181,7 +181,7 @@ class BallConfig:
     enabled: bool = False
     model: str = "ball-rfdetr-n"
     op_threshold: float = 0.55
-    low_conf_threshold: float = 0.25
+    low_conf_threshold: float = 0.35
     max_speed_px_s: float = 2500.0
     max_interp_gap: int = 6
     min_consec: int = 2

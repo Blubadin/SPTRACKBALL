@@ -18,7 +18,7 @@ from sptb_cv.ball.tracker import BallFrame, BallTracker
 @dataclass(frozen=True)
 class BallStepParams:
     op_threshold: float = 0.55
-    low_conf_threshold: float = 0.25
+    low_conf_threshold: float = 0.35
     roi_lost_frames: int = 3
     blob_assist: bool = True
 

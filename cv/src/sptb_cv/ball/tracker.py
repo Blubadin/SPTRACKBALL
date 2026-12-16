@@ -12,7 +12,7 @@ import numpy as np
 class BallTrackerParams:
     fps: float = 25.0
     op_threshold: float = 0.55
-    low_conf_threshold: float = 0.25
+    low_conf_threshold: float = 0.35
     max_speed_px_s: float = 2500.0
     gate_base_px: float = 35.0
     max_interp_gap: int = 6

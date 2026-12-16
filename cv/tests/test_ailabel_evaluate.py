@@ -202,6 +202,80 @@ def test_evaluate_end_to_end_synthetic(tmp_path, monkeypatch):
     assert any("99%" in s and "คุณภาพ" in s for s in rep["limitations"])  # acceptance rate is not accuracy
 
 
+def test_inter_labeler_boxes_scratch_arm_and_missed(tmp_path, monkeypatch):
+    """Scratch arm: no proposals, every person is a `missed` box. Agreement is by greedy IoU matching of final boxes."""
+    monkeypatch.setenv("SPTB_DATA_DIR", str(tmp_path / "data"))
+    mot = tmp_path / "gt.txt"
+    _write_mot(mot, [(4, 1, 0, 0, 10, 10)])
+    pk = _packet(tmp_path, 4, [])
+    a = _answer(pk, "AI (first)", [], missed=[
+        {"box": {"x1": 0.0, "y1": 0.0, "x2": 10.0, "y2": 10.0}, "role": "player", "team": "A", "confidence": "high"},
+        {"box": {"x1": 20.0, "y1": 0.0, "x2": 30.0, "y2": 10.0}, "role": "referee", "team": "unknown", "confidence": "low"},
+    ])
+    b = _answer(pk, "AI (second)", [], missed=[
+        {"box": {"x1": 0.0, "y1": 0.0, "x2": 10.0, "y2": 10.0}, "role": "player", "team": "A", "confidence": "high"},
+        {"box": {"x1": 22.0, "y1": 0.0, "x2": 32.0, "y2": 10.0}, "role": "player", "team": "B", "confidence": "high"},
+        {"box": {"x1": 60.0, "y1": 60.0, "x2": 70.0, "y2": 70.0}, "role": "player", "team": "B", "confidence": "low"},
+    ])
+    d = Path(pk["answer_path"]).parent
+    (d / "answer.json").write_text(json.dumps(a), encoding="utf-8")
+    (d / "answer.second.json").write_text(json.dumps(b), encoding="utf-8")
+    rep = evaluate.evaluate_run(d.parent, mot, out_dir=tmp_path / "rep", worst_n=0)
+    il = rep["inter_labeler"]
+    assert il["frames_both_valid"] == 1
+    assert il["role"]["n"] == 0  # proposal-id pairing sees nothing in the scratch arm...
+    bx = il["boxes"]  # ...the box matching does. A = first labeler (reference side), B = second
+    assert bx["iou_thresholds"] == [0.5, 0.75]
+    m50, m75 = bx["by_iou"]["0.50"], bx["by_iou"]["0.75"]
+    # @0.5: A2~B2 IoU 2/3 matches; A1~B1 exact; B3 unmatched -> TP2 FP1 FN0, F1 = 0.8
+    assert (m50["tp"], m50["fp"], m50["fn"]) == (2, 1, 0) and m50["f1"] == pytest.approx(0.8)
+    assert m50["mean_iou"] == pytest.approx((1.0 + 2 / 3) / 2)
+    # @0.75: only the exact pair -> TP1 FP2 FN1, F1 = 2/5
+    assert (m75["tp"], m75["fp"], m75["fn"]) == (1, 2, 1) and m75["f1"] == pytest.approx(0.4)
+    # role on matched pairs (player,player) (referee,player): po 0.5, pe 0.5 -> kappa 0
+    assert bx["role"]["n"] == 2 and bx["role"]["observed_agreement"] == pytest.approx(0.5)
+    assert bx["role"]["kappa"] == pytest.approx(0.0)
+    # team on matched pairs: (A,A) only (unknown excluded)
+    assert bx["team"]["n"] == 1 and bx["team"]["observed_agreement"] == 1.0
+
+
+def test_inter_labeler_boxes_also_use_kept_proposals(tmp_path, monkeypatch):
+    monkeypatch.setenv("SPTB_DATA_DIR", str(tmp_path / "data"))
+    mot = tmp_path / "gt.txt"
+    _write_mot(mot, [(4, 1, 0, 0, 10, 10)])
+    pk = _packet(tmp_path, 4, [_prop(0, 0, 0, 10, 10)])
+    a = _answer(pk, "A", [{"id": 0, "verdict": "ok", "role": "player", "team": "A", "confidence": "high"}])
+    b = _answer(pk, "B", [], missed=[])
+    b["proposals"] = [{"id": 0, "verdict": "adjust", "role": "player", "team": "A", "confidence": "high",
+                       "box": {"x1": 0.0, "y1": 0.0, "x2": 10.0, "y2": 10.0}}]
+    d = Path(pk["answer_path"]).parent
+    (d / "answer.json").write_text(json.dumps(a), encoding="utf-8")
+    (d / "answer.second.json").write_text(json.dumps(b), encoding="utf-8")
+    rep = evaluate.evaluate_run(d.parent, mot, out_dir=tmp_path / "rep", worst_n=0)
+    m = rep["inter_labeler"]["boxes"]["by_iou"]["0.75"]
+    assert (m["tp"], m["fp"], m["fn"]) == (1, 0, 0)
+
+
+def test_skip_rate_and_subset_recall_are_flagged_in_report(tmp_path, monkeypatch):
+    monkeypatch.setenv("SPTB_DATA_DIR", str(tmp_path / "data"))
+    mot = tmp_path / "gt.txt"
+    _write_mot(mot, [(3, 1, 0, 0, 10, 10), (5, 1, 0, 0, 10, 10)])
+    p3 = _packet(tmp_path, 3, [_prop(0, 0, 0, 10, 10)])
+    p5 = _packet(tmp_path, 5, [_prop(0, 0, 0, 10, 10)])
+    ok = _answer(p3, "AI", [{"id": 0, "verdict": "ok", "role": "player", "team": "A", "confidence": "high"}])
+    skip = {k: p5[k] for k in ("packet_hash", "frame", "image_sha256", "image_width", "image_height")}
+    skip.update(schema=schema.ANSWER_SCHEMA, labeler="AI", prompt_version=schema.PROMPT_VERSION,
+                labeled_at="2026-12-16T10:00:00Z", status="skip_unusable")
+    Path(p3["answer_path"]).write_text(json.dumps(ok), encoding="utf-8")
+    Path(p5["answer_path"]).write_text(json.dumps(skip), encoding="utf-8")
+    rep = evaluate.evaluate_run(Path(p3["answer_path"]).parent.parent, mot, out_dir=tmp_path / "rep", worst_n=0)
+    assert rep["frames"]["skipped_unusable_rate"] == pytest.approx(0.5)  # 1 of the 2 frames the AI answered
+    assert any("skip_unusable" in s for s in rep["limitations"])
+    md = (tmp_path / "rep" / "pilot.md").read_text(encoding="utf-8")
+    assert "skip_unusable" in md and "50.0%" in md
+    assert "n/a" in md  # recall/F1 of a confidence subset are against all GT: not shown as a number
+
+
 def test_default_report_dir_is_under_data_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("SPTB_DATA_DIR", str(tmp_path / "data"))
     assert evaluate.default_report_dir() == (tmp_path / "data" / "reports" / "T35a").resolve()

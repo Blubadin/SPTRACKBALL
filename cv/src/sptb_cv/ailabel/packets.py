@@ -41,7 +41,7 @@ class PacketConfig:
     zoom_rows: int = 1
     zoom_overlap: int = 64  # full-frame px shared by neighbouring strips
     zoom_scale: float = 1.0
-    overview_width: int = 1600
+    overview_width: int = 1560  # long edge <= 1568 px: the vision API does not downscale it
     cell_w: int = 160
     cell_h: int = 240
     sheet_cols: int = 6
@@ -51,8 +51,12 @@ class PacketConfig:
 
 
 def scratch_config() -> PacketConfig:
-    """Arm "scratch" (no CV proposals, the agent draws every person): smaller, magnified zoom tiles."""
-    return PacketConfig(zoom_cols=4, zoom_rows=2, zoom_scale=1.5)
+    """Arm "scratch" (no CV proposals, the agent draws every person): smaller, magnified zoom tiles.
+
+    Tiles are sized so no image exceeds 1568 px on its long edge (the vision API would downscale larger ones, which
+    would defeat the magnification).
+    """
+    return PacketConfig(zoom_cols=4, zoom_rows=2, zoom_scale=1.4)  # 1088 * 1.4 = 1523 px wide, below 1568
 
 
 def default_packet_dir(clip: str, run_id: str) -> Path:
@@ -108,12 +112,18 @@ def _sha256_file(path: Path) -> str:
 
 # ----------------------------------------------------------------------------------------------- CV proposals
 def load_cv_detections(
-    run_dir: Path | str, frames: list[int], min_score: float, frame_size: tuple[int, int] | None = None
+    run_dir: Path | str,
+    frames: list[int],
+    min_score: float,
+    frame_size: tuple[int, int] | None = None,
+    video_sha256: str | None = None,
 ) -> dict[int, list[dict]]:
     """Read ``detections`` of an ``sptb_cv run`` output (cv-io-v1 section 6) for the given frames.
 
     A frame outside ``manifest.frames_done`` is UNKNOWN for the run (never "no detections"): raises ValueError.
-    Boxes are numbered 0.. in order of (x1, y1) so the numbering is stable.
+    Boxes are numbered 0.. in order of (x1, y1) so the numbering is stable. When ``video_sha256`` is given the run
+    manifest's ``video.video_id`` (sha256 of the video file, cv-io-v1 section 7) must equal it: proposals of another
+    clip are refused, not silently drawn on the wrong frames.
     """
     import pyarrow.parquet as pq
 
@@ -130,6 +140,11 @@ def load_cv_detections(
     if frame_size is not None and (vid.get("width"), vid.get("height")) != tuple(frame_size):
         raise ValueError(
             f"{run}: video size {vid.get('width')}x{vid.get('height')} differs from the packet frame size {frame_size}"
+        )
+    if video_sha256 is not None and vid.get("video_id") != video_sha256:
+        raise ValueError(
+            f"{run}: manifest video_id {vid.get('video_id')!r} is not the sha256 of this video ({video_sha256}); "
+            "the run belongs to another file"
         )
     out: dict[int, list[dict]] = {f: [] for f in frames}
     wanted = np.asarray(sorted(frames), dtype=np.int64)
@@ -401,7 +416,8 @@ def make_packets(
     frames = pick_frames(n_frames, n, seed, lo_frac, hi_frac)
     video_info = {"name": video.name, "sha256": _sha256_file(video)}
     if detections_run:
-        det = load_cv_detections(detections_run, frames, min_score, frame_size=(width, height))
+        det = load_cv_detections(detections_run, frames, min_score, frame_size=(width, height),
+                                 video_sha256=video_info["sha256"])
         source = {"type": "cv_run", "dir": str(Path(detections_run).resolve()), "min_score": min_score}
     else:
         det, source = {}, {"type": "none"}

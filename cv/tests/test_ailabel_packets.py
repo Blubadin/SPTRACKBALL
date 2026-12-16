@@ -33,7 +33,13 @@ def _marker_x(frame: np.ndarray) -> int:
     return int(cols.min())
 
 
-def _write_detections_run(root: Path, frames_done=(0, NF - 1)) -> Path:
+def _sha(path: Path) -> str:
+    import hashlib
+
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _write_detections_run(root: Path, frames_done=(0, NF - 1), video_sha: str | None = None) -> Path:
     import pyarrow as pa
     import pyarrow.parquet as pq
 
@@ -68,7 +74,7 @@ def _write_detections_run(root: Path, frames_done=(0, NF - 1)) -> Path:
     manifest = {
         "contract": "cv-io-v1",
         "status": "completed",
-        "video": {"width": W, "height": H},
+        "video": {"width": W, "height": H, "video_id": video_sha},
         "frames_done": {"start": frames_done[0], "end": frames_done[1]},
         "parts": {"detections": ["part-00000.parquet"], "tracks": [], "teams": [], "ball": []},
     }
@@ -149,7 +155,7 @@ def test_read_frames_returns_exact_indices(tmp_path):
 def test_make_packets_files_paths_and_determinism(tmp_path, data_dir):
     vid = tmp_path / "clip.avi"
     _write_video(vid)
-    det = _write_detections_run(tmp_path)
+    det = _write_detections_run(tmp_path, video_sha=_sha(vid))
     cfg = packets.PacketConfig(zoom_cols=2, overview_width=200, cell_w=48, cell_h=72, sheet_cols=2, sheet_rows=1)
 
     s1 = packets.make_packets(
@@ -249,7 +255,7 @@ def test_cli_make_packets_and_validate_smoke(tmp_path, data_dir, capsys):
 def test_arms_are_enforced_and_scratch_uses_finer_zoom(tmp_path, data_dir):
     vid = tmp_path / "clip.avi"
     _write_video(vid)
-    det = _write_detections_run(tmp_path)
+    det = _write_detections_run(tmp_path, video_sha=_sha(vid))
     with pytest.raises(ValueError, match="adjudicate"):
         packets.make_packets(video=vid, clip="synth", n=2, seed=1)  # default arm needs CV proposals
     with pytest.raises(ValueError, match="scratch"):
@@ -264,4 +270,19 @@ def test_arms_are_enforced_and_scratch_uses_finer_zoom(tmp_path, data_dir):
     pb = json.loads((Path(b["out_dir"]) / f"f{b['frames'][0]:06d}" / "packet.json").read_text(encoding="utf-8"))
     assert pa["image_sha256"] == pb["image_sha256"]  # same decoded frame
     assert sum(im["kind"] == "zoom" for im in pa["images"]) == 8 and pa["proposals"] == []
+    # every image stays within the 1568 px long edge the vision API accepts without downscaling
+    assert all(max(im["width"], im["height"]) <= 1568 for im in pa["images"] + pb["images"])
     assert "NO proposals" in pa["task"]["instructions"]
+
+
+def test_detections_run_must_belong_to_this_video(tmp_path, data_dir):
+    vid = tmp_path / "clip.avi"
+    _write_video(vid)
+    wrong = _write_detections_run(tmp_path, video_sha="0" * 64)
+    with pytest.raises(ValueError, match="video_id"):
+        packets.make_packets(video=vid, clip="synth", n=2, seed=1, arm="adjudicate", detections_run=wrong)
+    # a manifest without a video_id cannot be verified either
+    (wrong / "manifest.json").write_text(json.dumps({**json.loads((wrong / "manifest.json").read_text()),
+                                                     "video": {"width": W, "height": H}}), encoding="utf-8")
+    with pytest.raises(ValueError, match="video_id"):
+        packets.make_packets(video=vid, clip="synth", n=2, seed=1, arm="adjudicate", detections_run=wrong)

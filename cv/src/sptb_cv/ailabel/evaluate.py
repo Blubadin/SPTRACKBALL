@@ -35,6 +35,10 @@ LIMITATIONS = [
     "เฟรมที่ไม่มีคำตอบหรือคำตอบไม่ผ่าน validate = UNKNOWN ไม่นับถูกหรือผิด",
     "อัตราที่คนกดยอมรับร่างของ AI ไม่ใช่ความแม่นยำ (งานอื่นพบคนยอมรับ 99% แต่ IoU ที่เห็นตรงกับผู้ติดอิสระเพียง 0.66): "
     "มีแต่การเทียบกับเฉลยของคนที่เป็นอิสระเท่านั้นที่นับเป็นคุณภาพ ห้ามรายงานอัตรายอมรับเป็นคุณภาพ",
+    "ค่า P/R คิดเฉพาะเฟรมที่ AI ไม่ข้าม (skip_unusable): ถ้า AI ข้ามเฟรมยาก ๆ มาก ตัวเลขจะดูดีเกินจริง ต้องอ่านคู่กับอัตรา skip_unusable "
+    "ที่แสดงข้างตัวเลข",
+    "recall และ F1 ของชุดย่อยตาม confidence (high/low) เทียบกับเฉลยทั้งหมด ไม่ใช่เฉพาะคนที่ AI ติดระดับนั้น จึงไม่แสดงเป็นตัวเลขใน .md (n/a): "
+    "ใช้ precision และ mean IoU ของชุดย่อยเท่านั้น",
     "ตัวอย่างน้อย (นำร่อง) ค่าที่ได้เป็นเพียงสัญญาณ ไม่ใช่ข้อสรุปทางสถิติ",
 ]
 
@@ -124,26 +128,60 @@ def _box_tuple(b: dict) -> tuple[float, float, float, float]:
     return (float(b["x1"]), float(b["y1"]), float(b["x2"]), float(b["y2"]))
 
 
-def adjudicated_boxes(packet: dict, answer: dict) -> tuple[list[tuple[tuple, str, str]], int]:
-    """AI-adjudicated boxes ``[(box, role, confidence)]`` and the number of proposals the AI left unknown.
+def final_people(packet: dict, answer: dict) -> tuple[list[dict], int]:
+    """The people an answer ends up with: ``[{"box", "role", "team", "confidence"}]`` and the number of
+    proposals the AI left unknown.
 
     ok -> raw box kept; adjust -> the AI's box; wrong -> dropped; unknown -> excluded (counted, not decided);
     missed people are added (in arm "scratch" every person the AI drew is a "missed" entry).
     """
     by_id = {p["id"]: p for p in packet["proposals"]}
-    out: list[tuple[tuple, str, str]] = []
+    out: list[dict] = []
     n_unknown = 0
     for a in answer["proposals"]:
         v = a["verdict"]
-        if v == "ok":
-            out.append((_prop_box(by_id[a["id"]]), a["role"], a.get("confidence", "unknown")))
-        elif v == "adjust":
-            out.append((_box_tuple(a["box"]), a["role"], a.get("confidence", "unknown")))
+        if v in ("ok", "adjust"):
+            box = _prop_box(by_id[a["id"]]) if v == "ok" else _box_tuple(a["box"])
+            out.append({"box": box, "role": a["role"], "team": a["team"], "confidence": a.get("confidence", "unknown")})
         elif v == "unknown":
             n_unknown += 1
     for m in answer.get("missed", []):
-        out.append((_box_tuple(m["box"]), m["role"], m.get("confidence", "unknown")))
+        out.append({"box": _box_tuple(m["box"]), "role": m["role"], "team": m["team"],
+                    "confidence": m.get("confidence", "unknown")})
     return out, n_unknown
+
+
+def adjudicated_boxes(packet: dict, answer: dict) -> tuple[list[tuple[tuple, str, str]], int]:
+    """``final_people`` as ``[(box, role, confidence)]`` plus the unknown-proposal count."""
+    people, n_unknown = final_people(packet, answer)
+    return [(p["box"], p["role"], p["confidence"]) for p in people], n_unknown
+
+
+def box_agreement(pairs: list[tuple[list[dict], list[dict]]], thresholds: tuple[float, ...]) -> dict:
+    """Agreement of two labelers' FINAL boxes (kept/adjusted proposals + missed), not tied to proposal ids.
+
+    Per frame, labeler A's people are matched greedily to labeler B's at each IoU threshold. A is the reference side
+    only by convention: tp = matched, fp = B boxes unmatched, fn = A boxes unmatched (swap A/B swaps precision and
+    recall; F1 is symmetric). Role/team kappa use the pairs matched at the lowest threshold, both known.
+    """
+    by_iou = {
+        f"{t:.2f}": score_boxes([([p["box"] for p in a], [p["box"] for p in b]) for a, b in pairs], t)
+        for t in thresholds
+    }
+    role_pairs, team_pairs = [], []
+    for a, b in pairs:
+        for gi, pi, _ in match_boxes([p["box"] for p in a], [p["box"] for p in b], thresholds[0]):
+            if a[gi]["role"] != "unknown" and b[pi]["role"] != "unknown":
+                role_pairs.append((a[gi]["role"], b[pi]["role"]))
+            if a[gi]["team"] != "unknown" and b[pi]["team"] != "unknown":
+                team_pairs.append((a[gi]["team"], b[pi]["team"]))
+    swap = {"A": "B", "B": "A"}
+    team_k = cohen_kappa(team_pairs)
+    team_k["kappa_if_team_names_swapped"] = cohen_kappa([(x, swap[y]) for x, y in team_pairs])["kappa"]
+    return {
+        "iou_thresholds": list(thresholds), "by_iou": by_iou, "matched_at_iou": thresholds[0],
+        "role": cohen_kappa(role_pairs), "team": team_k,
+    }
 
 
 def _dist(a: dict, b: dict) -> float:
@@ -210,6 +248,10 @@ def evaluate_run(
         "missing": sum(r["status"] == "missing" for r in rows),
         "skipped_unusable": sum(r["status"] == "skipped" for r in rows),
         "skipped_unusable_frames": sorted(r["frame"] for r in rows if r["status"] == "skipped"),
+        # share of the frames the AI answered (valid + skipped) that it called unusable: read P/R next to this
+        "skipped_unusable_rate": (sum(r["status"] == "skipped" for r in rows)
+                                  / max(1, sum(r["status"] in ("valid", "skipped") for r in rows)))
+        if any(r["status"] in ("valid", "skipped") for r in rows) else None,
         "unknown_frames": sorted(r["frame"] for r in rows if r["status"] in ("missing", "rejected")),
         "rejected_detail": [{"frame": r["frame"], "errors": r["errors"][:5]} for r in rows if r["status"] == "rejected"],
         "frames_without_gt": sorted(r["frame"] for r in valid if r["frame"] not in gt),
@@ -315,8 +357,10 @@ def evaluate_run(
     role_pairs, team_pairs, verdict_pairs, wide_pairs, ball_pairs = [], [], [], [], []
     lm_d: list[float] = []
     ball_d: list[float] = []
+    people_pairs = []
     for r in both:
         a, b = r["primary"], r["second"]
+        people_pairs.append((final_people(r["packet"], a)[0], final_people(r["packet"], b)[0]))
         pb = {p["id"]: p for p in b["proposals"]}
         for p in a["proposals"]:
             q = pb[p["id"]]
@@ -340,6 +384,7 @@ def evaluate_run(
     team_k["kappa_if_team_names_swapped"] = swapped["kappa"]  # A/B naming may differ between two agents
     inter = {
         "frames_both_valid": len(both),
+        "boxes": box_agreement(people_pairs, thresholds) if both else None,
         "verdict": cohen_kappa(verdict_pairs),
         "role": cohen_kappa(role_pairs),
         "team": team_k,
@@ -419,13 +464,18 @@ def _cost(rows: list[dict]) -> dict:
     }
 
 
+def _pct(v) -> str:
+    return "UNKNOWN" if v is None else f"{100 * v:.1f}%"
+
+
 def _f(v, nd: int = 3) -> str:
     return "UNKNOWN" if v is None else f"{v:.{nd}f}"
 
 
-def _row(name: str, m: dict) -> str:
-    return (f"| {name} | {m['tp']} | {m['fp']} | {m['fn']} | {_f(m['precision'])} | {_f(m['recall'])} | "
-            f"{_f(m['f1'])} | {_f(m['mean_iou'])} |")
+def _row(name: str, m: dict, subset: bool = False) -> str:
+    # a confidence subset's recall/F1 is against ALL GT (the other confidence level is missing), so it is not shown
+    rec, f1 = ("n/a", "n/a") if subset else (_f(m["recall"]), _f(m["f1"]))
+    return f"| {name} | {m['tp']} | {m['fp']} | {m['fn']} | {_f(m['precision'])} | {rec} | {f1} | {_f(m['mean_iou'])} |"
 
 
 def render_markdown(rep: dict) -> str:
@@ -440,6 +490,7 @@ def render_markdown(rep: dict) -> str:
         "",
         f"## เฟรม: ทั้งหมด {fr['total']} · ใช้ได้ {fr['valid']} · AI ข้าม (skip_unusable) {fr['skipped_unusable']} · "
         f"ไม่ผ่าน validate {fr['rejected']} · ไม่มีคำตอบ {fr['missing']} (UNKNOWN {len(fr['unknown_frames'])} เฟรม)",
+        f"**อัตรา skip_unusable = {_pct(fr['skipped_unusable_rate'])} ของเฟรมที่ AI ตอบ** (P/R ด้านล่างคิดเฉพาะเฟรมที่ไม่ถูกข้าม)",
         "",
         f"## กล่องเทียบ MOT ({bx['n_frames']} เฟรมที่มีทั้งคำตอบและเฉลย)",
     ]
@@ -449,9 +500,9 @@ def render_markdown(rep: dict) -> str:
               _row("CV ดิบ", bx["cv_raw"][k])]
         for key, name in (("ai_adjudicated_all", "AI ทุกบทบาท"), ("ai_adjudicated_players", "AI ผู้เล่น/GK/ไม่ทราบ")):
             for sub, sname in (("all", "ทุกระดับ"), ("high", "confidence=high"), ("low", "confidence=low")):
-                L.append(_row(f"{name} ({sname})", bx[key][k][sub]))
+                L.append(_row(f"{name} ({sname})", bx[key][k][sub], subset=sub != "all"))
         d = bx["delta_players_vs_raw"][k]
-        L.append(f"\nผลต่าง (AI ผู้เล่น ทุกระดับ - CV ดิบ): precision {_f(d['precision'])} · recall {_f(d['recall'])} · F1 {_f(d['f1'])}")
+        L.append(f"\n(n/a = recall/F1 ของชุดย่อย confidence เทียบกับเฉลยทั้งหมด ไม่เทียบเท่ากัน จึงไม่แสดง)\nผลต่าง (AI ผู้เล่น ทุกระดับ - CV ดิบ): precision {_f(d['precision'])} · recall {_f(d['recall'])} · F1 {_f(d['f1'])}")
     L += [
         "",
         f"- กล่องที่ AI ปล่อย unknown (ไม่นับในชุด AI): {bx['proposals_left_unknown_by_ai']}",
@@ -479,6 +530,14 @@ def render_markdown(rep: dict) -> str:
     for key in ("verdict", "role", "team", "is_wide_shot", "ball_state"):
         s = ic[key]
         L.append(f"| {key} | {s['n']} | {_f(s['observed_agreement'])} | {_f(s['kappa'])} |")
+    if ic["boxes"]:
+        L += ["", "### ความเห็นตรงกันของกล่องสุดท้าย (จับคู่ด้วย IoU ไม่ผูกกับเลข proposal: ใช้ได้ทั้งสอง arm)",
+              "| IoU | TP | FP | FN | F1 | mean IoU ของคู่ที่จับได้ |", "|---|---|---|---|---|---|"]
+        for k, m in ic["boxes"]["by_iou"].items():
+            L.append(f"| >= {k} | {m['tp']} | {m['fp']} | {m['fn']} | {_f(m['f1'])} | {_f(m['mean_iou'])} |")
+        rb, tb = ic["boxes"]["role"], ic["boxes"]["team"]
+        L.append(f"- role บนคู่ที่จับได้ที่ IoU {ic['boxes']['matched_at_iou']}: n={rb['n']} ตรงกัน {_f(rb['observed_agreement'])} "
+                 f"kappa {_f(rb['kappa'])} · team: n={tb['n']} ตรงกัน {_f(tb['observed_agreement'])} kappa {_f(tb['kappa'])}")
     lm, bd = ic["landmark"], ic["ball_distance"]
     L += [
         "",

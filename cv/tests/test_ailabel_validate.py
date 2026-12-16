@@ -108,6 +108,7 @@ def test_unknown_everywhere_is_accepted(packet):
         (lambda a: a["proposals"][0].pop("confidence"), "confidence"),  # kept boxes need a confidence
         (lambda a: a["proposals"][0].update(confidence="medium"), "confidence"),
         (lambda a: a["missed"][0].pop("confidence"), "confidence"),
+        (lambda a: a.pop("missed"), "missed"),  # an empty list is fine, a missing key is not (looked and found none)
     ],
 )
 def test_bad_answers_are_rejected(packet, mutate, needle):
@@ -148,6 +149,23 @@ def test_answer_files_malformed_json_and_hash_mismatch(packet, tmp_path):
     pj.write_text(json.dumps(pk), encoding="utf-8")
     res = validate.validate_answer_file(ans)
     assert not res.ok and any("hash" in e for e in res.errors)
+
+
+def test_validate_rehashes_image_files_on_disk(packet):
+    fdir = Path(packet["answer_path"]).parent
+    ans = fdir / "answer.json"
+    ans.write_text(json.dumps(good_answer(packet)), encoding="utf-8")
+    assert validate.validate_answer_file(ans).ok
+    img = fdir / packet["images"][1]["file"]
+    data = bytearray(img.read_bytes())
+    data[-5] ^= 0xFF  # silent corruption / replaced image, packet.json untouched
+    img.write_bytes(bytes(data))
+    res = validate.validate_answer_file(ans)
+    assert not res.ok and any("image file" in e and packet["images"][1]["file"] in e for e in res.errors)
+    rep = validate.validate_run(fdir.parent)
+    assert rep["n_rejected"] == 1 and rep["n_ok"] == 0
+    img.unlink()  # missing image is rejected too
+    assert any("image file" in e for e in validate.validate_answer_file(ans).errors)
 
 
 def test_validate_run_directory_counts(packet, tmp_path):

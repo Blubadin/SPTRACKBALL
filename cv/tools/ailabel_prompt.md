@@ -24,10 +24,11 @@ Never guess to fill a gap.**
 5. Write exactly one file: `answer.json` at `answer_path` from `packet.json` (valid JSON, UTF-8, no comments). If you are
    the second labeler, write the filename you were told (`answer.second.json`) in the same folder, and do not look at the
    first labeler's file.
-6. After writing, run the validator and fix every error it reports:
-   `cv\.venv\Scripts\python -m sptb_cv ailabel validate --answer <your answer file>`
-   (run from `cv\src`, or with `PYTHONPATH` set to the repository's `cv\src`). A malformed answer is rejected whole and
-   the frame counts as UNKNOWN.
+6. After writing, run the validator and fix every error it reports. Use the absolute Python and run it with the
+   working directory set to the `cv\src` folder of the repository checkout you were told to use (the main session
+   names it; `C:\SPTRACKBALL\cv\src` once the tool is merged, a `C:\SPTRACKBALL_WT\...\cv\src` worktree before that):
+   `C:\SPTRACKBALL\cv\.venv\Scripts\python -m sptb_cv ailabel validate --answer <absolute path of your answer file>`
+   A malformed answer is rejected whole and the frame counts as UNKNOWN.
 
 ## What to decide
 
@@ -44,17 +45,23 @@ if you box them at all, and you normally should not)
 - Arm `adjudicate`: every numbered proposal (`proposals` in packet.json; yellow boxes with numbers on the zoom strips and
   one cell per number on the `props_*` sheets) must get exactly one entry in `proposals`:
   - `verdict`: `ok` (box is right), `adjust` (a person, but the box is off by more than ~15% of its size; give the corrected
-    `box`), `wrong` (not a person, duplicate, or a box that mostly covers two people), `unknown` (cannot tell).
+    `box`), `wrong` (not a person, or a duplicate), `unknown` (cannot tell).
+  - **A proposal that covers two people** is `wrong`: do not adjust it onto one of them. Add each of the two people
+    separately to `missed` with their own tight box.
+  - Read fine coordinates for `adjust` boxes from the **`props_*` cells**: each cell is magnified (about 2.4x) and has a
+    25 px grid with full-frame labels, so you can place edges to a few pixels. The 100 px grid on the zoom strips is only
+    good for locating people and for `missed` boxes (refine those on the strip you found them on).
   - for `ok`/`adjust` also give `role` (`player`, `goalkeeper`, `referee`, `other`, `unknown`), `team` (`A`, `B`,
     `unknown`) and `confidence` (`high`, `low`).
   - a person nobody proposed goes in `missed` with `box`, `role`, `team`, `confidence`.
 - Arm `scratch`: there are no proposals. List **every** person you can see on the pitch in `missed` (so `proposals` is
   an empty list), each with `box`, `role`, `team`, `confidence`. Go strip by strip; strips overlap by a few dozen pixels,
   so do not list the same person twice.
-- Team `A`/`B`: use `task.team_hint` in `packet.json` if present (e.g. `{"A": "white shirts", "B": "blue shirts"}`).
-  Without a hint, call the team of the player nearest the bottom-left of the first strip you read `A`, and the other
-  team `B`, and keep that choice for the whole frame. Goalkeepers wear a different colour but belong to a team; if you
-  cannot tell which, `team: "unknown"`. Referees and `other`: `team: "unknown"`.
+- Team `A`/`B`: use `task.team_hint` in `packet.json` (for 117093: `{"A": "white shirts", "B": "blue shirts"}`).
+  **Goalkeepers wear a different colour from both teams** (for example yellow or black), so give a goalkeeper
+  `team: "unknown"` unless it is clearly identifiable which team he belongs to. Referees and `other`: `team: "unknown"`.
+  If a packet has no hint, call the team of the player nearest the bottom-left of the first strip you read `A`, the
+  other `B`, and keep that choice for the whole frame.
 - A person wearing grey/black (e.g. a hooded top) who is not clearly in a team kit may be a referee: say
   `role: "referee"` only if you can see referee clothing; otherwise `"unknown"` with `confidence: "low"`.
 
@@ -78,11 +85,11 @@ Convention for a side-on camera: `g1` = goal at the left end of the image, `g2` 
 - `labeler`: `"AI (Claude Sonnet 5.5)"` unless told otherwise. `labeled_at`: current UTC time, ISO-8601, e.g.
   `"2026-12-16T10:30:00Z"`. `prompt_version`: `"ailabel-prompt-v1"`. `notes`: optional short free text.
 
-## Worked example (arm `adjudicate`, a frame with 3 proposals)
+## Worked example (arm `adjudicate`, a frame with 3 proposals; ALL numbers are made up for illustration)
 
-Packet says: frame 443, image 4096x1080, proposals 0, 1, 2. After reading the images you decide: proposal 0 is a blue
+Packet says: frame 1234, image 4096x1080, proposals 0, 1, 2. After reading the images you decide: proposal 0 is a blue
 player, box fine; proposal 1 is a white player whose box is too wide; proposal 2 is a banner post, not a person; a
-referee in black near x=1420 was not proposed; the ball is not clearly visible; the centre spot is visible.
+referee in black was not proposed; the ball is not clearly visible; the centre spot is visible.
 
 ```json
 {
@@ -91,7 +98,7 @@ referee in black near x=1420 was not proposed; the ball is not clearly visible; 
   "image_sha256": "<copy from packet.json>",
   "image_width": 4096,
   "image_height": 1080,
-  "frame": 443,
+  "frame": 1234,
   "labeler": "AI (Claude Sonnet 5.5)",
   "prompt_version": "ailabel-prompt-v1",
   "labeled_at": "2026-12-16T10:30:00Z",
@@ -101,16 +108,16 @@ referee in black near x=1420 was not proposed; the ball is not clearly visible; 
   "proposals": [
     {"id": 0, "verdict": "ok", "role": "player", "team": "B", "confidence": "high"},
     {"id": 1, "verdict": "adjust", "role": "player", "team": "A", "confidence": "high",
-     "box": {"x1": 1432.0, "y1": 318.0, "x2": 1465.0, "y2": 393.0}},
+     "box": {"x1": 1000.0, "y1": 400.0, "x2": 1030.0, "y2": 470.0}},
     {"id": 2, "verdict": "wrong"}
   ],
   "missed": [
-    {"box": {"x1": 1410.0, "y1": 304.0, "x2": 1428.0, "y2": 378.0}, "role": "referee", "team": "unknown",
+    {"box": {"x1": 2000.0, "y1": 500.0, "x2": 2020.0, "y2": 560.0}, "role": "referee", "team": "unknown",
      "confidence": "low"}
   ],
   "ball": {"state": "unknown"},
-  "landmarks": [{"name": "centre_spot", "x": 2050.5, "y": 541.0}],
-  "notes": "bench area top left ignored"
+  "landmarks": [{"name": "centre_spot", "x": 3000.0, "y": 700.0}],
+  "notes": "bench area ignored"
 }
 ```
 
@@ -118,7 +125,7 @@ Arm `scratch` is the same with `"proposals": []` and every person in `missed`. A
 
 ```json
 {"schema": "ailabel-answer-v1", "packet_hash": "<copy>", "image_sha256": "<copy>", "image_width": 4096,
- "image_height": 1080, "frame": 443, "labeler": "AI (Claude Sonnet 5.5)", "prompt_version": "ailabel-prompt-v1",
+ "image_height": 1080, "frame": 1234, "labeler": "AI (Claude Sonnet 5.5)", "prompt_version": "ailabel-prompt-v1",
  "labeled_at": "2026-12-16T10:30:00Z", "status": "skip_unusable"}
 ```
 

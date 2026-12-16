@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 from dataclasses import dataclass, field
@@ -130,9 +131,9 @@ def validate_answer(answer, packet: dict) -> ValidationResult:
         errors.append(f"proposals: proposal ids {missing[:10]} are not answered (answer 'unknown' instead of skipping)")
 
     # --- missed people
-    missed = answer.get("missed", [])
+    missed = answer.get("missed")
     if not isinstance(missed, list):
-        errors.append("missed: must be a list")
+        errors.append("missed: required list (use [] when you looked and found nobody to add)")
         missed = []
     for i, m in enumerate(missed):
         lab = f"missed[{i}]"
@@ -178,6 +179,19 @@ def validate_answer(answer, packet: dict) -> ValidationResult:
     return ValidationResult(not errors, errors, answer if not errors else None)
 
 
+def check_packet_images(packet: dict, packet_dir: Path | str) -> list[str]:
+    """Re-hash every image file next to ``packet.json`` against the sha256 the packet lists."""
+    errors = []
+    d = Path(packet_dir)
+    for im in packet.get("images", []):
+        f = d / im["file"]
+        if not f.is_file():
+            errors.append(f"image file: {im['file']} is missing")
+        elif hashlib.sha256(f.read_bytes()).hexdigest() != im["sha256"]:
+            errors.append(f"image file: {im['file']} does not match the sha256 in packet.json (changed after creation)")
+    return errors
+
+
 def load_packet(path: Path | str) -> dict:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
@@ -198,7 +212,11 @@ def validate_answer_file(answer_path: Path | str, packet_path: Path | str | None
         parsed = json.loads(text)
     except ValueError as exc:
         return ValidationResult(False, [f"answer: malformed JSON ({exc})"])
-    return validate_answer(parsed, packet)
+    res = validate_answer(parsed, packet)
+    img_errors = check_packet_images(packet, pp.parent)
+    if img_errors:
+        return ValidationResult(False, res.errors + img_errors)
+    return res
 
 
 def packet_dirs(root: Path | str) -> list[Path]:

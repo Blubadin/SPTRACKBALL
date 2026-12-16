@@ -1,5 +1,73 @@
 # Handoffs — lane cv (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-16 — T35a (เครื่องมือติดป้ายด้วย AI + ใบงานนำร่อง 117093) — Claude Sonnet 5.5 sub-agent
+
+**ส่งให้ Claude รีวิว R1 · ยังไม่ประกาศว่าผ่าน** · **การติดป้ายนำร่อง (เกณฑ์ข้อ 5) ยังไม่ได้ทำ** (เป็นงานของ session หลักหลังรีวิว) · **ป้ายทุกอันที่เครื่องมือนี้ผลิตมาจาก AI (Claude) ไม่ใช่คน (F-41/F-46)**
+
+## ทำแล้ว
+- แพ็กเกจใหม่ `cv/src/sptb_cv/ailabel/` (`geometry`, `schema`, `packets`, `validate`, `evaluate`, `cli`) และคำสั่ง `python -m sptb_cv ailabel make-packets | validate | evaluate | compare` (แก้ `__main__.py` เฉพาะลงทะเบียนคำสั่งย่อย `ailabel`) · ไม่เรียก API ของ AI ไม่มี dependency ใหม่ (OpenCV, NumPy, pyarrow) · แตกเฟรมด้วย OpenCV (decode ตามลำดับ ไม่ seek)
+- ใบงานต่อเฟรม: ภาพรวมย่อ + แถบซูมเต็มความสูงซ้อนตารางพิกัด (ตัวเลขเป็นพิกเซลภาพเต็ม) + แผ่นรวมครอปรายกล่องที่ CV เสนอ (ขยาย ~2 เท่า มีหมายเลข) · `packet.json` เก็บ transform ครอป↔ภาพเต็ม, sha256 ของทุกภาพ, `image_sha256/width/height` ของเฟรม, `packet_hash`
+- **ข้อเพิ่มตามคำสั่ง coordinator (ระหว่างงาน):** (1) `status` done/skip_unusable ต่อเฟรม + `confidence` high/low ต่อกล่อง + คำตอบต้องสะท้อน `image_sha256/width/height` ไม่ตรง = ปฏิเสธ (2) สอง arm: `--arm scratch` (ไม่มีกล่อง CV AI วาดเองบนซูมละเอียด 4x2 ×1.5) และ `--arm adjudicate` (ตัดสิน/แก้กล่อง CV) ใช้สคีมาคำตอบเดียวกัน เฟรมเดียวกันเมื่อ seed เท่ากัน (3) `evaluate` รายงาน P/R/F1/mean IoU ที่ IoU 0.5 และ 0.75 แยก confidence (all/high/low) + ตารางรายเฟรม + ภาพซ้อนเฟรมแย่สุด 5 เฟรม (เขียน `reports\T35a\<ชื่อ>_worst\` ไม่เข้า git) + คำสั่ง `compare` (4) บันทึกคำเตือน "อัตรายอมรับ ≠ ความแม่นยำ" ในสัญญา §7, `LIMITATIONS` ของรายงาน และที่นี่
+- **คำเตือนคุณภาพ (บังคับ):** อัตราที่คนกดยอมรับร่างของ AI ไม่ใช่ความแม่นยำ (งานอื่นพบยอมรับ 99% แต่ IoU เฉลี่ยตรงกันอิสระ 0.66; F1 81% ที่ IoU 0.5 แต่ 16% ที่ 0.75) · มีแต่การเทียบกับเฉลยของคนที่อิสระเท่านั้นที่นับ · อย่ารายงานอัตรายอมรับเป็นคุณภาพ
+- เอกสาร: `docs/contracts/ailabel-v1.md` (ไทย, รูป JSON ตรงตัว), `cv/tools/ailabel_prompt.md` (`ailabel-prompt-v1`, อังกฤษ, มีตัวอย่าง)
+- **ใบงานจริง (เกณฑ์ข้อ 2):** 117093 สุ่มแบ่งชั้น 40 เฟรมจากช่วงแรก 60% (เฟรม 0..3584) seed 35 · ยังไม่ได้ติดป้าย
+  - `C:\SPTRACKBALL\data\labels\ai\117093\pilot_adjudicate_s35` (CV เสนอจาก `data\runs\T14\base_117093`, YOLOX-M, min_score 0.3): 40 packet, 333 ภาพ, 1420 กล่องที่เสนอ (เฉลี่ย 35.5/เฟรม), 119.0 MB (115M บนดิสก์)
+  - `C:\SPTRACKBALL\data\labels\ai\117093\pilot_scratch_s35` (arm scratch, เฟรมชุดเดียวกัน): 40 packet, 360 ภาพ, 176.8 MB (170M)
+  - ภาพทั้งหมดอยู่นอก git (`data/` ถูก ignore) path ใน packet เป็น absolute จาก `SPTB_DATA_DIR`
+
+## ไฟล์ที่เปลี่ยน
+- ใหม่: `cv/src/sptb_cv/ailabel/{__init__,geometry,schema,packets,validate,evaluate,cli}.py`, `cv/tests/test_ailabel_{packets,validate,evaluate}.py`, `cv/tools/ailabel_prompt.md`, `docs/contracts/ailabel-v1.md`
+- แก้: `cv/src/sptb_cv/__main__.py` (ลงทะเบียน+เรียกคำสั่งย่อย `ailabel` เท่านั้น), `docs/plan/handoffs/cv.md` (ไฟล์นี้)
+- ไม่แตะ: `ball/**`, `cvio/**`, `camera/**`, .NET, `docs/licenses.md` (ไม่มี dependency ใหม่)
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| (เขียนเทสต์ก่อน) `pytest cv\tests\test_ailabel_packets.py` ก่อนมีโค้ด | เครื่องบลู | FAIL ตามคาด (ImportError: ยังไม่มี `sptb_cv.ailabel.packets`) |
+| `C:\SPTRACKBALL\cv\.venv\Scripts\python -m pytest cv\tests\test_ailabel_packets.py cv\tests\test_ailabel_validate.py cv\tests\test_ailabel_evaluate.py -q -p no:cacheprovider` (รันจาก worktree; `pythonpath=src` ของ pyproject ทำให้ใช้โค้ดใน worktree) | เครื่องบลู | **PASS 61 passed** |
+| `pytest cv\tests\test_cli_run.py` (แตะ `__main__` ผ่าน subprocess ที่ตั้ง PYTHONPATH เป็น worktree) + `test_env_and_models.py -k doctor` | เครื่องบลู (โหลดสูง มีงาน benchmark อื่น) | **19 passed, 1 FAILED** (1607 s): `test_stdout_is_json_lines_in_contract_order` ล้มที่ข้อสุดท้าย "heartbeat ห่างไม่เกิน 2 s" ได้ 4.16 s เพราะเครื่องโหลดหนัก (ข้อยืนยันเนื้อหา JSON Lines ก่อนหน้านั้นผ่านทั้งหมด) ไม่เกี่ยวกับโค้ดที่เพิ่ม (ไม่ได้รันซ้ำบน main เพื่อเทียบ: NOT RUN) · doctor 2 เทสต์ + unknown_argument ผ่านแยก (3 passed) |
+| `scripts/verify.ps1` | – | NOT RUN (ไม่แตะ .NET) |
+| `pytest cv\tests -q` ทั้งชุด | – | NOT RUN (ใช้ ~2 ชม. บนเครื่องที่ใช้ร่วมและกำลังมีงาน benchmark) |
+| make-packets จริง 117093 ×2 arm | เครื่องบลู | PASS (ตัวเลขข้างบน) · `evaluate`/`validate` บนใบงานจริงที่ยังไม่มีคำตอบ: รันได้ รายงาน UNKNOWN ทั้ง 40 เฟรม ไม่ล้ม |
+
+## เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 Red-first tests | ทำแล้ว | sample ซ้ำได้ตาม seed, ครอป↔ภาพเต็ม ±0.5 px, validate ปฏิเสธนอกภาพ/ชื่อจุดแปลก/hash ไม่ตรง/JSON เสีย/ภาพไม่ตรง, evaluate ถูกบนชุดสังเคราะห์ที่คำนวณมือ (IoU, P/R/F1, kappa 0.28/0.48) |
+| 2 ใบงานจริง | ทำแล้ว | ดูหัวข้อ "ทำแล้ว" |
+| 3 ไม่เดา | ทำแล้ว | เฟรมไม่มีคำตอบ/ไม่ผ่าน validate = `unknown_frames`; `skip_unusable` นับแยก; ไม่นับถูกหรือผิด; kappa/precision ที่นิยามไม่ได้ = null |
+| 4 Full verification | ทำบางส่วน | ชุด ailabel + เทสต์ที่แตะ `__main__` ดูตาราง · ทั้งชุด NOT RUN · verify.ps1 NOT RUN (ไม่แตะ .NET) |
+| 5 นำร่อง | ยังไม่ทำ (นอกขอบเขตผู้เขียน) | session หลักส่ง agent ติดป้ายหลังรีวิว |
+
+## Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มี
+
+## ข้อควรรู้ให้ผู้รีวิว
+- `packet_hash` ไม่รวม path ในเครื่อง (ย้ายโฟลเดอร์ได้) แต่รวม sha256 ภาพ: สร้างใบงานซ้ำบนเครื่องเดียวกันได้ hash เดิม (มีเทสต์) แต่ต่างเครื่อง/ต่างเวอร์ชัน OpenCV อาจ encode JPEG ต่างกัน
+- กรอบ `unknown` ของ proposal ถูกตัดออกจากชุดกล่อง AI (ไม่ใช่ถือว่า "ok") ทำให้ recall ของ AI ต่ำลงถ้า AI ตอบ unknown เยอะ ตัวเลขนี้แสดงแยก (`proposals_left_unknown_by_ai`)
+- ผลของ `evaluate` เทียบเฉพาะกล่อง (MOT ไม่มีกรรมการ/บอล) · กรรมการที่ AI ติด `referee` แต่ซ้อนกับผู้เล่น MOT นับแยกเป็นสัญญาณว่า AI อาจผิด
+- ประเมินโทเค็นภาพจากพิกเซล/750 ต่อภาพ (ประมาณ ไม่ใช่โทเค็นจริง) ~ adjudicate 8.3 ภาพ/เฟรม, scratch 9 ภาพ/เฟรม
+
+## คำสั่งสำหรับ session หลัก (ตรวจและวัดผลภายหลัง)
+รันจาก `C:\SPTRACKBALL_WT\t35a\cv\src` (หรือ `cv\src` ของ main หลัง merge) ด้วย `C:\SPTRACKBALL\cv\.venv\Scripts\python`:
+```
+python -m sptb_cv ailabel validate --packets-dir C:\SPTRACKBALL\data\labels\ai\117093\pilot_adjudicate_s35
+python -m sptb_cv ailabel evaluate --packets-dir C:\SPTRACKBALL\data\labels\ai\117093\pilot_adjudicate_s35
+python -m sptb_cv ailabel validate --packets-dir C:\SPTRACKBALL\data\labels\ai\117093\pilot_scratch_s35
+python -m sptb_cv ailabel evaluate --packets-dir C:\SPTRACKBALL\data\labels\ai\117093\pilot_scratch_s35
+python -m sptb_cv ailabel compare --a C:\SPTRACKBALL\data\reports\T35a\pilot.json --b C:\SPTRACKBALL\data\reports\T35a\pilot_scratch.json
+```
+(`evaluate` อ่านเฉลย `soccertrack-v2\mot\117093.txt` จาก `index.json` อัตโนมัติ; ผู้ติดคนที่ 2 เขียน `answer.second.json` ในโฟลเดอร์เฟรมเดียวกัน)
+
+## คำถามถึง Claude/บลู
+- ค่าเริ่มต้น `min_score 0.3` ให้ ~35 กล่อง/เฟรม (มี false positive จากม้านั่ง/ผู้ชมมาก) จะลดเป็น 0.5 เพื่อประหยัดภาพไหม (ต้องสร้างใบงานใหม่)
+- ทีม A/B: ควรกำหนด `--team-a/--team-b` (สีเสื้อ) ตอนสร้างใบงานนำร่องรอบจริง เพื่อให้ kappa ของ team มีความหมาย (ตอนนี้ยังไม่ได้ใส่)
+
+## งานถัดไปที่ทำได้
+1. R1 รีวิว → session หลักส่ง Sonnet agent ติดป้าย 40 เฟรม ×2 arm (+10 เฟรมซ้ำโดย agent ที่สอง) แล้วรัน validate/evaluate/compare
+2. ถ้าผ่านนำร่อง: T35b ขยายผล (กรรมการ/บอล) ตามแผน
+
+
 # Handoff — 2026-12-11 — T17a (ป้ายบอล + ตัวตรวจจับบอลคลาสเดียว) — Claude Sonnet 5.5 sub-agent
 
 **ส่งให้ Claude รีวิว R1 · ยังไม่ประกาศว่าผ่าน** · **เกณฑ์ข้อ 4 ไม่ถึง** ตามค่าเกณฑ์ที่เลือกบน val (thr 0.55): recall@10px บนชุดทดสอบ = **0.671** (ต้อง >= 0.70 หรือ >= zero-shot + 0.20) · หยุดตามคำสั่ง ไม่จูนบน test · **ป้ายทุกแถวยืนยันโดย AI (Claude) ไม่ใช่คน (F-41) ตำแหน่งคลาดเคลื่อนราว 10-20 px ตัวเลขทุกตัวด้านล่างจึงเป็นเทียบกับ "ป้าย AI" ไม่ใช่ความจริงที่คนยืนยัน**

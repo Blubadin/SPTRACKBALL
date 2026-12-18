@@ -1,5 +1,73 @@
 # Handoffs — lane cv (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-19 — T38 ระยะ 1 (ข้อมูล + bundle สำหรับ Colab + notebook) — Claude Sonnet 5.5 sub-agent
+
+**ส่งให้ Claude รีวิว R1 · ยังไม่ประกาศว่าผ่าน** · **ทำเฉพาะระยะ 1 (ข้อ 1 ของ "ขั้นตอนแบบ Colab")**: **เทรนยัง NOT RUN** (รอบลูกด Run all บน Colab) · **ส่งออก ONNX และวัดผลบน 3 คลิป eval ยัง NOT RUN** · เกณฑ์ผ่านข้อ 2-4 และ 6 จึงยังไม่มีตัวเลข · **ป้ายเทรนทุกอันติดโดย AI (Antigravity Hydrogen) ไม่ใช่คน (F-41/F-49)**
+
+## ทำแล้ว
+- **`cv/src/sptb_cv/train/person_data.py`** (ใหม่, ไม่มี torch): อ่าน `labels.jsonl` + ตรวจ sha256 กับ `manifest.json` ของ export · **เลือกเฉพาะแถว `split == "train"`**; แถวของคลิป eval (117093/118578/132877 และคลิปที่ manifest ระบุเป็น eval) ที่ติด `train` = `LeakError`; แถวของคลิปที่ขึ้นต้น `fra-usa` = `LeakError` ไม่ว่า split ใด; คลิป val ต้องไม่ใช่ eval/fra-usa · คลาส `player` (player + goalkeeper) และ `referee` · **`other` ความมั่นใจสูง = พื้นหลัง** · **กล่องที่ `confidence != high` = ignore region (ถมสีเทา 114 ในภาพ ห้ามนับเป็นพื้นหลัง; ไม่ถมทับพิกเซลของกล่องเป้าหมายที่เก็บไว้)** · **role `unknown` = ignore เช่นกัน** (export ไม่มี polygon สนาม จึงตัดสินว่า "อยู่ในสนามหรือไม่" ไม่ได้อย่างเชื่อถือได้; ในชุดจริง role unknown ทุกกล่องเป็น low อยู่แล้ว จึงเป็นกฎที่ไม่ถูกใช้: 0 กล่องใน train/val) · **tile = แผน tile ของ runtime** (`cvio.config.resolve_tiles("auto","tiled",w,h,(512,512))` สำหรับ RF-DETR-S) ตัดตามขนาดจริง ไม่ย่อ (runtime ยืดเป็น 512x512 เอง) · **กฎกล่องโดนขอบ tile** (แนวเดียวกับ T17a ที่ตัวอย่างต้องมีบอลพร้อมขอบกันหรือห่างบอล ไม่กำกวม): ตัดกล่องให้อยู่ใน tile, เก็บเป็นเป้าหมายเมื่อเห็น ≥ 50% ของพื้นที่ (หลังตัดตามขอบเฟรม) และกว้าง/สูง ≥ 4 px, ถ้าเห็นน้อยกว่านั้นให้เป็น ignore region (ไม่สอนว่าคนครึ่งตัวเป็นคน และไม่สอนว่าเป็นพื้นหลัง)
+- **`cv/src/sptb_cv/train/person_bundle.py`** (ใหม่; อยู่ใต้ `train/**` ที่แคปซูลอนุญาต): สร้างชุด COCO แบบ RF-DETR (`dataset/train`, `dataset/valid` + `_annotations.coco.json`, หมวด id 1=player 2=referee), ตรวจเฟรมที่ถอดรหัสจากวิดีโอทุกเฟรมกับ `image_sha256` ใน `packet.json` (+ `packet_hash` ตรงกับ labels.jsonl) ถ้าไม่ตรง = `FrameMismatch`, เขียน `manifest.json` (sha256 ทุกไฟล์, รายการเฟรมพร้อม image_sha256, seed, class map, sha256 ของ export, กฎ, สถิติ, เวอร์ชัน opencv/numpy), `CREDITS.txt`, zip แยกส่วนอิสระ ≤ 90 MB (ไม่ใช่ spanned zip, เวลาในไฟล์ zip คงที่ จึงสร้างซ้ำได้ไบต์ต่อไบต์) และ `bundle_manifest.json`
+- **`cv/tools/t38_make_bundle.py`**: CLI ห่อด้านบน (`cv\.venv\Scripts\python cv\tools\t38_make_bundle.py`) ไม่ใช้ GPU ไม่ใช้เน็ต
+- **`cv/tools/t38_colab_train.ipynb`**: ไม่มี output/ภาพฝัง · mount Drive (โฟลเดอร์ตั้งในเซลล์เดียว ค่าเริ่มต้น `/content/drive/MyDrive/SPTRACKBALL_T38/`) · `pip install "rfdetr[train,augment]==1.12.1"` · ตรวจ sha256 ของทุกส่วนกับ `bundle_manifest.json` แล้วแตกและตรวจทุกไฟล์กับ `manifest.json` + ปฏิเสธ bundle ที่มีคลิป eval/fra-usa · ดาวน์โหลดน้ำหนัก RF-DETR-S COCO ตรวจ sha256 `d81979a9...` · บันทึก `pip freeze`, `nvidia-smi`, ชื่อ GPU, เวอร์ชัน torch/CUDA, config ลง `out/env/` · เทรน `RFDETRSmall(num_classes=2)` เท่านั้น seed 38, epoch สูงสุด 40, batch 8 x accum 2, early stop (patience 8, ใช้ EMA บน val) · augment: flip, brightness/contrast, ColorJitter เล็ก, Affine scale 0.9-1.1 · thread สำรองผลลง Drive ทุก 120 วินาที (เขียนเป็น `.part` แล้ว rename) + เซลล์ **RESUME** (ดึง `last.ckpt` จาก Drive แล้ว `resume=`) · เซลล์สุดท้ายรวม sha256 ของ checkpoint ลง `train_summary.json` · checkpoint ที่ใช้ส่งออก = `checkpoint_best_total.pth`
+- **รัน bundle จริงแล้ว** → `C:\SPTRACKBALL\data\train\T38\` (นอก git)
+
+## Bundle (รันจริง)
+| รายการ | train (6 คลิป: 117092 118575 118576 118577 128057 128058) | val (132831) |
+|---|---|---|
+| เฟรม | 120 | 20 |
+| tile (JPEG q92) | 1,440 (ไม่มีป้าย/ไม่มี mask เลย 671) | 480 (268) |
+| กล่องเป้าหมายระดับเฟรม: player / referee | 2,569 / 100 | 432 / 12 |
+| กล่องพื้นหลัง (`other` สูง) | 780 | 249 |
+| กล่องที่ตัดออก+ถมเทา (low confidence) | **217** | **33** |
+| กล่อง unknown role | 0 | 0 |
+| annotation ใน tile (player / referee) | 3,179 / 127 | 631 / 27 |
+| ignore region ใน tile | 474 (167 มาจากกล่องที่เห็น < 50% ใน tile) | 121 (75) |
+| เป้าหมายที่ไม่อยู่ในกล่อง tile ใดเลย | 0 | 0 |
+
+- 3 ส่วน: `bundle.part01.zip` 88.80 MB, `part02` 89.80 MB, `part03` 72.17 MB · **รวม 250.78 MB** (1,923 ไฟล์) · แต่ละส่วนแตกและตรวจได้เองแล้ว (ตรวจจริงบนไฟล์ที่สร้าง)
+- sha256 export `labels.jsonl` = `8ea4456f810db2d1478c106320a9fc7e9a17e43d5df62c7adc0c11770e73770d` · `manifest.json` ใน bundle = `4d488a786ab81aa9bca943cd58fda4b56b23de428339a0fd00f1c56c5cab7cd8` · ส่วน: `fc1b407b...a626`, `45859f89...c054`, `8af6fc38...4d24` (เต็มใน `bundle_manifest.json`) · notebook sha256 `376b85ad...44b9` ณ ตอนส่งมอบ
+- **เฟรมได้มาอย่างไร:** แพ็กเกจใบงานไม่เก็บภาพเต็ม (มีแค่ overview/zoom JPEG) จึง**ถอดรหัสจากวิดีโอ** `SPTB_DATA_DIR\soccertrack-v2\mot\clips\<clip>.mp4` ด้วย `ailabel.packets.read_frames` (ถอดตามลำดับ ไม่ seek) แล้วเทียบ `sha256(ascontiguousarray(frame).tobytes())` กับ `image_sha256` ใน `packet.json` **ครบ 140 เฟรมตรงทุกเฟรม** (ถ้าไม่ตรงสคริปต์หยุด)
+- ข้อสังเกตเรื่องข้อมูล: **referee น้อยมาก** (100 กล่องใน 120 เฟรมเทรน) ผลของคลาส referee จะไม่เสถียร · ขนาดเฟรมของ 117092 (3840x1906) และ 132831 (3840x1504) ต่างจากคลิปอื่น (4096x1080) แผน tile จึงต่างกัน (32 และ 24 tile/เฟรมเทียบ 8) ทำให้ tile สัดส่วนมากมาจาก 2 คลิปนี้ · tile ที่ไม่มีป้ายเลยเก็บไว้เป็นพื้นหลัง
+
+## ไฟล์ที่เปลี่ยน
+- ใหม่: `cv/src/sptb_cv/train/person_data.py`, `cv/src/sptb_cv/train/person_bundle.py`, `cv/tools/t38_make_bundle.py`, `cv/tools/t38_colab_train.ipynb`, `cv/tests/test_train_person_data.py`, `cv/tests/test_train_person_bundle.py`, `cv/tests/test_train_person_notebook.py`, handoff นี้ · ไม่แตะโค้ดบอล T17a, contracts, .NET, ตัวแทร็ก, config เริ่มต้น, `docs/licenses.md` (ยังไม่มีน้ำหนักที่เทรนแล้วให้ลงทะเบียน)
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| เทสต์ใหม่ 3 ไฟล์ (รันแดงก่อน: ImportError ไม่มีโมดูล แล้วเขียว) | เครื่องบลู `cv\.venv` | PASS 60 passed |
+| `pytest test_ailabel_*.py test_train_ball_*.py` + 3 ไฟล์ใหม่ | เครื่องบลู `cv\.venv` | PASS 160 passed, 1 skipped (ball_rfdetr ต้องใช้ torch) |
+| `test_ball_tiled.py` (นำเข้า `sptb_cv.train`) | `cv\.venv` | PASS 17 passed |
+| `test_train_ball_rfdetr.py` (CPU, ซ่อน GPU) | `cv\.venv-cuda` | PASS 4 passed |
+| ตรวจ `TrainConfig(**ค่าใน notebook)` + โหลด dataset จริงผ่าน loader ของ rfdetr (`build_roboflow_from_coco`, CPU) | `cv\.venv-cuda` | PASS (2 คลาส player/referee, train 1,440 / val 480 ภาพ, label 0-index ถูก) |
+| `t38_make_bundle.py` จริง + แตกทั้ง 3 ส่วนแยกกันแล้วตรวจ sha256 ทุกไฟล์ | เครื่องบลู | PASS (ใช้เวลา ~4.5 นาที) |
+| รัน notebook ใน Colab | – | **NOT RUN** (รอบลู; ตรวจได้เฉพาะ JSON/ไวยากรณ์/pin ด้วยเทสต์ และ config ด้วย `TrainConfig`) |
+| การติดตั้ง `rfdetr[train,augment]==1.12.1` บน Colab, albumentations aug จริง, `resume=` จริง | – | **NOT RUN** (ไม่มีการเทรนในระยะนี้ ไม่ใช้ GPU) |
+| เทรน, ส่งออก ONNX, วัด F1/HOTA/ความเร็วบน eval | – | **NOT RUN** |
+
+## เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 | ทำแล้วบางส่วน | เทสต์กันรั่วเขียวแล้ว (eval/fra-usa ถูกปฏิเสธ, bundle ไม่มีเฟรมเหล่านั้น); `pytest cv/tests` ทั้งชุดยังไม่ได้รัน (รันเฉพาะไฟล์ที่เกี่ยวข้อง) |
+| 2-4 | ยังไม่ทำ | NOT RUN (ต้องเทรนบน Colab ก่อน) |
+| 5 | ทำแล้วบางส่วน | seed/sha256 ของ labels/bundle/รายการเฟรม อยู่ใน `manifest.json` และด้านบน; sha256 checkpoint/ONNX, `pip freeze`, GPU Colab จะมาจากการรัน Colab แล้วคัดลอกลง `cv/benchmarks/T38/` (ยังไม่ได้สร้างโฟลเดอร์นี้) |
+| 6 | ยังไม่ทำ | NOT RUN |
+
+## Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มีในเครื่อง (ใช้ numpy/opencv ที่มีอยู่) · **บน Colab** notebook ติดตั้ง `rfdetr[train,augment]==1.12.1` (Apache-2.0 ตามทะเบียน rf-detr-s เดิม) ซึ่งดึง pytorch-lightning, albumentations, kornia ฯลฯ ตามแพ็กเกจ extras · **ยังไม่ได้ตรวจไลเซนส์ของ dependency ย่อยเหล่านั้น** (เป็นเครื่องมือเทรนบน Colab ไม่แจกจ่าย) · ไม่ได้แก้ `docs/licenses.md`
+
+## คำถามถึง Claude/บลู
+- notebook ใช้ `rfdetr[train,augment]==1.12.1` แทน `rfdetr==1.12.1` เพราะ `.train()` ของ 1.12.1 ต้องใช้ extras `train` (pytorch-lightning ฯลฯ) และ aug_config แบบกำหนดเองต้องใช้ `augment` · ยังคง pin เวอร์ชัน 1.12.1
+- กฎ "เห็น ≥ 50% ของกล่องใน tile" และ "unknown role = ignore" เป็นการตีความของผู้ลงมือ (แคปซูลบอกให้ใช้กฎ T17a ซึ่งเป็นกฎของบอล ไม่มีกฎสำหรับกล่องคน) ขอให้รีวิวยืนยัน
+- bundle มี tile 1,440+480 ภาพ (ส่วนใหญ่ไม่มีป้าย 65%) ถ้าต้องการลดขนาด/เวลาเทรน เลือกตัด tile ว่างบางส่วนได้ (ยังไม่ทำ)
+- ค่า epoch/batch/lr/patience ใน notebook เป็นค่าเริ่มต้นที่เสนอ ไม่ได้จูนหรือรัน
+
+## งานถัดไปที่ทำได้
+1. บลูอัปโหลด `bundle.part01..03.zip` + `bundle_manifest.json` ขึ้น Drive (`MyDrive/SPTRACKBALL_T38/`) แล้วกด Run all ใน `t38_colab_train.ipynb`
+2. ดาวน์โหลด `out/` มาที่ `SPTB_DATA_DIR\train\T38\colab_out\` → ตรวจ sha256 → ส่งออก ONNX → วัดผลบน 3 คลิป eval (ระยะ 2)
+
+---
+
 # Handoff — 2026-12-16 — T35b (R1 fixes) (export ป้าย AI + เตรียมใบงาน adjudicate 20 เฟรม/คลิป) — Claude Sonnet 5.5 sub-agent
 
 **ส่งให้ Claude รีวิว R1 · ยังไม่ประกาศว่าผ่าน** · **ทำเฉพาะส่วนของ Sonnet ใน worktree (ข้อ 1-5 ของแคปซูล)**: ยังไม่ได้ติดป้าย ยังไม่ได้รัน detection ของ 7 คลิป ยังไม่ได้วัดเกณฑ์ข้อ 2-6 · **ป้ายทุกอันที่ได้จะเป็นของ AI ไม่ใช่คน (F-41/F-46)**

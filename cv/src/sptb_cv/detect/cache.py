@@ -42,14 +42,19 @@ def save_detections_parquet(
     detections_by_frame: dict[int, tuple[np.ndarray, np.ndarray]],
     metadata: dict[str, Any] | None = None,
     person_class_id: int = 1,
+    class_ids_by_frame: dict[int, np.ndarray] | None = None,
 ) -> Path:
-    """Write per-frame `(boxes_xyxy, scores)` detections to an uncompressed/snappy Parquet file."""
+    """Write per-frame `(boxes_xyxy, scores)` detections to an uncompressed/snappy Parquet file.
+
+    `class_ids_by_frame` (T38, multi-class models) gives one class id per box; without it every row gets `person_class_id`.
+    """
     out_path = Path(path).resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     frames_col: list[np.ndarray] = []
     boxes_col: list[np.ndarray] = []
     scores_col: list[np.ndarray] = []
+    classes_col: list[np.ndarray] = []
 
     for frame_idx in sorted(detections_by_frame):
         boxes, scores = detections_by_frame[frame_idx]
@@ -61,12 +66,21 @@ def save_detections_parquet(
         frames_col.append(f_arr)
         boxes_col.append(b)
         scores_col.append(s)
+        if class_ids_by_frame is not None:
+            c = np.asarray(class_ids_by_frame[frame_idx], dtype=np.int32)
+            if len(c) != len(b):
+                raise ValueError(f"frame {frame_idx}: {len(c)} class ids for {len(b)} boxes")
+            classes_col.append(c)
 
     if boxes_col:
         f_all = np.concatenate(frames_col)
         b_all = np.vstack(boxes_col)
         s_all = np.concatenate(scores_col)
-        c_all = np.full((len(f_all),), int(person_class_id), dtype=np.int32)
+        c_all = (
+            np.concatenate(classes_col)
+            if class_ids_by_frame is not None
+            else np.full((len(f_all),), int(person_class_id), dtype=np.int32)
+        )
     else:
         f_all = np.empty((0,), dtype=np.int32)
         b_all = np.empty((0, 4), dtype=np.float32)
@@ -124,3 +138,28 @@ def load_detections_parquet(
     for f_val, s_i, e_i in zip(unique_frames.tolist(), start_idx.tolist(), ends):
         out[int(f_val)] = (boxes[s_i:e_i], scores[s_i:e_i])
     return out, meta
+
+
+def load_detections_parquet_classes(
+    path: Path,
+) -> dict[int, tuple[np.ndarray, np.ndarray, np.ndarray]]:
+    """Load `{frame_idx: (boxes_xyxy, scores, class_ids)}`; the same row order as `load_detections_parquet`."""
+    in_path = Path(path).resolve()
+    table = pq.read_table(in_path)
+    if table.num_rows == 0:
+        return {}
+    frames = table.column("frame_idx").to_numpy(zero_copy_only=False).astype(np.int64)
+    boxes = np.column_stack(
+        [table.column(c).to_numpy(zero_copy_only=False).astype(np.float64) for c in ("x1", "y1", "x2", "y2")]
+    )
+    scores = table.column("score").to_numpy(zero_copy_only=False).astype(np.float64)
+    classes = table.column("class_id").to_numpy(zero_copy_only=False).astype(np.int64)
+    order = np.argsort(frames, kind="mergesort")
+    frames, boxes, scores, classes = frames[order], boxes[order], scores[order], classes[order]
+    unique_frames, start_idx = np.unique(frames, return_index=True)
+    ends = list(start_idx[1:]) + [len(frames)]
+    return {
+        int(f): (boxes[s:e], scores[s:e], classes[s:e])
+        for f, s, e in zip(unique_frames.tolist(), start_idx.tolist(), ends)
+    }
+

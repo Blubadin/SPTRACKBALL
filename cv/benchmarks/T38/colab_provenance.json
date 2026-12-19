@@ -1,0 +1,37 @@
+{
+  "note": "Provenance of the T38 checkpoint, recorded locally on 2026-12-19. The Colab-side files (pip freeze, nvidia-smi, run_config.json, train_summary.json, train_log.jsonl) were NOT copied back to this machine: they are NOT AVAILABLE locally. Everything below comes from the coordinator's report, the checkpoint file itself, or files in this repository.",
+  "training_platform": "Google Colab (user-run notebook cv/tools/t38_colab_train.ipynb)",
+  "gpu": "NVIDIA L4 (reported by the coordinator; nvidia_smi.txt NOT AVAILABLE locally)",
+  "seed": 38,
+  "checkpoint": {
+    "file": "checkpoint_best_total.pth",
+    "sha256": "ff7ca59284e78fb5a210b7d482504499677f51962ce3330d752e07f22866b5b2",
+    "bytes": 127499785,
+    "best_total_source": "ema",
+    "args_recorded_in_checkpoint": {"epochs": 40, "lr": 0.0001, "batch_size": 8, "grad_accum_steps": 2, "seed": 38, "use_ema": true, "class_names": ["player", "referee"]},
+    "epoch_of_best_checkpoint": "NOT AVAILABLE (train_log.jsonl not on this machine)"
+  },
+  "base_weights": {"name": "RF-DETR-S COCO (rfdetr small_coco checkpoint_best_regular.pth)", "sha256": "d81979a9213a2109345158ce9232668df4c1ae52e9b8db3f2ec0a8cbad959b33", "license": "Apache-2.0"},
+  "software": {"rfdetr": "1.12.1 (pinned by the notebook)", "pip_freeze": "NOT AVAILABLE locally", "torch_cuda_colab": "NOT AVAILABLE locally"},
+  "data": {
+    "bundle_parts_sha256": {
+      "bundle.part01.zip": "fc1b407b549ed808ce3da7d3f801fa13bf3e9dcb129b7003a7e8613b2ad4a626",
+      "bundle.part02.zip": "45859f892338b686ee46ff6cd3ede26c856f903f34b551207e49f1bc2e9ec054",
+      "bundle.part03.zip": "8af6fc38f810ed1aff723e4c315e0e5cc1ae7764a7b345da985d140718c98d24"
+    },
+    "bundle_inner_manifest_sha256": "4d488a786ab81aa9bca943cd58fda4b56b23de428339a0fd00f1c56c5cab7cd8",
+    "labels_jsonl_sha256 (T35b export)": "8ea4456f810db2d1478c106320a9fc7e9a17e43d5df62c7adc0c11770e73770d",
+    "train_clips": ["117092", "118575", "118576", "118577", "128057", "128058"],
+    "val_clip": "132831",
+    "eval_clips_excluded": ["117093", "118578", "132877"],
+    "train_frames": 120,
+    "labels_by": "AI (Antigravity Hydrogen) and AI (Claude Sonnet 5.5); no person made these labels (F-41, F-46, F-49)",
+    "license_of_images": "SoccerTrack v2, CC BY 4.0"
+  },
+  "export": {
+    "onnx_file": "SPTB_MODELS_DIR/onnx/person-rfdetr-s-t38.onnx",
+    "onnx_sha256_local": "4520a8df9b3c99f5b5152527f6c62708d200ecdbc847e61f5cd20312c07b3489",
+    "tool": "cv/tools/t38_export_onnx.py (run with cv/.venv-cuda: rfdetr 1.12.1, torch 2.9.1+cu126, onnx 1.23.2)",
+    "detail": "see registry_entry.filled.json"
+  }
+}

@@ -1,0 +1,177 @@
+{
+ "date": "2026-12-19",
+ "device": "dml",
+ "start_frame": 600,
+ "frames": 300,
+ "warmup_frames": 10,
+ "note": "models take turns on the same frames; detection step only (prepare + infer + decode)",
+ "runtime": {
+  "yolox-m": {
+   "onnx": "C:\\SPTRACKBALL\\models\\onnx\\yolox-m-dynbatch.onnx",
+   "onnx_sha256": "262d5dce6f19bb8a14ce1b163a4e64eb31c1e0875db10a45a8c7ccc660eab848",
+   "device": "dml",
+   "providers": [
+    "DmlExecutionProvider",
+    "CPUExecutionProvider"
+   ],
+   "layout": "nhwc_u8",
+   "ort_providers_active": [
+    "DmlExecutionProvider",
+    "CPUExecutionProvider"
+   ]
+  },
+  "rf-detr-s": {
+   "onnx": "C:\\SPTRACKBALL\\models\\onnx\\rf-detr-s.onnx",
+   "onnx_sha256": "277375b013e0a23f6877b900fc16ab62623d0eb9e1c9165ecce5b8e0a0e31c50",
+   "device": "dml",
+   "providers": [
+    "DmlExecutionProvider",
+    "CPUExecutionProvider"
+   ],
+   "layout": "nchw_f32",
+   "ort_providers_active": [
+    "DmlExecutionProvider",
+    "CPUExecutionProvider"
+   ]
+  },
+  "person-rfdetr-s-t38": {
+   "onnx": "C:\\SPTRACKBALL\\models\\onnx\\person-rfdetr-s-t38.onnx",
+   "onnx_sha256": "4520a8df9b3c99f5b5152527f6c62708d200ecdbc847e61f5cd20312c07b3489",
+   "device": "dml",
+   "providers": [
+    "DmlExecutionProvider",
+    "CPUExecutionProvider"
+   ],
+   "layout": "nchw_f32",
+   "ort_providers_active": [
+    "DmlExecutionProvider",
+    "CPUExecutionProvider"
+   ]
+  }
+ },
+ "clips": {
+  "117093": {
+   "yolox-m": {
+    "frames_timed": 300,
+    "ms_per_frame_median": 151.8976500010467,
+    "ms_per_frame_mean": 155.00804500028607,
+    "ms_p10": 145.67072999780066,
+    "ms_p90": 163.8182000053348,
+    "prepare_ms": 12.400220999552403,
+    "infer_ms": 134.66360866751833,
+    "decode_ms": 7.944215333215349,
+    "tiles": 8,
+    "batch_size": 8,
+    "variant": "dynamic_batch"
+   },
+   "rf-detr-s": {
+    "frames_timed": 300,
+    "ms_per_frame_median": 320.3818499969202,
+    "ms_per_frame_mean": 326.62394366576336,
+    "ms_p10": 290.1297099990188,
+    "ms_p90": 359.6203000008245,
+    "prepare_ms": 160.27090499963379,
+    "infer_ms": 156.8471213330728,
+    "decode_ms": 9.505917333056763,
+    "tiles": 8,
+    "batch_size": 1,
+    "variant": "static"
+   },
+   "person-rfdetr-s-t38": {
+    "frames_timed": 300,
+    "ms_per_frame_median": 392.5999499988393,
+    "ms_per_frame_mean": 401.887899000382,
+    "ms_p10": 362.4738599988632,
+    "ms_p90": 434.6421599999303,
+    "prepare_ms": 161.7711966666684,
+    "infer_ms": 234.80926399982613,
+    "decode_ms": 5.307438333887451,
+    "tiles": 8,
+    "batch_size": 8,
+    "variant": "override"
+   }
+  },
+  "118578": {
+   "yolox-m": {
+    "frames_timed": 300,
+    "ms_per_frame_median": 151.61729999817908,
+    "ms_per_frame_mean": 155.45747433333113,
+    "ms_p10": 145.0764000066556,
+    "ms_p90": 168.35984999634096,
+    "prepare_ms": 12.215815333086843,
+    "infer_ms": 135.3500600004918,
+    "decode_ms": 7.891598999752508,
+    "tiles": 8,
+    "batch_size": 8,
+    "variant": "dynamic_batch"
+   },
+   "rf-detr-s": {
+    "frames_timed": 300,
+    "ms_per_frame_median": 308.8906500051962,
+    "ms_per_frame_mean": 329.67239833402954,
+    "ms_p10": 289.4519000110449,
+    "ms_p90": 370.5846400014707,
+    "prepare_ms": 161.97940200057928,
+    "infer_ms": 157.80373733267575,
+    "decode_ms": 9.889259000774473,
+    "tiles": 8,
+    "batch_size": 1,
+    "variant": "static"
+   },
+   "person-rfdetr-s-t38": {
+    "frames_timed": 300,
+    "ms_per_frame_median": 388.8299499958521,
+    "ms_per_frame_mean": 405.655168666417,
+    "ms_p10": 358.072940002603,
+    "ms_p90": 456.22047999931965,
+    "prepare_ms": 163.46927099992172,
+    "infer_ms": 236.93601700035893,
+    "decode_ms": 5.249880666136353,
+    "tiles": 8,
+    "batch_size": 8,
+    "variant": "override"
+   }
+  },
+  "132877": {
+   "yolox-m": {
+    "frames_timed": 300,
+    "ms_per_frame_median": 149.7756999960984,
+    "ms_per_frame_mean": 153.80230066638129,
+    "ms_p10": 143.19333999883384,
+    "ms_p90": 163.15644999267533,
+    "prepare_ms": 12.011387999955332,
+    "infer_ms": 135.4152546665379,
+    "decode_ms": 6.3756579998880625,
+    "tiles": 8,
+    "batch_size": 8,
+    "variant": "dynamic_batch"
+   },
+   "rf-detr-s": {
+    "frames_timed": 300,
+    "ms_per_frame_median": 295.3311000019312,
+    "ms_per_frame_mean": 318.2265796666131,
+    "ms_p10": 286.8246099969838,
+    "ms_p90": 348.59896999551,
+    "prepare_ms": 152.13379466668508,
+    "infer_ms": 158.00081899986253,
+    "decode_ms": 8.09196600006544,
+    "tiles": 8,
+    "batch_size": 1,
+    "variant": "static"
+   },
+   "person-rfdetr-s-t38": {
+    "frames_timed": 300,
+    "ms_per_frame_median": 369.66155000118306,
+    "ms_per_frame_mean": 388.5154033335857,
+    "ms_p10": 356.5467299995362,
+    "ms_p90": 413.2201800108306,
+    "prepare_ms": 149.00183333350773,
+    "infer_ms": 234.68866899992767,
+    "decode_ms": 4.824901000150324,
+    "tiles": 8,
+    "batch_size": 8,
+    "variant": "override"
+   }
+  }
+ }
+}

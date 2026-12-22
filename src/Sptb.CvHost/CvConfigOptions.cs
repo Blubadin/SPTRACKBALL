@@ -2,6 +2,7 @@ namespace Sptb.CvHost;
 
 // Typed form of the cv-io-v1 §2 / §10 / §10.1 config. Every property that is null (or a whole section that is null) means "the user did not set it": the
 // builder then writes the value the contract states, or, where the contract states none, leaves the key out or writes null. It never writes 0 for an unknown.
+// The exception is the tracker values (not its name): a null one is not sent at all, and the CV chooses the default for the selected detector.
 
 /// <summary>An RGB colour, 0..255 per channel (cv-io-v1 §2 <c>team.references</c>).</summary>
 public readonly record struct CvRgb(byte R, byte G, byte B);
@@ -140,7 +141,10 @@ public enum CvTrackerName
     BotSort,
 }
 
-/// <summary><c>tracker</c> of the config. Null property = contract default (<c>bytetrack</c>, 0.75, 0.35, 60, 2).</summary>
+/// <summary>
+/// <c>tracker</c> of the config. A null <see cref="Name"/> is written as <c>bytetrack</c>. Every other null property is not sent: the CV chooses the
+/// default by detector (its tracker profile, else 0.75, 0.35, 60, 2; cv-io-v1 v1.3.1). A value that is set, 0 included, is sent and wins.
+/// </summary>
 public sealed record CvTrackerOptions
 {
     /// <summary><c>tracker.name</c>.</summary>
@@ -233,7 +237,7 @@ public sealed record CvCameraOptions
     public IReadOnlyDictionary<string, double>? Params { get; init; }
 }
 
-/// <summary>Everything the user can set for a CV run (cv-io-v1 §2). Whatever is null gets the contract default.</summary>
+/// <summary>Everything the user can set for a CV run (cv-io-v1 §2). Whatever is null gets the contract default, except the tracker values, which are not sent (see <see cref="CvTrackerOptions"/>).</summary>
 public sealed record CvConfigOptions
 {
     /// <summary><c>detector</c>.</summary>

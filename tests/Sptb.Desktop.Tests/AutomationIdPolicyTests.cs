@@ -74,6 +74,9 @@ public sealed class AutomationIdPolicyTests
         ["{Binding PairRemoveId}"] = "Calibrate pair row (T16): AutomationIds.CalibratePair(index, CalibratePartRemove)",
         ["{Binding PairLabelId}"] = "Calibrate pair row (T16): AutomationIds.CalibratePair(index, CalibratePartLabel)",
         ["{Binding LocationAutomationId}"] = "missing/recent event row location button (T12): AutomationIds.TagMissingLocation / AutomationIds.TagRecentLocation",
+        ["{Binding LabelId}"] = "Review Tracks seen-bar row (T39): AutomationIds.ReviewSeenRow(index, ReviewSeenRowPartLabel) = Review.Seen.Row<index>.Label",
+        ["{Binding BarId}"] = "Review Tracks seen-bar row (T39): AutomationIds.ReviewSeenRow(index, ReviewSeenRowPartBar)",
+        ["{Binding SeenId}"] = "Review Tracks seen-bar row (T39): AutomationIds.ReviewSeenRow(index, ReviewSeenRowPartSeen)",
         // Analyze page (T20b): one block, built by the AutomationIds.Analyze* builders.
         ["{Binding TitleId}"] = "Analyze team card (T20b): AutomationIds.AnalyzeCard(index, \"Title\") = Analyze.Card.Row<index>.Title",
         ["{Binding LinesId}"] = "Analyze team card (T20b): AutomationIds.AnalyzeCard(index, \"Lines\")",

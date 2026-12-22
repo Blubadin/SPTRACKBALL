@@ -111,6 +111,64 @@ public sealed partial class ThemeTests
         }
     }
 
+    /// <summary>
+    /// T39: the four states a track can be in stay apart for colour-blind people. Simulation of Machado, Oliveira and Fernandes (2009), severity 1.0, applied to linear RGB; distance is CIE76 in CIELAB (D65).
+    /// The floor of 15 is several times the just noticeable difference (about 2.3), enough for two neighbouring runs a few pixels wide; shape differs as well, so colour is never the only cue.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Themes))]
+    public void The_seen_bar_states_stay_apart_for_colour_blind_people(ThemeKind theme)
+    {
+        const double Floor = 15;
+        var colors = LoadColors(theme);
+        var vision = new (string Name, double[] M)[]
+        {
+            ("normal", [1, 0, 0, 0, 1, 0, 0, 0, 1]),
+            ("protanopia", [0.152286, 1.052583, -0.204868, 0.114503, 0.786281, 0.099216, -0.003882, -0.048116, 1.051998]),
+            ("deuteranopia", [0.367322, 0.860646, -0.227968, 0.280085, 0.672501, 0.047413, -0.011820, 0.042940, 0.968881]),
+            ("tritanopia", [1.255528, -0.076749, -0.178779, -0.078411, 0.930809, 0.147602, 0.004733, 0.691367, 0.303900]),
+        };
+        string[] states = ["Seen", "Filled", "Missing", "Edited"];
+        var failures = new List<string>();
+        foreach (var (name, matrix) in vision)
+        {
+            for (var i = 0; i < states.Length; i++)
+            {
+                for (var j = i + 1; j < states.Length; j++)
+                {
+                    var a = Lab(colors["SeenBar." + states[i]], matrix);
+                    var b = Lab(colors["SeenBar." + states[j]], matrix);
+                    var distance = Math.Sqrt(Math.Pow(a.L - b.L, 2) + Math.Pow(a.A - b.A, 2) + Math.Pow(a.B - b.B, 2));
+                    if (distance < Floor)
+                    {
+                        failures.Add($"{theme}, {name}: {states[i]} and {states[j]} are {distance:0.0} apart");
+                    }
+                }
+            }
+        }
+
+        Assert.Empty(failures);
+    }
+
+    private static (double L, double A, double B) Lab(Color color, double[] m)
+    {
+        static double Linear(byte value)
+        {
+            var c = value / 255.0;
+            return c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+        }
+
+        static double F(double t) => t > 216.0 / 24389 ? Math.Cbrt(t) : ((24389.0 / 27 * t) + 16) / 116;
+
+        double[] rgb = [Linear(color.R), Linear(color.G), Linear(color.B)];
+        double Row(int row) => Math.Clamp((m[row * 3] * rgb[0]) + (m[(row * 3) + 1] * rgb[1]) + (m[(row * 3) + 2] * rgb[2]), 0, 1);
+        var (r, g, blue) = (Row(0), Row(1), Row(2));
+        var x = F(((0.4124564 * r) + (0.3575761 * g) + (0.1804375 * blue)) / 0.95047);
+        var y = F((0.2126729 * r) + (0.7151522 * g) + (0.0721750 * blue));
+        var z = F(((0.0193339 * r) + (0.1191920 * g) + (0.9503041 * blue)) / 1.08883);
+        return ((116 * y) - 16, 500 * (x - y), 200 * (y - z));
+    }
+
     [Fact]
     public void Xaml_uses_token_keys_only_never_a_literal_colour_or_a_fixed_text_height()
     {
@@ -265,6 +323,16 @@ public sealed partial class ThemeTests
         pairs.Add(new("Overlay.Ball", "Surface.Video", 3.0, "detected/human ball overlay stroke and marker on the video surround"));
         pairs.Add(new("Overlay.BallInterpolated", "Surface.Video", 3.0, "interpolated ball overlay stroke and marker on the video surround"));
         pairs.Add(new("Accent.Default", "Border.Subtle", 3.0, "progress bar against its track"));
+        foreach (var state in new[] { "Seen", "Filled", "Missing", "Edited", "Outside" })
+        {
+            pairs.Add(new($"SeenBar.{state}", "Surface.Raised", 3.0, $"seen bar: {state}"));
+        }
+
+        pairs.Add(new("SeenBar.Playhead", "Surface.Raised", 3.0, "seen bar: playhead and its edge"));
+        foreach (var state in new[] { "Filled", "Missing", "Edited" })
+        {
+            pairs.Add(new("SeenBar.Pattern", $"SeenBar.{state}", 3.0, $"seen bar: lines or band on {state}"));
+        }
         return pairs;
     }
 

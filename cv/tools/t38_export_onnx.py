@@ -9,7 +9,7 @@ Same route as the T03 / T17a exports (`RFDETRSmall.export`, opset 17), with a dy
 frame go in one call. Steps: (1) sha256 of the input is checked against `train_summary.json` (or --expected-sha256);
 (2) the class names in the checkpoint must give the class map the detector spec decodes with; (3) export; (4) ONNX vs
 PyTorch on real validation tiles; (5) the column of each class is measured from labelled tiles and must match the map;
-(6) the ONNX goes to SPTB_MODELS_DIR\onnx and the proposed registry entry is written. models/registry.json is NOT edited.
+(6) the ONNX goes to SPTB_MODELS_DIR\\onnx and the proposed registry entry is written. models/registry.json is NOT edited.
 
 Phase 2b: `--derive-uint8` builds, from the existing float32-input ONNX, `<name>-u8.onnx` (preprocessing in the graph, fp32 body) and
 `<name>-u8fp16.onnx` (same, fp16 body) with `sptb_cv.detect.rfdetr_graph`, and gates them against PyTorch (preprocessing equivalence,

@@ -14,7 +14,8 @@ public sealed class FrameSpeeds
     /// The speed of a track in a frame in km/h, or the reason it is UNKNOWN: <see cref="UnknownReason.MissingData"/> (the track is not in the input or is deleted, or the video has no
     /// frame rate), <see cref="UnknownReason.NotObserved"/> (no point, or a point that was not seen), <see cref="UnknownReason.Ambiguous"/> (two points of the track, or a position that
     /// is not a number), <see cref="UnknownReason.NoCalibration"/> (no pitch size, or the point's own reason), <see cref="UnknownReason.NotApplicable"/> (variable frame rate, or no
-    /// smoothing) or <see cref="UnknownReason.LowConfidence"/> (no direct speed could be computed, or it is above the limit). Never 0 in place of unknown.
+    /// smoothing) or <see cref="UnknownReason.LowConfidence"/> (no direct speed could be computed, also where two tracks of one player have a point in the same frame, or it is above
+    /// the limit). Never 0 in place of unknown.
     /// </summary>
     /// <param name="trackId">The track.</param>
     /// <param name="frame">The frame.</param>
@@ -37,11 +38,12 @@ public sealed class FrameSpeeds
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
-/// <item>Positions CV filled in across a gap are never used, whatever <see cref="TrackStatsOptions.UseInterpolatedPoints"/> says, so they cannot influence a label.
-/// <see cref="TrackStatsOptions.HoldEdgeSpeed"/> has no effect either.</item>
+/// <item>Only points that were seen (<see cref="Source.Cv"/> or <see cref="Source.Human"/>) are used: filled-in, inferred and imported positions cannot influence a label, whatever
+/// <see cref="TrackStatsOptions.UseInterpolatedPoints"/> says. <see cref="TrackStatsOptions.HoldEdgeSpeed"/> has no effect either.</item>
 /// <item><see cref="TrackStatsInput.Filter"/> is not applied: every track that is not deleted gets a speed, a referee too.</item>
-/// <item>The first and last half smoothing window of a segment have no speed. A caller that passes only a slice of the frames therefore gets UNKNOWN near the ends of the slice,
-/// and should pass at least half a smoothing window more on both sides.</item>
+/// <item>The first and last half smoothing window of a segment have no speed. A caller that passes only a slice of the frames can therefore get another answer near the ends of the
+/// slice, and should pass half a smoothing window plus <see cref="TrackStatsOptions.MaxGapSeconds"/> plus half the outlier window more on both sides (about 1.2 s with the
+/// defaults), and all tracks of the same player.</item>
 /// </list>
 /// </remarks>
 public static class FrameSpeedCalculator
@@ -50,6 +52,8 @@ public static class FrameSpeedCalculator
     /// <param name="input">The data.</param>
     /// <param name="options">The parameters; <see cref="TrackStatsOptions.Default"/> when null.</param>
     /// <returns>The speeds.</returns>
+    /// <exception cref="ArgumentException">The options cannot be used.</exception>
+    /// <exception cref="InvalidOperationException">The frames of one player or track span more than 50 million frames.</exception>
     public static FrameSpeeds Compute(TrackStatsInput input, TrackStatsOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -72,7 +76,10 @@ public static class FrameSpeedCalculator
         foreach (var ((isPlayer, id), list) in subjects)
         {
             list.Sort((a, b) => a.Track.Id.CompareTo(b.Track.Id));
-            var usable = list.Where(tw => c.Clocks.ContainsKey(tw.Track.VideoId)).ToList();
+            var usable = list.Where(tw => c.Clocks.ContainsKey(tw.Track.VideoId))
+                // the list is copied only when something has to go: a track can have 81,000 points
+                .Select(tw => tw.Points.All(IsSeen) ? tw : tw with { Points = [.. tw.Points.Where(IsSeen)] })
+                .ToList();
             var speeds = new List<FrameSpeedSeries>();
             if (usable.Count > 0)
             {
@@ -96,6 +103,8 @@ public static class FrameSpeedCalculator
 
         return new FrameSpeeds(result);
     }
+
+    private static bool IsSeen(TrackPoint point) => point.Source is Source.Cv or Source.Human;
 
     private static FrameSpeeds.TrackSpeeds Label(StatsContext c, VideoId video, IEnumerable<TrackWithPoints> track, FrameSpeedSeries? series)
     {
@@ -122,7 +131,7 @@ public static class FrameSpeedCalculator
     {
         static Known<double> No(UnknownReason reason) => Known.Unknown<double>(reason);
 
-        if (point.Source is not (Source.Cv or Source.Human)) return No(UnknownReason.NotObserved);
+        if (!IsSeen(point)) return No(UnknownReason.NotObserved);
         if (!c.Clocks.ContainsKey(video)) return No(c.Problems.TryGetValue(video, out var why) ? why : UnknownReason.MissingData);
         if (!c.PitchKnown) return No(UnknownReason.NoCalibration);
         if (!point.Pitch.TryGetValue(out var pitch)) return No(point.Pitch.Reason ?? UnknownReason.MissingData);

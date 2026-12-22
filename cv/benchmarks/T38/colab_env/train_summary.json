@@ -1,0 +1,43 @@
+{
+ "files": {
+  "last.ckpt": {
+   "sha256": "f095ac87eec23fce2a1b8bce9771bdd183399f86c670d6088477eac0b04b273d",
+   "bytes": 509556816
+  },
+  "last_ema.pth": {
+   "sha256": "4228e1cf4949f0ea75bb318c7d25c554993628a10648d1dd5b8aeee1d5cb14f3",
+   "bytes": 127501272
+  },
+  "training_config.json": {
+   "sha256": "12233132636bc946e18c91ca061c57825b878f37523326b2607b8dcf663fd215",
+   "bytes": 4599
+  },
+  "metrics.csv": {
+   "sha256": "25ee56c326b50b2dfe369d84b1cf0a25c6d5f9557bfaf876b7fa38b284f665b3",
+   "bytes": 6937
+  },
+  "checkpoint_best_total.pth": {
+   "sha256": "ff7ca59284e78fb5a210b7d482504499677f51962ce3330d752e07f22866b5b2",
+   "bytes": 127499785
+  },
+  "checkpoint_best_ema.pth": {
+   "sha256": "90885107226d6acba949c8593d99eff43796e33a72c2f558daf9bab404a24e37",
+   "bytes": 127506633
+  },
+  "env/pip_freeze.txt": {
+   "sha256": "2b5f8c027d32c194f5a4d5b0a066ff3c3998690f046e6441f249c12ea06c8cfc",
+   "bytes": 14147
+  },
+  "env/run_config.json": {
+   "sha256": "ee16f8e0cc3cd9b84d10d5a3712f9e92005be56f4f0de837b7c9ac8147b40530",
+   "bytes": 1406
+  },
+  "env/nvidia_smi.txt": {
+   "sha256": "62c058ce2fc03a508d28c2bc1248c4e96a65a4992a1fa585aed115b86ea31bd6",
+   "bytes": 1689
+  }
+ },
+ "seed": 38,
+ "gpu": "NVIDIA L4",
+ "note": "labels made by AI (Antigravity Hydrogen), not a person; best checkpoint = checkpoint_best_total.pth"
+}

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -26,6 +27,17 @@ class DetectorSpec:
     input_height: int
     input_width: int
     person_class_id: int
+    # (logits column, class name) pairs of a multi-class fine-tuned model (T38); empty for the single-class COCO models
+    class_map: tuple[tuple[int, str], ...] = ()
+    # Tracker defaults of this detector (T38 phase 2b): `((tracker name, ((key, value), ...)), ...)` over the `tracker`
+    # keys of cv-io-v1 (op_threshold, low_conf_threshold, lost_buffer, min_consec). They replace the cv-io-v1 defaults when
+    # this detector is selected and the config does not set the key; an empty tuple (every older detector) changes nothing.
+    tracker_profile: tuple[tuple[str, tuple[tuple[str, float | int], ...]], ...] = ()
+
+    @property
+    def class_ids(self) -> tuple[int, ...]:
+        """Logits columns this detector reports: every mapped class, or just `person_class_id` when there is no map."""
+        return tuple(c for c, _ in self.class_map) if self.class_map else (self.person_class_id,)
 
 
 DETECTOR_SPECS: dict[str, DetectorSpec] = {
@@ -34,7 +46,38 @@ DETECTOR_SPECS: dict[str, DetectorSpec] = {
     "rf-detr-m": DetectorSpec("rf-detr-m", "rfdetr", 576, 576, 1),
     "yolox-s": DetectorSpec("yolox-s", "yolox", 640, 640, 0),
     "yolox-m": DetectorSpec("yolox-m", "yolox", 640, 640, 0),
+    # T38: RF-DETR-S fine-tuned on the AI-labelled person set. Logits columns follow the training label order
+    # (class_names position): 0 = player (player + goalkeeper), 1 = referee, column 2 is the spare head column.
+    # `person_class_id` = player, so the tracker pipeline sees players only. Verified against the checkpoint by
+    # cv/tools/t38_export_onnx.py before the entry is registered.
+    # T38 phase 2b. Tracker defaults tuned on the validation clip 132831 only (grid in cv/benchmarks/T38/results): the model's
+    # scores are compressed (the highest is about 0.93 and 13% of the boxes are >= 0.9), so ByteTrack/v2 with the cv-io-v1
+    # defaults (op 0.75) start tracks from far too many boxes. op 0.90 / low 0.10 gave HOTA 0.453 against 0.253 (ByteTrack)
+    # and 0.508 against 0.311 (v2) on 132831. NOTE: op >= 0.94 leaves no box at all (score ceiling), 0.92 is already worse.
+    "person-rfdetr-s-t38": DetectorSpec(
+        "person-rfdetr-s-t38",
+        "rfdetr",
+        512,
+        512,
+        0,
+        class_map=((0, "player"), (1, "referee")),
+        tracker_profile=(
+            ("bytetrack", (("op_threshold", 0.9), ("low_conf_threshold", 0.1))),
+            ("v2", (("op_threshold", 0.9), ("low_conf_threshold", 0.1))),
+        ),
+    ),
 }
+
+
+def tracker_profile_for(model: str, tracker_name: str) -> dict[str, float | int]:
+    """Tracker defaults a detector brings along for one tracker (`{}` for an unknown model or no profile)."""
+    spec = DETECTOR_SPECS.get(model)
+    if spec is None:
+        return {}
+    for name, items in spec.tracker_profile:
+        if name == tracker_name:
+            return dict(items)
+    return {}
 
 
 def preprocess_rfdetr(
@@ -49,16 +92,15 @@ def preprocess_rfdetr(
     return np.ascontiguousarray(norm.transpose(2, 0, 1)[None, ...], dtype=np.float32)
 
 
-def decode_rfdetr(
+def _decode_rfdetr_core(
     boxes_cwh: np.ndarray,
     logits: np.ndarray,
     orig_w: int,
     orig_h: int,
-    score_threshold: float = 0.05,
-    person_class_id: int = 1,
-    num_select: int | None = None,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Decode RF-DETR raw `(Q, 4)` normalized `cxcywh` and `(Q, C)` logits for `person`."""
+    score_threshold: float,
+    class_ids: Sequence[int],
+    num_select: int | None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     boxes = np.asarray(boxes_cwh, dtype=np.float32)
     raw_logits = np.asarray(logits, dtype=np.float32)
     if boxes.ndim == 3:
@@ -66,7 +108,7 @@ def decode_rfdetr(
     if raw_logits.ndim == 3:
         raw_logits = raw_logits[0]
     if raw_logits.size == 0 or boxes.size == 0:
-        return np.empty((0, 4), dtype=np.float64), np.empty((0,), dtype=np.float64)
+        return np.empty((0, 4), dtype=np.float64), np.empty((0,), dtype=np.float64), np.empty((0,), dtype=np.int64)
 
     clipped = np.clip(raw_logits, -88.0, 88.0)
     probs = 1.0 / (1.0 + np.exp(-clipped))
@@ -85,12 +127,13 @@ def decode_rfdetr(
     top_queries = top_idx // num_classes
     top_classes = top_idx % num_classes
 
-    keep = (top_classes == person_class_id) & (top_scores >= score_threshold)
+    keep = np.isin(top_classes, np.asarray(tuple(class_ids), dtype=top_classes.dtype)) & (top_scores >= score_threshold)
     if not np.any(keep):
-        return np.empty((0, 4), dtype=np.float64), np.empty((0,), dtype=np.float64)
+        return np.empty((0, 4), dtype=np.float64), np.empty((0,), dtype=np.float64), np.empty((0,), dtype=np.int64)
 
     sel_q = top_queries[keep]
     sel_scores = top_scores[keep].astype(np.float64)
+    sel_classes = top_classes[keep].astype(np.int64)
     cx, cy, bw, bh = boxes[sel_q].T
 
     x1 = np.clip((cx - bw * 0.5) * orig_w, 0.0, float(orig_w))
@@ -98,7 +141,36 @@ def decode_rfdetr(
     x2 = np.clip((cx + bw * 0.5) * orig_w, 0.0, float(orig_w))
     y2 = np.clip((cy + bh * 0.5) * orig_h, 0.0, float(orig_h))
     xyxy = np.column_stack((x1, y1, x2, y2)).astype(np.float64)
-    return xyxy, sel_scores
+    return xyxy, sel_scores, sel_classes
+
+
+def decode_rfdetr(
+    boxes_cwh: np.ndarray,
+    logits: np.ndarray,
+    orig_w: int,
+    orig_h: int,
+    score_threshold: float = 0.05,
+    person_class_id: int = 1,
+    num_select: int | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Decode RF-DETR raw `(Q, 4)` normalized `cxcywh` and `(Q, C)` logits for `person`."""
+    xyxy, scores, _ = _decode_rfdetr_core(
+        boxes_cwh, logits, orig_w, orig_h, score_threshold, (person_class_id,), num_select
+    )
+    return xyxy, scores
+
+
+def decode_rfdetr_classes(
+    boxes_cwh: np.ndarray,
+    logits: np.ndarray,
+    orig_w: int,
+    orig_h: int,
+    score_threshold: float = 0.05,
+    class_ids: Sequence[int] = (1,),
+    num_select: int | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Like `decode_rfdetr` for several logits columns: returns `(xyxy, scores, class_ids)` (same top-k over all columns)."""
+    return _decode_rfdetr_core(boxes_cwh, logits, orig_w, orig_h, score_threshold, class_ids, num_select)
 
 
 def preprocess_yolox(

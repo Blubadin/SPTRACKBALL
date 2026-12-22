@@ -1,0 +1,211 @@
+{
+  "name": "person-rfdetr-s-t38",
+  "source_url": null,
+  "source_filename": "person-rfdetr-s-t38.pth",
+  "source_sha256": "ff7ca59284e78fb5a210b7d482504499677f51962ce3330d752e07f22866b5b2",
+  "weights_license": "Apache-2.0",
+  "task": "T38 person detector for football: classes player (player + goalkeeper) and referee, tiled input (512 px tiles)",
+  "base_model": "rf-detr-s",
+  "base_source_sha256": "d81979a9213a2109345158ce9232668df4c1ae52e9b8db3f2ec0a8cbad959b33",
+  "trained_with": "cv/tools/t38_colab_train.ipynb on Google Colab (rfdetr 1.12.1, seed 38; GPU/torch versions in cv/benchmarks/T38/)",
+  "training_data": "SoccerTrack v2 (CC BY 4.0, Scott et al.) frames of 6 train clips + 1 val clip (T35b export); every label made by an AI labeller (AI (Antigravity Hydrogen), F-41/F-49), NOT by a person; labels.jsonl sha256 8ea4456f810db2d1478c106320a9fc7e9a17e43d5df62c7adc0c11770e73770d; bundle manifest sha256 549f890ca084a5223e9b1cb30d352b751f92aa56a639b6691d7b076aa154c9ee",
+  "class_map": {
+    "0": "player",
+    "1": "referee"
+  },
+  "status": "trained; T38 acceptance not decided (see docs/plan/handoffs/cv.md); phase 2b uint8-input fp16 variant",
+  "export": {
+    "script": "cv/tools/t38_export_onnx.py (rfdetr.RFDETRSmall.export)",
+    "opset": 17,
+    "dynamic_batch": true,
+    "packages": {
+      "rfdetr": "1.12.1",
+      "torch": "2.9.1+cu126",
+      "onnx": "1.23.2",
+      "onnxscript": "0.7.2"
+    },
+    "check": {
+      "parity_vs_pytorch": {
+        "n_tiles": 24,
+        "max_abs_diff_boxes": 0.7929359078407288,
+        "max_abs_diff_logits": 1.4198856353759766,
+        "output_names": [
+          "dets",
+          "labels"
+        ],
+        "input": {
+          "name": "input",
+          "shape": [
+            "batch",
+            3,
+            512,
+            512
+          ]
+        },
+        "on_confident_queries": {
+          "n_compared": 158,
+          "unmatched": 0,
+          "max_box_diff": 5.058944225311279e-06,
+          "max_logit_diff": 0.005952358245849609,
+          "min_prob": 0.1,
+          "box_tol": 0.01
+        }
+      },
+      "class_columns_from_validation_tiles": {
+        "player": {
+          "column": 0,
+          "n": 80,
+          "share": 1.0,
+          "histogram": {
+            "0": 80
+          }
+        },
+        "referee": {
+          "column": 1,
+          "n": 4,
+          "share": 0.75,
+          "histogram": {
+            "0": 1,
+            "1": 3
+          }
+        }
+      }
+    }
+  },
+  "onnx_filename": "person-rfdetr-s-t38.onnx",
+  "onnx_sha256_local": "4520a8df9b3c99f5b5152527f6c62708d200ecdbc847e61f5cd20312c07b3489",
+  "dynamic_batch": {
+    "onnx_filename": "person-rfdetr-s-t38-u8fp16.onnx",
+    "onnx_sha256_local": "160c42f4103d97dd6ddf435015f8c2df28e44c2ca7962074f8bb62432cf52e25",
+    "export": {
+      "script": "cv/tools/t38_export_onnx.py --derive-uint8 (sptb_cv.detect.rfdetr_graph) from the float32-input export",
+      "opset": 17,
+      "packages": {
+        "rfdetr": "1.12.1",
+        "torch": "2.9.1+cu126",
+        "onnx": "1.23.2",
+        "onnxscript": "0.7.2"
+      },
+      "input": "images uint8 [batch, H, W, 3] BGR crops (any H, W); BGR->RGB, bilinear resize to 512x512, /255 and ImageNet mean/std run in the graph",
+      "precision": "fp16 body (onnxruntime.transformers.float16, keep_io_types); preprocessing and outputs float32",
+      "also_built_not_registered": [
+        {
+          "onnx_filename": "person-rfdetr-s-t38-u8.onnx",
+          "onnx_sha256_local": "0c86db46dddebad51b11f5edb11405c592e5f84937a9f653704e597dfca1b92d",
+          "note": "same graph with an fp32 body (reference for the fp16 choice)"
+        }
+      ],
+      "check": {
+        "preprocessing": {
+          "max_abs": 0.013213276863098145,
+          "mean_abs": 0.0035611679777503014,
+          "max_grey_levels": 0.7614811658859253,
+          "n_tiles": 24,
+          "tile_sizes": [
+            "(570, 570)"
+          ]
+        },
+        "reference": "PyTorch (checkpoint) fed the tensor the graph's preprocessing produces",
+        "u8_fp32": {
+          "file": "person-rfdetr-s-t38-u8.onnx",
+          "sha256": "0c86db46dddebad51b11f5edb11405c592e5f84937a9f653704e597dfca1b92d",
+          "provider": "CPUExecutionProvider",
+          "precision": "fp32",
+          "body_vs_pytorch_same_input": {
+            "n_compared": 156,
+            "n_a": 156,
+            "n_b": 156,
+            "n_pairs": 156,
+            "unmatched": 0,
+            "unmatched_a": 0,
+            "unmatched_b": 0,
+            "max_box_diff": 3.135204315185547e-05,
+            "max_logit_diff": 0.006040811538696289,
+            "min_prob": 0.1,
+            "partner_min_prob": 0.1,
+            "box_tol": 0.01
+          },
+          "body_vs_pytorch_same_input_p>=0.5": {
+            "n_compared": 95,
+            "n_a": 95,
+            "n_b": 95,
+            "n_pairs": 95,
+            "unmatched": 0,
+            "unmatched_a": 0,
+            "unmatched_b": 0,
+            "max_box_diff": 4.0121376514434814e-06,
+            "max_logit_diff": 0.0035538673400878906,
+            "min_prob": 0.5,
+            "partner_min_prob": 0.25,
+            "box_tol": 0.01
+          },
+          "end_to_end_vs_pytorch_with_cv2_preprocessing_information_only": {
+            "n_compared": 158,
+            "n_a": 158,
+            "n_b": 156,
+            "n_pairs": 160,
+            "unmatched": 1,
+            "unmatched_a": 1,
+            "unmatched_b": 0,
+            "max_box_diff": 0.0021751411259174347,
+            "max_logit_diff": 1.1273126602172852,
+            "min_prob": 0.1,
+            "partner_min_prob": 0.05,
+            "box_tol": 0.01
+          },
+          "gate_failures": []
+        },
+        "u8_fp16": {
+          "file": "person-rfdetr-s-t38-u8fp16.onnx",
+          "sha256": "160c42f4103d97dd6ddf435015f8c2df28e44c2ca7962074f8bb62432cf52e25",
+          "provider": "CUDAExecutionProvider",
+          "precision": "fp16",
+          "body_vs_pytorch_same_input": {
+            "n_compared": 156,
+            "n_a": 156,
+            "n_b": 159,
+            "n_pairs": 163,
+            "unmatched": 0,
+            "unmatched_a": 0,
+            "unmatched_b": 0,
+            "max_box_diff": 0.0035190582275390625,
+            "max_logit_diff": 0.826693058013916,
+            "min_prob": 0.1,
+            "partner_min_prob": 0.05,
+            "box_tol": 0.01
+          },
+          "body_vs_pytorch_same_input_p>=0.5": {
+            "n_compared": 95,
+            "n_a": 95,
+            "n_b": 95,
+            "n_pairs": 95,
+            "unmatched": 0,
+            "unmatched_a": 0,
+            "unmatched_b": 0,
+            "max_box_diff": 0.0007378831505775452,
+            "max_logit_diff": 0.27545881271362305,
+            "min_prob": 0.5,
+            "partner_min_prob": 0.25,
+            "box_tol": 0.01
+          },
+          "end_to_end_vs_pytorch_with_cv2_preprocessing_information_only": {
+            "n_compared": 158,
+            "n_a": 158,
+            "n_b": 159,
+            "n_pairs": 162,
+            "unmatched": 2,
+            "unmatched_a": 1,
+            "unmatched_b": 1,
+            "max_box_diff": 0.0023497529327869415,
+            "max_logit_diff": 1.2606263160705566,
+            "min_prob": 0.1,
+            "partner_min_prob": 0.05,
+            "box_tol": 0.01
+          },
+          "gate_failures": []
+        },
+        "dml_reference_file": "C:\\SPTRACKBALL\\data\\reports\\T38\\parity_ref.npz"
+      }
+    }
+  }
+}

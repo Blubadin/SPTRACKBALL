@@ -1,0 +1,66 @@
+{
+  "note": "Provenance of the T38 checkpoint. First written 2026-12-19 from the coordinator's report; updated in phase 2b (2026-12-21) with the Colab-side files, which are now copied to cv/benchmarks/T38/colab_env/ (hashes below). Nothing here says the model is accepted.",
+  "training_platform": "Google Colab (user-run notebook cv/tools/t38_colab_train.ipynb)",
+  "gpu": "NVIDIA L4, driver 580.82.07, CUDA 13.0 (colab_env/nvidia_smi.txt, taken 2026-12-18 23:59 Colab time)",
+  "seed": 38,
+  "checkpoint": {
+    "file": "checkpoint_best_total.pth",
+    "sha256": "ff7ca59284e78fb5a210b7d482504499677f51962ce3330d752e07f22866b5b2",
+    "bytes": 127499785,
+    "best_total_source": "ema",
+    "args_recorded_in_checkpoint": {"epochs": 40, "lr": 0.0001, "batch_size": 8, "grad_accum_steps": 2, "seed": 38, "use_ema": true, "class_names": ["player", "referee"]},
+    "epoch_of_best_checkpoint": "NOT AVAILABLE (train_log.jsonl was not copied back; metrics.csv has per-epoch validation numbers but not which epoch produced checkpoint_best_total)"
+  },
+  "base_weights": {"name": "RF-DETR-S COCO (rfdetr small_coco checkpoint_best_regular.pth)", "sha256": "d81979a9213a2109345158ce9232668df4c1ae52e9b8db3f2ec0a8cbad959b33", "license": "Apache-2.0"},
+  "software_on_colab": {
+    "rfdetr": "1.12.1 (rfdetr[train,augment], pinned by the notebook)",
+    "python": "3.13.18",
+    "torch": "2.14.1+cu130",
+    "cuda": "13.0",
+    "pip_freeze": "colab_env/pip_freeze.txt (723 lines)",
+    "training_only_packages_and_licences": "docs/licenses.md (last rows); none of them is shipped with the program"
+  },
+  "colab_files": {
+    "note": "sha256 of the files copied to cv/benchmarks/T38/colab_env/ (identical to the ones in data/train/T38/colab_out/). train_summary.json lists a metrics.csv of 6937 bytes (sha256 25ee56c3...65b3); the file that came back from Drive has 4338 bytes (sha256 18551687...274e), an older revision of the same file (24 lines). The final metrics.csv of the run is NOT AVAILABLE here and is not used for any number in the reports.",
+    "train_summary.json": "9f9124b09c8548713b30c62a88b0b4c3fd7e3f0b3a63a1991e2e0ea76d3ff5db",
+    "training_config.json": "12233132636bc946e18c91ca061c57825b878f37523326b2607b8dcf663fd215",
+    "metrics.csv (older revision, 4338 bytes, the copy that exists)": "1855168789eaaa8fd66325c7223784568b8e2de25b40641436f37ca81a0e274e",
+    "metrics.csv (as listed in train_summary.json, 6937 bytes, NOT on this machine)": "25ee56c326b50b2dfe369d84b1cf0a25c6d5f9557bfaf876b7fa38b284f665b3",
+    "env/pip_freeze.txt": "2b5f8c027d32c194f5a4d5b0a066ff3c3998690f046e6441f249c12ea06c8cfc",
+    "env/nvidia_smi.txt": "62c058ce2fc03a508d28c2bc1248c4e96a65a4992a1fa585aed115b86ea31bd6",
+    "env/run_config.json": "ee16f8e0cc3cd9b84d10d5a3712f9e92005be56f4f0de837b7c9ac8147b40530",
+    "other_checkpoints_of_the_run_not_kept": ["last.ckpt", "last_ema.pth", "checkpoint_best_ema.pth"]
+  },
+  "data": {
+    "bundle_parts_sha256": {
+      "bundle.part01.zip": "fc1b407b549ed808ce3da7d3f801fa13bf3e9dcb129b7003a7e8613b2ad4a626",
+      "bundle.part02.zip": "45859f892338b686ee46ff6cd3ede26c856f903f34b551207e49f1bc2e9ec054",
+      "bundle.part03.zip": "8af6fc38f810ed1aff723e4c315e0e5cc1ae7764a7b345da985d140718c98d24"
+    },
+    "bundle_manifest_json_sha256": "549f890ca084a5223e9b1cb30d352b751f92aa56a639b6691d7b076aa154c9ee",
+    "bundle_manifest_json_is": "OUTER manifest (87556 bytes, data/train/T38/bundle_manifest.json): lists the three zip parts, their sha256 and members; the Colab notebook checks it first. Colab run_config.json records this hash as bundle_manifest_sha256.",
+    "bundle_inner_manifest_sha256": "4d488a786ab81aa9bca943cd58fda4b56b23de428339a0fd00f1c56c5cab7cd8",
+    "bundle_inner_manifest_is": "INNER manifest (344733 bytes, manifest.json inside the bundle): sha256 of every extracted file, the frame list (clip, frame, split, image sha256), tile plans, selection rules and credits; the notebook checks every extracted file against it. bundle_manifest.json also quotes it as inner_manifest_sha256. The two hashes belong to two different files, not to two versions of one file.",
+    "labels_jsonl_sha256 (T35b export)": "8ea4456f810db2d1478c106320a9fc7e9a17e43d5df62c7adc0c11770e73770d",
+    "train_clips": ["117092", "118575", "118576", "118577", "128057", "128058"],
+    "val_clip": "132831",
+    "eval_clips_excluded": ["117093", "118578", "132877"],
+    "train_frames": 120,
+    "val_frames": 20,
+    "labels_by": "Every box in the training and validation bundle was made by AI (Antigravity Hydrogen), not by a person (inner manifest labeler_note; F-49). Rows labelled by AI (Claude Sonnet 5.5) belong to the T35b evaluation split and are NOT in the bundle. No person made these labels (F-41, F-46, F-49); agreement between AI labellers is not accuracy.",
+    "license_of_images": "SoccerTrack v2, CC BY 4.0 (credit: Scott et al., SoccerTrack v2, https://huggingface.co/datasets/atomscott/soccertrack-v2)"
+  },
+  "export": {
+    "tool": "cv/tools/t38_export_onnx.py (run with cv/.venv-cuda: rfdetr 1.12.1, torch 2.9.1+cu126, onnx 1.23.2)",
+    "onnx_float_input_file": "SPTB_MODELS_DIR/onnx/person-rfdetr-s-t38.onnx",
+    "onnx_float_input_sha256_local": "4520a8df9b3c99f5b5152527f6c62708d200ecdbc847e61f5cd20312c07b3489",
+    "phase_2b": {
+      "tool": "cv/tools/t38_export_onnx.py --derive-uint8 (sptb_cv.detect.rfdetr_graph): derived from the float-input file, not exported again",
+      "onnx_uint8_input_fp32_body_file": "SPTB_MODELS_DIR/onnx/person-rfdetr-s-t38-u8.onnx",
+      "onnx_uint8_input_fp32_body_sha256_local": "0c86db46dddebad51b11f5edb11405c592e5f84937a9f653704e597dfca1b92d",
+      "onnx_uint8_input_fp16_body_file": "SPTB_MODELS_DIR/onnx/person-rfdetr-s-t38-u8fp16.onnx",
+      "onnx_uint8_input_fp16_body_sha256_local": "160c42f4103d97dd6ddf435015f8c2df28e44c2ca7962074f8bb62432cf52e25"
+    },
+    "detail": "see registry_entry.filled.json"
+  }
+}

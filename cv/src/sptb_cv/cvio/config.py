@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from sptb_cv.cvio.errors import usage
+from sptb_cv.detect.onnx_detector import tracker_profile_for
 from sptb_cv.detect.tiling import compute_pitch_tiles
 from sptb_cv.track.v2 import V2_RUN_DEFAULTS
 
@@ -330,7 +331,9 @@ def parse_config(raw: Any) -> RunConfig:
     if not isinstance(t_raw, dict):
         raise usage("config.tracker must be an object")
     _check_keys("tracker", t_raw, set(DEFAULTS["tracker"]))
-    t = {**DEFAULTS["tracker"], **(V2_RUN_DEFAULTS if t_raw.get("name") == "v2" else {}), **t_raw}
+    t_name = t_raw.get("name", DEFAULTS["tracker"]["name"])
+    # defaults < tracker v2 defaults < defaults of the selected detector (T38 phase 2b; none for older detectors) < the config
+    t = {**DEFAULTS["tracker"], **(V2_RUN_DEFAULTS if t_name == "v2" else {}), **tracker_profile_for(detector.model, t_name), **t_raw}
     if t["name"] not in ("bytetrack", "botsort", "v2"):
         raise usage(f"tracker.name must be 'bytetrack', 'botsort' or 'v2', got {t['name']!r}")
     tracker = TrackerSettings(

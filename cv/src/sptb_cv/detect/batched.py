@@ -13,7 +13,13 @@ from typing import Any
 import cv2
 import numpy as np
 
-from sptb_cv.detect.onnx_detector import DetectorSpec, decode_rfdetr, decode_yolox, preprocess_yolox
+from sptb_cv.detect.onnx_detector import (
+    DetectorSpec,
+    decode_rfdetr,
+    decode_rfdetr_classes,
+    decode_yolox,
+    preprocess_yolox,
+)
 from sptb_cv.detect.tiling import nms_xyxy
 
 _IMAGENET_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
@@ -45,13 +51,31 @@ def prepare_batch(
 ) -> tuple[np.ndarray, list[RegionMeta]]:
     """Crop, resize and normalise every region exactly as the batch-1 T03 preprocessors do.
 
-    `layout="nhwc_u8"` (YOLOX only) gives the same pixels as uint8 `(B, H, W, 3)` for the T13 dynamic-batch ONNX,
-    which casts and transposes on the GPU (a quarter of the bytes to upload, no float work on the CPU).
+    `layout="nhwc_u8"` gives uint8 `(B, H, W, 3)` BGR for ONNX models that take pixels. YOLOX (T13 dynamic-batch ONNX):
+    the letterboxed image, cast and transposed on the GPU (a quarter of the bytes to upload, no float work on the CPU).
+    RF-DETR (T38 `rfdetr_graph.wrap_uint8_nhwc_input`): the raw crops - the graph does BGR->RGB, resize, `/255` and
+    mean/std - so the CPU only slices; regions of unequal size (not produced by the tile planner) are resized to the
+    model size on the CPU so that they can share one array.
     """
     metas: list[RegionMeta] = []
+    if layout == "nhwc_u8" and spec.family == "rfdetr":
+        sizes = {(y1 - y0, x1 - x0) for x0, y0, x1, y1 in regions}
+        if len(sizes) == 1:
+            h, w = next(iter(sizes))
+            batch_u8 = np.empty((len(regions), h, w, 3), dtype=np.uint8)
+            for i, (x0, y0, x1, y1) in enumerate(regions):
+                batch_u8[i] = frame_bgr[y0:y1, x0:x1]
+                metas.append((x0, y0, x1 - x0, y1 - y0, 1.0))
+        else:
+            batch_u8 = np.empty((len(regions), spec.input_height, spec.input_width, 3), dtype=np.uint8)
+            for i, (x0, y0, x1, y1) in enumerate(regions):
+                batch_u8[i] = cv2.resize(frame_bgr[y0:y1, x0:x1], (spec.input_width, spec.input_height),
+                                         interpolation=cv2.INTER_LINEAR)
+                metas.append((x0, y0, x1 - x0, y1 - y0, 1.0))
+        return batch_u8, metas
     if layout == "nhwc_u8":
         if spec.family != "yolox":
-            raise ValueError("nhwc_u8 input is only defined for YOLOX")
+            raise ValueError(f"nhwc_u8 input is not defined for the {spec.family} family")
         batch_u8 = np.empty((len(regions), spec.input_height, spec.input_width, 3), dtype=np.uint8)
         for i, (x0, y0, x1, y1) in enumerate(regions):
             ratio = _letterbox_into(batch_u8[i], frame_bgr[y0:y1, x0:x1], spec.input_height, spec.input_width)
@@ -148,3 +172,54 @@ class TileDetector:
 
     def run(self, batch: np.ndarray, metas: Sequence[RegionMeta]) -> tuple[np.ndarray, np.ndarray]:
         return self.decode(self.infer(batch), metas)
+
+    def decode_classes(
+        self, outputs: list[np.ndarray], metas: Sequence[RegionMeta]
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Like `decode`, but keeps every class of the spec (`spec.class_ids`) and returns `(boxes, scores, class_ids)`.
+
+        Tiles are merged with greedy NMS per class, so a player box and a referee box on the same spot both survive.
+        For a single-class spec this equals `decode` (class id = `person_class_id`).
+        """
+        spec = self.spec
+        empty = (np.empty((0, 4), dtype=np.float64), np.empty((0,), dtype=np.float64), np.empty((0,), dtype=np.int64))
+        if spec.family != "rfdetr" or not spec.class_map:
+            boxes, scores = self.decode(outputs, metas)
+            return boxes, scores, np.full((len(scores),), spec.person_class_id, dtype=np.int64)
+        out_map = dict(zip(self.output_names, outputs))
+        boxes_b = out_map.get("dets", outputs[0])
+        logits_b = out_map.get("labels", outputs[1])
+        all_boxes: list[np.ndarray] = []
+        all_scores: list[np.ndarray] = []
+        all_classes: list[np.ndarray] = []
+        for i, (x0, y0, w, h, _) in enumerate(metas):
+            tb, ts, tc = decode_rfdetr_classes(boxes_b[i], logits_b[i], orig_w=w, orig_h=h,
+                                               score_threshold=self.min_score, class_ids=spec.class_ids)
+            if len(tb) > 0:
+                tb = tb.copy()
+                tb[:, [0, 2]] += float(x0)
+                tb[:, [1, 3]] += float(y0)
+                all_boxes.append(tb)
+                all_scores.append(ts)
+                all_classes.append(tc)
+        if not all_boxes:
+            return empty
+        boxes, scores, classes = np.vstack(all_boxes), np.concatenate(all_scores), np.concatenate(all_classes)
+        kept_b, kept_s, kept_c = [], [], []
+        for cid in spec.class_ids:
+            m = classes == cid
+            if not np.any(m):
+                continue
+            nb, ns = nms_xyxy(boxes[m], scores[m], iou_threshold=self.nms_iou)
+            kept_b.append(nb)
+            kept_s.append(ns)
+            kept_c.append(np.full((len(ns),), cid, dtype=np.int64))
+        if not kept_b:
+            return empty
+        b, s_, c = np.vstack(kept_b), np.concatenate(kept_s), np.concatenate(kept_c)
+        order = np.argsort(-s_, kind="mergesort")
+        return b[order], s_[order], c[order]
+
+    def run_classes(self, batch: np.ndarray, metas: Sequence[RegionMeta]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        return self.decode_classes(self.infer(batch), metas)
+

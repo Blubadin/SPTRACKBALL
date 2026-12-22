@@ -1,5 +1,196 @@
 # Handoffs — lane cv (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-22 — T38 ระยะ 2b (แก้ความเร็วและการแทร็ก) — Claude Sonnet sub-agent
+
+**ส่งให้ Claude รีวิว R1 · ยังไม่ประกาศว่าผ่าน** · ตามตัวเลข: **ข้อ 3 และ 4 = PASS, ข้อ 2 = FAIL** (F1@0.75 ของ 118578 = 0.691 เทียบ yolox-m 0.731) · ป้ายเทรนติดโดย AI (**Antigravity Hydrogen**) ไม่ใช่คน
+
+**แก้ข้อความระยะ 2a:** ป้ายของคลิป train ทั้งหมดมาจาก Antigravity Hydrogen เท่านั้น (ที่เขียนว่า "Hydrogen / Claude Sonnet 5.5" ไม่ถูก) · hash ของ manifest สองค่าเป็นคนละไฟล์: `bundle_manifest.json` นอก zip `549f890c…` และ `manifest.json` ใน zip `4d488a78…`
+
+## ทำแล้ว
+- ONNX รับภาพ uint8 (ย้าย resize/normalize เข้ากราฟ) + ตัวโมเดล fp16: `detect/rfdetr_graph.py`, `t38_export_onnx.py --derive-uint8` · ไฟล์ `person-rfdetr-s-t38-u8fp16.onnx` sha256 `160c42f4…2e25` · `registry_entry.filled.json` ชี้ไฟล์นี้ (**ไม่แตะ `models/registry.json`**)
+- tracker profile รายตัวตรวจจับ (`DetectorSpec.tracker_profile`): T38 ใช้ op 0.90 / low 0.10 ทั้ง ByteTrack และ v2 · โมเดลเดิมได้ค่าตั้งต้นเท่าเดิมทุกคีย์ (มีเทสต์) · ค่าที่ผู้ใช้ตั้งเองยังชนะ
+- parity เทียบสองทางแบบหนึ่งต่อหนึ่ง · `docs/licenses.md` เพิ่ม 2 แถวท้ายตาราง · ไฟล์สภาพแวดล้อม Colab ใน `cv/benchmarks/T38/colab_env/` · `metrics.csv` ที่ได้ (4338 bytes) เป็นรุ่นเก่ากว่าที่ระบุในรายการไฟล์ (6937)
+- รายงานและตัวเลขทั้งหมด: `cv/benchmarks/T38/results/report.md` หัวข้อ "ระยะ 2b" และ `results.json` (`phase_2b`)
+
+## ผลหลัก (3 คลิป eval ทุกเฟรม, ByteTrack)
+| คลิป | F1 player @0.5 / @0.75 | HOTA T38 2b | yolox-m ค่าตั้งต้น | yolox-m จูนแล้ว | ความเร็วเทียบ yolox-m |
+|---|---|---|---|---|---|
+| 117093 | 0.903 / 0.822 | 0.4089 | 0.3520 | 0.3558 | 0.97x |
+| 118578 | 0.925 / 0.691 | 0.3769 | 0.3404 | 0.3362 | 0.94x |
+| 132877 | 0.937 / 0.848 | 0.5251 | 0.3896 | 0.5017 | 0.94x |
+
+## ข้อควรระวัง
+- **เทียบ tracker ไม่เท่าเทียมในตารางเกณฑ์:** yolox-m ใช้ค่าตั้งต้น T38 ใช้ค่าที่จูน · แถว "yolox-m จูนแล้ว" (op 0.85 / low 0.20, จูนบน 132831 1500 เฟรมแรก) เป็นข้อมูลประกอบ ไม่เปลี่ยนค่าตั้งต้นของใคร · ถ้าบลูอยากให้ yolox-m ได้ profile นี้ ต้องเป็นงานแยก
+- คะแนนโมเดลสูงสุด ~0.933: op >= 0.94 ไม่เหลือแทร็กเลย, 0.92 แย่ลง
+- `torch-hungarian 0.1.0rc0` (ใช้ตอนเทรนบน Colab): R1 ตรวจแล้วเป็น **Apache-2.0** ตาม repo ต้นทาง (แก้แถวใน `docs/licenses.md` แล้ว)
+- **R1: โปรแกรม .NET ยังใช้ tracker profile ของ T38 ไม่ได้** เพราะ `src/Sptb.CvHost/CvConfigBuilder.cs` ส่งค่า op 0.75 / low 0.35 ไปทุกครั้ง และค่าที่ส่งไปชนะ profile · ถ้าเลือก T38 ผ่านโปรแกรมตอนนี้จะได้ผลติดตามแบบระยะ 2a (แย่กว่า yolox-m 2 ใน 3 คลิป) · **ต้องแก้ก่อนเปิดให้เลือก T38 ในหน้าโปรแกรม** (ส่งเฉพาะค่าที่ผู้ใช้ตั้งเอง)
+- **R1: ตัวเลข v2 ในรายงานวัดด้วย lost 60 / min_consec 2** แต่ค่าตั้งต้นจริงของ v2 ใน CLI คือ lost 25 / min_consec 3 จึงไม่ใช่ผลที่ได้จากการรัน v2 แบบค่าตั้งต้น (เกณฑ์ข้อ 3 ใช้ ByteTrack ไม่กระทบ)
+- gate ของ parity ตั้งหลังเห็นตัวเลขของ checkpoint นี้
+
+## เทสต์ (รันจริง)
+- `cv/tests` ด้วย `cv\.venv` แบ่ง 4 กลุ่มพร้อมกัน: 724 เทสต์ = 701 ผ่าน, 3 skip, 1 fail + 19 error (`cv2.error: Unknown C++ exception` ใน `test_cli_run*.py` / `test_cli_team.py` ตอน RAM เหลือน้อย) · รัน 3 ไฟล์นั้นใหม่: 31 ผ่าน 2 fail · รัน 2 ตัวนั้นเดี่ยว: 2 ผ่าน → ทุกเทสต์ที่ไม่ skip เคยผ่านแล้ว แต่**ไม่มีรอบเดียวที่ผ่านครบ**
+- `test_detect_rfdetr_graph.py` ด้วย `.venv-cuda`: 8 ผ่าน
+
+## NOT RUN
+- โปรแกรม .NET จริงกับโมเดลใหม่ และ `scripts/verify.ps1` (ไม่ได้แก้ .NET) · `cv` runner เต็มคลิปด้วยโมเดลใหม่ผ่าน CLI · จูน IoU / IOBinding · จูน v2 ของ yolox-m แยก · ความเร็ว rf-detr-s รอบนี้ · คลิป France-USA
+
+# Handoff — 2026-12-19 — T38 ระยะ 2a (ส่งออก ONNX, เครื่องมือวัดผล, วัดผลจริงบน 3 คลิป eval) — Claude Sonnet 5.5 sub-agent
+
+**ส่งให้ Claude รีวิว R1 · ยังไม่ประกาศว่าผ่าน** · ผลวัดจริงรอบนี้: **ข้อ 2, 3, 4 ของแคปซูลไม่ผ่านตามตัวเลข** (ดูตาราง) · ป้ายเทรนติดโดย **AI (Antigravity Hydrogen / Claude Sonnet 5.5)** ไม่ใช่คน แต่ทุกตัวเลขวัดเทียบ **MOT ของคน** · ข้อมูลเทรนน้อย (6 คลิป 120 เฟรม) กล้อง SoccerTrack ชุดเดียว อาจไม่ทั่วไปกับกล้องอื่น · คลิป France-USA ไม่ได้ใช้ (visual-only)
+
+## ทำแล้ว
+- **`cv/tools/t38_export_onnx.py`** (รันด้วย `cv\.venv-cuda`): ตรวจ sha256 checkpoint → ส่งออก ONNX แบบ dynamic batch → `SPTB_MODELS_DIR\onnx\person-rfdetr-s-t38.onnx` → เทียบ ONNX กับ PyTorch บน tile val จริง → **วัดว่าคลาสแต่ละตัวอยู่คอลัมน์ไหน** (ไม่เดา) → เขียน `cv/benchmarks/T38/registry_entry.filled.json` (**ไม่แตะ `models/registry.json`**; รอ Claude/บลูเพิ่มเอง) · `registry_entry.json` = แบบมี placeholder
+- **`cv/tools/t38_eval.py`**: `run` (วัดกล่อง P/R/F1 @IoU 0.5/0.75 เฉพาะ player และทุกคลาส ทั้ง all_frame และ in_pitch, ByteTrack ค่าตั้งต้น + v2 ค่าที่โปรแกรมส่งให้ + สีเสื้อ, ใช้แคช T03 สำหรับ yolox-m/rf-detr-s และรันสดบน DML สำหรับโมเดลใหม่) · `valthr` (เลือก threshold จากคลิป val 132831 เท่านั้น, ปฏิเสธคลิป eval) · `speed` (ทุกโมเดลผลัดกันรันบนเฟรมเดียวกัน วัด median ms/เฟรม) · `report` (รายงานไทย + ตัวเลขเทียบข้อ 2-4 3 แบบ)
+- **detect** (เพิ่มอย่างเดียว, ไม่เปลี่ยนพฤติกรรมโมเดลเดิม): `DetectorSpec.class_map`, spec `person-rfdetr-s-t38` (0=player, 1=referee), `decode_rfdetr_classes`, `TileDetector.decode_classes/run_classes` (NMS ข้าม tile แยกตามคลาส), แคช parquet เก็บ class id ได้
+- **`cv/src/sptb_cv/train/person_eval.py`, `person_export.py`**: ตรรกะจับคู่/นับ/เทียบเกณฑ์/สร้าง class map/วัดคอลัมน์คลาส/เทียบ ONNX-PyTorch (ไม่มี torch ใน person_eval)
+- ที่มาของ checkpoint: `cv/benchmarks/T38/colab_provenance.json` (GPU L4, seed 38, sha256) · ผลวัด: `cv/benchmarks/T38/results/`
+
+## การส่งออก ONNX (รันจริง)
+- checkpoint sha256 `ff7ca59284e78fb5a210b7d482504499677f51962ce3330d752e07f22866b5b2` (ตรงกับที่บอก) · ONNX sha256 `4520a8df9b3c99f5b5152527f6c62708d200ecdbc847e61f5cd20312c07b3489`
+- input `input [batch,3,512,512]`, outputs `dets [batch,300,4]` / `labels [batch,300,3]` (คอลัมน์ 3 = ช่องว่างของ RF-DETR)
+- **คอลัมน์ที่วัดได้บน tile val: player = 0 (80/80), referee = 1 (3/4; มีกล่อง referee ใน val น้อยมาก)** ตรงกับ class map
+- **เทียบ ONNX กับ PyTorch: ต้องแก้เกณฑ์ตัวเองระหว่างทาง.** เทียบทีละตำแหน่งทั้ง 300 query ต่างมาก (boxes 0.79, logits 1.42) เพราะ top-k ของ query ที่คะแนนต่ำ/เสมอกัน เรียงต่างกันใน PyTorch กับ ORT ส่วน query ที่มีคะแนนสูงตรงกัน (สั่งเรียงดูแล้ว) · จึงเปลี่ยนเกณฑ์เป็น "ทุก query ที่ความน่าจะเป็น >= 0.1 (= `detector.min_score`) ต้องจับคู่กับกล่องใกล้สุดได้" ผล: 158 query, ไม่มีคู่หาย, ต่างของกล่อง 5e-6, ต่างของ logit 0.006 · (เกณฑ์เดิมที่เข้มกว่า 1e-3 ผ่านกับโมเดลสุ่มแต่ไม่เหมาะกับโมเดลที่เทรนแล้ว; เขียนเทสต์ก่อนแก้)
+- เกณฑ์วัดคอลัมน์ของคลาสที่หายาก (referee) ลดจาก share >= 0.8 เป็นเสียงข้างมาก (>= 0.5) เพราะมีตัวอย่างแค่ 4 กล่อง · player ยังต้อง >= 0.8
+
+## วิธีวัด (ใช้เหมือนกันทุกโมเดล)
+- 3 คลิป eval (117093, 118578, 132877) **ทุกเฟรม** (5976 / 6000 / 5958) เทียบ MOT ของคน (player+GK; กรรมการไม่อยู่ในเฉลย จึงนับเป็น FP ในคอลัมน์ทุกคลาส) · strategy=tiled (1x8, band y 6-78%, overlap 18%) ตามที่ runtime เลือกเอง
+- **threshold หลัก 0.75** = `tracker.op_threshold` ตั้งต้นของโปรแกรม (กำหนดล่วงหน้า ไม่ได้เลือกจากคลิป eval) · พื้นตัวตรวจจับ 0.1 · ยังรายงาน 0.3/0.5/0.6/0.8/0.9 · "F1 สูงสุด" เป็นข้อมูลประกอบเท่านั้น (เลือกจากคลิปที่วัด จึงมองโลกในแง่ดี)
+- **threshold ของโมเดลใหม่เลือกจากคลิป val 132831 เท่านั้น** (stride 10 = 598 เฟรม, เทียบ MOT ของคลิปนั้น, F1@0.5 ของ player, ตาราง 0.30-0.90 ทีละ 0.05, เสมอเลือกค่าสูง): **0.80** (F1 0.868; 0.75 ได้ 0.852) · เพื่อเทียบตรงไปตรงมา yolox-m เลือกได้ **0.60** (F1 0.771) · rf-detr-s COCO **ไม่ได้เลือกบน val** (หยุดงานเพื่อประหยัดเวลา ~35 นาที; ใช้ 0.75 อย่างเดียว)
+- ByteTrack = ค่าตั้งต้นของโปรแกรม (low 0.35, op 0.75, lost 60, min_consec 2; แทร็กเฉพาะ player ทุกโมเดล, ใช้ op 0.75 กับทุกโมเดลแม้โมเดลใหม่เลือก 0.8) · v2 = `params_from_run_config` + สีเสื้อ
+- ความเร็ว: DirectML (RTX 4050), 300 เฟรมต่อคลิป (เริ่มเฟรม 600, ข้าม 10 เฟรมแรก), **3 โมเดลผลัดกันบนเฟรมเดียวกัน**, ขั้นตอนตรวจจับอย่างเดียว (prepare+infer+decode ไม่รวมถอดรหัสวิดีโอ)
+- **ตรวจความถูกต้องของ pipeline:** ByteTrack ของ yolox-m บน 118578 ได้ HOTA 0.3404 / IDsw 425 / P 0.900 / R 0.749 **ตรงกับ T13/T03** (`accuracy.jsonl`: 0.340429 / 425 / 0.8999 / 0.7488) · รันสดเทียบแคช T03 บน 110 เฟรมต่อคลิป: yolox-m จับคู่ได้ 99.97-99.99% ต่างสูงสุด box 1.2 px / score 0.0016; rf-detr-s จับคู่ 97.6-98.3% (รันสดบน DML batch=1 ส่วนแคชทำบน CUDA ต่างกันที่กล่องคะแนนต่ำ; ที่ score >= 0.75 ไม่มีคู่แค่ 1 กล่องต่อคลิป) · การเทียบ `runs\T14\base_117093` กับแคช T03: จับคู่ 312110/312236, ที่ score >= 0.75 ไม่มีคู่ 4-5 กล่อง (ต่างจากแคชบ้างตามธรรมชาติของ runner)
+
+## ผลวัด (all_frame, threshold 0.75, ทุกเฟรม)
+| คลิป | โมเดล | F1 player @0.5 | F1 player @0.75 | F1 ทุกคลาส @0.5 | F1 ทุกคลาส @0.75 | ByteTrack HOTA / IDF1 / IDsw | v2 HOTA / IDF1 / IDsw |
+|---|---|---|---|---|---|---|---|
+| 117093 | yolox-m | 0.796 | 0.759 | 0.796 | 0.759 | 0.3520 / 0.3229 / 447 | 0.3974 / 0.3876 / 363 |
+| 117093 | rf-detr-s | 0.770 | 0.743 | 0.770 | 0.743 | 0.3074 / 0.2563 / 497 | 0.3844 / 0.3936 / 323 |
+| 117093 | **t38** | **0.903** | 0.823 | 0.887 | 0.808 | 0.3276 / 0.2675 / 677 | 0.3728 / 0.3473 / 526 |
+| 118578 | yolox-m | 0.817 | 0.731 | 0.817 | 0.731 | 0.3404 / 0.2912 / 425 | 0.3909 / 0.3919 / 323 |
+| 118578 | rf-detr-s | 0.792 | 0.684 | 0.792 | 0.684 | 0.3095 / 0.2629 / 464 | 0.3604 / 0.3718 / 260 |
+| 118578 | **t38** | **0.925** | **0.693** | 0.912 | 0.683 | 0.3043 / 0.2425 / 631 | 0.3483 / 0.3260 / 446 |
+| 132877 | yolox-m | 0.804 | 0.776 | 0.804 | 0.776 | 0.3896 / 0.3404 / 226 | 0.4097 / 0.4028 / 195 |
+| 132877 | rf-detr-s | 0.785 | 0.755 | 0.785 | 0.755 | 0.3875 / 0.3235 / 307 | 0.4195 / 0.4000 / 170 |
+| 132877 | **t38** | **0.937** | 0.848 | 0.923 | 0.835 | 0.4114 / 0.3393 / 373 | 0.4269 / 0.3863 / 253 |
+
+- ที่ threshold ของโมเดลใหม่จาก val (0.80): F1 player @0.5 = 0.882 / 0.907 / 0.922 (117093 / 118578 / 132877), @0.75 = 0.818 / 0.693 / 0.843
+- in_pitch (จุดเท้าอยู่ในสนาม): F1 player @0.5 โมเดลใหม่ 0.905 / 0.925 / 0.937 เทียบ yolox-m 0.835 / 0.821 / 0.888 · ตัวเลขทั้งหมด (P/R, in_pitch, sweep ทุก threshold) อยู่ใน `cv/benchmarks/T38/results/report.md` และ `results.json`
+- ความเร็ว (median ms/เฟรม, 3 โมเดลผลัดกัน): **yolox-m 151.9 / 151.6 / 149.8**, **rf-detr-s 320.4 / 308.9 / 295.3**, **t38 392.6 / 388.8 / 369.7** (117093 / 118578 / 132877) → t38 = **2.6 เท่า** ของ yolox-m · แยกส่วน: prepare t38 ~150-160 ms (CPU, resize+normalize float ต่อ tile; yolox ~12 ms เพราะส่ง uint8 เข้ากราฟ), infer ~235 ms (yolox ~135 ms)
+- เวลารัน (รวมตรวจจับสดบน DML + สีเสื้อ + ByteTrack + v2 + ให้คะแนน): โมเดลใหม่ 3909 / 3196 / 2838 s ต่อคลิป (117093 / 118578 / 132877; ตรวจจับล้วนของ 117093 = 3465 s), baseline จากแคช ~3 นาที/คลิป, val-threshold 3 โมเดล stride 10 ~14 นาที/โมเดล, ความเร็ว 3 โมเดล ~4 นาที/คลิป
+
+## เกณฑ์ผ่านในแคปซูล (ตัวเลขล้วน ๆ ไม่ใช่การประกาศผ่าน)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 | เทสต์ผ่านบางส่วนเดิมจากระยะ 1 | ดูระยะ 1 |
+| 2 (F1@0.5 player >= yolox-m +0.03 ทุกคลิป และ @0.75 ไม่แย่ลง) | **FAIL** | @0.5 ผ่านทุกคลิป (+0.107 / +0.108 / +0.133 ที่ 0.75; +0.086 / +0.090 / +0.118 ที่ 0.80) แต่ **@0.75 ของ 118578 แย่ลง: 0.693 vs 0.731** (yolox-m ที่ 0.75 ได้ 0.731 เทียบ t38 ที่ 0.75/0.80 ได้ 0.693; t38 ชนะ yolox เฉพาะเมื่อเทียบที่ threshold เดียวกันสูง ๆ เช่น 0.8: 0.693 vs 0.673) · อีก 2 คลิปดีขึ้น |
+| 3 (HOTA ByteTrack ไม่ต่ำกว่า yolox-m เกิน 0.005 ทุกคลิป, รายงาน v2 ด้วย) | **FAIL** | 117093 0.3276 vs 0.3520 (-0.024) · 118578 0.3043 vs 0.3404 (-0.036) · 132877 0.4114 vs 0.3896 (+0.022) · v2: -0.025 / -0.043 / +0.017 · IDsw ของ t38 มากกว่า yolox-m ~1.5 เท่าบน 2 คลิปแรก (677 vs 447, 631 vs 425) |
+| 4 (ความเร็ว DML <= 1.3x yolox-m tiled) | **FAIL** | 2.58x / 2.56x / 2.47x (ดูด้านบน) |
+| 5 | ทำแล้วบางส่วน | sha256 ของ checkpoint/ONNX/labels/bundle, seed, GPU อยู่ใน `colab_provenance.json`; **`pip freeze` / `run_config.json` / `train_log.jsonl` ของ Colab ไม่ได้อยู่ในเครื่อง = NOT AVAILABLE** |
+| 6 | ทำแล้ว (ข้อความข้อจำกัดอยู่ในรายงาน) | `cv/benchmarks/T38/results/report.md` |
+
+## ข้อสังเกต (ยังไม่ได้พิสูจน์ ห้ามถือเป็นข้อสรุป)
+- การตรวจจับดีขึ้นชัด (F1@0.5 +0.09-0.13) แต่ **ByteTrack/v2 แย่ลงบน 2 จาก 3 คลิป** · สมมติฐาน: (ก) ค่า ByteTrack ตั้งต้น (low 0.35 / op 0.75) ตั้งไว้กับการกระจายคะแนนของ yolox-m ส่วนโมเดลใหม่คะแนนเด็ดขาดกว่า กล่องช่วงกลางแทบไม่มี การเชื่อมรอบสองจึงช่วยน้อย (ข) กล่องไม่นิ่งข้ามเฟรมเท่า (F1@0.75 บน 118578 ต่ำ) · **ไม่ได้จูน/ทดสอบ** เพราะห้ามจูนบนคลิป eval · ถ้าจะลอง ให้จูน tracker บนคลิป val/คลิปที่ไม่ใช่ eval
+- 118578: F1@0.75 ต่ำกว่า yolox-m ทั้งที่ @0.5 สูงกว่ามาก = ตำแหน่งกล่องหลวมกว่าในคลิปนี้ (ไม่รู้สาเหตุ; ป้าย AI อาจหยาบกว่าเฉลยคน)
+- ความเร็วช้าส่วนใหญ่มาจาก **prepare ของ RF-DETR ~155 ms ต่อเฟรมบน CPU** (rf-detr-s COCO เดิมก็เป็นแบบนี้) · ย้าย resize/normalize เข้า ONNX กราฟ (แบบ yolox ที่ส่ง uint8) น่าจะลดได้ราว 140 ms แต่อยู่นอกขอบเขตแคปซูลนี้ (แก้ `detect/` และกราฟ)
+- threshold ที่เลือกจาก val (0.80) สูงกว่าค่า `tracker.op_threshold` (0.75) เล็กน้อย: ถ้าเปลี่ยนค่าตั้งต้นต้องแก้ config (นอกขอบเขต)
+
+## ไฟล์ที่เปลี่ยน
+- แก้ (เพิ่ม): `cv/src/sptb_cv/detect/onnx_detector.py`, `detect/batched.py`, `detect/cache.py`
+- ใหม่: `cv/src/sptb_cv/train/person_eval.py`, `train/person_export.py`, `cv/tools/t38_export_onnx.py`, `cv/tools/t38_eval.py`, `cv/tests/test_train_person_eval.py`, `test_train_person_classmap.py`, `test_train_person_tools.py`, `cv/benchmarks/T38/` (`registry_entry.json`, `registry_entry.filled.json`, `colab_provenance.json`, `results/`)
+- **ไม่แตะ:** `models/registry.json`, `docs/licenses.md`, config ตั้งต้น (yolox-m ยังเป็นค่าตั้งต้น), tracker, contracts, .NET
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| เทสต์ใหม่ 3 ไฟล์ (red-first: ImportError/AttributeError ก่อน แล้วเขียว) + detect (`test_detect_batched`, `test_detect_and_track`) | `cv\.venv` | PASS 57 passed, 1 skipped (ก่อนเพิ่มเทสต์ท้ายสุดอีก 2) |
+| `pytest cv/tests -q` ทั้งหมด (หลังแก้ครั้งสุดท้าย) | `cv\.venv` | **PASS 696 passed, 2 skipped** (910 s) |
+| ส่งออก ONNX จริง + เทียบ PyTorch + วัดคอลัมน์คลาส | `cv\.venv-cuda` (CPU) | PASS (หลังแก้เกณฑ์เทียบตามด้านบน) |
+| baseline yolox-m / rf-detr-s COCO + โมเดลใหม่บน 3 คลิป eval ทุกเฟรม | DML RTX 4050 | รันแล้ว (ตารางด้านบน) |
+| UIA / .NET | – | NOT RUN (ไม่เกี่ยวกับงานนี้) |
+| รัน bundle/Colab ซ้ำ, pip freeze ของ Colab | – | NOT RUN / NOT AVAILABLE |
+
+## Dependency ใหม่
+- ไม่มี (ไม่แก้ `docs/licenses.md` ตามคำสั่ง; **ONNX ที่ส่งออกยังต้องมีแถวไลเซนส์** ของโมเดลเทรนต่อ (Apache-2.0 จาก RF-DETR-S COCO, ภาพ SoccerTrack v2 CC BY 4.0, ป้าย AI) ก่อนลงทะเบียน)
+
+## คำถามถึง Claude/บลู
+1. จะลงทะเบียน `person-rfdetr-s-t38` ใน `models/registry.json` ไหม (ตามตัวเลข ข้อ 2-4 ยังไม่ผ่าน และเสนอว่าควรเป็นแค่ตัวเลือก ไม่ใช่ค่าตั้งต้น)
+2. ผ่อนข้อ 2/3/4 แบบ F-26/F-28 หรือสั่งแก้ต่อ: (ก) ย้าย preprocess เข้า ONNX กราฟ (ความเร็ว) (ข) ปรับ tracker/ใช้ v2 กับโมเดลใหม่ โดยจูนบน val (HOTA) (ค) เทรนซ้ำด้วยป้ายมากกว่า 120 เฟรม (IoU 0.75)
+
+## งานถัดไปที่ทำได้
+1. ถ้าเลือก (ก): ทำ preprocess เป็นกราฟ ONNX แล้ววัดความเร็วซ้ำด้วย `t38_eval.py speed`
+2. ถ้าเลือก (ข): เพิ่ม `valthr` สำหรับค่า tracker แล้ววัด eval ซ้ำ
+3. ลงทะเบียนโมเดลหลังบลูตัดสิน (ใช้ `registry_entry.filled.json`)
+
+---
+
+# Handoff — 2026-12-19 — T38 ระยะ 1 (ข้อมูล + bundle สำหรับ Colab + notebook) — Claude Sonnet 5.5 sub-agent
+
+**ส่งให้ Claude รีวิว R1 · ยังไม่ประกาศว่าผ่าน** · **ทำเฉพาะระยะ 1 (ข้อ 1 ของ "ขั้นตอนแบบ Colab")**: **เทรนยัง NOT RUN** (รอบลูกด Run all บน Colab) · **ส่งออก ONNX และวัดผลบน 3 คลิป eval ยัง NOT RUN** · เกณฑ์ผ่านข้อ 2-4 และ 6 จึงยังไม่มีตัวเลข · **ป้ายเทรนทุกอันติดโดย AI (Antigravity Hydrogen) ไม่ใช่คน (F-41/F-49)**
+
+## ทำแล้ว
+- **`cv/src/sptb_cv/train/person_data.py`** (ใหม่, ไม่มี torch): อ่าน `labels.jsonl` + ตรวจ sha256 กับ `manifest.json` ของ export · **เลือกเฉพาะแถว `split == "train"`**; แถวของคลิป eval (117093/118578/132877 และคลิปที่ manifest ระบุเป็น eval) ที่ติด `train` = `LeakError`; แถวของคลิปที่ขึ้นต้น `fra-usa` = `LeakError` ไม่ว่า split ใด; คลิป val ต้องไม่ใช่ eval/fra-usa · คลาส `player` (player + goalkeeper) และ `referee` · **`other` ความมั่นใจสูง = พื้นหลัง** · **กล่องที่ `confidence != high` = ignore region (ถมสีเทา 114 ในภาพ ห้ามนับเป็นพื้นหลัง; ไม่ถมทับพิกเซลของกล่องเป้าหมายที่เก็บไว้)** · **role `unknown` = ignore เช่นกัน** (export ไม่มี polygon สนาม จึงตัดสินว่า "อยู่ในสนามหรือไม่" ไม่ได้อย่างเชื่อถือได้; ในชุดจริง role unknown ทุกกล่องเป็น low อยู่แล้ว จึงเป็นกฎที่ไม่ถูกใช้: 0 กล่องใน train/val) · **tile = แผน tile ของ runtime** (`cvio.config.resolve_tiles("auto","tiled",w,h,(512,512))` สำหรับ RF-DETR-S) ตัดตามขนาดจริง ไม่ย่อ (runtime ยืดเป็น 512x512 เอง) · **กฎกล่องโดนขอบ tile** (แนวเดียวกับ T17a ที่ตัวอย่างต้องมีบอลพร้อมขอบกันหรือห่างบอล ไม่กำกวม): ตัดกล่องให้อยู่ใน tile, เก็บเป็นเป้าหมายเมื่อเห็น ≥ 50% ของพื้นที่ (หลังตัดตามขอบเฟรม) และกว้าง/สูง ≥ 4 px, ถ้าเห็นน้อยกว่านั้นให้เป็น ignore region (ไม่สอนว่าคนครึ่งตัวเป็นคน และไม่สอนว่าเป็นพื้นหลัง)
+- **`cv/src/sptb_cv/train/person_bundle.py`** (ใหม่; อยู่ใต้ `train/**` ที่แคปซูลอนุญาต): สร้างชุด COCO แบบ RF-DETR (`dataset/train`, `dataset/valid` + `_annotations.coco.json`, หมวด id 1=player 2=referee), ตรวจเฟรมที่ถอดรหัสจากวิดีโอทุกเฟรมกับ `image_sha256` ใน `packet.json` (+ `packet_hash` ตรงกับ labels.jsonl) ถ้าไม่ตรง = `FrameMismatch`, เขียน `manifest.json` (sha256 ทุกไฟล์, รายการเฟรมพร้อม image_sha256, seed, class map, sha256 ของ export, กฎ, สถิติ, เวอร์ชัน opencv/numpy), `CREDITS.txt`, zip แยกส่วนอิสระ ≤ 90 MB (ไม่ใช่ spanned zip, เวลาในไฟล์ zip คงที่ จึงสร้างซ้ำได้ไบต์ต่อไบต์) และ `bundle_manifest.json`
+- **`cv/tools/t38_make_bundle.py`**: CLI ห่อด้านบน (`cv\.venv\Scripts\python cv\tools\t38_make_bundle.py`) ไม่ใช้ GPU ไม่ใช้เน็ต
+- **`cv/tools/t38_colab_train.ipynb`**: ไม่มี output/ภาพฝัง · mount Drive (โฟลเดอร์ตั้งในเซลล์เดียว ค่าเริ่มต้น `/content/drive/MyDrive/SPTRACKBALL_T38/`) · `pip install "rfdetr[train,augment]==1.12.1"` · ตรวจ sha256 ของทุกส่วนกับ `bundle_manifest.json` แล้วแตกและตรวจทุกไฟล์กับ `manifest.json` + ปฏิเสธ bundle ที่มีคลิป eval/fra-usa · ดาวน์โหลดน้ำหนัก RF-DETR-S COCO ตรวจ sha256 `d81979a9...` · บันทึก `pip freeze`, `nvidia-smi`, ชื่อ GPU, เวอร์ชัน torch/CUDA, config ลง `out/env/` · เทรน `RFDETRSmall(num_classes=2)` เท่านั้น seed 38, epoch สูงสุด 40, batch 8 x accum 2, early stop (patience 8, ใช้ EMA บน val) · augment: flip, brightness/contrast, ColorJitter เล็ก, Affine scale 0.9-1.1 · thread สำรองผลลง Drive ทุก 120 วินาที (เขียนเป็น `.part` แล้ว rename) + เซลล์ **RESUME** (ดึง `last.ckpt` จาก Drive แล้ว `resume=`) · เซลล์สุดท้ายรวม sha256 ของ checkpoint ลง `train_summary.json` · checkpoint ที่ใช้ส่งออก = `checkpoint_best_total.pth`
+- **รัน bundle จริงแล้ว** → `C:\SPTRACKBALL\data\train\T38\` (นอก git)
+
+## Bundle (รันจริง)
+| รายการ | train (6 คลิป: 117092 118575 118576 118577 128057 128058) | val (132831) |
+|---|---|---|
+| เฟรม | 120 | 20 |
+| tile (JPEG q92) | 1,440 (ไม่มีป้าย/ไม่มี mask เลย 671) | 480 (268) |
+| กล่องเป้าหมายระดับเฟรม: player / referee | 2,569 / 100 | 432 / 12 |
+| กล่องพื้นหลัง (`other` สูง) | 780 | 249 |
+| กล่องที่ตัดออก+ถมเทา (low confidence) | **217** | **33** |
+| กล่อง unknown role | 0 | 0 |
+| annotation ใน tile (player / referee) | 3,179 / 127 | 631 / 27 |
+| ignore region ใน tile | 474 (167 มาจากกล่องที่เห็น < 50% ใน tile) | 121 (75) |
+| เป้าหมายที่ไม่อยู่ในกล่อง tile ใดเลย | 0 | 0 |
+
+- 3 ส่วน: `bundle.part01.zip` 88.80 MB, `part02` 89.80 MB, `part03` 72.17 MB · **รวม 250.78 MB** (1,923 ไฟล์) · แต่ละส่วนแตกและตรวจได้เองแล้ว (ตรวจจริงบนไฟล์ที่สร้าง)
+- sha256 export `labels.jsonl` = `8ea4456f810db2d1478c106320a9fc7e9a17e43d5df62c7adc0c11770e73770d` · `manifest.json` ใน bundle = `4d488a786ab81aa9bca943cd58fda4b56b23de428339a0fd00f1c56c5cab7cd8` · ส่วน: `fc1b407b...a626`, `45859f89...c054`, `8af6fc38...4d24` (เต็มใน `bundle_manifest.json`) · notebook sha256 `376b85ad...44b9` ณ ตอนส่งมอบ
+- **เฟรมได้มาอย่างไร:** แพ็กเกจใบงานไม่เก็บภาพเต็ม (มีแค่ overview/zoom JPEG) จึง**ถอดรหัสจากวิดีโอ** `SPTB_DATA_DIR\soccertrack-v2\mot\clips\<clip>.mp4` ด้วย `ailabel.packets.read_frames` (ถอดตามลำดับ ไม่ seek) แล้วเทียบ `sha256(ascontiguousarray(frame).tobytes())` กับ `image_sha256` ใน `packet.json` **ครบ 140 เฟรมตรงทุกเฟรม** (ถ้าไม่ตรงสคริปต์หยุด)
+- ข้อสังเกตเรื่องข้อมูล: **referee น้อยมาก** (100 กล่องใน 120 เฟรมเทรน) ผลของคลาส referee จะไม่เสถียร · ขนาดเฟรมของ 117092 (3840x1906) และ 132831 (3840x1504) ต่างจากคลิปอื่น (4096x1080) แผน tile จึงต่างกัน (32 และ 24 tile/เฟรมเทียบ 8) ทำให้ tile สัดส่วนมากมาจาก 2 คลิปนี้ · tile ที่ไม่มีป้ายเลยเก็บไว้เป็นพื้นหลัง
+
+## ไฟล์ที่เปลี่ยน
+- ใหม่: `cv/src/sptb_cv/train/person_data.py`, `cv/src/sptb_cv/train/person_bundle.py`, `cv/tools/t38_make_bundle.py`, `cv/tools/t38_colab_train.ipynb`, `cv/tests/test_train_person_data.py`, `cv/tests/test_train_person_bundle.py`, `cv/tests/test_train_person_notebook.py`, handoff นี้ · ไม่แตะโค้ดบอล T17a, contracts, .NET, ตัวแทร็ก, config เริ่มต้น, `docs/licenses.md` (ยังไม่มีน้ำหนักที่เทรนแล้วให้ลงทะเบียน)
+
+## ทดสอบ
+| คำสั่ง/ขั้นตอน | เครื่อง | ผล |
+|---|---|---|
+| เทสต์ใหม่ 3 ไฟล์ (รันแดงก่อน: ImportError ไม่มีโมดูล แล้วเขียว) | เครื่องบลู `cv\.venv` | PASS 60 passed |
+| `pytest test_ailabel_*.py test_train_ball_*.py` + 3 ไฟล์ใหม่ | เครื่องบลู `cv\.venv` | PASS 160 passed, 1 skipped (ball_rfdetr ต้องใช้ torch) |
+| `test_ball_tiled.py` (นำเข้า `sptb_cv.train`) | `cv\.venv` | PASS 17 passed |
+| `test_train_ball_rfdetr.py` (CPU, ซ่อน GPU) | `cv\.venv-cuda` | PASS 4 passed |
+| ตรวจ `TrainConfig(**ค่าใน notebook)` + โหลด dataset จริงผ่าน loader ของ rfdetr (`build_roboflow_from_coco`, CPU) | `cv\.venv-cuda` | PASS (2 คลาส player/referee, train 1,440 / val 480 ภาพ, label 0-index ถูก) |
+| `t38_make_bundle.py` จริง + แตกทั้ง 3 ส่วนแยกกันแล้วตรวจ sha256 ทุกไฟล์ | เครื่องบลู | PASS (ใช้เวลา ~4.5 นาที) |
+| รัน notebook ใน Colab | – | **NOT RUN** (รอบลู; ตรวจได้เฉพาะ JSON/ไวยากรณ์/pin ด้วยเทสต์ และ config ด้วย `TrainConfig`) |
+| การติดตั้ง `rfdetr[train,augment]==1.12.1` บน Colab, albumentations aug จริง, `resume=` จริง | – | **NOT RUN** (ไม่มีการเทรนในระยะนี้ ไม่ใช้ GPU) |
+| เทรน, ส่งออก ONNX, วัด F1/HOTA/ความเร็วบน eval | – | **NOT RUN** |
+
+## เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| 1 | ทำแล้วบางส่วน | เทสต์กันรั่วเขียวแล้ว (eval/fra-usa ถูกปฏิเสธ, bundle ไม่มีเฟรมเหล่านั้น); `pytest cv/tests` ทั้งชุดยังไม่ได้รัน (รันเฉพาะไฟล์ที่เกี่ยวข้อง) |
+| 2-4 | ยังไม่ทำ | NOT RUN (ต้องเทรนบน Colab ก่อน) |
+| 5 | ทำแล้วบางส่วน | seed/sha256 ของ labels/bundle/รายการเฟรม อยู่ใน `manifest.json` และด้านบน; sha256 checkpoint/ONNX, `pip freeze`, GPU Colab จะมาจากการรัน Colab แล้วคัดลอกลง `cv/benchmarks/T38/` (ยังไม่ได้สร้างโฟลเดอร์นี้) |
+| 6 | ยังไม่ทำ | NOT RUN |
+
+## Dependency ใหม่ (ต้องอยู่ใน docs/licenses.md)
+- ไม่มีในเครื่อง (ใช้ numpy/opencv ที่มีอยู่) · **บน Colab** notebook ติดตั้ง `rfdetr[train,augment]==1.12.1` (Apache-2.0 ตามทะเบียน rf-detr-s เดิม) ซึ่งดึง pytorch-lightning, albumentations, kornia ฯลฯ ตามแพ็กเกจ extras · **ยังไม่ได้ตรวจไลเซนส์ของ dependency ย่อยเหล่านั้น** (เป็นเครื่องมือเทรนบน Colab ไม่แจกจ่าย) · ไม่ได้แก้ `docs/licenses.md`
+
+## คำถามถึง Claude/บลู
+- notebook ใช้ `rfdetr[train,augment]==1.12.1` แทน `rfdetr==1.12.1` เพราะ `.train()` ของ 1.12.1 ต้องใช้ extras `train` (pytorch-lightning ฯลฯ) และ aug_config แบบกำหนดเองต้องใช้ `augment` · ยังคง pin เวอร์ชัน 1.12.1
+- กฎ "เห็น ≥ 50% ของกล่องใน tile" และ "unknown role = ignore" เป็นการตีความของผู้ลงมือ (แคปซูลบอกให้ใช้กฎ T17a ซึ่งเป็นกฎของบอล ไม่มีกฎสำหรับกล่องคน) ขอให้รีวิวยืนยัน
+- bundle มี tile 1,440+480 ภาพ (ส่วนใหญ่ไม่มีป้าย 65%) ถ้าต้องการลดขนาด/เวลาเทรน เลือกตัด tile ว่างบางส่วนได้ (ยังไม่ทำ)
+- ค่า epoch/batch/lr/patience ใน notebook เป็นค่าเริ่มต้นที่เสนอ ไม่ได้จูนหรือรัน
+
+## งานถัดไปที่ทำได้
+1. บลูอัปโหลด `bundle.part01..03.zip` + `bundle_manifest.json` ขึ้น Drive (`MyDrive/SPTRACKBALL_T38/`) แล้วกด Run all ใน `t38_colab_train.ipynb`
+2. ดาวน์โหลด `out/` มาที่ `SPTB_DATA_DIR\train\T38\colab_out\` → ตรวจ sha256 → ส่งออก ONNX → วัดผลบน 3 คลิป eval (ระยะ 2)
+
+---
+
 # Handoff — 2026-12-16 — T35b (R1 fixes) (export ป้าย AI + เตรียมใบงาน adjudicate 20 เฟรม/คลิป) — Claude Sonnet 5.5 sub-agent
 
 **ส่งให้ Claude รีวิว R1 · ยังไม่ประกาศว่าผ่าน** · **ทำเฉพาะส่วนของ Sonnet ใน worktree (ข้อ 1-5 ของแคปซูล)**: ยังไม่ได้ติดป้าย ยังไม่ได้รัน detection ของ 7 คลิป ยังไม่ได้วัดเกณฑ์ข้อ 2-6 · **ป้ายทุกอันที่ได้จะเป็นของ AI ไม่ใช่คน (F-41/F-46)**

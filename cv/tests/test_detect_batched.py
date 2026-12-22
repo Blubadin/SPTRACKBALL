@@ -212,3 +212,30 @@ def test_prepare_batch_uint8_nhwc_matches_float_nchw() -> None:
     assert u8.dtype == np.uint8 and u8.shape == (2, 640, 640, 3)
     assert metas8 == metas
     np.testing.assert_array_equal(u8.transpose(0, 3, 1, 2).astype(np.float32), f32)
+
+
+def test_prepare_batch_rfdetr_uint8_gives_raw_bgr_crops_when_all_regions_have_the_same_size() -> None:
+    frame = _frame()
+    regions = [(0, 0, 512, 384), (100, 0, 612, 384)]
+    batch, metas = prepare_batch(frame, DETECTOR_SPECS["person-rfdetr-s-t38"], regions, layout="nhwc_u8")
+    assert batch.dtype == np.uint8 and batch.shape == (2, 384, 512, 3)
+    np.testing.assert_array_equal(batch[1], frame[0:384, 100:612])  # no resize, no colour change: the graph does it
+    assert metas == [(0, 0, 512, 384, 1.0), (100, 0, 512, 384, 1.0)]
+
+
+def test_prepare_batch_rfdetr_uint8_resizes_on_the_cpu_only_when_region_sizes_differ() -> None:
+    import cv2
+
+    frame = _frame()
+    regions = [(0, 0, 512, 384), (0, 0, 500, 380)]
+    batch, metas = prepare_batch(frame, DETECTOR_SPECS["rf-detr-s"], regions, layout="nhwc_u8")
+    assert batch.dtype == np.uint8 and batch.shape == (2, 512, 512, 3)
+    np.testing.assert_array_equal(batch[1], cv2.resize(frame[0:380, 0:500], (512, 512), interpolation=cv2.INTER_LINEAR))
+    assert metas[1] == (0, 0, 500, 380, 1.0)
+
+
+def test_prepare_batch_float_path_of_rfdetr_is_unchanged_by_the_uint8_option() -> None:
+    frame = _frame()
+    a, _ = prepare_batch(frame, DETECTOR_SPECS["rf-detr-s"], REGIONS)
+    b, _ = prepare_batch(frame, DETECTOR_SPECS["rf-detr-s"], REGIONS, layout="nchw_f32")
+    assert a.dtype == np.float32 and np.array_equal(a, b)

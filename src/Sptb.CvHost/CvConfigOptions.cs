@@ -2,7 +2,7 @@ namespace Sptb.CvHost;
 
 // Typed form of the cv-io-v1 §2 / §10 / §10.1 config. Every property that is null (or a whole section that is null) means "the user did not set it": the
 // builder then writes the value the contract states, or, where the contract states none, leaves the key out or writes null. It never writes 0 for an unknown.
-// The exception is the tracker values (not its name): a null one is not sent at all, and the CV chooses the default for the selected detector.
+// The tracker values (not its name), like those of ball, are sent only when set: for a null one the CV chooses the default for the selected detector.
 
 /// <summary>An RGB colour, 0..255 per channel (cv-io-v1 §2 <c>team.references</c>).</summary>
 public readonly record struct CvRgb(byte R, byte G, byte B);

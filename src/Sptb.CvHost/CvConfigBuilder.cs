@@ -8,7 +8,7 @@ namespace Sptb.CvHost;
 /// <summary>
 /// Builds the <c>config.json</c> text of cv-io-v1 §2 (with the camera section of §10/§10.1) from a <see cref="VerifiedVideo"/> and typed options (T15-UIa).
 /// What the user did not set gets the value the contract states; nothing is invented, and an unknown stays null (polygon, colours, end frame), never 0.
-/// The exception is <c>tracker</c>: only <c>name</c> is always written; a tracker value that is null is left out, and the CV picks its default for the detector.
+/// <c>tracker</c> (like <c>ball</c>) sends only what was set: <c>name</c> is always written, a null tracker value is left out and the CV picks its default for the detector.
 /// The text is the same for the same input in every culture. Only the contract's own limits are checked here (finite numbers, ranges that must hold for the
 /// value to mean anything, frames inside the video, absolute paths); the other value limits are the CV's, which answers <c>usage</c> (exit 64) for them.
 /// </summary>

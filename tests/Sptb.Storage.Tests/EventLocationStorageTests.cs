@@ -234,6 +234,8 @@ public sealed class EventLocationStorageTests
         Assert.Equal(Skip.TrackIdentityNotConfirmed, Apply(item));
         rig.Store.DeleteTrack(new DeleteTrackCommand(Guid.NewGuid(), Guid.NewGuid(), Rig.Actor, rig.Track1));
         rig.Reopen();
+        // a track edit drops the pitch claim; claim it again so that the item itself is judged
+        Assert.True(rig.Store.CompletePitchProjection(Kit.VideoId, Rig.Fingerprint, 1, 0, Rig.Actor));
         Assert.Equal(Skip.TrackDeleted, Apply(item));
     }
 

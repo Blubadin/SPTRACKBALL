@@ -335,8 +335,8 @@ public static class EventLocationPlanner
                 if (person.IsPlayer && track.TeamId.TryGetValue(out var team) && _roster.TryGetValue(person.Id, out var roster) && team != roster) _teamDisputed.Add(person.Id);
             }
 
-            // Identical repeats of a row are dropped; different rows for the same key are all kept and judged later.
-            foreach (var point in input.TrackPoints.Distinct())
+            // Repeats (overlapping windows) stay here and are judged only where a frame is read: hashing every row of a whole match first would cost more than the plan itself.
+            foreach (var point in input.TrackPoints)
             {
                 if (!_tracks.TryGetValue(point.TrackId, out var track)) continue;
                 Add(_points, point.Frame, (track, point));
@@ -361,8 +361,9 @@ public static class EventLocationPlanner
             return frames;
         }
 
+        /// <summary>The player's rows in the window, identical repeats dropped.</summary>
         public List<(Track Track, TrackPoint Point)> PointsOfPlayer(Guid player, Window window) =>
-            _playerPoints.TryGetValue(player, out var all) ? all.Where(p => p.Point.Frame >= window.Start && p.Point.Frame <= window.End).ToList() : [];
+            _playerPoints.TryGetValue(player, out var all) ? all.Where(p => p.Point.Frame >= window.Start && p.Point.Frame <= window.End).Distinct().ToList() : [];
 
         /// <summary>Team of a confirmed player: the roster's, unless a person gave one of the player's tracks another team.</summary>
         public Known<Guid> TeamOfPlayer(Guid player) =>
@@ -416,7 +417,7 @@ public static class EventLocationPlanner
                 {
                     hasPoint = true;
                     var (track, point) = rowsOfTrack.First();
-                    if (rowsOfTrack.Skip(1).Any())
+                    if (rowsOfTrack.Any(r => r.Point != point))
                     {
                         conflict = true;
                         continue;

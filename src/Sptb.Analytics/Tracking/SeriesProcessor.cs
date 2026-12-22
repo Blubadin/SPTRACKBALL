@@ -472,6 +472,9 @@ internal static class SeriesProcessor
                 if (fit is { } f) sspd[off] = Math.Sqrt(f.Dx * f.Dx + f.Dy * f.Dy) * fps;
             }
 
+            // spd holds only directly computed speeds here; HoldNearest clones it, so this array is not changed afterwards
+            s.FrameSpeeds?.Add(new FrameSpeedSeries(video, first, spd));
+
             held = new bool[len];
             if (opt.HoldEdgeSpeed) spd = HoldNearest(spd, seg, h, held);
         }

@@ -69,7 +69,9 @@ public sealed record TrackCoverageSummary(
     /// <returns>Seconds, or UNKNOWN with the reason.</returns>
     public Known<double> LongestGapSeconds(bool isConstantFrameRate, long frameRateNumerator, long frameRateDenominator)
     {
-        throw new NotImplementedException();
+        if (!isConstantFrameRate) return Known.Unknown<double>(UnknownReason.NotApplicable);
+        if (frameRateNumerator <= 0 || frameRateDenominator <= 0) return Known.Unknown<double>(UnknownReason.MissingData);
+        return Known.Of((double)LongestGapFrames * frameRateDenominator / frameRateNumerator);
     }
 
     private double? Fraction(long frames) => LifeFrames > 0 ? (double)frames / LifeFrames : null;

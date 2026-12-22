@@ -74,12 +74,15 @@ public sealed class FrameSpeedCalculatorTests
         AssertKmh(18, held.KmhAt(T1.Id, 50));
     }
 
-    [Fact]
-    public void Filled_in_positions_are_never_labelled_and_never_change_a_label()
+    [Theory]
+    [InlineData(Source.Interpolated)]
+    [InlineData(Source.Inferred)]
+    [InlineData(Source.Imported)]
+    public void Positions_that_were_not_seen_are_never_labelled_and_never_change_a_label(Source source)
     {
         List<TrackPoint> With(double offset) =>
             [.. Straight(T1).Select(p => p.Frame is >= 48 and <= 52
-                ? p with { Source = Source.Interpolated, Pitch = P(p.Pitch.Value.X, p.Pitch.Value.Y + offset) }
+                ? p with { Source = source, Pitch = P(p.Pitch.Value.X, p.Pitch.Value.Y + offset) }
                 : p)];
         var opt = TrackStatsOptions.Default with { UseInterpolatedPoints = true };
         var a = Speeds(One(T1, With(0)), opt);
@@ -101,6 +104,13 @@ public sealed class FrameSpeedCalculatorTests
         var speeds = Speeds(One(T1, points));
         AssertUnknown(UnknownReason.NotObserved, speeds.KmhAt(T1.Id, 50));
         AssertKmh(18, speeds.KmhAt(T1.Id, 49));
+    }
+
+    [Fact]
+    public void One_seen_point_among_imported_ones_has_no_speed()
+    {
+        var points = Straight(T1).Select(p => p.Frame == 50 ? p : p with { Source = Source.Imported }).ToList();
+        AssertUnknown(UnknownReason.LowConfidence, Speeds(One(T1, points)).KmhAt(T1.Id, 50));
     }
 
     [Fact]
@@ -185,6 +195,47 @@ public sealed class FrameSpeedCalculatorTests
     }
 
     [Fact]
+    public void Each_video_of_one_player_has_its_own_speeds()
+    {
+        var a = MakeTrack(1, player: K(H1));
+        var b = MakeTrack(2, player: K(H1), video: V2);
+        var speeds = Speeds(Input([With(a, Run(a, 0, 100, 10, 30, 5)), With(b, Run(b, 0, 100, 10, 30, 3))]));
+        AssertKmh(18, speeds.KmhAt(a.Id, 50));
+        AssertKmh(10.8, speeds.KmhAt(b.Id, 50));
+    }
+
+    [Fact]
+    public void Frames_outside_what_is_left_of_a_player_after_conflicts_are_unknown()
+    {
+        var c = MakeTrack(1, player: K(H1));
+        var d = MakeTrack(2, player: K(H1));
+        var other = Run(d, 0, 3, 10, 31, 5);
+        other.AddRange(Run(d, 97, 3, 29.4, 31, 5));
+        var speeds = Speeds(Input([With(c, Run(c, 0, 100, 10, 30, 5)), With(d, other)]));
+        AssertUnknown(UnknownReason.LowConfidence, speeds.KmhAt(c.Id, 0));
+        AssertUnknown(UnknownReason.LowConfidence, speeds.KmhAt(c.Id, 99));
+        AssertKmh(18, speeds.KmhAt(c.Id, 50));
+    }
+
+    [Fact]
+    public void Two_tracks_of_one_player_that_share_every_frame_have_no_speed()
+    {
+        var a = MakeTrack(1, player: K(H1));
+        var b = MakeTrack(2, player: K(H1));
+        var speeds = Speeds(Input([With(a, Run(a, 0, 100, 10, 30, 5)), With(b, Run(b, 0, 100, 10, 31, 5))]));
+        AssertUnknown(UnknownReason.LowConfidence, speeds.KmhAt(a.Id, 50));
+        AssertUnknown(UnknownReason.LowConfidence, speeds.KmhAt(b.Id, 50));
+    }
+
+    [Fact]
+    public void A_track_listed_twice_is_ambiguous_where_both_lists_have_a_frame()
+    {
+        var speeds = Speeds(Input([With(T1, Straight(T1)), With(T1, Run(T1, 40, 20, 18, 30, 5))]));
+        AssertUnknown(UnknownReason.Ambiguous, speeds.KmhAt(T1.Id, 50));
+        AssertKmh(18, speeds.KmhAt(T1.Id, 20));
+    }
+
+    [Fact]
     public void Two_points_of_one_track_at_one_frame_are_ambiguous()
     {
         var points = Straight(T1);
@@ -254,7 +305,10 @@ public sealed class FrameSpeedCalculatorTests
     {
         var points = Straight(T1);
         points[50] = points[50] with { Pitch = P(double.NaN, 30) };
-        AssertUnknown(UnknownReason.Ambiguous, Speeds(One(T1, points)).KmhAt(T1.Id, 50));
+        points[60] = points[60] with { Pitch = P(22, double.NaN) };
+        var speeds = Speeds(One(T1, points));
+        AssertUnknown(UnknownReason.Ambiguous, speeds.KmhAt(T1.Id, 50));
+        AssertUnknown(UnknownReason.Ambiguous, speeds.KmhAt(T1.Id, 60));
     }
 
     [Fact]

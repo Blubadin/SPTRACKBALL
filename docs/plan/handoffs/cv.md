@@ -1,5 +1,37 @@
 # Handoffs — lane cv (ใหม่สุดอยู่บนสุด)
 
+# Handoff — 2026-12-22 — T38 ระยะ 2b (แก้ความเร็วและการแทร็ก) — Claude Sonnet sub-agent
+
+**ส่งให้ Claude รีวิว R1 · ยังไม่ประกาศว่าผ่าน** · ตามตัวเลข: **ข้อ 3 และ 4 = PASS, ข้อ 2 = FAIL** (F1@0.75 ของ 118578 = 0.691 เทียบ yolox-m 0.731) · ป้ายเทรนติดโดย AI (**Antigravity Hydrogen**) ไม่ใช่คน
+
+**แก้ข้อความระยะ 2a:** ป้ายของคลิป train ทั้งหมดมาจาก Antigravity Hydrogen เท่านั้น (ที่เขียนว่า "Hydrogen / Claude Sonnet 5.5" ไม่ถูก) · hash ของ manifest สองค่าเป็นคนละไฟล์: `bundle_manifest.json` นอก zip `549f890c…` และ `manifest.json` ใน zip `4d488a78…`
+
+## ทำแล้ว
+- ONNX รับภาพ uint8 (ย้าย resize/normalize เข้ากราฟ) + ตัวโมเดล fp16: `detect/rfdetr_graph.py`, `t38_export_onnx.py --derive-uint8` · ไฟล์ `person-rfdetr-s-t38-u8fp16.onnx` sha256 `160c42f4…2e25` · `registry_entry.filled.json` ชี้ไฟล์นี้ (**ไม่แตะ `models/registry.json`**)
+- tracker profile รายตัวตรวจจับ (`DetectorSpec.tracker_profile`): T38 ใช้ op 0.90 / low 0.10 ทั้ง ByteTrack และ v2 · โมเดลเดิมได้ค่าตั้งต้นเท่าเดิมทุกคีย์ (มีเทสต์) · ค่าที่ผู้ใช้ตั้งเองยังชนะ
+- parity เทียบสองทางแบบหนึ่งต่อหนึ่ง · `docs/licenses.md` เพิ่ม 2 แถวท้ายตาราง · ไฟล์สภาพแวดล้อม Colab ใน `cv/benchmarks/T38/colab_env/` · `metrics.csv` ที่ได้ (4338 bytes) เป็นรุ่นเก่ากว่าที่ระบุในรายการไฟล์ (6937)
+- รายงานและตัวเลขทั้งหมด: `cv/benchmarks/T38/results/report.md` หัวข้อ "ระยะ 2b" และ `results.json` (`phase_2b`)
+
+## ผลหลัก (3 คลิป eval ทุกเฟรม, ByteTrack)
+| คลิป | F1 player @0.5 / @0.75 | HOTA T38 2b | yolox-m ค่าตั้งต้น | yolox-m จูนแล้ว | ความเร็วเทียบ yolox-m |
+|---|---|---|---|---|---|
+| 117093 | 0.903 / 0.822 | 0.4089 | 0.3520 | 0.3558 | 0.97x |
+| 118578 | 0.925 / 0.691 | 0.3769 | 0.3404 | 0.3362 | 0.94x |
+| 132877 | 0.937 / 0.848 | 0.5251 | 0.3896 | 0.5017 | 0.94x |
+
+## ข้อควรระวัง
+- **เทียบ tracker ไม่เท่าเทียมในตารางเกณฑ์:** yolox-m ใช้ค่าตั้งต้น T38 ใช้ค่าที่จูน · แถว "yolox-m จูนแล้ว" (op 0.85 / low 0.20, จูนบน 132831 1500 เฟรมแรก) เป็นข้อมูลประกอบ ไม่เปลี่ยนค่าตั้งต้นของใคร · ถ้าบลูอยากให้ yolox-m ได้ profile นี้ ต้องเป็นงานแยก
+- คะแนนโมเดลสูงสุด ~0.933: op >= 0.94 ไม่เหลือแทร็กเลย, 0.92 แย่ลง
+- **`torch-hungarian 0.1.0rc0` (ใช้ตอนเทรนบน Colab) ไลเซนส์ = NOT STATED** ต้องให้ Claude/บลูตัดสินก่อนแจกจ่ายน้ำหนักโมเดล
+- gate ของ parity ตั้งหลังเห็นตัวเลขของ checkpoint นี้
+
+## เทสต์ (รันจริง)
+- `cv/tests` ด้วย `cv\.venv` แบ่ง 4 กลุ่มพร้อมกัน: 724 เทสต์ = 701 ผ่าน, 3 skip, 1 fail + 19 error (`cv2.error: Unknown C++ exception` ใน `test_cli_run*.py` / `test_cli_team.py` ตอน RAM เหลือน้อย) · รัน 3 ไฟล์นั้นใหม่: 31 ผ่าน 2 fail · รัน 2 ตัวนั้นเดี่ยว: 2 ผ่าน → ทุกเทสต์ที่ไม่ skip เคยผ่านแล้ว แต่**ไม่มีรอบเดียวที่ผ่านครบ**
+- `test_detect_rfdetr_graph.py` ด้วย `.venv-cuda`: 8 ผ่าน
+
+## NOT RUN
+- โปรแกรม .NET จริงกับโมเดลใหม่ และ `scripts/verify.ps1` (ไม่ได้แก้ .NET) · `cv` runner เต็มคลิปด้วยโมเดลใหม่ผ่าน CLI · จูน IoU / IOBinding · จูน v2 ของ yolox-m แยก · ความเร็ว rf-detr-s รอบนี้ · คลิป France-USA
+
 # Handoff — 2026-12-19 — T38 ระยะ 2a (ส่งออก ONNX, เครื่องมือวัดผล, วัดผลจริงบน 3 คลิป eval) — Claude Sonnet 5.5 sub-agent
 
 **ส่งให้ Claude รีวิว R1 · ยังไม่ประกาศว่าผ่าน** · ผลวัดจริงรอบนี้: **ข้อ 2, 3, 4 ของแคปซูลไม่ผ่านตามตัวเลข** (ดูตาราง) · ป้ายเทรนติดโดย **AI (Antigravity Hydrogen / Claude Sonnet 5.5)** ไม่ใช่คน แต่ทุกตัวเลขวัดเทียบ **MOT ของคน** · ข้อมูลเทรนน้อย (6 คลิป 120 เฟรม) กล้อง SoccerTrack ชุดเดียว อาจไม่ทั่วไปกับกล้องอื่น · คลิป France-USA ไม่ได้ใช้ (visual-only)

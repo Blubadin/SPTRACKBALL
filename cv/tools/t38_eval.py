@@ -47,6 +47,7 @@ from sptb_cv.eval.mot_io import load_mot_gt
 from sptb_cv.eval.pitch import filter_tracks_by_pitch, load_pitch_masks
 from sptb_cv.eval.tracking import evaluate_tracking
 from sptb_cv.train import person_eval as pe
+from sptb_cv.train import person_export as px
 
 CLIPS = ("117093", "118578", "132877")
 PRIMARY_THR = 0.75  # runtime tracker.op_threshold
@@ -194,14 +195,18 @@ def load_clip_dets(model: str, clip: str, source: str, live: LiveDetector | None
         dets = {f: (b, s, np.full((len(s),), spec.person_class_id, dtype=np.int64)) for f, (b, s) in raw.items()}
         return dets, int(meta["frame_count"]), {"source": "T03 cache", "path": str(path), "cache_meta": meta}
     assert live is not None
-    path = CACHE_DIR / f"{model}_tiled_{clip}{'' if stride == 1 else f'_stride{stride}'}.parquet"
-    if path.is_file() and not refresh:
+    stem = f"{model}_tiled_{clip}{'' if stride == 1 else f'_stride{stride}'}"
+    path = CACHE_DIR / f"{stem}_{live.onnx_sha[:12]}.parquet"  # phase 2b: one file per ONNX (phase 2a files have no suffix)
+    legacy = CACHE_DIR / f"{stem}.parquet"
+    for cand in ((path, legacy) if not refresh else ()):
+        if not cand.is_file():
+            continue
         import pyarrow.parquet as pq
 
-        meta = json.loads((pq.read_schema(path).metadata or {}).get(b"sptb_meta", b"{}").decode("utf-8"))
+        meta = json.loads((pq.read_schema(cand).metadata or {}).get(b"sptb_meta", b"{}").decode("utf-8"))
         if meta.get("onnx_sha256_local") == live.onnx_sha:
-            return load_detections_parquet_classes(path), vi["frame_count"], {"source": "T38 cache (live run reused)",
-                                                                              "path": str(path), "cache_meta": meta}
+            return load_detections_parquet_classes(cand), vi["frame_count"], {"source": "T38 cache (live run reused)",
+                                                                              "path": str(cand), "cache_meta": meta}
     t0 = time.perf_counter()
     dets, _ = detect_frames(live, clip, 0, vi["frame_count"], every=stride)
     elapsed = time.perf_counter() - t0
@@ -284,21 +289,38 @@ def colours_for(model: str, clip: str, info: dict, player_dets) -> tuple[dict[in
     return cols, "computed now"
 
 
-def run_trackers(player_dets, cols, n_frames: int, fps: float) -> dict[str, dict]:
+TRACKER_KEYS = {"op_threshold": "op", "low_conf_threshold": "low", "lost_buffer": "lost", "min_consec": "min_consec"}
+
+
+def eval_tracker_cfgs(model: str) -> dict[str, dict[str, float | int]]:
+    """Tracker settings of a model in this evaluation: the cv-io-v1 defaults `{op, low, lost, min_consec}` (the same for
+    ByteTrack and v2, as in phase 2a so the old numbers stay comparable) with the detector's own profile
+    (`DetectorSpec.tracker_profile`, phase 2b) on top. A model without a profile gets exactly the phase 2a values."""
+    from sptb_cv.detect.onnx_detector import tracker_profile_for
+
+    base = {"op": 0.75, "low": 0.35, "lost": 60, "min_consec": 2}  # cvio.config DEFAULTS["tracker"]
+    out = {}
+    for name in ("bytetrack", "v2"):
+        out[name] = {**base, **{TRACKER_KEYS[k]: v for k, v in tracker_profile_for(model, name).items()}}
+    return out
+
+
+def run_trackers(player_dets, cols, n_frames: int, fps: float, model: str | None = None) -> dict[str, dict]:
     from sptb_cv.track.runners import TrackerConfig, track_from_detections
     from sptb_cv.track.v2 import params_from_run_config
 
     _, run_eval = _t29()
-    cfgs = {"op": 0.75, "low": 0.35, "lost": 60, "min_consec": 2}  # cvio.config DEFAULTS["tracker"]
+    cfg_all = eval_tracker_cfgs(model) if model else eval_tracker_cfgs("")
+    cfgs, cfg2 = cfg_all["bytetrack"], cfg_all["v2"]
     tcfg = TrackerConfig("bytetrack", fps, cfgs["low"], 100, cfgs["op"], cfgs["lost"], cfgs["op"], cfgs["op"], cfgs["min_consec"])
     t0 = time.perf_counter()
     byte = track_from_detections(player_dets, n_frames, tcfg)
     t1 = time.perf_counter()
-    params = params_from_run_config(fps, cfgs["op"], cfgs["low"], cfgs["lost"], cfgs["min_consec"])
+    params = params_from_run_config(fps, cfg2["op"], cfg2["low"], cfg2["lost"], cfg2["min_consec"])
     v2, tr = run_eval.run_v2(player_dets, cols, n_frames, params)
     t2 = time.perf_counter()
     return {"bytetrack": {"tracks": byte, "seconds": t1 - t0, "config": cfgs},
-            "v2": {"tracks": v2, "seconds": t2 - t1, "n_tracks": len(tr.tracklets()), "params": params.as_dict()}}
+            "v2": {"tracks": v2, "seconds": t2 - t1, "n_tracks": len(tr.tracklets()), "params": params.as_dict(), "config": cfg2}}
 
 
 def score_tracks(tracks, gt_tracks, polygon, vi, n_frames: int, label: str) -> dict[str, Any]:
@@ -345,7 +367,7 @@ def cmd_run(a) -> int:
             if a.stride == 1 and not a.no_tracking:
                 pdets = track_inputs(spec, dets, n_frames)
                 cols, cols_src = colours_for(model, clip, info, pdets)
-                trk = run_trackers(pdets, cols, n_frames, vi["fps"])
+                trk = run_trackers(pdets, cols, n_frames, vi["fps"], model)
                 gt_tracks = load_mot_gt(MOT_DIR / f"{clip}.txt")
                 block["tracking"] = {"colour_source": cols_src, "player_class_only": True}
                 for name, t in trk.items():
@@ -420,6 +442,39 @@ def cmd_valthr(a) -> int:
     return 0
 
 
+# ------------------------------------------------------------------------------------------------ parity on the runtime EP
+
+
+def px_parity(ref, outs, min_prob: float, partner: float) -> dict[str, Any]:
+    return px.parity_on_confident(ref["ref_boxes"], ref["ref_logits"], outs["dets"], outs["labels"], min_prob=min_prob,
+                                  partner_min_prob=partner)
+
+
+def cmd_parity(a) -> int:
+    """Gate a uint8-input ONNX on the execution provider the program really uses (DirectML) against the PyTorch
+    outputs that `t38_export_onnx.py --derive-uint8` saved for the same validation tiles (PyTorch was fed the tensor
+    the graph preprocessing itself produces, so only the body is compared)."""
+    from sptb_cv.runtime import create_inference_session
+
+    ref = np.load(a.ref)
+    tiles = list(ref["tiles"])
+    sess = create_inference_session(Path(a.onnx), device=a.device)
+    name = sess.get_inputs()[0].name
+    outs = {o.name: v for o, v in zip(sess.get_outputs(), sess.run(None, {name: np.stack(tiles)}))}
+    prec = a.precision
+    loose = px_parity(ref, outs, 0.1, 0.1 if prec == "fp32" else 0.05)
+    conf = px_parity(ref, outs, 0.5, 0.25)
+    fails = px.gate_body(loose, prec, conf if prec == "fp16" else None)
+    res = {"onnx": str(a.onnx), "onnx_sha256": models_mod.sha256_file(Path(a.onnx)), "device": a.device, "providers": sess.get_providers(),
+           "precision": prec, "ref_file": str(a.ref), "n_tiles": len(tiles), "body_vs_pytorch_same_input": loose,
+           "body_vs_pytorch_same_input_p>=0.5": conf, "gate_failures": fails}
+    out = REPORT_DIR / a.tag / f"parity_{Path(a.onnx).stem}_{a.device}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(res, indent=1), encoding="utf-8")
+    print(json.dumps({k: res[k] for k in ("providers", "body_vs_pytorch_same_input", "body_vs_pytorch_same_input_p>=0.5", "gate_failures")}, indent=1))
+    return 1 if fails else 0
+
+
 # ------------------------------------------------------------------------------------------------ speed (head to head)
 
 
@@ -427,7 +482,8 @@ def cmd_speed(a) -> int:
     """All models on the SAME decoded frames, taking turns frame by frame (the order rotates), so a busy machine or a
     warming GPU affects every model alike. Median and mean of the detection step per frame."""
     overrides = dict(kv.split("=", 1) for kv in (a.onnx or []))
-    lives = {m: LiveDetector(m, a.device, Path(overrides[m]) if m in overrides else None) for m in a.models}
+    # an item may be `model@label` (several files of one model side by side, e.g. person-rfdetr-s-t38@u8fp16=path)
+    lives = {m: LiveDetector(m.split("@")[0], a.device, Path(overrides[m]) if m in overrides else None) for m in a.models}
     out_dir = REPORT_DIR / a.tag
     out_dir.mkdir(parents=True, exist_ok=True)
     result: dict[str, Any] = {"date": date.today().isoformat(), "device": a.device, "start_frame": a.start, "frames": a.frames,
@@ -492,14 +548,16 @@ def clip_numbers(block: dict[str, Any], thr: float = PRIMARY_THR) -> dict[str, A
 def cmd_report(a) -> int:
     results: dict[str, dict] = {}
     h2h: dict[str, dict[str, dict]] = {}  # clip -> model -> head-to-head speed
-    for src in a.src or []:
+    for src_spec in a.src or []:
+        # `folder` or `folder=SUFFIX`: models of that folder are listed as `<model>SUFFIX` (phase 2b keeps the 2a rows next to the new ones)
+        src, _, suffix = src_spec.partition("=")
         for p in sorted((REPORT_DIR / src).glob("model_*.json")):
             r = json.loads(p.read_text(encoding="utf-8"))
-            results[r["model"]] = r
+            results[r["model"] + suffix] = r
         sp_file = REPORT_DIR / src / "speed.json"
         if sp_file.is_file():
             for clip, per_model in json.loads(sp_file.read_text(encoding="utf-8"))["clips"].items():
-                h2h.setdefault(clip, {}).update(per_model)
+                h2h.setdefault(clip, {}).update({m + suffix: v for m, v in per_model.items()})
     if not results:
         raise SystemExit("no model_*.json found in --from folders")
     valthr: dict[str, dict] = {}
@@ -644,6 +702,9 @@ def cmd_report(a) -> int:
         L.append(f"- **{m}**: ข้อมูลตรวจจับจาก " + ", ".join(sorted({b['dets_source']['source'] for b in r['clips'].values()}))
                  + (f" · ONNX {rt['onnx_sha256'][:16]}… บน {rt['device']}" if rt else ""))
         for clip, b in r["clips"].items():
+            trk = b.get("tracking")
+            if isinstance(trk, dict) and clip == next(iter(r["clips"])):
+                L.append(f"  - ค่า tracker ที่ใช้ (ByteTrack): {trk['bytetrack'].get('config')} · v2: {(trk['v2'].get('config') or trk['v2'].get('params'))}")
             lv = b.get("live_vs_cache")
             if lv:
                 L.append(f"  - {clip}: รันสดเทียบแคช T03 บน {lv['frames']} เฟรม: กล่องจับคู่ได้ {lv['matched']}/{lv['boxes_b']} (ไม่มีคู่: สด {lv['unmatched_a']}, แคช {lv['unmatched_b']}; "
@@ -682,6 +743,12 @@ def main(argv=None) -> int:
     sp.add_argument("--device", default="dml", choices=("dml", "cuda", "cpu"))
     sp.add_argument("--start", type=int, default=600)
     sp.add_argument("--frames", type=int, default=300)
+    pr = sub.add_parser("parity", help="gate a uint8-input ONNX against the PyTorch reference of t38_export_onnx.py --derive-uint8")
+    pr.add_argument("--onnx", required=True)
+    pr.add_argument("--precision", choices=("fp32", "fp16"), required=True)
+    pr.add_argument("--ref", default=str(REPORT_DIR / "parity_ref.npz"))
+    pr.add_argument("--device", default="dml", choices=("dml", "cuda", "cpu"))
+    pr.add_argument("--tag", default="parity")
     vt = sub.add_parser("valthr", help="score threshold per model from the validation clip only")
     vt.add_argument("--models", nargs="+", required=True)
     vt.add_argument("--onnx", nargs="*", help="MODEL=path.onnx overrides")
@@ -697,7 +764,7 @@ def main(argv=None) -> int:
     p.add_argument("--base", default="yolox-m")
     p.add_argument("--new", default="person-rfdetr-s-t38")
     a = ap.parse_args(argv)
-    return {"run": cmd_run, "speed": cmd_speed, "valthr": cmd_valthr, "report": cmd_report}[a.cmd](a)
+    return {"run": cmd_run, "speed": cmd_speed, "valthr": cmd_valthr, "report": cmd_report, "parity": cmd_parity}[a.cmd](a)
 
 
 if __name__ == "__main__":

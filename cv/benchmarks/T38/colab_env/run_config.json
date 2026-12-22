@@ -1,0 +1,59 @@
+{
+ "seed": 38,
+ "train_kwargs": {
+  "dataset_dir": "/content/t38/dataset",
+  "output_dir": "/content/t38_out",
+  "epochs": 40,
+  "batch_size": 8,
+  "grad_accum_steps": 2,
+  "lr": 0.0001,
+  "seed": 38,
+  "num_workers": 2,
+  "use_ema": true,
+  "early_stopping": true,
+  "early_stopping_patience": 8,
+  "early_stopping_min_delta": 0.001,
+  "early_stopping_use_ema": true,
+  "checkpoint_interval": 20,
+  "aug_config": {
+   "HorizontalFlip": {
+    "p": 0.5
+   },
+   "RandomBrightnessContrast": {
+    "brightness_limit": 0.2,
+    "contrast_limit": 0.2,
+    "p": 0.5
+   },
+   "ColorJitter": {
+    "brightness": 0.2,
+    "contrast": 0.2,
+    "saturation": 0.2,
+    "hue": 0.02,
+    "p": 0.4
+   },
+   "Affine": {
+    "scale": [
+     0.9,
+     1.1
+    ],
+    "translate_percent": [
+     -0.05,
+     0.05
+    ],
+    "p": 0.4
+   }
+  },
+  "tensorboard": false,
+  "progress_bar": "tqdm",
+  "run_test": false
+ },
+ "base_weights_sha256": "d81979a9213a2109345158ce9232668df4c1ae52e9b8db3f2ec0a8cbad959b33",
+ "gpu": "NVIDIA L4",
+ "python": "3.13.18",
+ "torch": "2.14.1+cu130",
+ "cuda": "13.0",
+ "bundle_manifest_sha256": "549f890ca084a5223e9b1cb30d352b751f92aa56a639b6691d7b076aa154c9ee",
+ "bundle_inner_manifest_sha256": "4d488a786ab81aa9bca943cd58fda4b56b23de428339a0fd00f1c56c5cab7cd8",
+ "source_export_sha256": "8ea4456f810db2d1478c106320a9fc7e9a17e43d5df62c7adc0c11770e73770d",
+ "model": "RFDETRSmall (num_classes=2)"
+}

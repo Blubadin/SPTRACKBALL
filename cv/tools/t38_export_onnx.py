@@ -9,7 +9,11 @@ Same route as the T03 / T17a exports (`RFDETRSmall.export`, opset 17), with a dy
 frame go in one call. Steps: (1) sha256 of the input is checked against `train_summary.json` (or --expected-sha256);
 (2) the class names in the checkpoint must give the class map the detector spec decodes with; (3) export; (4) ONNX vs
 PyTorch on real validation tiles; (5) the column of each class is measured from labelled tiles and must match the map;
-(6) the ONNX goes to SPTB_MODELS_DIR\\onnx and the proposed registry entry is written. models/registry.json is NOT edited.
+(6) the ONNX goes to SPTB_MODELS_DIR\onnx and the proposed registry entry is written. models/registry.json is NOT edited.
+
+Phase 2b: `--derive-uint8` builds, from the existing float32-input ONNX, `<name>-u8.onnx` (preprocessing in the graph, fp32 body) and
+`<name>-u8fp16.onnx` (same, fp16 body) with `sptb_cv.detect.rfdetr_graph`, and gates them against PyTorch (preprocessing equivalence,
+then body parity on the same input tensor, confident queries compared both ways one to one). Nothing is exported again.
 """
 
 from __future__ import annotations
@@ -124,6 +128,121 @@ def _load_rfdetr(ckpt: Path, n_classes: int):
     return m
 
 
+def _run_u8(sess, tiles: list[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
+    """Run a uint8-input session; tiles of one size go in one batch (val tiles all have one size) -> (dets, labels)."""
+    groups: dict[tuple, list[int]] = {}
+    for i, t in enumerate(tiles):
+        groups.setdefault(t.shape, []).append(i)
+    name = sess.get_inputs()[0].name
+    boxes: list = [None] * len(tiles)
+    logits: list = [None] * len(tiles)
+    for idx in groups.values():
+        outs = {o.name: v for o, v in zip(sess.get_outputs(), sess.run(None, {name: np.stack([tiles[i] for i in idx])}))}
+        for k, i in enumerate(idx):
+            boxes[i], logits[i] = outs["dets"][k], outs["labels"][k]
+    return np.stack(boxes), np.stack(logits)
+
+
+def _torch_reference(ckpt: Path, n_classes: int, x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """PyTorch RF-DETR outputs `(boxes cxcywh, logits)` of the checkpoint for a float input tensor `(N, 3, 512, 512)`."""
+    import torch
+    from rfdetr.utilities.tensors import nested_tensor_from_tensor_list
+
+    model = _load_rfdetr(ckpt, n_classes).model.model.eval()
+    with torch.no_grad():
+        o = model(nested_tensor_from_tensor_list(list(torch.from_numpy(x))))
+    return o["pred_boxes"].float().numpy(), o["pred_logits"].float().numpy()
+
+
+def _derive_uint8(a, ckpt: Path, ckpt_sha: str, names: list[str], class_map: dict[int, str]) -> int:
+    """Phase 2b: float32-input ONNX -> uint8-input ONNX (fp32 body and fp16 body) + gates vs PyTorch + registry entry."""
+    import onnx
+    import onnxruntime as ort
+
+    from sptb_cv.detect import rfdetr_graph as rg
+
+    out_dir = Path(a.out_dir) if a.out_dir else paths.get_models_dir() / "onnx"
+    float_path = out_dir / f"{NAME}.onnx"
+    if not float_path.is_file():
+        raise SystemExit(f"{float_path} is missing: export it first (without --derive-uint8)")
+    f32_path, f16_path = out_dir / f"{NAME}-u8.onnx", out_dir / f"{NAME}-u8fp16.onnx"
+    for p in (f32_path, f16_path):
+        if p.exists() and not a.force:
+            raise SystemExit(f"{p} exists; pass --force to overwrite")
+    float_sha = sha256_file(float_path)
+    src = onnx.load(str(float_path))
+    onnx.save(rg.wrap_uint8_nhwc_input(src), str(f32_path))
+    block = tuple(o for o in (a.fp16_block_ops or "").split(",") if o)
+    onnx.save(rg.wrap_uint8_nhwc_input(rg.to_float16(src, block)), str(f16_path))
+    f32_sha, f16_sha = sha256_file(f32_path), sha256_file(f16_path)
+    print("built", f32_path.name, f32_sha[:16], "|", f16_path.name, f16_sha[:16])
+
+    tiles = _val_tiles(a.n_tiles, Path(a.tiles_dir))
+    u8 = [bgr for bgr, _, _ in tiles]
+    cpu = ["CPUExecutionProvider"]
+    pre = ort.InferenceSession(rg.preprocessing_only_model().SerializeToString(), providers=cpu)
+    x_graph = np.concatenate([_run_u8_pre(pre, [t]) for t in u8], axis=0)
+    x_cv2 = np.concatenate([preprocess_rfdetr(t, 512, 512) for t in u8], axis=0)
+    diff = np.abs(x_graph - x_cv2)
+    pre_res = {"max_abs": float(diff.max()), "mean_abs": float(diff.mean()), "max_grey_levels": float(diff.max() * 255 * 0.226),
+               "n_tiles": len(u8), "tile_sizes": sorted({str(t.shape[:2]) for t in u8})}
+    failures = [f"preprocessing: {m}" for m in px.gate_preprocess(pre_res["max_abs"], pre_res["mean_abs"])]
+    print("preprocessing equivalence", pre_res)
+
+    ref_boxes, ref_logits = _torch_reference(ckpt, len(names), x_graph)  # PyTorch on the tensor the graph produces
+    cv_boxes, cv_logits = _torch_reference(ckpt, len(names), x_cv2)  # PyTorch on the OpenCV tensor (information only)
+    avail = ort.get_available_providers()
+    res: dict = {"preprocessing": pre_res, "reference": "PyTorch (checkpoint) fed the tensor the graph's preprocessing produces"}
+    for key, path, prec, prov in (("u8_fp32", f32_path, "fp32", cpu),
+                                  ("u8_fp16", f16_path, "fp16", ["CUDAExecutionProvider"] if "CUDAExecutionProvider" in avail else cpu)):
+        sess = ort.InferenceSession(str(path), providers=prov)
+        b, l = _run_u8(sess, u8)
+        loose = px.parity_on_confident(ref_boxes, ref_logits, b, l, min_prob=0.1, partner_min_prob=0.1 if prec == "fp32" else 0.05)
+        conf = px.parity_on_confident(ref_boxes, ref_logits, b, l, min_prob=0.5, partner_min_prob=0.25)
+        e2e = px.parity_on_confident(cv_boxes, cv_logits, b, l, min_prob=0.1, partner_min_prob=0.05)
+        fails = px.gate_body(loose, prec, conf if prec == "fp16" else None)
+        failures += [f"{key}: {m}" for m in fails]
+        res[key] = {"file": path.name, "sha256": sha256_file(path), "provider": sess.get_providers()[0], "precision": prec,
+                    "body_vs_pytorch_same_input": loose, "body_vs_pytorch_same_input_p>=0.5": conf,
+                    "end_to_end_vs_pytorch_with_cv2_preprocessing_information_only": e2e, "gate_failures": fails}
+        print(key, json.dumps({k: res[key][k] for k in ("provider", "body_vs_pytorch_same_input", "gate_failures")}))
+    # reference for the DirectML check (t38_eval.py parity): the tiles and what PyTorch says about them
+    ref_out = Path(a.ref_out)
+    ref_out.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(ref_out, tiles=np.stack(u8), ref_boxes=ref_boxes, ref_logits=ref_logits, ckpt_sha256=np.array(ckpt_sha))
+    res["dml_reference_file"] = str(ref_out)
+    dyn = {"onnx_filename": f16_path.name, "input": "images uint8 [batch, H, W, 3] BGR crops (any H, W); BGR->RGB, bilinear resize to 512x512, "
+           "/255 and ImageNet mean/std run in the graph", "precision": "fp16 body (onnxruntime.transformers.float16, keep_io_types); preprocessing and outputs float32"
+           + (f"; ops kept fp32: {','.join(block)}" if block else "")}
+    entry = px.registry_entry(NAME, dict(DETECTOR_SPECS[NAME].class_map), load_registry()["rf-detr-s"]["source_sha256"],
+                              _pkg_versions(), 17, True, *_bundle_hashes(), dynamic_variant=dyn)
+    entry["source_sha256"] = ckpt_sha
+    entry["onnx_sha256_local"] = float_sha
+    entry["dynamic_batch"]["onnx_sha256_local"] = f16_sha
+    entry["dynamic_batch"]["export"]["script"] = "cv/tools/t38_export_onnx.py --derive-uint8 (sptb_cv.detect.rfdetr_graph) from the float32-input export"
+    entry["dynamic_batch"]["export"]["also_built_not_registered"] = [{"onnx_filename": f32_path.name, "onnx_sha256_local": f32_sha,
+                                                                      "note": "same graph with an fp32 body (reference for the fp16 choice)"}]
+    entry["dynamic_batch"]["export"]["check"] = res
+    entry["status"] = "trained; T38 acceptance not decided (see docs/plan/handoffs/cv.md); phase 2b uint8-input fp16 variant"
+    if not failures:
+        Path(a.filled_out).parent.mkdir(parents=True, exist_ok=True)
+        Path(a.filled_out).write_text(json.dumps(entry, indent=2) + "\n", encoding="utf-8")
+    rep = Path(a.report_out).with_name(f"derive_u8_{NAME}.json")
+    rep.parent.mkdir(parents=True, exist_ok=True)
+    rep.write_text(json.dumps({"checkpoint_sha256": ckpt_sha, "float_onnx_sha256": float_sha, "u8_onnx_sha256": f32_sha, "u8fp16_onnx_sha256": f16_sha,
+                               "fp16_op_block_list_extra": list(block), "packages": _pkg_versions(), "checks": res, "failures": failures},
+                              indent=1, default=str), encoding="utf-8")
+    if failures:
+        print("GATE FAILED:\n  " + "\n  ".join(failures), file=sys.stderr)
+        return 1
+    print("gates passed; filled registry entry:", a.filled_out, "| report", rep)
+    return 0
+
+
+def _run_u8_pre(sess, tiles: list[np.ndarray]) -> np.ndarray:
+    return sess.run(None, {sess.get_inputs()[0].name: np.stack(tiles)})[0]
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--checkpoint", help="default: the single checkpoint_best_total.pth under SPTB_DATA_DIR/train/T38/colab_out")
@@ -142,6 +261,11 @@ def main(argv=None) -> int:
     ap.add_argument("--filled-out", default=str(BENCH / "registry_entry.filled.json"))
     ap.add_argument("--report-out", default=str(paths.get_data_dir() / "reports" / "T38" / f"export_{NAME}.json"))
     ap.add_argument("--copy-provenance", action="store_true", help="copy colab_out env files into cv/benchmarks/T38/colab_env")
+    ap.add_argument("--derive-uint8", action="store_true",
+                    help="phase 2b: from the existing float32-input ONNX build <name>-u8.onnx and <name>-u8fp16.onnx and gate them (no new export)")
+    ap.add_argument("--fp16-block-ops", default="", help="comma list of op types the fp16 conversion keeps in float32 (default none)")
+    ap.add_argument("--ref-out", default=str(paths.get_data_dir() / "reports" / "T38" / "parity_ref.npz"),
+                    help="where --derive-uint8 saves the val tiles + PyTorch outputs for the DirectML parity check")
     a = ap.parse_args(argv)
 
     if a.placeholders_only:
@@ -174,6 +298,8 @@ def main(argv=None) -> int:
     px.require_spec_map(class_map, DETECTOR_SPECS[NAME])
     print("class map", class_map, "head columns", n_cols)
     del raw
+    if a.derive_uint8:
+        return _derive_uint8(a, ckpt, ckpt_sha, names, class_map)
 
     m = _load_rfdetr(ckpt, len(names))
     out_dir = Path(a.out_dir) if a.out_dir else paths.get_models_dir() / "onnx"
@@ -253,7 +379,7 @@ def main(argv=None) -> int:
     if a.copy_provenance:
         dst = BENCH / "colab_env"
         dst.mkdir(parents=True, exist_ok=True)
-        for rel in ("train_summary.json", "env/pip_freeze.txt", "env/nvidia_smi.txt", "env/run_config.json", "train_log.jsonl"):
+        for rel in ("train_summary.json", "training_config.json", "metrics.csv", "env/pip_freeze.txt", "env/nvidia_smi.txt", "env/run_config.json", "train_log.jsonl"):
             src = ckpt.parent / rel
             if src.is_file():
                 shutil.copy2(src, dst / Path(rel).name)

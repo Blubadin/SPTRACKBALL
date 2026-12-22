@@ -207,3 +207,23 @@ def acceptance(new: Mapping[str, Mapping[str, Any]], base: Mapping[str, Mapping[
         "criterion_3": {"ok": okh, "hota_bytetrack_not_lower_than_base_minus_0005": rh},
         "criterion_4": {"ok": oks, "ms_per_frame_at_most_13x_base": rs},
     }
+
+
+def expand_grid(axes: Mapping[str, Sequence[Any]], valid: Any = None) -> list[dict[str, Any]]:
+    """Ordered cartesian product of `{name: [values]}` (first axis varies slowest); `valid(config) -> bool` drops combinations."""
+    import itertools
+
+    names = list(axes)
+    out = [dict(zip(names, combo)) for combo in itertools.product(*(axes[n] for n in names))]
+    return [c for c in out if valid is None or valid(c)]
+
+
+def best_run(rows: Sequence[Mapping[str, Any]], metric: str, exclude: Any = None) -> Mapping[str, Any] | None:
+    """Row with the highest `metric`; ties go to fewer ID switches (`idsw`), then to the one listed first."""
+    best = None
+    for r in rows:
+        if exclude is not None and exclude(r):
+            continue
+        if best is None or (r[metric], -r.get("idsw", 0)) > (best[metric], -best.get("idsw", 0)):
+            best = r
+    return best

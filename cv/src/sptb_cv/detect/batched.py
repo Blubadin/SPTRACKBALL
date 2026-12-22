@@ -51,13 +51,31 @@ def prepare_batch(
 ) -> tuple[np.ndarray, list[RegionMeta]]:
     """Crop, resize and normalise every region exactly as the batch-1 T03 preprocessors do.
 
-    `layout="nhwc_u8"` (YOLOX only) gives the same pixels as uint8 `(B, H, W, 3)` for the T13 dynamic-batch ONNX,
-    which casts and transposes on the GPU (a quarter of the bytes to upload, no float work on the CPU).
+    `layout="nhwc_u8"` gives uint8 `(B, H, W, 3)` BGR for ONNX models that take pixels. YOLOX (T13 dynamic-batch ONNX):
+    the letterboxed image, cast and transposed on the GPU (a quarter of the bytes to upload, no float work on the CPU).
+    RF-DETR (T38 `rfdetr_graph.wrap_uint8_nhwc_input`): the raw crops - the graph does BGR->RGB, resize, `/255` and
+    mean/std - so the CPU only slices; regions of unequal size (not produced by the tile planner) are resized to the
+    model size on the CPU so that they can share one array.
     """
     metas: list[RegionMeta] = []
+    if layout == "nhwc_u8" and spec.family == "rfdetr":
+        sizes = {(y1 - y0, x1 - x0) for x0, y0, x1, y1 in regions}
+        if len(sizes) == 1:
+            h, w = next(iter(sizes))
+            batch_u8 = np.empty((len(regions), h, w, 3), dtype=np.uint8)
+            for i, (x0, y0, x1, y1) in enumerate(regions):
+                batch_u8[i] = frame_bgr[y0:y1, x0:x1]
+                metas.append((x0, y0, x1 - x0, y1 - y0, 1.0))
+        else:
+            batch_u8 = np.empty((len(regions), spec.input_height, spec.input_width, 3), dtype=np.uint8)
+            for i, (x0, y0, x1, y1) in enumerate(regions):
+                batch_u8[i] = cv2.resize(frame_bgr[y0:y1, x0:x1], (spec.input_width, spec.input_height),
+                                         interpolation=cv2.INTER_LINEAR)
+                metas.append((x0, y0, x1 - x0, y1 - y0, 1.0))
+        return batch_u8, metas
     if layout == "nhwc_u8":
         if spec.family != "yolox":
-            raise ValueError("nhwc_u8 input is only defined for YOLOX")
+            raise ValueError(f"nhwc_u8 input is not defined for the {spec.family} family")
         batch_u8 = np.empty((len(regions), spec.input_height, spec.input_width, 3), dtype=np.uint8)
         for i, (x0, y0, x1, y1) in enumerate(regions):
             ratio = _letterbox_into(batch_u8[i], frame_bgr[y0:y1, x0:x1], spec.input_height, spec.input_width)

@@ -194,3 +194,27 @@ def test_acceptance_marks_missing_numbers_as_unknown_not_pass():
     r = pe.acceptance({"a": _row(0.9, 0.7, 0.4, None)}, base)
     assert r["criterion_4"]["ok"] is None and r["criterion_2"]["ok"] is True
     assert pe.acceptance({}, base)["criterion_2"]["ok"] is None
+
+
+def test_expand_grid_is_the_ordered_cartesian_product_and_drops_nothing():
+    grid = pe.expand_grid({"op": [0.7, 0.8], "lost": [30, 60, 90], "low": [0.35]})
+    assert len(grid) == 6 and grid[0] == {"op": 0.7, "lost": 30, "low": 0.35} and grid[-1] == {"op": 0.8, "lost": 90, "low": 0.35}
+    assert pe.expand_grid({}) == [{}]
+
+
+def test_expand_grid_filters_impossible_combinations_with_a_predicate():
+    grid = pe.expand_grid({"op": [0.5, 0.8], "low": [0.35, 0.6]}, valid=lambda c: c["low"] <= c["op"])
+    assert {(c["op"], c["low"]) for c in grid} == {(0.5, 0.35), (0.8, 0.35), (0.8, 0.6)}
+
+
+def test_best_run_picks_highest_metric_then_fewer_id_switches_then_the_first_listed():
+    rows = [
+        {"config": {"a": 1}, "hota": 0.40, "idsw": 100},
+        {"config": {"a": 2}, "hota": 0.42, "idsw": 120},
+        {"config": {"a": 3}, "hota": 0.42, "idsw": 90},
+        {"config": {"a": 4}, "hota": 0.42, "idsw": 90},
+    ]
+    assert pe.best_run(rows, "hota")["config"] == {"a": 3}
+    assert pe.best_run(rows, "hota", exclude=lambda r: r["config"]["a"] == 3)["config"] == {"a": 4}
+    assert pe.best_run(rows, "hota", exclude=lambda r: r["config"]["a"] in (3, 4))["config"] == {"a": 2}
+    assert pe.best_run([], "hota") is None

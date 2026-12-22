@@ -213,3 +213,96 @@ def test_parity_on_confident_queries_ignores_order_of_unconfident_ties():
     logits_b4 = logits_b.copy()
     logits_b4[1, 2, 0] = -6.0
     assert px.parity_on_confident(boxes_a, logits_a, boxes_b, logits_b4, 0.1)["unmatched"] == 1
+
+
+def _two_tile_outputs():
+    import numpy as np
+
+    rng = np.random.default_rng(1)
+    boxes = rng.uniform(0.1, 0.9, (2, 6, 4))
+    logits = np.full((2, 6, 3), -6.0)
+    logits[0, 1, 0] = 2.0
+    logits[0, 4, 1] = 1.0
+    logits[1, 2, 0] = 3.0
+    return boxes, logits
+
+
+def test_parity_checks_both_directions_a_confident_query_only_in_b_is_unmatched():
+    boxes_a, logits_a = _two_tile_outputs()
+    boxes_b, logits_b = boxes_a.copy(), logits_a.copy()
+    logits_b[1, 5, 0] = 2.5  # B reports a confident box that A does not have
+    got = px.parity_on_confident(boxes_a, logits_a, boxes_b, logits_b, min_prob=0.1)
+    assert got["unmatched_a"] == 0 and got["unmatched_b"] == 1 and got["unmatched"] == 1
+    assert got["n_a"] == 3 and got["n_b"] == 4
+
+
+def test_parity_pairing_is_one_to_one_two_a_queries_cannot_share_one_b_query():
+    import numpy as np
+
+    boxes_a = np.zeros((1, 4, 4))
+    boxes_a[0, 0] = boxes_a[0, 1] = [0.5, 0.5, 0.2, 0.2]  # duplicate confident query in A
+    logits_a = np.full((1, 4, 3), -6.0)
+    logits_a[0, 0, 0] = logits_a[0, 1, 0] = 2.0
+    boxes_b, logits_b = boxes_a.copy(), np.full((1, 4, 3), -6.0)
+    logits_b[0, 0, 0] = 2.0  # only one such box in B
+    got = px.parity_on_confident(boxes_a, logits_a, boxes_b, logits_b, min_prob=0.1)
+    assert got["n_a"] == 2 and got["n_b"] == 1 and got["n_pairs"] == 1
+    assert got["unmatched_a"] == 1 and got["unmatched_b"] == 0
+
+
+def test_parity_partner_floor_lets_a_borderline_query_pair_with_a_slightly_weaker_partner():
+    import numpy as np
+
+    boxes_a = np.zeros((1, 3, 4))
+    boxes_a[0, 0] = [0.5, 0.5, 0.2, 0.2]
+    logits_a = np.full((1, 3, 3), -6.0)
+    logits_a[0, 0, 0] = -1.8  # probability 0.14, confident for min_prob 0.1
+    boxes_b, logits_b = boxes_a.copy(), np.full((1, 3, 3), -6.0)
+    logits_b[0, 0, 0] = -2.6  # probability 0.07: under min_prob, a legitimate fp16 wobble
+    strict = px.parity_on_confident(boxes_a, logits_a, boxes_b, logits_b, min_prob=0.1)
+    assert strict["unmatched_a"] == 1
+    soft = px.parity_on_confident(boxes_a, logits_a, boxes_b, logits_b, min_prob=0.1, partner_min_prob=0.05)
+    assert soft["unmatched"] == 0 and soft["n_pairs"] == 1 and soft["max_logit_diff"] == pytest.approx(0.8)
+
+
+def test_registry_entry_can_point_the_dynamic_batch_variant_at_another_file_with_its_input_description():
+    entry = px.registry_entry(
+        name="person-rfdetr-s-t38", class_map={0: "player", 1: "referee"}, base_sha="d" * 64, packages={"rfdetr": "1.12.1"},
+        opset=17, dynamic_batch=True, labels_sha="e" * 64, bundle_sha="f" * 64,
+        dynamic_variant={"onnx_filename": "person-rfdetr-s-t38-u8fp16.onnx", "input": "images uint8 [batch, H, W, 3] BGR",
+                         "precision": "fp16 body, float32 inputs/outputs of the body"},
+    )
+    assert entry["onnx_filename"] == "person-rfdetr-s-t38.onnx"  # the float32-input file stays the static/top-level one
+    dyn = entry["dynamic_batch"]
+    assert dyn["onnx_filename"] == "person-rfdetr-s-t38-u8fp16.onnx" and dyn["onnx_sha256_local"] == "<ONNX_SHA256_U8FP16>"
+    assert dyn["export"]["input"].startswith("images uint8") and "fp16" in dyn["export"]["precision"]
+    # without dynamic_variant the entry is what phase 2a wrote
+    plain = px.registry_entry("person-rfdetr-s-t38", {0: "player"}, "d" * 64, {}, 17, True, "e" * 64, "f" * 64)
+    assert plain["dynamic_batch"]["onnx_filename"] == "person-rfdetr-s-t38.onnx" and plain["dynamic_batch"]["onnx_sha256_local"] == "<ONNX_SHA256>"
+
+
+def test_gate_preprocess_equivalence_allows_about_one_grey_level():
+    assert px.gate_preprocess(max_abs=0.0132, mean_abs=0.0036) == []
+    assert px.gate_preprocess(max_abs=0.05, mean_abs=0.0036)  # a shifted / mis-ordered resize shows up here
+    assert px.gate_preprocess(max_abs=0.0132, mean_abs=0.02)
+
+
+def test_gate_body_fp32_is_strict_and_counts_both_directions():
+    ok = {"unmatched_a": 0, "unmatched_b": 0, "max_box_diff": 3e-5, "max_logit_diff": 6e-3}
+    assert px.gate_body(ok, "fp32") == []
+    assert px.gate_body({**ok, "unmatched_b": 1}, "fp32")
+    assert px.gate_body({**ok, "max_box_diff": 2e-3}, "fp32")
+    assert px.gate_body({**ok, "max_logit_diff": 0.5}, "fp32")
+
+
+def test_gate_body_fp16_needs_two_views_and_tolerates_half_precision_wobble_only():
+    loose = {"unmatched_a": 0, "unmatched_b": 0, "max_box_diff": 0.0035, "max_logit_diff": 0.83}
+    confident = {"unmatched_a": 0, "unmatched_b": 0, "max_box_diff": 0.0007, "max_logit_diff": 0.28}
+    assert px.gate_body(loose, "fp16", confident) == []
+    assert px.gate_body({**loose, "unmatched_a": 1}, "fp16", confident)
+    assert px.gate_body(loose, "fp16", {**confident, "max_logit_diff": 0.9})  # a confident box must stay put
+    assert px.gate_body(loose, "fp16", {**confident, "unmatched_b": 1})
+    with pytest.raises(ValueError):
+        px.gate_body(loose, "fp16")  # fp16 needs the second (confident) view
+    with pytest.raises(ValueError):
+        px.gate_body(loose, "int8")

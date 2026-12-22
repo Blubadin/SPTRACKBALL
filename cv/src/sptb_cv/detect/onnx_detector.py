@@ -29,6 +29,10 @@ class DetectorSpec:
     person_class_id: int
     # (logits column, class name) pairs of a multi-class fine-tuned model (T38); empty for the single-class COCO models
     class_map: tuple[tuple[int, str], ...] = ()
+    # Tracker defaults of this detector (T38 phase 2b): `((tracker name, ((key, value), ...)), ...)` over the `tracker`
+    # keys of cv-io-v1 (op_threshold, low_conf_threshold, lost_buffer, min_consec). They replace the cv-io-v1 defaults when
+    # this detector is selected and the config does not set the key; an empty tuple (every older detector) changes nothing.
+    tracker_profile: tuple[tuple[str, tuple[tuple[str, float | int], ...]], ...] = ()
 
     @property
     def class_ids(self) -> tuple[int, ...]:
@@ -46,10 +50,34 @@ DETECTOR_SPECS: dict[str, DetectorSpec] = {
     # (class_names position): 0 = player (player + goalkeeper), 1 = referee, column 2 is the spare head column.
     # `person_class_id` = player, so the tracker pipeline sees players only. Verified against the checkpoint by
     # cv/tools/t38_export_onnx.py before the entry is registered.
+    # T38 phase 2b. Tracker defaults tuned on the validation clip 132831 only (grid in cv/benchmarks/T38/results): the model's
+    # scores are compressed (the highest is about 0.93 and 13% of the boxes are >= 0.9), so ByteTrack/v2 with the cv-io-v1
+    # defaults (op 0.75) start tracks from far too many boxes. op 0.90 / low 0.10 gave HOTA 0.453 against 0.253 (ByteTrack)
+    # and 0.508 against 0.311 (v2) on 132831. NOTE: op >= 0.94 leaves no box at all (score ceiling), 0.92 is already worse.
     "person-rfdetr-s-t38": DetectorSpec(
-        "person-rfdetr-s-t38", "rfdetr", 512, 512, 0, class_map=((0, "player"), (1, "referee"))
+        "person-rfdetr-s-t38",
+        "rfdetr",
+        512,
+        512,
+        0,
+        class_map=((0, "player"), (1, "referee")),
+        tracker_profile=(
+            ("bytetrack", (("op_threshold", 0.9), ("low_conf_threshold", 0.1))),
+            ("v2", (("op_threshold", 0.9), ("low_conf_threshold", 0.1))),
+        ),
     ),
 }
+
+
+def tracker_profile_for(model: str, tracker_name: str) -> dict[str, float | int]:
+    """Tracker defaults a detector brings along for one tracker (`{}` for an unknown model or no profile)."""
+    spec = DETECTOR_SPECS.get(model)
+    if spec is None:
+        return {}
+    for name, items in spec.tracker_profile:
+        if name == tracker_name:
+            return dict(items)
+    return {}
 
 
 def preprocess_rfdetr(

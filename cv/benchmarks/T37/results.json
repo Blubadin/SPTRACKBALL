@@ -1,0 +1,332 @@
+{
+ "machine": "Linux cloud container, x86_64, not the target PC",
+ "opencv": "5.1.0",
+ "seeds": 12,
+ "note": "development seeds 1000+; thresholds were tuned on synthetic pictures like these",
+ "accuracy_pass_total": {
+  "stride1": {
+   "cut": [
+    12,
+    12
+   ],
+   "cut_two_stadiums_wide": [
+    12,
+    12
+   ],
+   "cut_close_close": [
+    12,
+    12
+   ],
+   "cut_same_pitch_two_cameras": [
+    12,
+    12
+   ],
+   "cut_same_camera_other_moment": [
+    11,
+    12
+   ],
+   "cut_close_close_same_kit": [
+    12,
+    12
+   ],
+   "dissolve": [
+    10,
+    12
+   ],
+   "fade_through": [
+    12,
+    12
+   ],
+   "pan": [
+    12,
+    12
+   ],
+   "zoom": [
+    12,
+    12
+   ],
+   "flash": [
+    12,
+    12
+   ],
+   "lighting": [
+    12,
+    12
+   ]
+  },
+  "stride3": {
+   "cut": [
+    12,
+    12
+   ],
+   "cut_two_stadiums_wide": [
+    12,
+    12
+   ],
+   "cut_close_close": [
+    12,
+    12
+   ],
+   "cut_same_pitch_two_cameras": [
+    12,
+    12
+   ],
+   "cut_same_camera_other_moment": [
+    11,
+    12
+   ],
+   "cut_close_close_same_kit": [
+    11,
+    12
+   ],
+   "dissolve": [
+    8,
+    12
+   ],
+   "fade_through": [
+    12,
+    12
+   ],
+   "pan": [
+    12,
+    12
+   ],
+   "zoom": [
+    12,
+    12
+   ],
+   "flash": [
+    10,
+    12
+   ],
+   "lighting": [
+    12,
+    12
+   ]
+  },
+  "types": {
+   "wide": [
+    10,
+    12
+   ],
+   "close": [
+    10,
+    12
+   ],
+   "graphic": [
+    12,
+    12
+   ],
+   "crowd": [
+    12,
+    12
+   ],
+   "black": [
+    12,
+    12
+   ]
+  }
+ },
+ "failures": [
+  {
+   "seed": 1000,
+   "group": "cut_same_camera_other_moment",
+   "stride": 1,
+   "expected": [
+    [
+     "cut",
+     39,
+     39
+    ]
+   ],
+   "got": []
+  },
+  {
+   "seed": 1000,
+   "group": "cut_same_camera_other_moment",
+   "stride": 3,
+   "expected": [
+    [
+     "cut",
+     39,
+     39
+    ]
+   ],
+   "got": []
+  },
+  {
+   "seed": 1001,
+   "group": "type_wide",
+   "got": [
+    "unknown"
+   ]
+  },
+  {
+   "seed": 1002,
+   "group": "type_close",
+   "got": [
+    "unknown"
+   ]
+  },
+  {
+   "seed": 1004,
+   "group": "cut_close_close_same_kit",
+   "stride": 3,
+   "expected": [
+    [
+     "cut",
+     15,
+     15
+    ]
+   ],
+   "got": []
+  },
+  {
+   "seed": 1006,
+   "group": "dissolve",
+   "stride": 3,
+   "expected": [
+    [
+     "fade",
+     25,
+     41
+    ]
+   ],
+   "got": []
+  },
+  {
+   "seed": 1007,
+   "group": "dissolve",
+   "stride": 1,
+   "expected": [
+    [
+     "fade",
+     25,
+     34
+    ]
+   ],
+   "got": []
+  },
+  {
+   "seed": 1007,
+   "group": "dissolve",
+   "stride": 3,
+   "expected": [
+    [
+     "fade",
+     25,
+     34
+    ]
+   ],
+   "got": []
+  },
+  {
+   "seed": 1008,
+   "group": "flash",
+   "stride": 3,
+   "expected": [],
+   "got": [
+    [
+     "cut",
+     18,
+     18
+    ]
+   ]
+  },
+  {
+   "seed": 1009,
+   "group": "type_wide",
+   "got": [
+    "unknown"
+   ]
+  },
+  {
+   "seed": 1010,
+   "group": "dissolve",
+   "stride": 1,
+   "expected": [
+    [
+     "fade",
+     25,
+     49
+    ]
+   ],
+   "got": []
+  },
+  {
+   "seed": 1010,
+   "group": "dissolve",
+   "stride": 3,
+   "expected": [
+    [
+     "fade",
+     25,
+     49
+    ]
+   ],
+   "got": []
+  },
+  {
+   "seed": 1010,
+   "group": "type_close",
+   "got": [
+    "unknown"
+   ]
+  },
+  {
+   "seed": 1011,
+   "group": "dissolve",
+   "stride": 3,
+   "expected": [
+    [
+     "fade",
+     25,
+     50
+    ]
+   ],
+   "got": []
+  },
+  {
+   "seed": 1011,
+   "group": "flash",
+   "stride": 3,
+   "expected": [],
+   "got": [
+    [
+     "cut",
+     30,
+     30
+    ]
+   ]
+  }
+ ],
+ "speed": {
+  "1920x1080": {
+   "frames": 480,
+   "scan_median_ms": 4.209,
+   "with_shots_median_ms": 5.499,
+   "added_median_ms": 1.291,
+   "added_mean_ms": 1.959,
+   "added_p95_ms": 2.687
+  },
+  "1280x720": {
+   "frames": 480,
+   "scan_median_ms": 3.42,
+   "with_shots_median_ms": 4.726,
+   "added_median_ms": 1.306,
+   "added_mean_ms": 1.926,
+   "added_p95_ms": 2.827
+  }
+ },
+ "speed_runs": 3,
+ "speed_range_over_runs_added_mean_ms": {
+  "1920x1080": [
+   -0.202,
+   1.959
+  ],
+  "1280x720": [
+   1.926,
+   2.257
+  ]
+ }
+}

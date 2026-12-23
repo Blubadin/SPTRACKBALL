@@ -10,10 +10,9 @@ from pathlib import Path
 import cv2
 
 from sptb_cv.camera.grass import (
-    WideAngleShotClassifier,
     extract_pitch_polygon,
-    scan_video_shots,
 )
+from sptb_cv.camera.shots import MAX_MAX_FADE_FRAMES, MAX_MIN_SHOT_FRAMES, analyze_video
 
 
 def _read_video_frame(video_path: Path, frame_index: int):
@@ -88,16 +87,21 @@ def shot_filter_command(args: argparse.Namespace) -> int:
     if not args.enter_below <= args.resume_above:
         sys.stderr.write("sptb_cv shot-filter: --enter-below must not exceed --resume-above\n")
         return 64
-    try:
-        clf = WideAngleShotClassifier(
-            enter_below=args.enter_below,
-            resume_above=args.resume_above,
+    if not (1 <= args.min_shot <= MAX_MIN_SHOT_FRAMES and 4 <= args.max_fade <= MAX_MAX_FADE_FRAMES):
+        sys.stderr.write(
+            f"sptb_cv shot-filter: --min-shot must be 1..{MAX_MIN_SHOT_FRAMES}"
+            f" and --max-fade 4..{MAX_MAX_FADE_FRAMES}\n"
         )
-        report = scan_video_shots(
+        return 64
+    try:
+        report = analyze_video(
             args.video,
             sample_stride=int(args.stride),
-            classifier=clf,
             min_segment_frames=int(args.min_segment),
+            min_shot_frames=int(args.min_shot),
+            max_fade_frames=int(args.max_fade),
+            enter_below=args.enter_below,
+            resume_above=args.resume_above,
         )
     except (OSError, ValueError) as exc:
         sys.stderr.write(f"sptb_cv shot-filter: {exc}\n")

@@ -2,13 +2,14 @@
  "machine": "Linux cloud container, x86_64, not the target PC",
  "opencv": "5.1.0",
  "seeds": 12,
+ "note": "development seeds 1000+; thresholds were tuned on synthetic pictures like these",
  "accuracy_pass_total": {
   "stride1": {
    "cut": [
     12,
     12
    ],
-   "cut_wide_wide": [
+   "cut_two_stadiums_wide": [
     12,
     12
    ],
@@ -16,8 +17,20 @@
     12,
     12
    ],
-   "dissolve": [
+   "cut_same_pitch_two_cameras": [
+    12,
+    12
+   ],
+   "cut_same_camera_other_moment": [
     11,
+    12
+   ],
+   "cut_close_close_same_kit": [
+    12,
+    12
+   ],
+   "dissolve": [
+    7,
     12
    ],
    "fade_through": [
@@ -37,7 +50,7 @@
     12
    ],
    "lighting": [
-    12,
+    11,
     12
    ]
   },
@@ -46,20 +59,32 @@
     12,
     12
    ],
-   "cut_wide_wide": [
+   "cut_two_stadiums_wide": [
     12,
     12
    ],
    "cut_close_close": [
+    12,
+    12
+   ],
+   "cut_same_pitch_two_cameras": [
+    12,
+    12
+   ],
+   "cut_same_camera_other_moment": [
     11,
+    12
+   ],
+   "cut_close_close_same_kit": [
+    12,
     12
    ],
    "dissolve": [
-    11,
+    7,
     12
    ],
    "fade_through": [
-    9,
+    12,
     12
    ],
    "pan": [
@@ -71,7 +96,7 @@
     12
    ],
    "flash": [
-    11,
+    9,
     12
    ],
    "lighting": [
@@ -104,24 +129,37 @@
  },
  "failures": [
   {
+   "seed": 1000,
+   "group": "cut_same_camera_other_moment",
+   "stride": 1,
+   "expected": [
+    [
+     "cut",
+     39,
+     39
+    ]
+   ],
+   "got": []
+  },
+  {
+   "seed": 1000,
+   "group": "cut_same_camera_other_moment",
+   "stride": 3,
+   "expected": [
+    [
+     "cut",
+     39,
+     39
+    ]
+   ],
+   "got": []
+  },
+  {
    "seed": 1001,
    "group": "type_wide",
    "got": [
     "unknown"
    ]
-  },
-  {
-   "seed": 1002,
-   "group": "cut_close_close",
-   "stride": 3,
-   "expected": [
-    [
-     "cut",
-     37,
-     37
-    ]
-   ],
-   "got": []
   },
   {
    "seed": 1002,
@@ -131,7 +169,7 @@
     [
      "fade",
      25,
-     46
+     32
     ]
    ],
    "got": []
@@ -144,7 +182,7 @@
     [
      "fade",
      25,
-     46
+     32
     ]
    ],
    "got": []
@@ -164,46 +202,86 @@
    "got": [
     [
      "cut",
-     15,
-     15
+     24,
+     24
     ]
    ]
+  },
+  {
+   "seed": 1006,
+   "group": "dissolve",
+   "stride": 1,
+   "expected": [
+    [
+     "fade",
+     25,
+     41
+    ]
+   ],
+   "got": []
+  },
+  {
+   "seed": 1006,
+   "group": "dissolve",
+   "stride": 3,
+   "expected": [
+    [
+     "fade",
+     25,
+     41
+    ]
+   ],
+   "got": []
   },
   {
    "seed": 1007,
-   "group": "fade_through",
+   "group": "dissolve",
+   "stride": 1,
+   "expected": [
+    [
+     "fade",
+     25,
+     34
+    ]
+   ],
+   "got": []
+  },
+  {
+   "seed": 1007,
+   "group": "dissolve",
    "stride": 3,
    "expected": [
     [
      "fade",
      25,
-     36
+     34
     ]
    ],
+   "got": []
+  },
+  {
+   "seed": 1008,
+   "group": "flash",
+   "stride": 3,
+   "expected": [],
    "got": [
     [
-     "fade",
-     30,
-     36
+     "cut",
+     18,
+     18
     ]
    ]
   },
   {
-   "seed": 1008,
-   "group": "fade_through",
-   "stride": 3,
-   "expected": [
-    [
-     "fade",
-     25,
-     47
-    ]
-   ],
+   "seed": 1009,
+   "group": "lighting",
+   "stride": 1,
+   "expected": [],
    "got": [
     [
-     "fade",
-     30,
-     47
+     "cut",
+     25,
+     25
     ]
    ]
   },
@@ -216,27 +294,29 @@
   },
   {
    "seed": 1010,
-   "group": "fade_through",
+   "group": "dissolve",
+   "stride": 1,
+   "expected": [
+    [
+     "fade",
+     25,
+     49
+    ]
+   ],
+   "got": []
+  },
+  {
+   "seed": 1010,
+   "group": "dissolve",
    "stride": 3,
    "expected": [
     [
      "fade",
      25,
-     47
+     49
     ]
    ],
-   "got": [
-    [
-     "cut",
-     33,
-     33
-    ],
-    [
-     "cut",
-     45,
-     45
-    ]
-   ]
+   "got": []
   },
   {
    "seed": 1010,
@@ -244,24 +324,63 @@
    "got": [
     "unknown"
    ]
+  },
+  {
+   "seed": 1011,
+   "group": "dissolve",
+   "stride": 1,
+   "expected": [
+    [
+     "fade",
+     25,
+     50
+    ]
+   ],
+   "got": []
+  },
+  {
+   "seed": 1011,
+   "group": "dissolve",
+   "stride": 3,
+   "expected": [
+    [
+     "fade",
+     25,
+     50
+    ]
+   ],
+   "got": []
+  },
+  {
+   "seed": 1011,
+   "group": "flash",
+   "stride": 3,
+   "expected": [],
+   "got": [
+    [
+     "cut",
+     30,
+     30
+    ]
+   ]
   }
  ],
  "speed": {
   "1920x1080": {
    "frames": 480,
-   "scan_median_ms": 4.179,
-   "with_shots_median_ms": 5.881,
-   "added_median_ms": 1.702,
-   "added_mean_ms": 2.403,
-   "added_p95_ms": 4.843
+   "scan_median_ms": 6.562,
+   "with_shots_median_ms": 8.233,
+   "added_median_ms": 1.671,
+   "added_mean_ms": 2.949,
+   "added_p95_ms": 5.083
   },
   "1280x720": {
    "frames": 480,
-   "scan_median_ms": 3.132,
-   "with_shots_median_ms": 4.397,
-   "added_median_ms": 1.265,
-   "added_mean_ms": 1.928,
-   "added_p95_ms": 3.787
+   "scan_median_ms": 3.621,
+   "with_shots_median_ms": 5.344,
+   "added_median_ms": 1.723,
+   "added_mean_ms": 2.594,
+   "added_p95_ms": 4.113
   }
  }
 }

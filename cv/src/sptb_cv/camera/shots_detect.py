@@ -179,13 +179,13 @@ class TransitionDetector(FadeSearch):
             and lighting_residual(a.mix, b.mix) > self.p.jump_residual
         )
         # another camera: no single motion of the whole picture explains the step
-        spike = raw > self.p.other_camera_raw and raw > 1.5 * near_raw + 0.03
+        spike = raw > self.p.other_camera_raw and raw > 2.0 * near_raw + 0.03
         # a camera cannot jump in one step and stop dead: same camera, another moment
         isolated = raw > self.p.isolated_raw and raw > 5.0 * near_raw + 0.03
         by_colour = False
         if not (by_structure or by_hue or by_jump or spike or isolated):
             # two flat colour fields (graphics) may differ in colour alone
-            if not (near_raw < 0.01 and near_h < 0.02 and self._colour_step(a, b) > self.p.flat_colour_diff):
+            if not (near_raw < 0.01 and near_h < 0.02 and hue > 0.1 and self._colour_step(a, b) > self.p.flat_colour_diff):
                 return
             by_colour = True
         if self._is_flat(a) or self._is_flat(b):

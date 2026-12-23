@@ -21,7 +21,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests"))
 
-from test_shots_synth import Scene, blend, cuts, dissolve, shot, through, write_video  # noqa: E402
+from test_shots_synth import Camera, CloseUp, Scene, Stadium, cuts, dissolve, shot, through, write_video  # noqa: E402
 
 from sptb_cv.camera.grass import WideAngleShotClassifier  # noqa: E402
 from sptb_cv.camera.shots import ShotCollector, analyze_video  # noqa: E402
@@ -49,9 +49,22 @@ def cases(seed):
     n = int(rng.integers(12, 45))
     frames, marks = cuts(shot(scene(a, 1), n), shot(scene(b, 2), 30))
     yield f"cut", frames, [("cut", m, m) for m in marks]
-    for same in ("wide", "close"):
-        frames, marks = cuts(shot(scene(same, 1), n), shot(scene(same, 2), 30))
-        yield f"cut_{same}_{same}", frames, [("cut", m, m) for m in marks]
+    for group, same in (("cut_two_stadiums_wide", "wide"), ("cut_close_close", "close")):
+        # Scene derives the shirt colour from its seed: a random second seed gives a random hue gap
+        second = scene(same, int(rng.integers(2, 9)))
+        frames, marks = cuts(shot(scene(same, 1), n), shot(second, 30))
+        yield group, frames, [("cut", m, m) for m in marks]
+    stadium = Stadium(seed)
+    yaw, turn = float(rng.uniform(-20, 20)), float(rng.uniform(-15, 15))
+    first = shot(Camera(stadium, "main", seed, size, yaw=yaw), n)
+    other = Camera(stadium, str(rng.choice(["low", "end"])), seed + 50, size, yaw=yaw + turn)
+    frames, marks = cuts(first, shot(other, 30))
+    yield "cut_same_pitch_two_cameras", frames, [("cut", m, m) for m in marks]
+    later = Camera(stadium, "main", seed + 60, size, yaw=yaw + turn, t0=500)
+    frames, marks = cuts(first, shot(later, 30))
+    yield "cut_same_camera_other_moment", frames, [("cut", m, m) for m in marks]
+    frames, marks = cuts(shot(CloseUp(stadium, seed, size), n), shot(CloseUp(stadium, seed + 40, size), 30))
+    yield "cut_close_close_same_kit", frames, [("cut", m, m) for m in marks]
     length = int(rng.integers(6, 51))
     a, b = rng.choice(["wide", "close", "graphic"], 2)
     frames, span = dissolve(scene(a, 3), scene(b, 4), 25, length, 25)
@@ -143,10 +156,12 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         results, failures = accuracy(args.seeds, (1, 3), Path(tmp))
+        args.out_note = "development seeds 1000+; thresholds were tuned on synthetic pictures like these"
     payload = {
         "machine": f"Linux cloud container, {platform.machine()}, not the target PC",
         "opencv": cv2.__version__,
         "seeds": args.seeds,
+        "note": args.out_note,
         "accuracy_pass_total": results,
         "failures": failures,
         "speed": {"1920x1080": speed((1920, 1080)), "1280x720": speed((1280, 720))},

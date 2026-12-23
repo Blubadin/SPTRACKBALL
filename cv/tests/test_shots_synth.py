@@ -56,7 +56,9 @@ class Scene:
         elif kind == "close":
             world = np.full((wh, ww, 3), (45, 130, 50), np.float32)
             world += _noise_texture(rng, wh, ww, max(1, int(14 * s)), 14)
-            shirt = (int(rng.integers(120, 255)), int(rng.integers(0, 60)), int(rng.integers(150, 255)))
+            # kit colours spread round the hue circle, so two seeds are usually two different kits
+            hsv = np.uint8([[[(120 + seed * 47) % 180, int(rng.integers(180, 255)), int(rng.integers(150, 255))]]])
+            shirt = tuple(int(v) for v in cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)[0, 0])
             self.big = (w * rng.uniform(0.35, 0.65), shirt)
         elif kind == "crowd":
             world = _noise_texture(rng, wh, ww, max(1, int(5 * s)), 55) + 100

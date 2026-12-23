@@ -94,7 +94,7 @@ public static class PossessionComparer
         long used = 0, inPlay = 0, agree = 0, answered = 0, conflicting = 0, covered = 0;
         var tagged = true;
         var labelled = new List<Change>();
-        var uncertain = 0;
+        var uncertain = new List<Change>(); // placed at the first used frame of the new stretch
         foreach (var run in runs)
         {
             var segment = -1;
@@ -133,8 +133,9 @@ public static class PossessionComparer
 
                     if (lastTeam >= 0 && lastTeam != team)
                     {
-                        if (f > run.Start && run.Mask[f - 1 - run.Start] == 3) uncertain++;
-                        else labelled.Add(new Change(segment, teams[lastTeam], teams[team], f, run.Video));
+                        var change = new Change(segment, teams[lastTeam], teams[team], f, run.Video);
+                        if (f > run.Start && run.Mask[f - 1 - run.Start] == 3) uncertain.Add(change);
+                        else labelled.Add(change);
                     }
 
                     lastTeam = team;
@@ -221,7 +222,7 @@ public static class PossessionComparer
     }
 
     private static PossessionChangeComparison CompareChanges(
-        PossessionResult result, List<Run> runs, List<Change> labelled, int uncertain, PossessionCompareOptions opt)
+        PossessionResult result, List<Run> runs, List<Change> labelled, List<Change> uncertain, PossessionCompareOptions opt)
     {
         var clocks = result.Videos.ToDictionary(v => v.Video);
         var machine = result.Changes.Where(c => c.ChangeFrame.IsKnown)
@@ -229,14 +230,15 @@ public static class PossessionComparer
         var errors = new List<(long Frames, double Seconds)>();
         var matched = new HashSet<Change>();
         var labelledGroups = labelled.ToLookup(c => (c.Segment, c.From, c.To));
+        long Window(VideoId video) => FrameMath.FromMilliseconds(opt.MatchWindowMs, clocks[video].FrameRateNum, clocks[video].FrameRateDen);
+
         foreach (var group in machine.GroupBy(c => (c.Segment, c.From, c.To)))
         {
             var reference = labelledGroups[group.Key].OrderBy(c => c.Frame).ToList();
             if (reference.Count == 0) continue;
             var found = group.OrderBy(c => c.Frame).ToList();
             var clock = clocks[found[0].Video];
-            var window = FrameMath.FromMilliseconds(opt.MatchWindowMs, clock.FrameRateNum, clock.FrameRateDen);
-            foreach (var (r, m) in Pair(reference, found, window))
+            foreach (var (r, m) in Pair(reference, found, Window(found[0].Video)))
             {
                 var error = found[m].Frame - reference[r].Frame;
                 errors.Add((error, (double)error * clock.FrameRateDen / clock.FrameRateNum));
@@ -259,7 +261,8 @@ public static class PossessionComparer
         foreach (var c in machine)
         {
             if (matched.Contains(c)) continue;
-            if (Labelled(c.Video, c.Frame) || Labelled(c.Video, c.Frame - 1)) extra++;
+            var besideUncertain = uncertain.Any(u => u.Segment == c.Segment && u.From == c.From && u.To == c.To && Math.Abs(c.Frame - u.Frame) <= Window(c.Video));
+            if (!besideUncertain && Labelled(c.Video, c.Frame) && Labelled(c.Video, c.Frame - 1)) extra++;
             else outside++;
         }
 
@@ -274,7 +277,7 @@ public static class PossessionComparer
         return new PossessionChangeComparison
         {
             ReferenceChanges = labelled.Count,
-            UncertainReferenceChanges = uncertain,
+            UncertainReferenceChanges = uncertain.Count,
             MachineChanges = result.Changes.Count,
             MachineChangesUnknownTime = result.Changes.Count - machine.Count,
             Matched = errors.Count,

@@ -47,7 +47,8 @@ internal sealed class PossessionNearest
 internal static class PossessionPeople
 {
     /// <summary>Groups the tracks into people and counts what was left out.</summary>
-    internal static List<PossessionPerson> Build(PossessionInput input, ref PossessionDiagnostics diagnostics)
+    internal static List<PossessionPerson> Build(
+        PossessionInput input, Dictionary<VideoId, PossessionPart[]> partsByVideo, ref PossessionDiagnostics diagnostics)
     {
         var home = input.Match.HomeTeamId;
         var away = input.Match.AwayTeamId;
@@ -58,7 +59,7 @@ internal static class PossessionPeople
             else if (team != p.TeamId) roster[p.Id] = null; // two different teams for one player: do not pick one
         }
 
-        int given = 0, deleted = 0, excluded = 0, unidentified = 0, used = 0, otherPoints = 0, notInRoster = 0, mismatch = 0;
+        int given = 0, deleted = 0, excluded = 0, unidentified = 0, used = 0, otherPoints = 0, notInRoster = 0, mismatch = 0, noHalf = 0, outside = 0;
         var groups = new Dictionary<(bool IsPlayer, Guid Id, VideoId Video), List<TrackWithPoints>>();
         foreach (var tw in input.Tracks)
         {
@@ -76,11 +77,20 @@ internal static class PossessionPeople
                 continue;
             }
 
-            used++;
+            var hasHalf = partsByVideo.TryGetValue(t.VideoId, out var videoParts);
             foreach (var point in tw.Points)
             {
                 if (point.TrackId != t.Id) otherPoints++;
+                else if (!hasHalf || Find(videoParts!, point.Frame) is null) outside++;
             }
+
+            if (!hasHalf)
+            {
+                noHalf++;
+                continue;
+            }
+
+            used++;
 
             var isPlayer = t.PlayerId.TryGetValue(out var playerId);
             if (isPlayer)
@@ -124,6 +134,8 @@ internal static class PossessionPeople
             PointsOfOtherTrack = otherPoints,
             PlayerNotInRoster = notInRoster,
             PlayerTeamMismatch = mismatch,
+            TracksOnVideoWithoutHalf = noHalf,
+            PointsOutsideHalves = outside,
         };
         return people;
     }

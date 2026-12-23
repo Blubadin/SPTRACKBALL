@@ -37,7 +37,7 @@ public static class PossessionCalculator
         var videos = byVideo.Keys.OrderBy(v => v.Hex, StringComparer.Ordinal).ToDictionary(v => v, v => Inspect(input.Videos, v, opt));
         var inPlayKnown = MarkSegments(input, parts, byVideo, ref diag, out var segments);
         var ball = ReadBall(input, parts, byVideo, opt, ref diag, out var ballAt);
-        var people = PossessionPeople.Build(input, ref diag);
+        var people = PossessionPeople.Build(input, byVideo, ref diag);
         var nearest = PossessionPeople.Measure(people, parts, byVideo, ballAt, opt);
 
         Guid[] teams = input.Match.HomeTeamId == input.Match.AwayTeamId
@@ -57,6 +57,12 @@ public static class PossessionCalculator
             (UnknownReason, PossessionUnknownCause)? blocked = info.Problem is { } why ? (why, PossessionUnknownCause.VideoUnusable)
                 : !pitchKnown ? (UnknownReason.NoCalibration, PossessionUnknownCause.PitchSizeUnknown)
                 : null;
+            if (blocked is not null)
+            {
+                // no frame of the part can be judged, so none counts as having a usable ball
+                for (var i = 0; i < part.Length; i++) part.Flags[i] &= unchecked((byte)~(PossessionPart.BallUsable | PossessionPart.BallInterpolated));
+            }
+
             var thresholds = info.Clock is { } c
                 ? new PossessionThresholds(c.MinHoldFrames, c.MaxRunGapFrames, c.MaxLooseCarryFrames, c.ResetAfterUnknownFrames)
                 : default;
@@ -113,11 +119,7 @@ public static class PossessionCalculator
             if (start <= covered)
             {
                 overlapping++;
-                if (p.End <= covered)
-                {
-                    ignored++;
-                    continue;
-                }
+                if (p.End <= covered) continue;
 
                 start = covered + 1;
             }
@@ -280,10 +282,9 @@ public static class PossessionCalculator
         var timeline = new List<PossessionInterval>();
         var reportedChanges = new List<PossessionChange>();
         var halves = new SortedDictionary<int, PossessionSums>();
-        var total = new PossessionSums
-        {
-            HalfMissing = unusablePeriods.Any(p => filter.Period.Matches(p.Index) && (filter.Window is null || filter.Window.VideoId == p.VideoId)),
-        };
+        var leftOut = unusablePeriods.Where(p => filter.Period.Matches(p.Index) && (filter.Window is null || filter.Window.VideoId == p.VideoId))
+            .Select(p => p.Index).ToHashSet();
+        var total = new PossessionSums { HalfMissing = leftOut.Count > 0 };
         var bins = new List<PossessionBin>();
         for (var k = 0; k < parts.Count; k++)
         {
@@ -305,7 +306,7 @@ public static class PossessionCalculator
             (int, int)? rate = info.Clock is { } c ? (c.FrameRateNum, c.FrameRateDen) : null;
             var known = inPlayKnown[part.Period];
             AddIntervals(timeline, part, from, to, teams);
-            if (!halves.TryGetValue(part.Period, out var half)) halves[part.Period] = half = new PossessionSums();
+            if (!halves.TryGetValue(part.Period, out var half)) halves[part.Period] = half = new PossessionSums { PartMissing = leftOut.Contains(part.Period) };
             half.Add(part, from, to, known, rate, info.Problem);
             total.Add(part, from, to, known, rate, info.Problem);
             var counted = changes[k].Where(x => x.NewTeamFrame >= lo && x.NewTeamFrame <= hi).ToList();

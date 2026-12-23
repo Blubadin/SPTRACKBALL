@@ -182,7 +182,7 @@ public sealed record PossessionCauseCount(PossessionUnknownCause Cause, long Fra
 /// <summary>How much of the time was known.</summary>
 public sealed record PossessionCoverage
 {
-    /// <summary>In-play frames with a usable ball row (whatever happened with the players).</summary>
+    /// <summary>In-play frames with a usable ball row (whatever happened with the players); none where the pitch size is unknown or the video unusable.</summary>
     public required long BallUsableFrames { get; init; }
 
     /// <summary>Of those, interpolated ball points.</summary>
@@ -321,10 +321,10 @@ public sealed record PossessionDiagnostics
     /// <summary>Tracks whose team differs from the confirmed player's team.</summary>
     public int PlayerTeamMismatch { get; init; }
 
-    /// <summary>Periods with an unusable span, or fully covered by an earlier one.</summary>
+    /// <summary>Periods with an unusable span (an end unknown or before the start).</summary>
     public int PeriodsIgnored { get; init; }
 
-    /// <summary>Periods that overlapped an earlier one in the same video and were clipped or dropped.</summary>
+    /// <summary>Periods that overlapped an earlier one in the same video and were clipped, or dropped when fully covered.</summary>
     public int PeriodsOverlapping { get; init; }
 
     /// <summary>Ball-in-play spans that touch no half part (spans of another match included).</summary>
@@ -332,6 +332,12 @@ public sealed record PossessionDiagnostics
 
     /// <summary>Ball rows outside every half part.</summary>
     public int BallRowsIgnored { get; init; }
+
+    /// <summary>Tracks (not deleted, not referee or other) on a video that has no usable half; they are skipped.</summary>
+    public int TracksOnVideoWithoutHalf { get; init; }
+
+    /// <summary>Points of such tracks and of used tracks that lie outside every half; they are skipped.</summary>
+    public int PointsOutsideHalves { get; init; }
 }
 
 /// <summary>Possession, always an estimate inferred from positions.</summary>

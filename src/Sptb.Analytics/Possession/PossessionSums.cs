@@ -27,6 +27,9 @@ internal sealed class PossessionSums
     /// <summary>Set when a half that should be in the total is missing altogether.</summary>
     internal bool HalfMissing { get; set; }
 
+    /// <summary>Set on a half of which one part is left out (unusable span): the known parts stay, but no percentage is given.</summary>
+    internal bool PartMissing { get; set; }
+
     internal void Add(PossessionPart part, int from, int to, bool inPlayKnown, (int Num, int Den)? rate, UnknownReason? problem)
     {
         _anyHalf = true;
@@ -91,7 +94,8 @@ internal sealed class PossessionSums
             : inPlay == 0 ? Known.Unknown<double>(UnknownReason.NotApplicable)
             : Known.Of((double)(inPlay - unknown) / inPlay);
         var held = _held[0] + _held[1];
-        UnknownReason? noShare = !_allInPlayKnown || HalfMissing ? UnknownReason.NotTagged
+        UnknownReason? noShare = !_allInPlayKnown || HalfMissing || PartMissing ? UnknownReason.NotTagged
+            : _noClock is { } unusable ? unusable // frames on an unusable video: the share would silently leave them out
             : held == 0 ? UnknownReason.NotObserved
             : fraction.TryGetValue(out var f) && f < minKnownFraction ? UnknownReason.LowConfidence
             : null;

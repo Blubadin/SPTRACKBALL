@@ -84,10 +84,13 @@ public sealed record PossessionChangeComparison
     /// <summary>Reference changes without a pair.</summary>
     public required int Missed { get; init; }
 
-    /// <summary>Unpaired machine changes on a labelled frame.</summary>
+    /// <summary>Unpaired machine changes whose frame and previous frame are both labelled in play, away from uncertain reference changes.</summary>
     public required int Extra { get; init; }
 
-    /// <summary>Unpaired machine changes away from any labelled frame.</summary>
+    /// <summary>
+    /// The other unpaired machine changes: the frame or the one before it is not labelled in play, or an uncertain reference change of the same segment and
+    /// direction lies within the match window.
+    /// </summary>
     public required int UnmatchedOutsideReference { get; init; }
 
     /// <summary>Median of the signed errors, in frames.</summary>

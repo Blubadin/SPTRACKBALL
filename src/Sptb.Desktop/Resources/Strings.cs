@@ -2821,5 +2821,4 @@ public static class Strings
 
     /// <summary>Key of "Not saved: {0}".</summary>
     public const string TagFillNotSavedError = "Tag_Fill_NotSaved_Error";
-
 }

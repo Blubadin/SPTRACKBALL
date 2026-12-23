@@ -369,9 +369,13 @@ public sealed partial class ProjectStore
             "select p.* from track_identity_proposals p join tracks k on k.id = p.pinned_track_id where k.video_id = $p0 and p.status = 'Proposed' order by p.pinned_track_id",
             videoId.Hex).Select(r => new TrackIdentityProposal(r.Guid("pinned_track_id"), r.Guid("new_track_id"), r.Guid("cv_run_id"), r.Dbl("mean_iou"), r.Long("overlap_frames"))).ToList());
 
-    /// <summary>Events whose inferred location pointed at a replaced track; T19 recomputes them.</summary>
+    /// <summary>
+    /// Events whose inferred location pointed at a replaced or deleted track and that still wait for a new one: not deleted and without a location. The queue rows themselves are never removed,
+    /// so that undo of a fill or of a track deletion puts the event back in the list.
+    /// </summary>
     public IReadOnlyList<Guid> ListRelocationQueue() => _db.Read((c, t) =>
-        Sql.Query(c, t, "select event_id from relocation_queue order by queued_at, event_id").Select(r => r.Guid("event_id")).ToList());
+        Sql.Query(c, t, "select q.event_id from relocation_queue q join events e on e.id = q.event_id where e.is_deleted = 0 and e.loc_x is null order by q.queued_at, q.event_id")
+            .Select(r => r.Guid("event_id")).ToList());
 
     /// <summary>A person draws or moves the box of a track in one frame: the point becomes <c>Source=Human</c> and the whole track is pinned.</summary>
     public void SetTrackPoint(Guid trackId, long frame, ImageBox box, ImagePoint foot, string actor)

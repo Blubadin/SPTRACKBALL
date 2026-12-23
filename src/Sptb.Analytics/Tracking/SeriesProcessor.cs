@@ -18,6 +18,16 @@ internal sealed class CleanSeries(VideoId video, long firstFrame, double[] x, do
     internal long LastFrame => FirstFrame + X.Length - 1;
 }
 
+/// <summary>The directly computed speed of one subject on one video per frame from <see cref="FirstFrame"/>: never held or borrowed from a neighbour, NaN where there is none.</summary>
+internal sealed class FrameSpeedSeries(VideoId video, long firstFrame, double[] metresPerSecond)
+{
+    internal VideoId Video { get; } = video;
+
+    internal long FirstFrame { get; } = firstFrame;
+
+    internal double[] MetresPerSecond { get; } = metresPerSecond;
+}
+
 /// <summary>One person or one unnamed track while it is being processed.</summary>
 internal sealed class SubjectWork
 {
@@ -52,6 +62,9 @@ internal sealed class SubjectWork
     internal bool NeedsShape { get; init; }
 
     internal List<CleanSeries> Series { get; } = [];
+
+    /// <summary>Filled with the direct speed per frame when not null; null (the default) = not asked for.</summary>
+    internal List<FrameSpeedSeries>? FrameSpeeds { get; init; }
 
     internal long PointsOfOtherTrack { get; set; }
 
@@ -458,6 +471,9 @@ internal static class SeriesProcessor
                 var fit = SavitzkyGolay.TryFitCentre(rel, gx, gy, n, opt.PolynomialOrder, hs, scratch);
                 if (fit is { } f) sspd[off] = Math.Sqrt(f.Dx * f.Dx + f.Dy * f.Dy) * fps;
             }
+
+            // spd holds only directly computed speeds here; HoldNearest clones it, so this array is not changed afterwards
+            s.FrameSpeeds?.Add(new FrameSpeedSeries(video, first, spd));
 
             held = new bool[len];
             if (opt.HoldEdgeSpeed) spd = HoldNearest(spd, seg, h, held);

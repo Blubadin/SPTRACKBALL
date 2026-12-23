@@ -185,4 +185,57 @@ public sealed class ConfigBuilderRealPythonTests : IDisposable
         Assert.True(second.GetProperty("ok").GetBoolean(), second.ToString());
         Assert.Equal(JsonValueKind.False, second.GetProperty("effective").GetProperty("detector").GetProperty("batch").ValueKind);
     }
+
+    // ---- T42: tracker values the user did not set are left to the CV (per-detector tracker profiles) --------------------------------
+
+    private static string Config(string model, CvTrackerOptions? tracker = null) =>
+        CvConfigBuilder.Build(Video(), new CvConfigOptions { Detector = new CvDetectorOptions { Model = model }, Tracker = tracker });
+
+    private void AssertEffective(Dictionary<string, JsonElement> result, int index, string model, string name, double op, double low, int lost, int consec)
+    {
+        var ours = result[Path.Combine(_temp.Path, $"config-{index}.json")];
+        Assert.True(ours.GetProperty("ok").GetBoolean(), ours.ToString());
+        var effective = ours.GetProperty("effective");
+        Assert.Equal(model, effective.GetProperty("detector").GetProperty("model").GetString());
+        var t = effective.GetProperty("tracker");
+        Assert.Equal(
+            (name, op, low, lost, consec),
+            (t.GetProperty("name").GetString(), t.GetProperty("op_threshold").GetDouble(), t.GetProperty("low_conf_threshold").GetDouble(),
+                t.GetProperty("lost_buffer").GetInt32(), t.GetProperty("min_consec").GetInt32()));
+    }
+
+    [RealPythonConfigFact]
+    public void The_real_cv_gives_the_older_detectors_the_same_tracker_values_as_before()
+    {
+        string[] models = ["yolox-s", "yolox-m", "rf-detr-n", "rf-detr-s", "rf-detr-m"];
+        var result = Load(
+        [
+            .. models.Select(m => Config(m)),
+            .. models.Select(m => Config(m, new CvTrackerOptions { Name = CvTrackerName.BotSort })),
+        ]);
+
+        for (var i = 0; i < models.Length; i++)
+        {
+            AssertEffective(result, i, models[i], "bytetrack", 0.75, 0.35, 60, 2);
+            AssertEffective(result, models.Length + i, models[i], "botsort", 0.75, 0.35, 60, 2);
+        }
+    }
+
+    [RealPythonConfigFact]
+    public void The_real_cv_gives_the_t38_detector_its_tuned_values_and_the_users_values_win()
+    {
+        const string t38 = "person-rfdetr-s-t38";
+        var result = Load(
+            Config(t38),
+            Config(t38, new CvTrackerOptions { OpThreshold = 0.80 }),
+            Config(t38, new CvTrackerOptions { OpThreshold = 0.75, LowConfThreshold = 0.35 }),
+            Config(t38, new CvTrackerOptions { LowConfThreshold = 0, LostBuffer = 0 }),
+            Config(t38, new CvTrackerOptions { Name = CvTrackerName.BotSort }));
+
+        AssertEffective(result, 0, t38, "bytetrack", 0.90, 0.10, 60, 2);
+        AssertEffective(result, 1, t38, "bytetrack", 0.80, 0.10, 60, 2);
+        AssertEffective(result, 2, t38, "bytetrack", 0.75, 0.35, 60, 2);
+        AssertEffective(result, 3, t38, "bytetrack", 0.90, 0, 0, 2);
+        AssertEffective(result, 4, t38, "botsort", 0.75, 0.35, 60, 2); // the profile has no botsort entry
+    }
 }

@@ -8,6 +8,7 @@ namespace Sptb.CvHost;
 /// <summary>
 /// Builds the <c>config.json</c> text of cv-io-v1 §2 (with the camera section of §10/§10.1) from a <see cref="VerifiedVideo"/> and typed options (T15-UIa).
 /// What the user did not set gets the value the contract states; nothing is invented, and an unknown stays null (polygon, colours, end frame), never 0.
+/// <c>tracker</c> (like <c>ball</c>) sends only what was set: <c>name</c> is always written, a null tracker value is left out and the CV picks its default for the detector.
 /// The text is the same for the same input in every culture. Only the contract's own limits are checked here (finite numbers, ranges that must hold for the
 /// value to mean anything, frames inside the video, absolute paths); the other value limits are the CV's, which answers <c>usage</c> (exit 64) for them.
 /// </summary>
@@ -112,19 +113,24 @@ public static class CvConfigBuilder
         return batch.AutoText ?? "auto";
     }
 
-    private static JsonObject Tracker(CvTrackerOptions t) => new()
+    private static JsonObject Tracker(CvTrackerOptions t)
     {
-        ["name"] = (t.Name ?? CvTrackerName.ByteTrack) switch
+        var obj = new JsonObject
         {
-            CvTrackerName.ByteTrack => "bytetrack",
-            CvTrackerName.BotSort => "botsort",
-            _ => throw Bad("tracker.name is not a known value."),
-        },
-        ["op_threshold"] = Finite(t.OpThreshold ?? 0.75, "tracker.op_threshold"),
-        ["low_conf_threshold"] = Finite(t.LowConfThreshold ?? 0.35, "tracker.low_conf_threshold"),
-        ["lost_buffer"] = AtLeast(t.LostBuffer ?? 60, 0, "tracker.lost_buffer"),
-        ["min_consec"] = AtLeast(t.MinConsec ?? 2, 1, "tracker.min_consec"),
-    };
+            ["name"] = (t.Name ?? CvTrackerName.ByteTrack) switch
+            {
+                CvTrackerName.ByteTrack => "bytetrack",
+                CvTrackerName.BotSort => "botsort",
+                _ => throw Bad("tracker.name is not a known value."),
+            },
+        };
+        // Only what the user set: a key that is sent overrides the detector's own tracker profile on the CV side (cv-io-v1 v1.3.1).
+        if (t.OpThreshold is { } op) obj["op_threshold"] = Finite(op, "tracker.op_threshold");
+        if (t.LowConfThreshold is { } low) obj["low_conf_threshold"] = Finite(low, "tracker.low_conf_threshold");
+        if (t.LostBuffer is { } lost) obj["lost_buffer"] = AtLeast(lost, 0, "tracker.lost_buffer");
+        if (t.MinConsec is { } consec) obj["min_consec"] = AtLeast(consec, 1, "tracker.min_consec");
+        return obj;
+    }
 
     private static JsonArray? Polygon(IReadOnlyList<CvPoint>? points)
     {

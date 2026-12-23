@@ -24,7 +24,7 @@ public sealed class ConfigBuilderTests : IDisposable
     // ---- defaults: exactly the values of cv-io-v1 §2, nothing invented -------------------------------------------------------------
 
     [Fact]
-    public void With_no_options_every_field_of_the_contract_holds_its_contract_default()
+    public void With_no_options_every_written_field_holds_its_contract_default_and_the_tracker_has_only_its_name()
     {
         var root = Parse(CvConfigBuilder.Build(Video()));
 
@@ -40,13 +40,10 @@ public sealed class ConfigBuilderTests : IDisposable
         Assert.Equal("auto", detector.GetProperty("batch").GetString());
         Assert.Equal(1, detector.GetProperty("detect_stride").GetInt32());
 
+        // T42: the tracker values the user did not set are not sent, so the CV can apply the detector's own tracker profile
         var tracker = root.GetProperty("tracker");
-        Assert.Equal(["name", "op_threshold", "low_conf_threshold", "lost_buffer", "min_consec"], Keys(tracker));
+        Assert.Equal(["name"], Keys(tracker));
         Assert.Equal("bytetrack", tracker.GetProperty("name").GetString());
-        Assert.Equal(0.75, tracker.GetProperty("op_threshold").GetDouble());
-        Assert.Equal(0.35, tracker.GetProperty("low_conf_threshold").GetDouble());
-        Assert.Equal(60, tracker.GetProperty("lost_buffer").GetInt32());
-        Assert.Equal(2, tracker.GetProperty("min_consec").GetInt32());
 
         // unknown stays unknown: no polygon, no colours, no end frame (never 0, never a guessed value)
         Assert.Equal(JsonValueKind.Null, root.GetProperty("pitch_polygon").ValueKind);
@@ -70,6 +67,58 @@ public sealed class ConfigBuilderTests : IDisposable
         Assert.Equal(105, pitch.GetProperty("length_m").GetDouble());
         Assert.Equal(68, pitch.GetProperty("width_m").GetDouble());
         Assert.Equal("assumed", pitch.GetProperty("status").GetString());
+    }
+
+    // ---- tracker: only what the user set is sent (T42) ------------------------------------------------------------------------------
+
+    private static JsonElement Tracker(CvTrackerOptions? tracker, string? model = null) =>
+        Parse(CvConfigBuilder.Build(Video(), new CvConfigOptions
+        {
+            Detector = model is null ? null : new CvDetectorOptions { Model = model },
+            Tracker = tracker,
+        })).GetProperty("tracker");
+
+    [Fact]
+    public void Each_tracker_value_set_alone_is_the_only_key_besides_the_name()
+    {
+        (CvTrackerOptions Options, string Key, double Value)[] cases =
+        [
+            (new() { OpThreshold = 0.8 }, "op_threshold", 0.8),
+            (new() { LowConfThreshold = 0.2 }, "low_conf_threshold", 0.2),
+            (new() { LostBuffer = 45 }, "lost_buffer", 45),
+            (new() { MinConsec = 4 }, "min_consec", 4),
+        ];
+        foreach (var (options, key, value) in cases)
+        {
+            var tracker = Tracker(options);
+            Assert.Equal(["name", key], Keys(tracker));
+            Assert.Equal("bytetrack", tracker.GetProperty("name").GetString());
+            Assert.Equal(value, tracker.GetProperty(key).GetDouble());
+        }
+    }
+
+    [Fact]
+    public void A_zero_the_user_set_is_sent_not_treated_as_unset()
+    {
+        var lost = Tracker(new CvTrackerOptions { LostBuffer = 0 });
+        Assert.Equal(["name", "lost_buffer"], Keys(lost));
+        Assert.Equal(0, lost.GetProperty("lost_buffer").GetInt32());
+
+        var thresholds = Tracker(new CvTrackerOptions { OpThreshold = 0, LowConfThreshold = 0 });
+        Assert.Equal(["name", "op_threshold", "low_conf_threshold"], Keys(thresholds));
+        Assert.Equal(0, thresholds.GetProperty("op_threshold").GetDouble());
+        Assert.Equal(0, thresholds.GetProperty("low_conf_threshold").GetDouble());
+    }
+
+    [Fact]
+    public void The_t38_detector_without_tracker_settings_sends_none_of_the_four_tracker_values()
+    {
+        foreach (var options in new CvTrackerOptions?[] { null, new CvTrackerOptions() })
+        {
+            var tracker = Tracker(options, "person-rfdetr-s-t38");
+            Assert.Equal(["name"], Keys(tracker));
+            Assert.Equal("bytetrack", tracker.GetProperty("name").GetString());
+        }
     }
 
     [Fact]

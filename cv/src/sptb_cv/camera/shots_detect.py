@@ -209,7 +209,7 @@ class TransitionDetector:
         self._track_flat(n, sample)
         if n - self.delay >= 1:
             self._check_cut(n - self.delay)
-        if n % 2 == 0:
+        if n % 4 == 0:
             self._search_blend(n - 4)
 
     def finish(self) -> None:
@@ -309,9 +309,16 @@ class TransitionDetector:
         for n in ((i + j) // 2, i + (j - i) // 4, j - (j - i) // 4):
             if self._blend_point(n, a, direction, power)[1] > self.p.blend_max_residual:
                 return None
-        points = [self._blend_point(n, a, direction, power) for n in range(i, j + 1)]
-        alpha = np.array([q[0] for q in points])
-        residual = np.array([q[1] for q in points[1:-1]])
+        # both ends must already sit on their plateau; much cheaper than the whole window
+        if abs(self._blend_point(i + 1, a, direction, power)[0]) > 0.07:
+            return None
+        if abs(self._blend_point(j - 1, a, direction, power)[0] - 1.0) > 0.07:
+            return None
+        moved = np.stack([self.get(n).mix for n in range(i, j + 1)]).reshape(j - i + 1, -1) - a.mix.ravel()
+        flat_direction = direction.ravel()
+        alpha = moved @ flat_direction / power
+        rest = moved - alpha[:, None] * flat_direction
+        residual = np.sqrt(np.einsum("ij,ij->i", rest, rest) / power)[1:-1]
         if residual.size < 3 or residual.max() > self.p.blend_max_residual:
             return None
         median = float(np.median(residual))
@@ -320,15 +327,13 @@ class TransitionDetector:
         steps = np.diff(alpha)
         if steps.min() < -0.08 or steps.max() > 0.45:
             return None
-        if abs(alpha[1]) > 0.07 or abs(alpha[-2] - 1.0) > 0.07:
-            return None
         inner = np.nonzero((alpha > 0.1) & (alpha < 0.9))[0]
         if inner.size < (3 if self.stride == 1 else 2):
             return None
         # moving players bias a plain projection, so the end points use a per-pixel median instead
         strong = np.abs(direction) > max(8.0, 0.5 * float(np.abs(direction).mean()))
-        base, span = a.mix[strong], direction[strong]
-        robust = np.array([float(np.median((self.get(i + int(n)).mix[strong] - base) / span)) for n in inner])
+        keep = strong.ravel()
+        robust = np.median(moved[inner][:, keep] / flat_direction[keep], axis=1)
         slope, offset = np.polyfit((inner + i) * self.stride, robust, 1)
         if slope <= 0:
             return None

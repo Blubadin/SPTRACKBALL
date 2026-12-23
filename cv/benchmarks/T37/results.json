@@ -249,19 +249,19 @@
  "speed": {
   "1920x1080": {
    "frames": 480,
-   "scan_median_ms": 5.703,
-   "with_shots_median_ms": 5.85,
-   "added_median_ms": 0.147,
-   "added_mean_ms": 0.884,
-   "added_p95_ms": 4.171
+   "scan_median_ms": 4.179,
+   "with_shots_median_ms": 5.881,
+   "added_median_ms": 1.702,
+   "added_mean_ms": 2.403,
+   "added_p95_ms": 4.843
   },
   "1280x720": {
    "frames": 480,
-   "scan_median_ms": 3.779,
-   "with_shots_median_ms": 5.392,
-   "added_median_ms": 1.613,
-   "added_mean_ms": 3.365,
-   "added_p95_ms": 8.338
+   "scan_median_ms": 3.132,
+   "with_shots_median_ms": 4.397,
+   "added_median_ms": 1.265,
+   "added_mean_ms": 1.928,
+   "added_p95_ms": 3.787
   }
  }
 }

@@ -187,6 +187,7 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
             () => _video.PresentedFrame,
             AfterTrackEditAsync,
             frame => _video.GoToFrameAsync(frame));
+        SeenBar = new SeenBarViewModel(video, MiniMap, () => _project?.Store);
 
         SyncBoundVideos();
         _ = RefreshMatchContextSummaryAsync();
@@ -506,6 +507,9 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
     /// <summary>Gets the track editor of the page (T18b): selected track, merge / split / delete, identity, undo and redo, the review list and the CV colour groups.</summary>
     public TrackEditViewModel Edit { get; }
 
+    /// <summary>Gets the "seen" bars of the page (T39): where each track was seen, filled in, missing or unknown, or edited by a person.</summary>
+    public SeenBarViewModel SeenBar { get; }
+
     /// <summary>Gets whether a track edit is running (closing the program waits for it).</summary>
     public bool HasPendingTrackEditWork => Edit.HasPendingWork;
 
@@ -523,6 +527,7 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
     private async Task AfterTrackEditAsync()
     {
         _overlayCache.Invalidate();
+        SeenBar.Invalidate();
         _projection.RequestRecompute();
         if (_isActive && _isOverlayVisible && !_disposed && !_shuttingDown)
         {
@@ -545,6 +550,7 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
         }
 
         _isActive = active;
+        SeenBar.SetActive(active);
         if (active)
         {
             // The pitch size, the active match and the teams may have changed on another page while this one was away (Calibrate, Match Setup): what the cache holds of them is not trusted any more.
@@ -573,6 +579,7 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
         await Edit.PrepareForShutdownAsync().ConfigureAwait(true);
         CancelOverlayReads();
         await WaitForPrefetchAsync().ConfigureAwait(true);
+        await SeenBar.PrepareForShutdownAsync().ConfigureAwait(true);
         _verifyCts?.Cancel();
 
         var run = _activeRun;
@@ -605,6 +612,7 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
 
         _video.PropertyChanged -= OnVideoPropertyChanged;
         Edit.Dispose();
+        SeenBar.Dispose();
         _projection.FramesWritten -= OnPitchFramesWritten;
         _projection.PropertyChanged -= OnProjectionPropertyChanged;
         if (_ownsProjection)
@@ -929,6 +937,7 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
             if (importOutcome.Status == CvImportStatus.Imported)
             {
                 _overlayCache.Invalidate();
+                SeenBar.Invalidate();
                 _projection.RequestRecompute(); // the new points have no pitch position yet
                 _ = Edit.RefreshAsync(); // a CV import ends the undo history of track edits and brings new proposals and colour groups
                 if (_isActive && _isOverlayVisible)
@@ -1411,10 +1420,12 @@ public sealed class ReviewTracksViewModel : LocalizedObject, IDisposable
                 _currentOverlayCount = 0;
                 MiniMap.SelectTrack(null);
                 MiniMap.SelectSecond(null);
+                SeenBar.Invalidate();
             }
             else
             {
                 _ = RefreshMatchContextSummaryAsync();
+                SeenBar.Refresh(); // another project: its store is a new one, so everything is read again
             }
 
             _ = Edit.RefreshAsync();

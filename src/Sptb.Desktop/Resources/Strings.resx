@@ -2999,4 +2999,109 @@
   <data name="Calibrate_Mask_ClearFailed" xml:space="preserve">
     <value>Could not clear the pitch mask: {0}</value>
   </data>
+  <data name="SeenBar_Selected_Title" xml:space="preserve">
+    <value>Where this track was seen</value>
+  </data>
+  <data name="SeenBar_Selected_Name" xml:space="preserve">
+    <value>Coverage bar of the selected track</value>
+  </data>
+  <data name="SeenBar_List_Title" xml:space="preserve">
+    <value>All tracks in this range</value>
+  </data>
+  <data name="SeenBar_List_Name" xml:space="preserve">
+    <value>Coverage bars of all tracks in this range</value>
+  </data>
+  <data name="SeenBar_Row_Name" xml:space="preserve">
+    <value>Coverage bar of track {0}</value>
+  </data>
+  <data name="SeenBar_Row_Seen" xml:space="preserve">
+    <value>Seen {0}</value>
+  </data>
+  <data name="SeenBar_Range" xml:space="preserve">
+    <value>Frames {0} to {1}. The numbers are for this range only.</value>
+  </data>
+  <data name="SeenBar_Share_Seen" xml:space="preserve">
+    <value>Seen: {0}</value>
+  </data>
+  <data name="SeenBar_Share_Filled" xml:space="preserve">
+    <value>Filled in: {0}</value>
+  </data>
+  <data name="SeenBar_Share_Edited" xml:space="preserve">
+    <value>Positions edited by a person: {0}</value>
+  </data>
+  <data name="SeenBar_Share_Missing" xml:space="preserve">
+    <value>Missing or unknown: {0}</value>
+  </data>
+  <data name="SeenBar_Unknown" xml:space="preserve">
+    <value>unknown</value>
+  </data>
+  <data name="SeenBar_Gaps" xml:space="preserve">
+    <value>Number of gaps: {0}</value>
+  </data>
+  <data name="SeenBar_Longest" xml:space="preserve">
+    <value>Longest gap: {0} seconds</value>
+  </data>
+  <data name="SeenBar_Longest_AtLeast" xml:space="preserve">
+    <value>Longest gap: at least {0} seconds</value>
+  </data>
+  <data name="SeenBar_Longest_None" xml:space="preserve">
+    <value>Longest gap: no gap in this range</value>
+  </data>
+  <data name="SeenBar_Longest_Unknown" xml:space="preserve">
+    <value>Longest gap in seconds: unknown</value>
+  </data>
+  <data name="SeenBar_Outside" xml:space="preserve">
+    <value>This track is not in this range of frames.</value>
+  </data>
+  <data name="SeenBar_Previous" xml:space="preserve">
+    <value>Previous gap</value>
+  </data>
+  <data name="SeenBar_Next" xml:space="preserve">
+    <value>Next gap</value>
+  </data>
+  <data name="SeenBar_Loading" xml:space="preserve">
+    <value>Reading the track data...</value>
+  </data>
+  <data name="SeenBar_Failed" xml:space="preserve">
+    <value>Could not read the track data. Leave this page and come back to read again.</value>
+  </data>
+  <data name="SeenBar_NoVideo" xml:space="preserve">
+    <value>Open a video of the project to see the bars.</value>
+  </data>
+  <data name="SeenBar_Empty" xml:space="preserve">
+    <value>No track in this range.</value>
+  </data>
+  <data name="SeenBar_Searching" xml:space="preserve">
+    <value>Looking for a gap... frame {0}</value>
+  </data>
+  <data name="SeenBar_NoGap_After" xml:space="preserve">
+    <value>No gap after this frame.</value>
+  </data>
+  <data name="SeenBar_NoGap_Before" xml:space="preserve">
+    <value>No gap before this frame.</value>
+  </data>
+  <data name="SeenBar_Legend_Seen" xml:space="preserve">
+    <value>Seen</value>
+  </data>
+  <data name="SeenBar_Legend_Filled" xml:space="preserve">
+    <value>Filled in</value>
+  </data>
+  <data name="SeenBar_Legend_Missing" xml:space="preserve">
+    <value>Missing or unknown</value>
+  </data>
+  <data name="SeenBar_Legend_Edited" xml:space="preserve">
+    <value>Edited by a person</value>
+  </data>
+  <data name="SeenBar_Legend_Outside" xml:space="preserve">
+    <value>Outside the track</value>
+  </data>
+  <data name="SeenBar_Reading" xml:space="preserve">
+    <value>reading...</value>
+  </data>
+  <data name="SeenBar_LessThanTenth" xml:space="preserve">
+    <value>less than 0.1%</value>
+  </data>
+  <data name="SeenBar_NoData" xml:space="preserve">
+    <value>This track has no data. It may have been deleted.</value>
+  </data>
 </root>

@@ -49,6 +49,7 @@ class DetectParams:
     fade_min_frames: int = 4
     fade_min_diff: float = 10.0
     clean_blend_residual: float = 0.18
+    relit_blend_residual: float = 0.2  # a true dissolve of two similar views blends better than this
     clean_blend_hue: float = 0.05
     clean_blend_cast: float = 25.0  # grey levels; no colour cast or lighting model may come close
     blend_median_residual: float = 0.38
@@ -204,6 +205,17 @@ def is_colour_cast(a: np.ndarray, b: np.ndarray) -> bool:
         return False
     # a stronger cast is better evidence, so it may fit a little worse (moving things)
     return float(np.abs(y - gains * x).mean()) < (5.0 if ratio >= 1.15 else 2.3)
+
+
+def is_brightness_change(a: np.ndarray, b: np.ndarray) -> bool:
+    """Do the colour distributions differ by one common gain, clearly not 1 (even if things moved)?
+
+    A gain near 1 is left alone: two similar views of one pitch fit that just as well.
+    """
+    x = np.percentile(a.reshape(-1, 3), np.arange(5, 96, 3), axis=0)
+    y = np.percentile(b.reshape(-1, 3), np.arange(5, 96, 3), axis=0)
+    gain = float((x * y).sum() / max(float((x * x).sum()), 1e-6))
+    return abs(gain - 1.0) > 0.08 and float(np.abs(y - gain * x).mean()) < 0.09 * max(float(y.mean()), 1.0)
 
 
 def has_large_change(a: np.ndarray, b: np.ndarray) -> bool:

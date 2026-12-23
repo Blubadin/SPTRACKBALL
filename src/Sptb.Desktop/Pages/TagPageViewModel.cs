@@ -468,7 +468,14 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
             QueueEventFillWrite,
             JumpToFrameAsync,
             frame => Timecode.FrameTime(frame, _video.Info) is { } time ? Timecode.Format(time) : frame.ToString(CultureInfo.InvariantCulture),
-            ProjectViewModel.Actor));
+            ProjectViewModel.Actor,
+            Opening: () =>
+            {
+                EndTaggingSessions();
+                return FlushPendingWritesAsync();
+            },
+            IsTagging: () => IsOutcomePickerOpen || IsMiniPitchOpen,
+            Status: said => SetStatus(said)));
 
         _selectedTeam = new TeamChoiceViewModel(null, string.Empty);
         _selectedPlayer = new PlayerChoiceViewModel(null, string.Empty);
@@ -764,11 +771,12 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
     }
 
     /// <summary>Gets whether something is still unsaved: an open outcome picker or a store write in progress (T32, S2-6).</summary>
-    public bool HasPendingWork => !_disposed && (IsOutcomePickerOpen || Volatile.Read(ref _pendingWrites) > 0);
+    public bool HasPendingWork => !_disposed && (IsOutcomePickerOpen || !EventFill.PendingSave.IsCompleted || Volatile.Read(ref _pendingWrites) > 0);
 
     /// <summary>
     /// Saves everything the page still holds before the window closes (T32, S2-6): the outcome picker that is still open is committed with the outcome highlighted, an open
-    /// Mini-pitch is dropped (its event is already stored with an UNKNOWN location), and every queued write is awaited, for at most <see cref="ShutdownFlushTimeout"/>.
+    /// Mini-pitch is dropped (its event is already stored with an UNKNOWN location), and a pressed Save of the fill panel and every queued write are awaited, for at most
+    /// <see cref="ShutdownFlushTimeout"/>.
     /// Returns an error message when a write failed or did not finish, or null when everything was saved. Never throws.
     /// </summary>
     public async Task<string?> PrepareForShutdownAsync()
@@ -778,17 +786,19 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
             // An error from before the close request was already shown in the status line; only failures from the writes made now are reported by the close dialog.
             _unreportedWriteError = null;
             MarkShutdownStarted(); // from here the pad tags and opens nothing more
-            if (IsOutcomePickerOpen) CommitOutcomePicker();
-            if (IsMiniPitchOpen) CancelMiniPitchSilent();
-            EventFill.CancelPendingSave();
+            EndTaggingSessions();
 
-            var drain = DrainWritesAsync();
+            var save = EventFill.PendingSave;
+            var waited = !save.IsCompleted;
+            var drain = DrainAsync(save);
             if (await Task.WhenAny(drain, Task.Delay(ShutdownFlushTimeout)).ConfigureAwait(true) != drain)
             {
+                EventFill.CancelPendingSave();
                 return Text[Strings.TagShutdownTimeout];
             }
 
             await drain.ConfigureAwait(true);
+            if (waited && await save.ConfigureAwait(true) is { } lost) _unreportedWriteError ??= lost();
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
@@ -803,6 +813,12 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
 
     /// <summary>How long closing waits for the queued writes before it gives up and says so.</summary>
     internal static readonly TimeSpan ShutdownFlushTimeout = TimeSpan.FromSeconds(10);
+
+    private async Task DrainAsync(Task save)
+    {
+        await save.ConfigureAwait(true); // its write joins the queue only once it has planned
+        await DrainWritesAsync().ConfigureAwait(true);
+    }
 
     private async Task DrainWritesAsync()
     {
@@ -1445,6 +1461,13 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
         OnPropertyChanged(nameof(HighlightedOutcomeIndex));
         ConfirmOutcomeCommand.RaiseCanExecuteChanged();
         CancelOutcomeCommand.RaiseCanExecuteChanged();
+    }
+
+    /// <summary>Saves the open outcome picker and drops an open mini-pitch: what comes next must not be followed by a late write of theirs.</summary>
+    private void EndTaggingSessions()
+    {
+        if (IsOutcomePickerOpen) CommitOutcomePicker();
+        if (IsMiniPitchOpen) CancelMiniPitchSilent();
     }
 
     private void EnqueueUndo() => EnqueueUndoRedo(undo: true);

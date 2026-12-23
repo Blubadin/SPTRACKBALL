@@ -393,7 +393,7 @@ public static class EventLocationPlanner
             foreach (var point in input.TrackPoints)
             {
                 if (!_tracks.TryGetValue(point.TrackId, out var track)) continue;
-                if (!_points.TryGetValue(point.Frame, out var here)) _points[point.Frame] = here = new(_tracks.Count);
+                if (!_points.TryGetValue(point.Frame, out var here)) _points[point.Frame] = here = new(Math.Min(_tracks.Count, 32)); // a frame holds the players in view, not every track of the match
                 here.Add((track, point));
                 var person = PersonOf(track);
                 if (person.IsPlayer && input.Options.AllowPlayerFallback) Add(_playerPoints, person.Id, (track, point));

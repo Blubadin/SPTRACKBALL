@@ -17,13 +17,19 @@ namespace Sptb.Desktop.EventFill;
 /// <param name="Seek">Shows a frame.</param>
 /// <param name="TimeText">The time of a frame as shown to people.</param>
 /// <param name="Actor">The name written in the audit trail.</param>
+/// <param name="Opening">Ends the page's tagging sessions (outcome picker, mini-pitch) before the panel opens; completes when what they saved is written.</param>
+/// <param name="IsTagging">True while such a session is open: nothing is queued for writing then.</param>
+/// <param name="Status">The page's status line, for what the panel can no longer show.</param>
 public sealed record EventFillHost(
     Func<ProjectStore?> Store,
     Func<VideoId?> VideoId,
     Func<Action<ProjectStore>, Task> Write,
     Func<long, Task> Seek,
     Func<long, string> TimeText,
-    string Actor);
+    string Actor,
+    Func<Task>? Opening = null,
+    Func<bool>? IsTagging = null,
+    Action<string>? Status = null);
 
 /// <summary>One button that names the player of an event.</summary>
 public sealed record EventFillSuggestionViewModel(string Text, RelayCommand Command, string AutomationId);
@@ -160,8 +166,17 @@ public sealed class EventFillViewModel : LocalizedObject, IDisposable
     /// <summary>Gets a value indicating whether saving would change something.</summary>
     public bool CanSave => !_isBusy && _load?.Preview is { } preview && preview.Plan.Events.Any(EventFillService.Changes);
 
+    /// <summary>
+    /// Gets the task of the saves that were pressed and have not ended (closing the window waits for it, not for a load): null when all of them were written,
+    /// otherwise why one was not.
+    /// </summary>
+    internal Task<Func<string>?> PendingSave { get; private set; } = Task.FromResult<Func<string>?>(null);
+
     /// <summary>Gets the task of the latest load or write (tests).</summary>
     internal Task Running => _running;
+
+    /// <summary>Runs beside the queue before a pressed Save plans again (tests: a slow or hanging plan).</summary>
+    internal Action<CancellationToken>? Replanning { get; set; }
 
     /// <summary>Gets what is shown (tests).</summary>
     internal EventFillLoad? Shown => _load;
@@ -169,12 +184,13 @@ public sealed class EventFillViewModel : LocalizedObject, IDisposable
     /// <summary>Opens the panel and plans.</summary>
     public void Open()
     {
+        var ended = _host.Opening?.Invoke();
         _isOpen = true;
         _openedFor = (_host.Store(), _host.VideoId());
         _requested.Clear();
         _recompute = false;
         OnPropertyChanged(string.Empty);
-        Reload();
+        _running = LoadAsync(after: ended); // plans what the sessions just saved, not what was there before
     }
 
     /// <summary>Closes the panel and drops a running load. A save already pressed still runs.</summary>
@@ -190,7 +206,7 @@ public sealed class EventFillViewModel : LocalizedObject, IDisposable
         OnPropertyChanged(string.Empty);
     }
 
-    /// <summary>Gives up a save that is still planning (the window is closing); one already in the write queue runs.</summary>
+    /// <summary>Gives up a save that is still planning (closing the window waited long enough); one already in the write queue runs.</summary>
     public void CancelPendingSave() => _saving?.Cancel();
 
     /// <summary>Shows a refusal or a note of the page in the panel, when it is open.</summary>
@@ -242,7 +258,7 @@ public sealed class EventFillViewModel : LocalizedObject, IDisposable
         return ++_operation;
     }
 
-    private async Task LoadAsync(Func<string>? result = null)
+    private async Task LoadAsync(Func<string>? result = null, Task? after = null)
     {
         var operation = Begin();
         if (result is not null) ShowNote(result);
@@ -254,6 +270,7 @@ public sealed class EventFillViewModel : LocalizedObject, IDisposable
         var recompute = _recompute;
         try
         {
+            if (after is not null) await after.ConfigureAwait(true);
             var load = await Task.Run(() => EventFillService.Load(store, videoId, requested, recompute, cancel: cancel), cancel).ConfigureAwait(true);
             if (operation != _operation) return;
             _load = load;
@@ -274,52 +291,99 @@ public sealed class EventFillViewModel : LocalizedObject, IDisposable
 
     private void Save()
     {
-        if (CanSave && _load?.Preview is { } shown) _running = SaveAsync(shown);
+        if (!CanSave || _load?.Preview is not { } shown) return;
+        var settled = new TaskCompletionSource<Func<string>?>();
+        PendingSave = PendingSave.IsCompleted ? settled.Task : FirstLostAsync(PendingSave, settled.Task);
+        _running = SaveAsync(shown, settled);
     }
 
-    /// <summary>Plans again beside the tagging queue and, when that is still what was shown, queues only the write.</summary>
-    private async Task SaveAsync(EventFillPreview shown)
+    /// <summary>
+    /// Plans again beside the tagging queue and, when that is still what was shown, queues only the write. How it ended is always said: in the panel, or, when the panel
+    /// is closed or busy with something else, in the page's status line. <paramref name="settled"/> gets null when the preview was written, otherwise why it was not.
+    /// </summary>
+    private async Task SaveAsync(EventFillPreview shown, TaskCompletionSource<Func<string>?> settled)
     {
         var operation = Begin();
         var context = _context.Token;
         var saving = _saving = CancellationTokenSource.CreateLinkedTokenSource(context);
         var cancel = saving.Token;
         var store = _host.Store();
+        var replanning = Replanning;
         try
         {
-            var now = await Task.Run(() => EventFillService.Load(store, shown.VideoId, shown.Requested, shown.Recompute, cancel: cancel), cancel).ConfigureAwait(true);
+            var now = await Task.Run(() =>
+            {
+                replanning?.Invoke(cancel);
+                return EventFillService.Load(store, shown.VideoId, shown.Requested, shown.Recompute, cancel: cancel);
+            }, cancel).ConfigureAwait(true);
             cancel.ThrowIfCancellationRequested();
             if (now.Preview is not { } fresh || !EventFillService.SameAsShown(shown, fresh))
             {
-                if (operation != _operation) return;
+                Func<string> changed = () => Text[Strings.TagFillChanged];
+                settled.TrySetResult(changed);
+                if (operation != _operation)
+                {
+                    Say(changed);
+                    return;
+                }
+
                 _load = now;
-                _message = () => Text[Strings.TagFillChanged];
+                _message = changed;
                 SetBusy(false);
                 Show();
                 return;
             }
 
-            var commandId = Guid.NewGuid();
+            // A tag made while this was planning may have its picker or mini-pitch open: it writes again in the undo step of its event, which a write in between would break.
             EventFillSave? saved = null;
-            var failure = await WriteAsync(s => saved = EventFillService.Apply(s, fresh, commandId, _host.Actor), context).ConfigureAwait(true);
-            if (context.IsCancellationRequested || operation != _operation) return;
-            if (saved is null)
+            string? failure = null;
+            if (_host.IsTagging?.Invoke() != true)
             {
-                Refused(failure);
-                return;
+                var commandId = Guid.NewGuid();
+                failure = await WriteAsync(s => saved = EventFillService.Apply(s, fresh, commandId, _host.Actor), context).ConfigureAwait(true);
             }
 
-            await LoadAsync(saved.Stale
-                ? () => Text[Strings.TagFillChanged]
-                : () => Text.Format(Strings.TagFillSaved, Number(saved.Filled), Number(saved.Unknown), Number(saved.Skipped))).ConfigureAwait(true);
+            Func<string> outcome = saved switch
+            {
+                null when failure is not null => () => Text.Format(Strings.TagFillNotSavedError, failure),
+                null => () => Text[Strings.TagFillNotSaved],
+                { Stale: true } => () => Text[Strings.TagFillChanged],
+                _ => () => Text.Format(Strings.TagFillSaved, Number(saved.Filled), Number(saved.Unknown), Number(saved.Skipped)),
+            };
+            settled.TrySetResult(saved is { Stale: false } ? null : outcome);
+            if (operation != _operation)
+            {
+                Say(outcome);
+            }
+            else if (saved is null)
+            {
+                _message = outcome;
+                SetBusy(false);
+            }
+            else
+            {
+                await LoadAsync(outcome).ConfigureAwait(true);
+            }
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            if (operation != _operation) return;
-            _message = cancel.IsCancellationRequested ? () => Text[Strings.TagFillNotSaved] : () => Text.Format(Strings.TagFillNotSavedError, error.Message);
+            Func<string> outcome = cancel.IsCancellationRequested ? () => Text[Strings.TagFillNotSaved] : () => Text.Format(Strings.TagFillNotSavedError, error.Message);
+            settled.TrySetResult(outcome);
+            if (operation != _operation)
+            {
+                Say(outcome);
+                return;
+            }
+
+            _message = outcome;
             SetBusy(false);
         }
     }
+
+    private void Say(Func<string> what) => _host.Status?.Invoke(what());
+
+    private static async Task<Func<string>?> FirstLostAsync(Task<Func<string>?> earlier, Task<Func<string>?> later) =>
+        (await Task.WhenAll(earlier, later).ConfigureAwait(true)).FirstOrDefault(lost => lost is not null);
 
     /// <summary>Runs <paramref name="write"/> in the page's queue, unless the video or project changed meanwhile; returns the store's words when it refused.</summary>
     private async Task<string?> WriteAsync(Action<ProjectStore> write, CancellationToken context)

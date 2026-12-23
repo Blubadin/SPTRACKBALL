@@ -25,7 +25,7 @@ public sealed class EventFillTests
             Store = ProjectStore.Create(path);
             Store.BindVideo(ReviewTracksConfigAndCacheTests.MakeVerified(videoId.Hex, 600, cfr: true, decoded: 600, width: 1280, height: 720), @"C:\video\d.mp4", "test");
             Seed = EventFillSeed.Apply(Store, path, videoId, trackCount, 600, pitch, ball, calibrate);
-            Vm = new EventFillViewModel(new EventFillHost(() => Store, () => CurrentVideo, Write, frame => { Sought = frame; return Task.CompletedTask; }, frame => "t" + frame.ToString(CultureInfo.InvariantCulture), "user"));
+            Vm = new EventFillViewModel(new EventFillHost(() => Store, () => CurrentVideo, Write, frame => { Sought = frame; return Task.CompletedTask; }, frame => "t" + frame.ToString(CultureInfo.InvariantCulture), "user", Status: said => Said = said));
         }
 
         public ProjectStore Store { get; }
@@ -39,6 +39,9 @@ public sealed class EventFillTests
         public VideoId? CurrentVideo => OtherVideo ? null : Seed?.VideoId;
 
         public long Sought { get; private set; } = -1;
+
+        /// <summary>The page's status line.</summary>
+        public string? Said { get; private set; }
 
         /// <summary>Something that happens between the click and the queued write.</summary>
         public Action? BeforeWrite { get; set; }
@@ -109,6 +112,56 @@ public sealed class EventFillTests
             {
             }
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_save_whose_panel_was_closed_while_planning_says_what_happened_in_the_status_line(bool changed)
+    {
+        using var rig = new Rig();
+        var e = rig.Seed.Add();
+        await rig.OpenAsync();
+        if (changed) rig.Store.DeleteTrack(new DeleteTrackCommand(Guid.NewGuid(), Guid.NewGuid(), "user", rig.Seed.Tracks[0]));
+
+        rig.Vm.SaveCommand.Execute(null);
+        var save = rig.Vm.Running;
+        rig.Vm.CloseCommand.Execute(null);
+        await save;
+
+        Assert.Equal(!changed, rig.Store.GetEvent(e.Id)!.Location.IsKnown);
+        Assert.Equal(changed ? Loc.Instance[Strings.TagFillChanged] : Loc.Instance.Format(Strings.TagFillSaved, "1", "0", "0"), rig.Said);
+    }
+
+    [Fact]
+    public async Task A_save_given_up_because_the_video_changed_says_not_saved_in_the_status_line()
+    {
+        using var rig = new Rig();
+        var e = rig.Seed.Add();
+        await rig.OpenAsync();
+
+        rig.Vm.SaveCommand.Execute(null);
+        var save = rig.Vm.Running;
+        rig.OtherVideo = true;
+        rig.Vm.FollowVideo();
+        await save;
+
+        Assert.False(rig.Store.GetEvent(e.Id)!.Location.IsKnown);
+        Assert.Equal(Loc.Instance[Strings.TagFillNotSaved], rig.Said);
+    }
+
+    [Fact]
+    public async Task A_calibration_edited_after_planning_and_before_the_write_makes_the_save_stale()
+    {
+        using var rig = new Rig();
+        var e = rig.Seed.Add();
+        await rig.OpenAsync();
+        rig.BeforeWrite = () => rig.Store.SaveCalibration(rig.Store.ListCalibrations(rig.Seed.VideoId).Single() with { ValidSpan = new FrameSpan(0, 500) }, "user");
+
+        await rig.SaveAsync();
+
+        Assert.False(rig.Store.GetEvent(e.Id)!.Location.IsKnown);
+        Assert.Equal(Loc.Instance[Strings.TagFillChanged], rig.Vm.MessageText);
     }
 
     [Fact]

@@ -187,6 +187,15 @@ public static class EventFillService
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(preview);
+
+        // The store checks the calibration the pitch positions were computed with, not one saved since: compare with the current one here.
+        var match = ActiveMatchResolver.Resolve(store.ListMatches());
+        if (match is null || store.GetVideo(preview.VideoId) is not { } video
+            || TrackPitchProjector.Create(store.ListCalibrations(preview.VideoId), match.PitchLength, match.PitchWidth, video.Width, video.Height).Fingerprint != preview.Fingerprint)
+        {
+            return new EventFillSave(Stale: true);
+        }
+
         var items = ToItems(preview);
         var result = store.ApplyEventLocations(new ApplyEventLocationsCommand(
             commandId, Guid.NewGuid(), actor, preview.VideoId, preview.Revision, preview.Fingerprint, preview.Recompute, items));

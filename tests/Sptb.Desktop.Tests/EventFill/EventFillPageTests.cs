@@ -19,6 +19,116 @@ namespace Sptb.Desktop.Tests.EventFill;
 /// <summary>T19b part B with the real Tag page view model and in a real window.</summary>
 public sealed class EventFillPageTests(ITestOutputHelper output)
 {
+    /// <summary>A page at frame 100 of a seeded video.</summary>
+    private static async Task<(TagPageViewModelTests.TagRig Rig, EventFillSeed Seed)> SeededPageAsync()
+    {
+        var rig = await TagPageViewModelTests.TagRig.CreateAsync();
+        var seed = EventFillSeed.Apply(rig.Project.Store!, rig.Project.ProjectPath!, VideoId.Parse(rig.Video.Info!.VideoId));
+        await rig.Video.GoToFrameAsync(100);
+        await Sta.DrainAsync();
+        await rig.Vm.ActivateAsync();
+        rig.Vm.SelectedTemplate = rig.Vm.Templates.Single(t => t.Level == TemplateLevel.Standard);
+        await rig.Vm.FlushPendingWritesAsync();
+        return (rig, seed);
+    }
+
+    private static void TriggerPass(TagPageViewModel vm) => vm.TriggerButton(vm.VisibleButtons.Single(b => b.Code == "PASS"));
+
+    [Fact]
+    public Task Opening_the_panel_commits_the_open_picker_so_that_undo_reaches_the_start() => Sta.RunAsync(async () =>
+    {
+        var (rig, _) = await SeededPageAsync();
+        using var owned = rig;
+        var vm = rig.Vm;
+        var store = rig.Project.Store!;
+        TriggerPass(vm);
+        TriggerPass(vm); // highlights the first outcome
+        Assert.True(vm.IsOutcomePickerOpen);
+
+        vm.EventFill.OpenCommand.Execute(null);
+        Assert.False(vm.IsOutcomePickerOpen);
+        await vm.EventFill.Running;
+        vm.EventFill.SaveCommand.Execute(null);
+        await vm.EventFill.Running;
+        rig.OutcomeTimer.Fire();
+        await vm.FlushPendingWritesAsync();
+        var e = Assert.Single(store.ListEvents(vm.ActiveMatchId!.Value));
+        Assert.True(e.Location.IsKnown);
+        Assert.Equal("success", e.Outcome.Value);
+
+        for (var i = 0; i < 4; i++)
+        {
+            vm.UndoCommand.Execute(null);
+            await vm.FlushPendingWritesAsync();
+            Assert.DoesNotContain("ST-UNDO", vm.StatusText ?? string.Empty, StringComparison.Ordinal);
+        }
+
+        Assert.Empty(store.ListEvents(vm.ActiveMatchId!.Value));
+        Assert.Equal(StorageErrorCodes.NothingToUndo, Assert.Throws<StorageException>(() => store.Undo(Guid.NewGuid(), "user")).Code);
+    });
+
+    [Fact]
+    public Task A_tag_that_closes_the_panel_while_a_save_plans_is_not_written_over_and_the_status_says_so() => Sta.RunAsync(async () =>
+    {
+        var (rig, seed) = await SeededPageAsync();
+        using var owned = rig;
+        var vm = rig.Vm;
+        var e = seed.Add();
+        vm.EventFill.OpenCommand.Execute(null);
+        await vm.EventFill.Running;
+
+        vm.EventFill.SaveCommand.Execute(null);
+        var save = vm.EventFill.Running;
+        TriggerPass(vm);
+        Assert.False(vm.EventFill.IsOpen);
+        await save;
+        await vm.FlushPendingWritesAsync();
+
+        Assert.True(vm.IsOutcomePickerOpen); // the person's picker is left alone
+        Assert.False(rig.Project.Store!.GetEvent(e.Id)!.Location.IsKnown);
+        Assert.Contains(vm.StatusText, new[] { Loc.Instance[Strings.TagFillNotSaved], Loc.Instance[Strings.TagFillChanged] });
+    });
+
+    [Fact]
+    public Task Closing_the_program_while_a_save_plans_waits_for_it_and_an_open_panel_holds_nothing() => Sta.RunAsync(async () =>
+    {
+        var (rig, seed) = await SeededPageAsync();
+        using var owned = rig;
+        var vm = rig.Vm;
+        var e = seed.Add();
+        vm.EventFill.OpenCommand.Execute(null);
+        Assert.False(vm.HasPendingWork); // loading
+        await vm.EventFill.Running;
+        Assert.False(vm.HasPendingWork); // open
+
+        vm.EventFill.Replanning = _ => Thread.Sleep(500);
+        vm.EventFill.SaveCommand.Execute(null);
+        Assert.True(vm.HasPendingWork);
+        Assert.Null(await vm.PrepareForShutdownAsync());
+
+        Assert.True(rig.Project.Store!.GetEvent(e.Id)!.Location.IsKnown);
+        Assert.False(vm.HasPendingWork);
+    });
+
+    [Fact]
+    public Task A_save_that_never_finishes_planning_is_reported_by_the_close_and_writes_nothing() => Sta.RunAsync(async () =>
+    {
+        var (rig, seed) = await SeededPageAsync();
+        using var owned = rig;
+        var vm = rig.Vm;
+        var e = seed.Add();
+        vm.EventFill.OpenCommand.Execute(null);
+        await vm.EventFill.Running;
+
+        vm.EventFill.Replanning = cancel => cancel.WaitHandle.WaitOne(TimeSpan.FromMinutes(1));
+        vm.EventFill.SaveCommand.Execute(null);
+        var save = vm.EventFill.Running;
+
+        Assert.Equal(Loc.Instance[Strings.TagShutdownTimeout], await vm.PrepareForShutdownAsync());
+        await save;
+        Assert.False(rig.Project.Store!.GetEvent(e.Id)!.Location.IsKnown);
+    });
+
     [Fact]
     public Task The_page_saves_in_its_own_queue_marks_CV_filled_and_explains_a_refused_redo() => Sta.RunAsync(async () =>
     {

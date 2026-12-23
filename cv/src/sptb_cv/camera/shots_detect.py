@@ -201,8 +201,10 @@ class TransitionDetector(FadeSearch):
             if kept >= self.p.kept_blocks and movement < 6.0 and same_colours and not by_colour and has_large_change(a.mix, b.mix):
                 return
             other = spike and align < self.p.other_camera_align and cast > self.p.spike_residual
+            # nearly the whole picture carried over with a tiny motion: a jolt, not a jump
+            jolt = align > 0.9 and kept > 0.8 and movement < self.p.jolt_pixels
             isolated = (
-                isolated and cast > self.p.isolated_residual and static_score(a, b) < self.p.isolated_static_align
+                isolated and not jolt and cast > self.p.isolated_residual and static_score(a, b) < self.p.isolated_static_align
             )
             # the same content under a colour cast or lighting change is not a cut
             if cast <= self.p.cast_residual and align > self.p.same_content_align and not isolated:

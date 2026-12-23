@@ -36,6 +36,7 @@ class DetectParams:
     other_camera_raw: float = 0.05  # 1 - correlation of one step that asks for the alignment test
     other_camera_align: float = 0.65  # best high-pass correlation after one global motion
     same_content_align: float = 0.75
+    jolt_pixels: float = 4.0  # thumbnail pixels; a smaller, fully explained move is a camera jolt
     kept_blocks: float = 0.45  # share of blocks that must survive for a step to be a mere overlay
     cast_residual: float = 9.0  # grey levels left after a colour cast or lighting model
     isolated_raw: float = 0.06

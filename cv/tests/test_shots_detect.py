@@ -216,7 +216,10 @@ def collect(frames, stride=1, **kwargs):
 def test_cut_between_two_cameras_of_one_pitch(tmp_path, seed, other, t0):
     stadium, rng = Stadium(seed), np.random.default_rng(seed)
     yaw = float(rng.uniform(-20, 20))
-    second = Camera(stadium, other, seed + 50, yaw=yaw + float(rng.uniform(-15, 15)), t0=t0)
+    turn = float(rng.uniform(-15, 15))
+    if other == "main":  # same camera: under about 3 degrees only the players differ, which looks like no cut
+        turn = float(np.copysign(rng.uniform(5, 15), turn))
+    second = Camera(stadium, other, seed + 50, yaw=yaw + turn, t0=t0)
     frames, marks = cuts(shot(Camera(stadium, "main", seed, yaw=yaw), 20), shot(second, 20))
     assert_cuts(run(tmp_path, frames), marks)
 
@@ -290,3 +293,11 @@ def test_change_shorter_than_min_shot_at_either_end_is_not_a_cut():
     assert collect(a + b[:3]) == []
     assert [t["start_frame"] for t in collect(a[:5] + b)] == [5]
     assert [t["start_frame"] for t in collect(a + b[:5])] == [40]
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_one_small_camera_jolt_that_stays_is_not_a_cut(seed):
+    stadium = Stadium(seed)
+    before = Camera(stadium, "main", seed, noise=1.5)
+    after = Camera(stadium, "main", seed, yaw=0.6, noise=1.5)
+    assert collect([before.frame(k) for k in range(20)] + [after.frame(k) for k in range(20, 40)]) == []

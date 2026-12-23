@@ -393,7 +393,8 @@ public static class EventLocationPlanner
             foreach (var point in input.TrackPoints)
             {
                 if (!_tracks.TryGetValue(point.TrackId, out var track)) continue;
-                Add(_points, point.Frame, (track, point));
+                if (!_points.TryGetValue(point.Frame, out var here)) _points[point.Frame] = here = new(_tracks.Count);
+                here.Add((track, point));
                 var person = PersonOf(track);
                 if (person.IsPlayer && input.Options.AllowPlayerFallback) Add(_playerPoints, person.Id, (track, point));
             }
@@ -468,11 +469,19 @@ public static class EventLocationPlanner
             var unpositioned = false;
             if (_points.TryGetValue(frame, out var here))
             {
-                foreach (var rowsOfTrack in here.GroupBy(p => p.Point.TrackId))
+                // The first row of each track, and whether another row of it says something else.
+                var tracks = new Dictionary<Guid, (Track Track, TrackPoint Point, bool Differs)>(here.Count);
+                foreach (var (track, point) in here)
+                {
+                    if (!tracks.TryGetValue(point.TrackId, out var first)) tracks[point.TrackId] = (track, point, false);
+                    else if (!first.Differs && point != first.Point) tracks[point.TrackId] = (first.Track, first.Point, true);
+                }
+
+                people.EnsureCapacity(tracks.Count);
+                foreach (var (track, point, differs) in tracks.Values)
                 {
                     hasPoint = true;
-                    var (track, point) = rowsOfTrack.First();
-                    if (rowsOfTrack.Any(r => r.Point != point))
+                    if (differs)
                     {
                         conflict = true;
                         continue;
@@ -493,7 +502,8 @@ public static class EventLocationPlanner
                 }
             }
 
-            var sorted = people.Values.OrderBy(c => c.Distance).ThenBy(c => c.Track.Id).ToList();
+            var sorted = new List<Contender>(people.Values);
+            sorted.Sort(static (a, b) => a.Distance.CompareTo(b.Distance) is var near && near != 0 ? near : a.Track.Id.CompareTo(b.Track.Id));
             var within = sorted.Count > 0 && sorted[0].Distance <= _options.OwnRadiusMetres + Epsilon;
             var clear = sorted.Count < 2 || sorted[1].Distance - sorted[0].Distance >= _options.MarginMetres - Epsilon;
             return new BallFrame

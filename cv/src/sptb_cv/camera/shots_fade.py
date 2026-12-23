@@ -66,11 +66,17 @@ class FadeSearch:
             first = min(s for s, _ in estimates) // self.stride
             if everything or self.count - 1 >= last + 16 or self.count - first >= self.capacity - 8:
                 blend["result"] = self._refine(estimates)
+                start, end, _ = blend["result"]
+                # seen again from further out: a colour cast on a moving picture is not a dissolve
+                a = self.get(max(start // self.stride - 6, self.count - len(self.ring)))
+                b = self.get(min(end // self.stride + 6, self.count - 1))
+                blend["dropped"] = is_colour_cast(a.mix, b.mix)
 
     def _refine(self, estimates: list[tuple[int, int]]) -> tuple[int, int, bool]:
         """(start, end, approximate): start and end are fitted independently on wider anchors."""
         found = np.array(estimates)
-        start, end = (int(round(float(v))) for v in np.median(found, axis=0))
+        # windows cut a fade short far more often than they stretch it: lean outwards
+        start, end = int(np.percentile(found[:, 0], 25)), int(np.percentile(found[:, 1], 75))
         stride = self.stride
         length = end - start + 1
         approximate = bool(np.ptp(found, axis=0).max() > max(3 * stride, 0.2 * length))
@@ -109,7 +115,12 @@ class FadeSearch:
         if error[best] > self.p.approximate_rms or not self.p.fade_min_frames <= fitted[1] - fitted[0] + 1:
             return start, end, True
         approximate |= max(abs(fitted[0] - start), abs(fitted[1] - end)) > max(3 * stride, 0.2 * length)
-        return fitted[0], fitted[1], bool(approximate)
+        # each end on its own: take the fit only where the windows are clearly off
+        if abs(fitted[0] - start) > 6:
+            start = min(start, fitted[0])
+        if abs(fitted[1] - end) > 6:
+            end = max(end, fitted[1])
+        return start, end, bool(approximate)
 
     def _fit_blend(self, i: int, j: int) -> tuple[float, int, int] | None:
         a, b = self.get(i), self.get(j)

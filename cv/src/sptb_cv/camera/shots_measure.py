@@ -185,7 +185,7 @@ def is_colour_cast(a: np.ndarray, b: np.ndarray) -> bool:
     if gains.min() <= 0.05 or not 1.07 <= ratio <= 2.0:
         return False
     # a stronger cast is better evidence, so it may fit a little worse (moving things)
-    return float(np.abs(y - gains * x).mean()) < (3.2 if ratio >= 1.15 else 2.3)
+    return float(np.abs(y - gains * x).mean()) < (5.0 if ratio >= 1.15 else 2.3)
 
 
 def cast_residual(a: np.ndarray, b: np.ndarray) -> float:

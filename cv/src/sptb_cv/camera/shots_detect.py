@@ -259,6 +259,8 @@ class TransitionDetector(FadeSearch):
             end = frames_total - 1 if end < 0 else min(end, frames_total - 1)
             fades.append([start, end, end - start + 1 > self.max_fade_frames])
         for blend in self.blends:
+            if blend["dropped"]:
+                continue
             start, end, approximate = blend["result"]
             start, end = max(0, start), min(end, frames_total - 1)
             if not any(start <= e + 2 and end >= s - 2 for s, e, _ in fades):

@@ -12,6 +12,7 @@ thumbnails, so memory does not grow with the length of the video.
 from __future__ import annotations
 
 import math
+import statistics
 from collections import deque
 
 import numpy as np
@@ -160,7 +161,7 @@ class TransitionDetector(FadeSearch):
         for side in (range(t - k, t), range(t + 1, t + k + 1)):
             values = [table[i] if column is None else table[i][column] for i in side if i in table]
             if values:
-                medians.append(float(np.median(values)))
+                medians.append(float(statistics.median(values)))  # far cheaper than NumPy on four numbers
         return max(medians)
 
     def _check_cut(self, t: int) -> None:

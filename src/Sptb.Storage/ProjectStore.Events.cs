@@ -85,6 +85,9 @@ public sealed partial class ProjectStore
 {
     private const string EventsTable = "events";
 
+    /// <summary>Key in <see cref="Exception.Data"/> of an <see cref="StorageErrorCodes.UndoConflict"/> caused by a track or track point that is gone (T19b).</summary>
+    public const string UndoTrackGone = "TrackGone";
+
     /// <summary>Creates an event. Validates domain-v1 rules (inferred location carries track/frame/confidence; LocationSource is Human or Inferred).</summary>
     public CommandOutcome CreateEvent(CreateEventCommand command)
     {

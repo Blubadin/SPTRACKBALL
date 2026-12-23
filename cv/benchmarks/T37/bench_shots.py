@@ -150,6 +150,7 @@ def speed(size):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--seeds", type=int, default=8)
+    parser.add_argument("--speed-runs", type=int, default=3)
     parser.add_argument("--out", default=str(Path(__file__).parent))
     args = parser.parse_args()
     out = Path(args.out)
@@ -164,8 +165,16 @@ def main():
         "note": args.out_note,
         "accuracy_pass_total": results,
         "failures": failures,
-        "speed": {"1920x1080": speed((1920, 1080)), "1280x720": speed((1280, 720))},
+        "speed": {},
+        "speed_runs": args.speed_runs,
+        "speed_range_over_runs_added_mean_ms": {},
     }
+    for width, height in ((1920, 1080), (1280, 720)):
+        name = f"{width}x{height}"
+        runs = [speed((width, height)) for _ in range(args.speed_runs)]
+        means = [r["added_mean_ms"] for r in runs]
+        payload["speed"][name] = runs[-1]
+        payload["speed_range_over_runs_added_mean_ms"][name] = [min(means), max(means)]
     (out / "results.json").write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
     print(json.dumps({k: v for k, v in payload.items() if k != "failures"}, indent=1))
     for f in failures:

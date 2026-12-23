@@ -53,8 +53,13 @@ class FadeSearch:
         """The same scene (under another colour cast or light, or moved on) is not a dissolve."""
         if is_colour_cast(a.mix, b.mix):
             return True
-        # the same place after one camera motion, AND no large change of the colour layout
-        return aligned_score(a, b)[0] > self.p.same_content_align and lighting_residual(a.mix, b.mix) <= self.p.jump_residual
+        if aligned_score(a, b)[0] <= self.p.same_content_align:
+            return False
+        # the same place after one camera motion: the colours must be explained too (same hues, or a gain/offset)
+        return (
+            self.difference(a, b)[1] <= self.p.clean_blend_hue
+            or lighting_residual(a.mix, b.mix) <= self.p.jump_residual
+        )
 
     def _other_view(self, a: Sample, b: Sample, residual: float) -> bool:
         """Are the ends of a blend two views? Two close-ups can look alike overall.
@@ -65,10 +70,12 @@ class FadeSearch:
             return True
         if a.flat or b.flat or residual >= self.p.clean_blend_residual:
             return False
-        if lighting_residual(a.mix, b.mix) <= self.p.jump_residual or self.difference(a, b)[1] <= self.p.clean_blend_hue:
+        hue = self.difference(a, b)[1]
+        if lighting_residual(a.mix, b.mix) <= self.p.jump_residual or hue <= self.p.clean_blend_hue:
             return False
         # the measure used for cuts: no single motion of the whole picture explains the change
-        return 1.0 - _correlation(a.grey, b.grey) > self.p.other_camera_raw and aligned_score(a, b)[0] < self.p.other_camera_align
+        limit = self.p.other_camera_align if hue > self.p.clean_blend_strong_hue else self.p.clean_blend_align
+        return 1.0 - _correlation(a.grey, b.grey) > self.p.other_camera_raw and aligned_score(a, b)[0] < limit
 
     def _add_blend(self, start: int, end: int) -> None:
         """Many windows see the same dissolve; collect their estimates, refine them once later."""

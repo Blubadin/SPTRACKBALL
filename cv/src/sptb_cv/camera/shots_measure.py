@@ -36,6 +36,7 @@ class DetectParams:
     other_camera_raw: float = 0.05  # 1 - correlation of one step that asks for the alignment test
     other_camera_align: float = 0.65  # best high-pass correlation after one global motion
     same_content_align: float = 0.75
+    kept_blocks: float = 0.45  # share of blocks that must survive for a step to be a mere overlay
     cast_residual: float = 9.0  # grey levels left after a colour cast or lighting model
     isolated_raw: float = 0.06
     spike_residual: float = 2.0  # below this most of the picture did not change at all
@@ -140,10 +141,12 @@ def static_score(a: Sample, b: Sample) -> float:
     return _correlation(high_pass(a), high_pass(b))
 
 
-def aligned_score(a: Sample, b: Sample) -> float:
+def aligned_score(a: Sample, b: Sample) -> tuple[float, float, float]:
     """High-pass correlation over the whole overlap after ONE global motion (shift, scale, affine).
 
-    A panning or zooming camera scores high; another camera on the same pitch does not.
+    A panning or zooming camera scores high; another camera on the same pitch does not. The second
+    value is the share of textured blocks that carried over, high when only part of the picture
+    changed (a caption or an inset appearing). The third is the largest corner movement in pixels.
     """
     ha, hb = high_pass(a), high_pass(b)
     centre = (THUMB_W / 2.0, THUMB_H / 2.0)
@@ -168,8 +171,18 @@ def aligned_score(a: Sample, b: Sample) -> float:
     ones = np.ones((THUMB_H, THUMB_W), np.uint8)
     inside = cv2.warpAffine(ones, matrix, (THUMB_W, THUMB_H), flags=cv2.INTER_NEAREST) > 0
     if np.count_nonzero(inside) < 0.15 * inside.size:
-        return 0.0
-    return _correlation(ha[inside], warped[inside])
+        return 0.0, 0.0, math.inf
+    corners = np.float32([[0, 0, 1], [THUMB_W, 0, 1], [0, THUMB_H, 1], [THUMB_W, THUMB_H, 1]])
+    movement = float(np.abs(corners @ matrix.T - corners[:, :2]).max())
+    kept = textured = 0
+    for y in range(0, THUMB_H, 15):
+        for x in range(0, THUMB_W, 20):
+            block = slice(y, y + 15), slice(x, x + 20)
+            if inside[block].mean() < 0.9 or a.grey[block].std() < 4.0:
+                continue
+            textured += 1
+            kept += _correlation(ha[block], warped[block]) > 0.7
+    return _correlation(ha[inside], warped[inside]), kept / textured if textured >= 6 else 0.0, movement
 
 
 def is_colour_cast(a: np.ndarray, b: np.ndarray) -> bool:
@@ -186,6 +199,11 @@ def is_colour_cast(a: np.ndarray, b: np.ndarray) -> bool:
         return False
     # a stronger cast is better evidence, so it may fit a little worse (moving things)
     return float(np.abs(y - gains * x).mean()) < (5.0 if ratio >= 1.15 else 2.3)
+
+
+def has_large_change(a: np.ndarray, b: np.ndarray) -> bool:
+    """Did a large area change strongly (as when a caption, panel or inset appears)?"""
+    return np.count_nonzero(np.abs(a - b).max(axis=2) > 30.0) >= 0.06 * a.shape[0] * a.shape[1]
 
 
 def cast_residual(a: np.ndarray, b: np.ndarray) -> float:

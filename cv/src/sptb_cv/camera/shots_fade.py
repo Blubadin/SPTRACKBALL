@@ -44,7 +44,7 @@ class FadeSearch:
 
     def _only_relit(self, a: Sample, b: Sample) -> bool:
         """The same scene (under another colour cast or light, or moved on) is not a dissolve."""
-        return is_colour_cast(a.mix, b.mix) or aligned_score(a, b) > self.p.same_content_align
+        return is_colour_cast(a.mix, b.mix) or aligned_score(a, b)[0] > self.p.same_content_align
 
     def _add_blend(self, start: int, end: int) -> None:
         """Many windows see the same dissolve; collect their estimates, refine them once later."""

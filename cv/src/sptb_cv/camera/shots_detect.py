@@ -26,6 +26,7 @@ from sptb_cv.camera.shots_measure import (
     aligned_score,
     cast_residual,
     compensated_score,
+    has_large_change,
     lighting_residual,
     make_sample,
     static_score,
@@ -194,7 +195,11 @@ class TransitionDetector(FadeSearch):
             cast = cast_residual(a.mix, b.mix)
             if by_colour and cast <= self.p.cast_residual:
                 return
-            align = aligned_score(a, b)
+            align, kept, movement = aligned_score(a, b)
+            # most of the picture stayed exactly where and as it was: a caption or inset appeared
+            same_colours = float(np.median(np.abs(a.mix - b.mix).max(axis=2))) < 8.0
+            if kept >= self.p.kept_blocks and movement < 6.0 and same_colours and not by_colour and has_large_change(a.mix, b.mix):
+                return
             other = spike and align < self.p.other_camera_align and cast > self.p.spike_residual
             isolated = (
                 isolated and cast > self.p.isolated_residual and static_score(a, b) < self.p.isolated_static_align
@@ -230,7 +235,7 @@ class TransitionDetector(FadeSearch):
             return False
         if a.flat or c.flat:
             return False
-        return self.difference(a, c)[0] < 0.15 or aligned_score(a, c) > self.p.other_camera_align
+        return self.difference(a, c)[0] < 0.15 or aligned_score(a, c)[0] > self.p.other_camera_align
 
     def _comes_back(self, t: int, structure: float, hue: float, raw: float | None = None) -> bool:
         """Flash or glitch: a picture from just before comes back just after. Linear in the window."""

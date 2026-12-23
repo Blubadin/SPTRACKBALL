@@ -50,8 +50,7 @@ class DetectParams:
     fade_min_diff: float = 10.0
     clean_blend_residual: float = 0.18
     clean_blend_hue: float = 0.05
-    clean_blend_strong_hue: float = 0.09  # below this the alignment must be clearly poor
-    clean_blend_align: float = 0.45
+    clean_blend_cast: float = 25.0  # grey levels; no colour cast or lighting model may come close
     blend_median_residual: float = 0.38
     blend_max_residual: float = 0.55
 

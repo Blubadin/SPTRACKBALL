@@ -10,6 +10,7 @@ from sptb_cv.camera.shots_measure import (
     Sample,
     _correlation,
     aligned_score,
+    cast_residual,
     compensated_score,
     is_colour_cast,
     lighting_residual,
@@ -70,12 +71,12 @@ class FadeSearch:
             return True
         if a.flat or b.flat or residual >= self.p.clean_blend_residual:
             return False
-        hue = self.difference(a, b)[1]
-        if lighting_residual(a.mix, b.mix) <= self.p.jump_residual or hue <= self.p.clean_blend_hue:
+        if self.difference(a, b)[1] <= self.p.clean_blend_hue or cast_residual(a.mix, b.mix) <= self.p.clean_blend_cast:
+            return False
+        if lighting_residual(a.mix, b.mix) <= self.p.jump_residual:
             return False
         # the measure used for cuts: no single motion of the whole picture explains the change
-        limit = self.p.other_camera_align if hue > self.p.clean_blend_strong_hue else self.p.clean_blend_align
-        return 1.0 - _correlation(a.grey, b.grey) > self.p.other_camera_raw and aligned_score(a, b)[0] < limit
+        return 1.0 - _correlation(a.grey, b.grey) > self.p.other_camera_raw and aligned_score(a, b)[0] < self.p.other_camera_align
 
     def _add_blend(self, start: int, end: int) -> None:
         """Many windows see the same dissolve; collect their estimates, refine them once later."""

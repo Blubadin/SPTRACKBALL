@@ -17,8 +17,8 @@
 
 | คำสั่ง/ขั้นตอน | เครื่อง | ผล |
 |---|---|---|
-| Analytics tests Debug (ทั้งโปรเจกต์) | คลาวด์ | PASS 590/590, Skipped 0, build 0 warning (ค่าฐาน main 472/472) |
-| Analytics tests Release (ทั้งโปรเจกต์) | คลาวด์ | PASS 590/590, Skipped 0, build 0 warning (ค่าฐาน 472/472) |
+| Analytics tests Debug (ทั้งโปรเจกต์) | คลาวด์ | PASS 592/592, Skipped 0, build 0 warning (ค่าฐาน main 472/472) |
+| Analytics tests Release (ทั้งโปรเจกต์) | คลาวด์ | PASS 592/592, Skipped 0, build 0 warning (ค่าฐาน 472/472) |
 | Foundation tests Release | คลาวด์ | PASS 3/3 (ค่าฐาน 3/3) |
 | ความเร็ว 22 แทร็ก × 81,000 จุด + บอล 81,000 แถว (3 รอบหลังอุ่นเครื่อง) | คลาวด์ | Release รันเฉพาะชุด Possession: 95, 92, 98 ms · Debug: 278, 259, 263 ms (เป้า ≤ 1,000 ms; เพดานในเทสต์ 5,000 ms) |
 | `scripts/verify.ps1`, เทสต์ WPF | - | NOT RUN (ต้องใช้ Windows ไม่มี Windows CI) |
@@ -56,7 +56,12 @@ Failed PossessionCompareTests.A_machine_change_10_frames_late_gives_a_median_err
 | B | กติกาที่ถูกต้องแต่ไม่มีเทสต์ชื่อชัดคุมไว้ | เพิ่ม `PossessionPinnedRuleTests` |
 
 Red-first ของการแก้: เทสต์ A1-A5 เขียนก่อนแก้ ผล **Failed 7, Passed 1, Total 8** (ตัวที่ผ่านคือเคสควบคุมที่ต้องนับ "เกิน" จริง) เช่น A1 `Expected: UNKNOWN(NotApplicable) Actual: 1` · A2 `Expected: (1, 0, 1) Actual: (1, 1, 0)` · A3 `Expected: (1, 0, 1) Actual: (1, 1, 0)` · A4 `Expected: UNKNOWN(NotTagged) Actual: 1` · A5 `Expected: (0, 0) Actual: (30, 30)` และ `Expected: 100 Actual: 200`
-เทสต์ของ A6 และ B เขียนหลังโค้ด · การทดสอบแบบจงใจทำโค้ดเสีย (mutant) ซ้ำหลังเพิ่มเทสต์ B: NOT RUN
+เทสต์ของ A6 และ B เขียนหลังโค้ด · เพิ่มอีก 2 เทสต์หลังจากนั้น (29.97 fps และการจับคู่เวลาเปลี่ยนทีม) โดยตรวจว่าล้มเมื่อจงใจทำโค้ดเสีย แล้วคืนไฟล์เดิม
+
+สิ่งที่ session หลัก (Opus) รันเองบน commit `d712123`:
+- ตัวคำนวณอิสระของผู้รีวิว ปรับตามกติกา A1/A4/A5 แล้ว ได้ผลตรงกันทั้ง 4,000 seed
+- การตรวจการจับคู่แบบลองทุกทาง (brute force) ผ่าน
+- รัน mutant ซ้ำ 65 ตัวกับเทสต์ที่ commit แล้ว ที่ยังรอดคือ 2 ตัวข้างบน (ตอนนี้มีเทสต์คุมแล้ว) กับอีก 4 ตัวที่แก้แล้วผลไม่เปลี่ยน: สถานะรัศมีรั่วที่ตัวแปรเดียว (2 ตัว), การแบ่งช่วงตามท่อน, การตรวจความกว้างสนาม (เงื่อนไข > 0 จับได้อยู่แล้ว)
 
 ## เกณฑ์ผ่านในแคปซูล (ทีละข้อ)
 | ข้อ | ผล | หลักฐาน |

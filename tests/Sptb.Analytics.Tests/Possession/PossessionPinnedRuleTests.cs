@@ -216,6 +216,28 @@ public sealed class PossessionPinnedRuleTests
         Near(0, c.MedianSignedFrames);
     }
 
+    [Fact]
+    public void At_29_97_fps_the_error_in_seconds_uses_the_whole_frame_rate()
+    {
+        var input = new Scene(250).A(0, 99).B(125, 249).Build() with { Videos = [MakeVideo(V1, 30000, 1001)] };
+        var c = PossessionComparer.Compare(Run(input), [Ref(0, 114, Home), Ref(115, 249, Away)]).Changes;
+
+        Assert.Equal(1, c.Matched);
+        Near(10, c.MedianSignedFrames);
+        Near(10.0 * 1001 / 30000, c.MedianSignedSeconds);
+        Near(10.0 * 1001 / 30000, c.MedianAbsoluteSeconds);
+    }
+
+    [Fact]
+    public void Pairing_takes_the_nearest_of_two_reference_changes_in_the_same_direction()
+    {
+        var r = Run(new Scene(200).A(0, 99).B(100, 199).Build()); // one change, A to B at 100
+        var c = PossessionComparer.Compare(r, [Ref(0, 99, Home), Ref(100, 101, Away), Ref(102, 103, Home), Ref(104, 199, Away)]).Changes;
+
+        Assert.Equal((3, 1, 2), (c.ReferenceChanges, c.Matched, c.Missed));
+        Near(0, c.MedianSignedFrames);
+    }
+
     [Theory]
     [InlineData(1.5, "contested[0..29]")]
     [InlineData(1.51, "A[0..29]")]

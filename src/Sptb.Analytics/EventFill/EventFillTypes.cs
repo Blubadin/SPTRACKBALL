@@ -230,6 +230,12 @@ public sealed record EventFillResult
     /// <summary>The track as it was read, when filled.</summary>
     public Track? Track { get; init; }
 
+    /// <summary>Pitch position of the track point at <see cref="Frame"/> as it was read, when filled: the writer compares it with the row, because it decided who had the ball.</summary>
+    public PitchPoint? TrackPosition { get; init; }
+
+    /// <summary>For an event whose location is already Inferred: the track it points at, as it was read; null when that track was not among the input tracks. The writer compares it before clearing the location.</summary>
+    public Track? PreviousTrack { get; init; }
+
     /// <summary>Frame the location came from.</summary>
     public long? Frame { get; init; }
 

@@ -11,11 +11,14 @@ public sealed class EventLocationStorageTests
 {
     private static Known<PitchPoint> At(double x, double y) => Known.Of(new PitchPoint(x, y));
 
-    private static EventLocationItem Unknown(Event e, UnknownReason reason = UnknownReason.NotObserved, bool requested = false) =>
-        new() { EventAsRead = e, UnknownReason = reason, RequestedByPerson = requested };
+    private static EventLocationItem Unknown(Event e, UnknownReason reason = UnknownReason.NotObserved, bool requested = false, Track? previous = null) =>
+        new() { EventAsRead = e, UnknownReason = reason, RequestedByPerson = requested, LocationTrackAsRead = previous };
 
-    private static EventLocationItem Fill(Event e, Track track, long frame = 100, double? confidence = null, PitchPoint? location = null, EventLocationMethod method = EventLocationMethod.Ball) =>
-        new() { EventAsRead = e, Fill = new EventLocationFill(method, location ?? Rig.BallSpot, track, frame, confidence ?? Rig.BallConfidence) };
+    /// <summary>Where <see cref="EventLocationRig"/> put track 1 on the pitch.</summary>
+    private static readonly PitchPoint Track1Spot = new(10.5, 20);
+
+    private static EventLocationItem Fill(Event e, Track track, long frame = 100, double? confidence = null, PitchPoint? location = null, EventLocationMethod method = EventLocationMethod.Ball, PitchPoint? position = null) =>
+        new() { EventAsRead = e, Fill = new EventLocationFill(method, location ?? Rig.BallSpot, track, position ?? Track1Spot, frame, confidence ?? Rig.BallConfidence) };
 
     private static void NothingWritten(Rig rig, string dump, int audit)
     {
@@ -275,6 +278,7 @@ public sealed class EventLocationStorageTests
                      Unknown(b, (UnknownReason)99),
                      Fill(b, track) with { UnknownReason = UnknownReason.Ambiguous },
                      new EventLocationItem { EventAsRead = b },
+                     Fill(b, track, position: new PitchPoint(double.NaN, 1)),
                  })
         {
             var ex = Assert.Throws<StorageException>(() => rig.Store.ApplyEventLocations(rig.Command([good, bad])));
@@ -345,11 +349,12 @@ public sealed class EventLocationStorageTests
         var filled = rig.Get(e);
         var (dump, audit) = (rig.Dump(), rig.AuditCount);
 
-        var without = rig.Store.ApplyEventLocations(rig.Command([Unknown(filled, UnknownReason.Ambiguous)]));
+        var track = rig.Store.GetTrack(rig.Track1)!;
+        var without = rig.Store.ApplyEventLocations(rig.Command([Unknown(filled, UnknownReason.Ambiguous, previous: track)]));
         Assert.Equal(Skip.AlreadyInferred, Assert.Single(without.Items).Skip);
         NothingWritten(rig, dump, audit);
 
-        var with = rig.Store.ApplyEventLocations(rig.Command([Unknown(filled, UnknownReason.Ambiguous)], recompute: true));
+        var with = rig.Store.ApplyEventLocations(rig.Command([Unknown(filled, UnknownReason.Ambiguous, previous: track)], recompute: true));
         Assert.Equal(1, with.Written);
         var cleared = rig.Get(e);
         Assert.Equal(Known.Unknown<PitchPoint>(UnknownReason.Ambiguous), cleared.Location);
@@ -404,6 +409,111 @@ public sealed class EventLocationStorageTests
         rig.Store.Undo(Guid.NewGuid(), Rig.Actor); // the delete
         rig.Store.Undo(Guid.NewGuid(), Rig.Actor); // the fill
         Assert.Equal([a.Id, b.Id], rig.Store.ListRelocationQueue());
+    }
+
+    private static void MoveTrack1(Rig rig, long frame, double x)
+    {
+        var point = rig.Store.ListTrackPointsInRange(Kit.VideoId, frame, frame).Single(p => p.TrackId == rig.Track1);
+        Assert.Equal(1, rig.Store.UpdatePitchPositions(Kit.VideoId, [new PitchUpdate(point.TrackId, frame, point.Foot, At(x, 20), Known.Of(true))]).Written);
+    }
+
+    [Fact]
+    public async Task A_track_point_that_moved_since_planning_is_not_used_even_with_the_same_revision_and_claim()
+    {
+        using var rig = await Rig.CreateAsync();
+        var e = rig.Add();
+        var command = rig.Command(e);
+        MoveTrack1(rig, 100, 100); // 90 m from the ball
+        var (dump, audit) = (rig.Dump(), rig.AuditCount);
+
+        var result = rig.Store.ApplyEventLocations(command);
+
+        Assert.Equal(Skip.TrackPointChanged, Assert.Single(result.Items).Skip);
+        NothingWritten(rig, dump, audit);
+    }
+
+    [Fact]
+    public async Task A_point_redrawn_by_a_person_is_found_after_reopening_with_the_same_claim()
+    {
+        using var rig = await Rig.CreateAsync();
+        rig.Reopen();
+        var e = rig.Add();
+        var command = rig.Command(e);
+        var point = rig.Store.ListTrackPointsInRange(Kit.VideoId, 100, 100).Single(p => p.TrackId == rig.Track1);
+        rig.Store.SetTrackPoint(rig.Track1, 100, point.BBox, new ImagePoint(point.Foot.X + 500, point.Foot.Y), Rig.Actor);
+        MoveTrack1(rig, 100, 100);
+        Assert.True(rig.Store.CompletePitchProjection(Kit.VideoId, Rig.Fingerprint, 400, rig.Store.GetTrackDataRevision(Kit.VideoId), Rig.Actor));
+        rig.Reopen();
+        Assert.Equal(0, command.ExpectedTrackDataRevision);
+        Assert.Equal(0, rig.Store.GetTrackDataRevision(Kit.VideoId));
+
+        var result = rig.Store.ApplyEventLocations(command);
+
+        Assert.Equal(Skip.TrackPointChanged, Assert.Single(result.Items).Skip);
+        Assert.False(rig.Get(e).Location.IsKnown);
+    }
+
+    [Fact]
+    public async Task An_unknown_planned_while_the_identity_was_unset_does_not_clear_after_the_identity_is_back()
+    {
+        using var rig = await Rig.CreateAsync();
+        var e = rig.Add();
+        rig.Store.ApplyEventLocations(rig.Command(e));
+        rig.Store.EditTrackIdentity(new EditTrackIdentityCommand(Guid.NewGuid(), Guid.NewGuid(), Rig.Actor, rig.Track1, Known.Of(TrackRole.Player), Known.Of(Kit.Home),
+            Known.Unknown<Guid>(UnknownReason.NotTagged)));
+        var plan = rig.Plan([e], recompute: true);
+        Assert.Equal(UnknownReason.NotTagged, Assert.Single(plan.Events).Reason);
+        var command = rig.Command(Rig.ToItems(plan), recompute: true);
+        rig.Store.UndoTrackEdit(Guid.NewGuid(), Rig.Actor);
+        var (dump, audit) = (rig.Dump(), rig.AuditCount);
+
+        var result = rig.Store.ApplyEventLocations(command with { ExpectedTrackDataRevision = rig.Store.GetTrackDataRevision(Kit.VideoId) });
+
+        Assert.Equal(Skip.TrackChanged, Assert.Single(result.Items).Skip);
+        NothingWritten(rig, dump, audit);
+    }
+
+    [Theory]
+    [InlineData("absent")] // the planner saw no such track, but it is there
+    [InlineData("deleted")] // the planner saw it, now it is deleted
+    [InlineData("team")]
+    [InlineData("role")]
+    [InlineData("source")]
+    public async Task An_inferred_location_is_not_cleared_when_its_track_is_not_as_read(string what)
+    {
+        using var rig = await Rig.CreateAsync();
+        var e = rig.Add();
+        rig.Store.ApplyEventLocations(rig.Command(e));
+        var track = rig.Store.GetTrack(rig.Track1)!;
+        var change = what switch
+        {
+            "deleted" => "is_deleted = 1",
+            "team" => $"team_id = '{Kit.Away:D}'",
+            "role" => "role = 'Goalkeeper'",
+            "source" => "identity_source = 'Cv'",
+            _ => null,
+        };
+        if (change is not null) rig.Execute($"update tracks set {change} where id = '{rig.Track1:D}'");
+        var (dump, audit) = (rig.Dump(), rig.AuditCount);
+
+        var result = rig.Store.ApplyEventLocations(rig.Command([Unknown(rig.Get(e), previous: what == "absent" ? null : track)], recompute: true));
+
+        Assert.Equal(Skip.TrackChanged, Assert.Single(result.Items).Skip);
+        NothingWritten(rig, dump, audit);
+    }
+
+    [Fact]
+    public async Task An_inferred_location_of_a_track_that_was_already_gone_when_planning_can_be_cleared()
+    {
+        using var rig = await Rig.CreateAsync();
+        var e = rig.Add();
+        rig.Store.ApplyEventLocations(rig.Command(e));
+        rig.Execute($"update tracks set is_deleted = 1 where id = '{rig.Track1:D}'");
+
+        var plan = rig.Plan([e], recompute: true);
+        Assert.Null(Assert.Single(plan.Events).PreviousTrack);
+
+        Assert.Equal(1, rig.Store.ApplyEventLocations(rig.Command(Rig.ToItems(plan), recompute: true)).Written);
     }
 
     [Fact]

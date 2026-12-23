@@ -57,6 +57,36 @@ public sealed class EventFillFillTests
     }
 
     [Fact]
+    public void The_plan_carries_the_track_position_and_the_track_of_an_inferred_location()
+    {
+        var s = new Scene { Recompute = true };
+        var t = s.Confirmed(1, H1);
+        var old = s.Unnamed(2, role: K(TrackRole.Referee)); // a track that no longer contends is still the one the location points at
+        s.Add(NewEvent() with { Location = K(new PitchPoint(1, 1)), LocationSource = K(Source.Inferred), LocationTrackId = K(old) });
+        s.Ball(98, 102);
+        s.Near(t, 98, 102, dx: 1.5);
+
+        var r = s.One();
+
+        Assert.Equal(new PitchPoint(11.5, 20), r.TrackPosition);
+        Assert.Same(s.Tracks[1], r.PreviousTrack);
+    }
+
+    [Theory]
+    [InlineData(0.35f, true)] // 0.35 stored as float32 is 0.34999999...
+    [InlineData(0.349f, false)]
+    public void A_ball_confidence_of_035_stored_in_single_precision_is_enough(float stored, bool usable)
+    {
+        var s = new Scene();
+        s.Add(NewEvent());
+        var t = s.Confirmed(1, H1);
+        s.Ball(98, 102, confidence: (double)stored);
+        s.Near(t, 98, 102);
+
+        Assert.Equal(usable ? EventFillOutcome.Filled : EventFillOutcome.Unknown, s.One().Outcome);
+    }
+
+    [Fact]
     public void Several_tracks_of_one_player_are_one_person()
     {
         var s = new Scene();

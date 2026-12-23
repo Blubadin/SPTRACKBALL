@@ -135,9 +135,10 @@ internal sealed class EventLocationRig : IDisposable
                 EventAsRead = r.Event,
                 RequestedByPerson = asked.Contains(r.Event.Id),
                 Fill = r.Outcome == EventFillOutcome.Filled
-                    ? new EventLocationFill(r.Method == EventFillMethod.Ball ? EventLocationMethod.Ball : EventLocationMethod.Player, r.Location!.Value, r.Track!, r.Frame!.Value, r.Confidence!.Value)
+                    ? new EventLocationFill(r.Method == EventFillMethod.Ball ? EventLocationMethod.Ball : EventLocationMethod.Player, r.Location!.Value, r.Track!, r.TrackPosition!.Value, r.Frame!.Value, r.Confidence!.Value)
                     : null,
                 UnknownReason = r.Outcome == EventFillOutcome.Unknown ? r.Reason : null,
+                LocationTrackAsRead = r.PreviousTrack,
             }),
         ];
     }

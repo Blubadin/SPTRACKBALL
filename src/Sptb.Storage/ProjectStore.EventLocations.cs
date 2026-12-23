@@ -18,9 +18,10 @@ public enum EventLocationMethod
 /// <param name="Method">Ball or player.</param>
 /// <param name="Location">Pitch position.</param>
 /// <param name="TrackAsRead">The track as it was when planning (compared only, never written).</param>
+/// <param name="TrackPosition">Pitch position of the track point at <paramref name="Frame"/> as it was when planning (compared only, never written).</param>
 /// <param name="Frame">Frame the position came from.</param>
 /// <param name="Confidence">Lower of the source confidences.</param>
-public sealed record EventLocationFill(EventLocationMethod Method, PitchPoint Location, Track TrackAsRead, long Frame, double Confidence);
+public sealed record EventLocationFill(EventLocationMethod Method, PitchPoint Location, Track TrackAsRead, PitchPoint TrackPosition, long Frame, double Confidence);
 
 /// <summary>One event of <see cref="ApplyEventLocationsCommand"/>: either <see cref="Fill"/> or <see cref="UnknownReason"/>. Nothing here can carry a player to write.</summary>
 public sealed record EventLocationItem
@@ -30,6 +31,12 @@ public sealed record EventLocationItem
 
     /// <summary>A person asked for this event (needed for buttons with RequiresLocation).</summary>
     public bool RequestedByPerson { get; init; }
+
+    /// <summary>
+    /// For an <see cref="UnknownReason"/> item that would clear an Inferred location: the track that location points at, as it was when planning; null when it was not there (absent or deleted).
+    /// Compared only. A ball position that changed since planning is NOT detected for UNKNOWN items: plan and apply back to back.
+    /// </summary>
+    public Track? LocationTrackAsRead { get; init; }
 
     /// <summary>The location to write.</summary>
     public EventLocationFill? Fill { get; init; }

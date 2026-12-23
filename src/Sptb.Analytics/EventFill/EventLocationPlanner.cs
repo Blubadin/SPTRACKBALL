@@ -11,6 +11,9 @@ public static class EventLocationPlanner
     /// <summary>Slack for distances in metres, so that exactly 2.0 m or exactly 0.5 m count as inside.</summary>
     private const double Epsilon = 1e-9;
 
+    /// <summary>Slack for the ball confidence: it is stored in single precision, so 0.35 reads back as 0.34999999.</summary>
+    private const double ConfidenceTolerance = 1e-6;
+
     /// <summary>Plans every event of the input.</summary>
     public static EventFillPlan Plan(EventFillInput input)
     {
@@ -51,7 +54,10 @@ public static class EventLocationPlanner
             : window.Problem is { } problem
                 ? Unknown(e, problem.Reason, problem.Diagnostic)
                 : Locate(input.Options, scene, e, window, frames);
-        return result with { Suggestions = suggestions, TracksNeedingIdentity = unnamed };
+        var previous = e.LocationSource is { IsKnown: true, Value: Source.Inferred } && e.LocationTrackId.TryGetValue(out var id)
+            ? input.Tracks.FirstOrDefault(t => t.Id == id && t.VideoId == e.VideoId)
+            : null;
+        return result with { Suggestions = suggestions, TracksNeedingIdentity = unnamed, PreviousTrack = previous };
     }
 
     private static EventSkipReason? SkipReason(EventFillInput input, Event e)
@@ -103,6 +109,7 @@ public static class EventLocationPlanner
             Method = EventFillMethod.Ball,
             Location = chosen.Ball!.Pitch.Value,
             Track = owner.Track,
+            TrackPosition = owner.Point.Pitch.Value,
             Frame = chosen.Frame,
             Confidence = Math.Min(chosen.BallConfidence, pointConfidence),
             BallSource = chosen.Ball.Source,
@@ -177,6 +184,7 @@ public static class EventLocationPlanner
             Method = EventFillMethod.Player,
             Location = chosen,
             Track = track,
+            TrackPosition = chosen,
             Frame = point.Frame,
             Confidence = confidence,
         };
@@ -403,7 +411,7 @@ public static class EventLocationPlanner
             var state = ball.State is not { IsKnown: true, Value: BallState.Visible } ? BallFrameState.NotVisible
                 : Finite(ball.Pitch) is null ? BallFrameState.NoPitch
                 : confidence is null ? BallFrameState.NoConfidence
-                : confidence < _options.MinBallConfidence ? BallFrameState.LowConfidence
+                : confidence < _options.MinBallConfidence - ConfidenceTolerance ? BallFrameState.LowConfidence
                 : BallFrameState.Usable;
             if (state != BallFrameState.Usable) return new BallFrame { Frame = frame, State = state };
 

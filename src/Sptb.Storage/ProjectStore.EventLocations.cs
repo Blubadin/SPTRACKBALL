@@ -311,7 +311,8 @@ public sealed partial class ProjectStore
             if (item.UnknownReason is { } reason && !System.Enum.IsDefined(reason)) throw Bad("Unknown reason out of range.");
             if (item.Fill is not { } fill) continue;
             if (!System.Enum.IsDefined(fill.Method) || fill.TrackAsRead is null || fill.Frame < 0
-                || !double.IsFinite(fill.Location.X) || !double.IsFinite(fill.Location.Y) || !(fill.Confidence is >= 0 and <= 1))
+                || !double.IsFinite(fill.Location.X) || !double.IsFinite(fill.Location.Y) || !double.IsFinite(fill.TrackPosition.X) || !double.IsFinite(fill.TrackPosition.Y)
+                || !(fill.Confidence is >= 0 and <= 1))
             {
                 throw Bad("A fill needs a known method, a track, a frame from 0 on, a finite position and a confidence between 0 and 1.");
             }
@@ -345,7 +346,21 @@ public sealed partial class ProjectStore
         if (button is null) return EventLocationSkipReason.ButtonNotFound;
         if (button.RequiresLocation && !item.RequestedByPerson) return EventLocationSkipReason.RequiresLocation;
 
-        return item.Fill is { } fill ? CheckFill(c, t, command.VideoId, current, fill) : null;
+        if (item.Fill is { } fill) return CheckFill(c, t, command.VideoId, current, fill);
+        return inferred && !TrackStillAsRead(c, t, current, item.LocationTrackAsRead) ? EventLocationSkipReason.TrackChanged : null;
+    }
+
+    /// <summary>
+    /// Before an UNKNOWN clears an Inferred location: the track it points at must be what the planner saw. A plan made while that track was unconfirmed must not clear the location
+    /// after a person's identity is back (undo of a track edit). A deleted track counts as not there.
+    /// </summary>
+    private static bool TrackStillAsRead(SqliteConnection c, SqliteTransaction t, Event current, Track? asRead)
+    {
+        var now = current.LocationTrackId.TryGetValue(out var id) ? ReadTrack(c, t, id) : null;
+        if (now is { IsDeleted: true }) now = null;
+        if (asRead is { IsDeleted: true }) asRead = null;
+        if (now is null || asRead is null) return now is null && asRead is null;
+        return now.Id == asRead.Id && now.IdentitySource == asRead.IdentitySource && now.PlayerId == asRead.PlayerId && now.TeamId == asRead.TeamId && now.Role == asRead.Role;
     }
 
     private static EventLocationSkipReason? CheckFill(SqliteConnection c, SqliteTransaction t, VideoId videoId, Event current, EventLocationFill fill)
@@ -360,6 +375,9 @@ public sealed partial class ProjectStore
 
         var point = Sql.Query(c, t, "select * from track_points where track_id = $p0 and frame = $p1", Sql.Id(track.Id), fill.Frame).Select(ToTrackPoint).SingleOrDefault();
         if (point is null) return EventLocationSkipReason.NoTrackPoint;
+
+        // The point's position decided who had the ball; the claim and the revision do not notice every way it can move.
+        if (point.Pitch != Known.Of(fill.TrackPosition)) return EventLocationSkipReason.TrackPointChanged;
 
         static double? ConfidenceOf(Source source, Known<double> confidence) => source == Source.Human ? 1.0 : confidence.IsKnown ? confidence.Value : null;
         var confidence = ConfidenceOf(point.Source, point.Confidence);

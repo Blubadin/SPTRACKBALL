@@ -281,13 +281,18 @@ public sealed partial class ProjectStore
 
                 // The state this step expects to find. After undoing a CreateEvent the row is the created row, soft-deleted.
                 var expected = undo ? after : before ?? DeletedVersionOf(after);
-                if (!SameRow(Snapshot(c, t, EventsTable, "id", eventId), expected))
+                var current = Snapshot(c, t, EventsTable, "id", eventId);
+                var target = undo ? before : after;
+                if (!SameRow(current, expected))
                 {
+                    // A track that was deleted after the command cleared the location: say what to undo first.
+                    if (TrackGone(c, t, expected)) throw TrackGoneConflict(name, eventId);
                     throw new StorageException(StorageErrorCodes.UndoConflict,
                         $"{name} refused: event {eventId} was changed after this command (for example by a CV import), so restoring it would overwrite the later change. Nothing was changed.");
                 }
 
-                ApplyEventSnapshot(c, t, eventId, undo ? before : after);
+                if (WritesLocation(current, target) && TrackGone(c, t, target)) throw TrackGoneConflict(name, eventId);
+                ApplyEventSnapshot(c, t, eventId, target);
             }
 
             var seq = Audit(c, t, actor, name, commandId, Guid.Parse(group), group, null, null);
@@ -296,6 +301,36 @@ public sealed partial class ProjectStore
             // EventIds also lists playlist ids when the group touched a playlist (the ids are unique GUIDs across kinds).
             return new UndoResult(CommandOutcome.Applied, Guid.Parse(group), entries.Select(e => Guid.Parse(e.Str("entity_id"))).Distinct().ToList());
         });
+    }
+
+    private static readonly string[] LocationColumns = ["loc_x", "loc_y", "location_source", "location_track_id", "location_frame", "location_confidence"];
+
+    /// <summary>True when writing <paramref name="target"/> over <paramref name="current"/> changes where the location comes from.</summary>
+    private static bool WritesLocation(string? current, string? target)
+    {
+        if (current is null || target is null) return false;
+        var now = FromSnapshot(current);
+        var then = FromSnapshot(target);
+        return LocationColumns.Any(column => !Equals(now[column], then[column]));
+    }
+
+    /// <summary>True when <paramref name="snapshot"/> holds an Inferred location whose track is missing or deleted, or has no point in that frame.</summary>
+    private static bool TrackGone(SqliteConnection c, SqliteTransaction t, string? snapshot)
+    {
+        if (snapshot is null) return false;
+        var cols = FromSnapshot(snapshot);
+        if (cols["location_source"] as string != nameof(Source.Inferred)) return false;
+        return Sql.ScalarLong(c, t,
+            "select count(*) from tracks k join track_points p on p.track_id = k.id where k.id = $p0 and k.is_deleted = 0 and p.frame = $p1",
+            cols["location_track_id"], cols["location_frame"]) == 0;
+    }
+
+    private static StorageException TrackGoneConflict(string name, string eventId)
+    {
+        var error = new StorageException(StorageErrorCodes.UndoConflict,
+            $"{name} refused: the location of event {eventId} points at a track that was deleted, merged or split since. Undo that track edit first. Nothing was changed.");
+        error.Data[UndoTrackGone] = UndoTrackGone;
+        return error;
     }
 
     private static string? DeletedVersionOf(string? snapshot)

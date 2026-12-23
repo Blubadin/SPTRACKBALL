@@ -14,6 +14,15 @@ public static class EventLocationPlanner
     /// <summary>Slack for the ball confidence: it is stored in single precision, so 0.35 reads back as 0.34999999.</summary>
     private const double ConfidenceTolerance = 1e-6;
 
+    /// <summary>The frames searched for an event pressed at <paramref name="press"/> (both included), so that a caller can load only those; null when none can be searched.</summary>
+    public static (long Start, long End)? SearchedFrames(Video video, EventFillOptions options, long press)
+    {
+        ArgumentNullException.ThrowIfNull(video);
+        ArgumentNullException.ThrowIfNull(options);
+        var window = Window.Of(video, options, press);
+        return window.Problem is null ? (window.Start, window.End) : null;
+    }
+
     /// <summary>Plans every event of the input.</summary>
     public static EventFillPlan Plan(EventFillInput input)
     {
@@ -92,6 +101,10 @@ public static class EventLocationPlanner
             if (runs.Count == 0) return Unknown(e, UnknownReason.Ambiguous, EventFillDiagnostic.OnlyOtherTeam);
         }
 
+        // The player a person named wins over everybody else who had the ball too (F-60).
+        if (e.PlayerId.TryGetValue(out var named) && runs.Any(r => r.Person == new Person(true, named)))
+            runs = runs.Where(r => r.Person == new Person(true, named)).ToList();
+
         var person = runs[0].Person;
         if (runs.Any(r => r.Person != person)) return Unknown(e, UnknownReason.Ambiguous, EventFillDiagnostic.SeveralPlayers);
         if (!person.IsPlayer) return Unknown(e, UnknownReason.NotTagged, EventFillDiagnostic.PlayerNotConfirmed);
@@ -100,6 +113,10 @@ public static class EventLocationPlanner
         var press = e.Span.Start;
         var chosen = runs.SelectMany(r => r.Frames).OrderBy(f => Math.Abs(f.Frame - press)).ThenBy(f => f.Frame).First();
         var owner = chosen.Owner!;
+
+        // A contest between the chosen frame (not included) and the press (included) means the ball may have changed hands (F-61).
+        if (frames.Any(f => f.Contested && f.Frame != chosen.Frame && f.Frame >= Math.Min(chosen.Frame, press) && f.Frame <= Math.Max(chosen.Frame, press)))
+            return Unknown(e, UnknownReason.Ambiguous, EventFillDiagnostic.Contested);
         if (ConfidenceOf(owner.Point.Source, owner.Point.Confidence) is not { } pointConfidence) return Unknown(e, UnknownReason.MissingData, EventFillDiagnostic.NoTrackConfidence);
 
         return new EventFillResult
@@ -152,6 +169,9 @@ public static class EventLocationPlanner
 
         if (!usable.Any(f => f.HasTrackPoint)) return (UnknownReason.MissingData, EventFillDiagnostic.NoTrackData);
         if (!usable.Any(f => f.People.Count > 0 || f.TrackConflict)) return (UnknownReason.NoCalibration, EventFillDiagnostic.NoPitchPosition);
+
+        // A frame that lost its owner (or had nobody near) only because somebody has no position: it cannot be judged (F-55).
+        if (!usable.Any(f => f.TrackConflict) && usable.Any(f => f.Unpositioned && !f.Contested)) return (UnknownReason.NoCalibration, EventFillDiagnostic.NoPitchPosition);
         var why = usable.Any(f => f.TrackConflict) ? EventFillDiagnostic.ConflictingTrackRows
             : usable.Any(f => f.Owner is not null) ? EventFillDiagnostic.PossessionTooShort
             : usable.Any(f => f.Contested) ? EventFillDiagnostic.Contested
@@ -314,6 +334,9 @@ public static class EventLocationPlanner
         public bool HasTrackPoint { get; init; }
 
         public bool TrackConflict { get; init; }
+
+        /// <summary>A contending track has a point here without a pitch position: nobody owns the frame.</summary>
+        public bool Unpositioned { get; init; }
     }
 
     /// <summary>The input indexed by frame. A ball frame is worked out once and shared by all events that look at it.</summary>
@@ -419,6 +442,7 @@ public static class EventLocationPlanner
             var people = new Dictionary<Person, Contender>();
             var hasPoint = false;
             var conflict = false;
+            var unpositioned = false;
             if (_points.TryGetValue(frame, out var here))
             {
                 foreach (var rowsOfTrack in here.GroupBy(p => p.Point.TrackId))
@@ -431,7 +455,12 @@ public static class EventLocationPlanner
                         continue;
                     }
 
-                    if (Position(point) is not { } position) continue;
+                    if (Position(point) is not { } position)
+                    {
+                        unpositioned = true;
+                        continue;
+                    }
+
                     var contender = new Contender(PersonOf(track), track, point, Distance(position, spot));
                     if (!people.TryGetValue(contender.Person, out var other) || contender.Distance < other.Distance
                         || (contender.Distance == other.Distance && contender.Track.Id.CompareTo(other.Track.Id) < 0))
@@ -451,7 +480,8 @@ public static class EventLocationPlanner
                 Ball = ball,
                 BallConfidence = confidence!.Value,
                 People = sorted,
-                Owner = within && clear && !conflict ? sorted[0] : null,
+                Owner = within && clear && !conflict && !unpositioned ? sorted[0] : null,
+                Unpositioned = unpositioned,
                 Contested = within && !clear,
                 HasTrackPoint = hasPoint,
                 TrackConflict = conflict,

@@ -8,8 +8,9 @@ import warnings
 import numpy as np
 import pytest
 
+from sptb_cv.camera.shots import analyze_video
 from test_shots_detect import collect
-from test_shots_synth import Camera, CloseUp, Scene, Stadium, blend, shot
+from test_shots_synth import Camera, CloseUp, Scene, Stadium, blend, shot, write_video
 
 
 def report(frames, stride=1, **kwargs):
@@ -175,5 +176,36 @@ def test_dissolve_between_similar_views(request, kind, seed):
     frames = shot(a, 30) + [blend(a.frame(30 + k - 1), b.frame(k - 1), k / 17) for k in range(1, 17)]
     frames += shot(b, 30, 16)
     got = collect(frames)
+    assert [t["type"] for t in got] == ["fade"], got
+    assert abs(got[0]["start_frame"] - 30) <= 2 and abs(got[0]["end_frame"] - 45) <= 2, got
+
+
+# -- brightness ramps on a moving close-up -------------------------------------------------------------
+
+
+@pytest.mark.parametrize("seed", [1, 26, 33, 59, 63])
+def test_brightness_ramp_on_a_moving_close_up_is_not_a_fade(tmp_path, seed):
+    close = CloseUp(Stadium(seed), seed)
+    base = [close.frame(3 * k) for k in range(60)]
+    wrong = []
+    for first, last in ((1.0, 0.4), (1.0, 0.6), (0.5, 1.2)):
+        for length in (10, 25, 45):
+            gains = np.interp(np.arange(60), [3, 3 + length], [first, last])
+            frames = [np.clip(f * g, 0, 255).astype(np.uint8) for f, g in zip(base, gains)]
+            out = analyze_video(write_video(tmp_path / "v.avi", frames))["transitions"]
+            if out:
+                wrong.append((first, last, length, [(t["type"], t["start_frame"], t["end_frame"]) for t in out]))
+    assert wrong == []
+
+
+@pytest.mark.parametrize("gain", [0.6, 1.3])
+@pytest.mark.parametrize("kind", ["close", "one_pitch"])
+def test_dissolve_into_a_view_with_another_brightness_is_found(request, kind, gain):
+    if (kind, gain) == ("close", 0.6):
+        request.applymarker(pytest.mark.xfail(strict=False, reason="not found, also before the brightness rule"))
+    a, b = pair(kind, 4)
+    brighter = [np.clip(b.frame(k) * gain, 0, 255).astype(np.uint8) for k in range(46)]
+    frames = shot(a, 30) + [blend(a.frame(30 + k - 1), brighter[k - 1], k / 17) for k in range(1, 17)]
+    got = collect(frames + brighter[16:])
     assert [t["type"] for t in got] == ["fade"], got
     assert abs(got[0]["start_frame"] - 30) <= 2 and abs(got[0]["end_frame"] - 45) <= 2, got

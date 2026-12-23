@@ -3290,7 +3290,4 @@
   <data name="Tag_Fill_NotSaved_Error" xml:space="preserve">
     <value>Not saved: {0}</value>
   </data>
-  <data name="Tag_Fill_Undo_Skipped" xml:space="preserve">
-    <value>This location fill can no longer be undone or redone, because its player tracks were replaced. It was skipped and no event was changed. Press the same button again to go on to the next step.</value>
-  </data>
 </root>

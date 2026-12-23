@@ -3290,7 +3290,4 @@
   <data name="Tag_Fill_NotSaved_Error" xml:space="preserve">
     <value>ยังไม่ได้บันทึก: {0}</value>
   </data>
-  <data name="Tag_Fill_Undo_Skipped" xml:space="preserve">
-    <value>การเติมตำแหน่งครั้งนี้ย้อนหรือทำซ้ำไม่ได้อีกแล้ว เพราะแทร็กผู้เล่นที่ใช้ถูกแทนที่ จึงข้ามให้โดยไม่เปลี่ยนเหตุการณ์ใด กดปุ่มเดิมอีกครั้งเพื่อไปขั้นถัดไป</value>
-  </data>
 </root>

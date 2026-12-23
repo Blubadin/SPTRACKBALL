@@ -141,48 +141,78 @@ public sealed class EventLocationUndoTrackTests
         await rig.Store.ImportCvRunAsync(Kit.Verified(), await run.WriteAsync(temp.File("run2")), new CvTeamMapping(Known.Of(Kit.Home), Known.Of(Kit.Away)), Kit.Actor);
     }
 
-    [Fact]
-    public async Task A_fill_whose_tracks_were_replaced_is_skipped_and_the_next_undo_goes_on()
+    private static string Code(Action step) => Assert.Throws<StorageException>(step).Code;
+
+    /// <summary>Undoes everything left and checks it was exactly the CreateEvent of <paramref name="unrelated"/>.</summary>
+    private static void OnlyTheUnrelatedEventIsLeft(EventLocationRig rig, Event unrelated)
+    {
+        Assert.Equal([unrelated.Id], rig.Store.Undo(Guid.NewGuid(), Kit.Actor).EventIds);
+        Assert.True(rig.Get(unrelated).IsDeleted);
+        Assert.Equal(StorageErrorCodes.NothingToUndo, Code(() => rig.Store.Undo(Guid.NewGuid(), Kit.Actor)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task After_a_reimport_a_fill_on_a_deleted_track_leaves_no_stuck_undo(bool editedAfter)
     {
         using var rig = await EventLocationRig.CreateAsync();
+        var unrelated = rig.Add(frame: 600); // no CV data there
         var e = rig.Add();
-        var later = rig.Add(frame: 600); // no CV data there: tagged before the fill, not part of it
         rig.Store.ApplyEventLocations(rig.Command(e));
+        if (editedAfter) rig.Store.EditEvent(new EditEventCommand(Guid.NewGuid(), Guid.NewGuid(), Kit.Actor, rig.Get(e) with { Outcome = Known.Of("ok") }));
         Delete(rig);
         await Import(rig);
-        var rows = rig.Dump();
 
-        var skipped = rig.Store.Undo(Guid.NewGuid(), Kit.Actor);
+        OnlyTheUnrelatedEventIsLeft(rig, unrelated);
+    }
 
-        Assert.True(skipped.SkippedTracksGone);
-        Assert.Empty(skipped.EventIds);
-        Assert.Equal(rows, rig.Dump());
-
-        var next = rig.Store.Undo(Guid.NewGuid(), Kit.Actor); // the CreateEvent before the fill
-        Assert.False(next.SkippedTracksGone);
-        Assert.Equal([later.Id], next.EventIds);
-        Assert.True(rig.Get(later).IsDeleted);
+    /// <summary>Two events in one fill group, the second on track 2.</summary>
+    private static async Task<(EventLocationRig Rig, Event Unrelated, Event First, Event Second)> TwoTracksFilled()
+    {
+        var rig = await EventLocationRig.CreateAsync();
+        var unrelated = rig.Add(frame: 600);
+        var first = rig.Add();
+        var second = rig.Add(frame: 140);
+        var items = EventLocationRig.ToItems(rig.Plan([first, second])).ToList();
+        rig.Store.SetTrackIdentity(rig.Track2, Known.Of(TrackRole.Player), Known.Of(Kit.Home), Known.Of(EventLocationRig.H2), Kit.Actor);
+        var other = rig.Store.ListTracks(Kit.VideoId).Single(t => t.Id == rig.Track2);
+        items[1] = items[1] with { Fill = items[1].Fill! with { TrackAsRead = other, TrackPosition = new PitchPoint(50, 20) } };
+        Assert.Equal(2, rig.Store.ApplyEventLocations(rig.Command(items)).Written);
+        return (rig, unrelated, first, second);
     }
 
     [Fact]
-    public async Task A_recompute_that_cleared_is_skipped_when_its_tracks_were_replaced()
+    public async Task A_group_with_one_gone_track_is_discarded_with_the_history_of_both_events()
     {
-        using var rig = await EventLocationRig.CreateAsync();
-        var e = rig.Add();
-        rig.Store.ApplyEventLocations(rig.Command(e));
-        var clear = new EventLocationItem { EventAsRead = rig.Get(e), UnknownReason = UnknownReason.Ambiguous, LocationTrackAsRead = rig.Store.ListTracks(Kit.VideoId).Single(t => t.Id == rig.Track1) };
-        Assert.Equal(1, rig.Store.ApplyEventLocations(rig.Command([clear], recompute: true)).Written);
-        Delete(rig);
-        await Import(rig);
-        var rows = rig.Dump();
+        var (rig, unrelated, _, second) = await TwoTracksFilled();
+        using var owned = rig;
+        Delete(rig); // only the first event's track
+        var before = rig.Dump();
 
-        Assert.True(rig.Store.Undo(Guid.NewGuid(), Kit.Actor).SkippedTracksGone);
-        Assert.True(rig.Store.Undo(Guid.NewGuid(), Kit.Actor).SkippedTracksGone); // the first fill, whose location is gone too
-        Assert.Equal(rows, rig.Dump());
+        await Import(rig);
+
+        Assert.Equal(before, rig.Dump());
+        Assert.Equal(Known.Of(rig.Track2), rig.Get(second).LocationTrackId);
+        OnlyTheUnrelatedEventIsLeft(rig, unrelated);
     }
 
     [Fact]
-    public async Task A_redo_of_a_fill_whose_tracks_were_replaced_is_skipped()
+    public async Task An_import_that_clears_one_event_of_a_fill_group_leaves_no_stuck_undo()
+    {
+        var (rig, unrelated, first, second) = await TwoTracksFilled();
+        using var owned = rig;
+        rig.Execute($"update tracks set is_pinned = 0 where id = '{rig.Track1:D}'"); // so that the import replaces it
+
+        await Import(rig);
+
+        Assert.False(rig.Get(first).Location.IsKnown);
+        Assert.True(rig.Get(second).Location.IsKnown);
+        OnlyTheUnrelatedEventIsLeft(rig, unrelated);
+    }
+
+    [Fact]
+    public async Task After_a_reimport_an_undone_fill_on_a_deleted_track_cannot_be_redone()
     {
         using var rig = await EventLocationRig.CreateAsync();
         var e = rig.Add();
@@ -190,13 +220,23 @@ public sealed class EventLocationUndoTrackTests
         rig.Store.Undo(Guid.NewGuid(), Kit.Actor);
         Delete(rig);
         await Import(rig);
-        var rows = rig.Dump();
-        var command = Guid.NewGuid();
 
-        Assert.True(rig.Store.Redo(command, Kit.Actor).SkippedTracksGone);
-        Assert.Equal(rows, rig.Dump());
-        Assert.Equal(CommandOutcome.Duplicate, rig.Store.Redo(command, Kit.Actor).Outcome);
-        Assert.Equal(StorageErrorCodes.NothingToUndo, Assert.Throws<StorageException>(() => rig.Store.Redo(Guid.NewGuid(), Kit.Actor)).Code);
+        Assert.Equal(StorageErrorCodes.NothingToUndo, Code(() => rig.Store.Redo(Guid.NewGuid(), Kit.Actor)));
+    }
+
+    [Fact]
+    public async Task Without_a_reimport_the_refused_undo_works_once_the_track_edit_is_undone()
+    {
+        using var rig = await EventLocationRig.CreateAsync();
+        var e = rig.Add();
+        rig.Store.ApplyEventLocations(rig.Command(e));
+        Delete(rig);
+        Refused(rig, () => rig.Store.Undo(Guid.NewGuid(), Kit.Actor));
+
+        rig.Store.UndoTrackEdit(Guid.NewGuid(), Kit.Actor);
+        rig.Store.Undo(Guid.NewGuid(), Kit.Actor);
+
+        Assert.False(rig.Get(e).LocationTrackId.IsKnown);
     }
 
     [Fact]

@@ -367,13 +367,13 @@ public sealed partial class ProjectStore
                     + "location_confidence = null, location_confidence_unk = 'MissingData' where id = $p0", eventId);
                 Sql.Exec(c, t, "insert into relocation_queue(event_id, reason, queued_at) values ($p0, $p1, $p2) on conflict(event_id) do nothing",
                     eventId, "track replaced by CV run " + run, Sql.Time(Now));
-                DiscardUndoHistory(c, t, eventId);
                 Audit(c, t, actor, "InvalidateInferredLocation", Guid.NewGuid(), null, eventId, before, Snapshot(c, t, EventsTable, "id", eventId));
                 queued.Add(Guid.Parse(eventId));
             }
         }
 
         foreach (var id in removedWhole) Sql.Exec(c, t, "delete from tracks where id = $p0", id);
+        DiscardUndoHistory(c, t, queued.Select(Sql.Id));
 
         // 3. New tracks and points.
         long points = 0;

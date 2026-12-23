@@ -78,7 +78,7 @@ public sealed record DeleteEventCommand(Guid CommandId, Guid UndoGroupId, string
 /// <param name="Outcome">Applied, or Duplicate when this command id was already applied (nothing changed).</param>
 /// <param name="UndoGroupId">The group that was undone or redone.</param>
 /// <param name="EventIds">Events it changed.</param>
-public sealed record UndoResult(CommandOutcome Outcome, Guid UndoGroupId, IReadOnlyList<Guid> EventIds, bool SkippedTracksGone = false);
+public sealed record UndoResult(CommandOutcome Outcome, Guid UndoGroupId, IReadOnlyList<Guid> EventIds);
 
 /// <summary>Event CRUD with command ids, audit rows and command-level undo/redo (domain-v1 §5).</summary>
 public sealed partial class ProjectStore
@@ -261,17 +261,9 @@ public sealed partial class ProjectStore
                         ?? throw new StorageException(StorageErrorCodes.NothingToUndo, undo ? "There is nothing to undo." : "There is nothing to redo.");
             var entries = Sql.Query(c, t,
                 undo
-                    ? "select seq, command, entity_id, entity_kind, before_json, after_json from audit_entries where undo_group_id = $p0 and undo_state = 'Done' and entity_kind <> 'Track' order by seq desc"
-                    : "select seq, command, entity_id, entity_kind, before_json, after_json from audit_entries where undo_group_id = $p0 and undo_state = 'Undone' and entity_kind <> 'Track' order by seq",
+                    ? "select seq, entity_id, entity_kind, before_json, after_json from audit_entries where undo_group_id = $p0 and undo_state = 'Done' and entity_kind <> 'Track' order by seq desc"
+                    : "select seq, entity_id, entity_kind, before_json, after_json from audit_entries where undo_group_id = $p0 and undo_state = 'Undone' and entity_kind <> 'Track' order by seq",
                 group);
-            if (FillPastRestoring(c, t, entries, undo))
-            {
-                // No track edit can bring the tracks back, so this step can never run: set it aside, or every step below it is stuck behind it for good.
-                Audit(c, t, actor, name, commandId, Guid.Parse(group), group, null, null);
-                Sql.Exec(c, t, "update audit_entries set undo_state = 'Discarded' where undo_group_id = $p0 and undo_state in ('Done', 'Undone') and entity_kind <> 'Track'", group);
-                return new UndoResult(CommandOutcome.Applied, Guid.Parse(group), [], SkippedTracksGone: true);
-            }
-
             foreach (var entry in entries)
             {
                 var eventId = entry.Str("entity_id");
@@ -310,21 +302,6 @@ public sealed partial class ProjectStore
             return new UndoResult(CommandOutcome.Applied, Guid.Parse(group), entries.Select(e => Guid.Parse(e.Str("entity_id"))).Distinct().ToList());
         });
     }
-
-    /// <summary>
-    /// True for a group of location fills that is refused because its track is gone while no track edit is left to undo (the tracks were replaced by a later CV run).
-    /// </summary>
-    private static bool FillPastRestoring(SqliteConnection c, SqliteTransaction t, IReadOnlyList<Row> entries, bool undo) =>
-        entries.All(e => e.Str("command") is FillFromBallName or FillFromPlayerName or SetUnknownName)
-        && Sql.ScalarLong(c, t, "select count(*) from audit_entries where entity_kind = 'Track' and undo_state = 'Done'") == 0
-        && entries.Any(e =>
-        {
-            var before = e.StrOrNull("before_json");
-            var after = e.StrOrNull("after_json");
-            var current = Snapshot(c, t, EventsTable, "id", e.Str("entity_id"));
-            var (expected, target) = undo ? (after, before) : (before, after);
-            return SameRow(current, expected) ? WritesLocation(current, target) && TrackGone(c, t, target) : TrackGone(c, t, expected);
-        });
 
     private static readonly string[] LocationColumns = ["loc_x", "loc_y", "location_source", "location_track_id", "location_frame", "location_confidence"];
 
@@ -388,14 +365,55 @@ public sealed partial class ProjectStore
     }
 
     /// <summary>
-    /// Called by the CV import for an event it changed (domain-v1 §6.4): every undo group that touches the event is discarded, so neither undo nor redo
-    /// can write back a location that points at a replaced track.
+    /// Called by the CV import once the old tracks are gone, after it discarded the history of track edits (domain-v1 §6.4). Undo history ends for every event in
+    /// <paramref name="changed"/> (those the import itself cleared) and for every event whose history holds a location from CV on a track point that no longer exists
+    /// (for example cleared by an earlier delete of the track): nobody can restore that track, so the step could only be refused, with every step below it stuck behind it.
+    /// A group is discarded whole, and with it the other groups of every event in it, so that no older step expects a row that a discarded one would have led to.
     /// </summary>
-    private static void DiscardUndoHistory(SqliteConnection c, SqliteTransaction t, string eventId) =>
+    private static void DiscardUndoHistory(SqliteConnection c, SqliteTransaction t, IEnumerable<string> changed)
+    {
+        static string Gone(string json) =>
+            $"(json_extract({json}, '$.location_source') = 'Inferred' and not exists (select 1 from tracks k join track_points p on p.track_id = k.id "
+            + $"where k.id = json_extract({json}, '$.location_track_id') and k.is_deleted = 0 and p.frame = json_extract({json}, '$.location_frame')))";
+
+        var events = new HashSet<string>(changed, StringComparer.Ordinal);
+        foreach (var row in Sql.Query(c, t,
+                     "select distinct entity_id from audit_entries where undo_state in ('Done', 'Undone') and entity_kind = 'Event' and (" + Gone("before_json") + " or " + Gone("after_json") + ")"))
+        {
+            events.Add(row.Str("entity_id"));
+        }
+
+        if (events.Count == 0) return;
+
+        var groupsOfEvent = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var eventsOfGroup = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var row in Sql.Query(c, t, "select distinct undo_group_id, entity_id from audit_entries where undo_state in ('Done', 'Undone') and entity_kind = 'Event'"))
+        {
+            var (group, id) = (row.Str("undo_group_id"), row.Str("entity_id"));
+            if (!groupsOfEvent.TryGetValue(id, out var groups)) groupsOfEvent[id] = groups = [];
+            groups.Add(group);
+            if (!eventsOfGroup.TryGetValue(group, out var members)) eventsOfGroup[group] = members = [];
+            members.Add(id);
+        }
+
+        var discarded = new HashSet<string>(StringComparer.Ordinal);
+        var queue = new Queue<string>(events);
+        while (queue.TryDequeue(out var id))
+        {
+            foreach (var group in groupsOfEvent.GetValueOrDefault(id) ?? [])
+            {
+                if (!discarded.Add(group)) continue;
+                foreach (var other in eventsOfGroup[group])
+                {
+                    if (events.Add(other)) queue.Enqueue(other);
+                }
+            }
+        }
+
         Sql.Exec(c, t,
-            "update audit_entries set undo_state = 'Discarded' where undo_state in ('Done', 'Undone') and undo_group_id in "
-            + "(select undo_group_id from audit_entries where entity_id = $p0 and undo_state in ('Done', 'Undone'))",
-            eventId);
+            "update audit_entries set undo_state = 'Discarded' where undo_state in ('Done', 'Undone') and entity_kind <> 'Track' and undo_group_id in (select value from json_each($p0))",
+            System.Text.Json.JsonSerializer.Serialize(discarded));
+    }
 
     // ------------------------------------------------------------------ internals
 

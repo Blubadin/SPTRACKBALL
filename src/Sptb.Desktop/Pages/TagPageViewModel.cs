@@ -1457,13 +1457,13 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
         CancelMiniPitchSilent();
         if (IsOutcomePickerOpen) CommitOutcomePicker();
         var cmdId = Guid.NewGuid();
-        var skipped = false;
         var trackGone = false;
         QueueStoreOperation(store =>
         {
             try
             {
-                skipped = (undo ? store.Undo(cmdId, ProjectViewModel.Actor) : store.Redo(cmdId, ProjectViewModel.Actor)).SkippedTracksGone;
+                if (undo) store.Undo(cmdId, ProjectViewModel.Actor);
+                else store.Redo(cmdId, ProjectViewModel.Actor);
                 return ReadSnapshot(store);
             }
             catch (StorageException ex) when (ex.Code == StorageErrorCodes.NothingToUndo)
@@ -1483,9 +1483,7 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
                 return;
             }
 
-            var key = skipped ? Strings.TagFillUndoSkipped : undo ? Strings.TagUndoDone : Strings.TagRedoDone;
-            SetStatus(Text[key]);
-            if (skipped) EventFill.ShowNote(() => Text[key]);
+            SetStatus(Text[undo ? Strings.TagUndoDone : Strings.TagRedoDone]);
         });
     }
 

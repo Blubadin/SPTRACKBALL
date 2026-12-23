@@ -2822,6 +2822,4 @@ public static class Strings
     /// <summary>Key of "Not saved: {0}".</summary>
     public const string TagFillNotSavedError = "Tag_Fill_NotSaved_Error";
 
-    /// <summary>Key of "This location fill can no longer be undone or redone ...".</summary>
-    public const string TagFillUndoSkipped = "Tag_Fill_Undo_Skipped";
 }

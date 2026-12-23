@@ -13,7 +13,7 @@ import numpy as np
 
 from sptb_cv.camera.grass import grass_mask
 
-_FIELDS = 7  # grass, coverage, blob_height, flat_colours, change, mean, moved
+_FIELDS = 8  # grass, coverage, blob_height, flat_colours, change, mean, moved, std
 
 
 def view_features(thumb_bgr: np.ndarray) -> tuple[float, float]:
@@ -61,7 +61,9 @@ def classify_shot(
     """(type, confidence, reason). ``confidence`` is a heuristic margin in 0..1, not a probability."""
     if len(rows) < 3:
         return "unknown", None, "too_few_samples"
-    grass, coverage, blob, flat, change, mean, moved = rows.T
+    grass, coverage, blob, flat, change, mean, moved, std = rows.T
+    if float(np.median(std)) < 2.0:
+        return "unknown", None, "uniform_picture"
 
     graphic = (grass < 0.03) & (flat > 0.9) & (mean > 25) & (mean < 235)
     still = float(np.median(change[1:]))

@@ -62,6 +62,7 @@ class TransitionDetector(FadeSearch):
         self._diff: dict[int, tuple[float, float]] = {}  # sample -> (structure, hue) change from previous
         self._raw: dict[int, float] = {}  # sample -> 1 - plain correlation with the previous one
         self._visible: Sample | None = None  # last sample that showed a picture
+        self._opened_black = False
         self._flat_start: int | None = None
         self._out_ramp: float | None = None
         self._pending_flat: list[tuple[int, int, float | None]] = []
@@ -86,7 +87,12 @@ class TransitionDetector(FadeSearch):
         """Flat means low contrast AND unlike the recent picture: a dimmed picture still matches it."""
         if s.std < self.p.flat_std:
             seen = self._visible
-            s.flat = not (seen is not None and s.std > 1.0 and _correlation(seen.grey, s.grey) > self.p.dim_match)
+            if seen is None:
+                # nothing to compare with yet: only a run that opens at sensor-noise level is black
+                self._opened_black |= s.std < self.p.black_start_std
+                s.flat = self._opened_black
+            else:
+                s.flat = not (s.std > 1.0 and _correlation(seen.grey, s.grey) > self.p.dim_match)
         if not s.flat:
             self._visible = s
 
@@ -273,17 +279,28 @@ class TransitionDetector(FadeSearch):
             start, end = max(0, start), min(end, frames_total - 1)
             if not any(start <= e + 2 and end >= s - 2 for s, e, _ in fades):
                 fades.append([start, end, approximate])
-        fades.sort()
+        merged: list[list] = []
+        for start, end, approximate in sorted(fades):
+            if end < start:
+                continue
+            if merged and start <= merged[-1][1] + 1:
+                merged[-1][1:] = [max(end, merged[-1][1]), True]
+            else:
+                merged.append([start, end, approximate])
+        fades = merged
         margin = max(2, self.stride)
         cuts: list[int] = []
+        first = 0  # first cut of the group of close cuts
         for t in self.cuts:
             frame = t * self.stride
             if not self.min_shot_frames <= frame <= frames_total - self.min_shot_frames or any(s - margin <= frame <= e + margin + 1 for s, e, _ in fades):
                 continue
-            if cuts and frame - cuts[-1] < self.min_shot_frames:
-                cuts[-1] = frame  # flash on a cut: keep the first clean frame of the new shot
-            else:
-                cuts.append(frame)
+            if cuts and frame - first < self.min_shot_frames:
+                if frame - first <= 2 * self.stride:
+                    cuts[-1] = frame  # flash on a cut: keep the first clean frame of the new shot
+                continue  # a chain of short shots must not move the cut further and further
+            cuts.append(frame)
+            first = frame
         out = [{"type": "cut", "start_frame": f, "end_frame": f, "approximate": False} for f in cuts]
         out += [{"type": "fade", "start_frame": s, "end_frame": e, "approximate": bool(x)} for s, e, x in fades]
         return sorted(out, key=lambda t: t["start_frame"])

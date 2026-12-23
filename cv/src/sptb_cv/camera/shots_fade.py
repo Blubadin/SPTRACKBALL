@@ -234,6 +234,8 @@ class FadeSearch:
         while top + 1 < len(stds) and max(stds[top + 1 : top + 4]) > stds[top] * 1.03:
             top += 1
         reference = float(np.median(stds[top : top + 4]))
+        if reference < 1e-6:
+            return None
         level = np.array(stds[: top + 1]) / reference
         inner = np.nonzero((level > 0.12) & (level < 0.9))[0]
         if inner.size < 2:
@@ -246,5 +248,12 @@ class FadeSearch:
         position = (edge + step * (inner + 1)) * self.stride
         slope, offset = np.polyfit(position, level[inner], 1)
         if slope * step <= 0:
+            return None
+        # a fade starts near zero contrast beside the flat run; a flash in a moving picture does not
+        per_sample = abs(float(slope)) * self.stride
+        unseen = self.p.flat_std / reference  # contrast this low already counts as flat
+        if level[0] > unseen + per_sample + 0.15:
+            return None
+        if abs(float(-offset / slope) - edge * self.stride) > unseen / abs(float(slope)) + 2 * self.stride + 2:
             return None
         return float((1.0 - offset) / slope)

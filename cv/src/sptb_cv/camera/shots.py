@@ -22,7 +22,7 @@ from sptb_cv.camera.grass import ShotDecision, WideAngleShotClassifier, scan_vid
 from sptb_cv.camera.shots_classify import FeatureLog, classify_shot, view_features
 from sptb_cv.camera.shots_detect import THUMB_H, THUMB_W, DetectParams, TransitionDetector, make_sample
 
-VERSION = "t37a-2"
+VERSION = "t37a-3"
 MAX_MIN_SHOT_FRAMES = 50  # the look-ahead and the memory grow with it
 MAX_MAX_FADE_FRAMES = 250
 DEFAULT_MIN_SHOT_FRAMES = 5
@@ -81,7 +81,7 @@ class ShotCollector(WideAngleShotClassifier):
             self._view = view_features(thumb)
         change = 255.0 if self._grey is None else float(cv2.absdiff(sample.grey, self._grey).mean())
         self._grey = sample.grey
-        self._log.add(decision.grass_ratio, decision.coverage_ratio, *self._view, change, sample.mean, self._moved)
+        self._log.add(decision.grass_ratio, decision.coverage_ratio, *self._view, change, sample.mean, self._moved, sample.std)
         self.detector.push(sample)
         return decision
 

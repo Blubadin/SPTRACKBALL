@@ -21,6 +21,7 @@ class DetectParams:
     """Detection thresholds. Grey levels are 0..255, scores are correlations (-1..1)."""
 
     flat_std: float = 6.0
+    black_start_std: float = 2.0  # sensor noise on a thumbnail
     black_max_mean: float = 40.0
     white_min_mean: float = 215.0
     flat_colour_diff: float = 25.0

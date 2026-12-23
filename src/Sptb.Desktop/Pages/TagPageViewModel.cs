@@ -1507,6 +1507,7 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
             }
 
             SetStatus(Text[undo ? Strings.TagUndoDone : Strings.TagRedoDone]);
+            EventFill.FollowUndo();
         });
     }
 

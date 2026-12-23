@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Media;
+using System.Windows.Controls;
 using Sptb.Desktop.EventFill;
 using Sptb.Desktop.Localization;
 using Sptb.Desktop.Pages;
@@ -127,6 +128,79 @@ public sealed class EventFillPageTests(ITestOutputHelper output)
         Assert.Equal(Loc.Instance[Strings.TagShutdownTimeout], await vm.PrepareForShutdownAsync());
         await save;
         Assert.False(rig.Project.Store!.GetEvent(e.Id)!.Location.IsKnown);
+    });
+
+    [Theory]
+    [InlineData(ThemeKind.Dark)]
+    [InlineData(ThemeKind.Light)]
+    public Task The_recompute_checkbox_is_written_in_the_theme_text_colour(ThemeKind theme) => Sta.RunAsync(async () =>
+    {
+        _ = new ApplicationThemeService(Application.Current.Resources, theme);
+        using var vm = new EventFillViewModel(new EventFillHost(() => null, () => null, _ => Task.CompletedTask, _ => Task.CompletedTask, _ => string.Empty, "user"));
+        var panel = new EventFillPanel { DataContext = vm };
+        var window = Host(panel);
+        try
+        {
+            vm.Open();
+            window.Show();
+            await Sta.DrainAsync();
+            var box = Descendants(panel).OfType<CheckBox>().Single(c => AutomationProperties.GetAutomationId(c) == "Tag.EventFill.Recompute");
+            var text = Assert.IsType<SolidColorBrush>(panel.FindResource("Text.Primary"));
+            Assert.Equal(text.Color, Assert.IsType<SolidColorBrush>(box.Foreground).Color);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public Task Undo_and_redo_plan_the_open_panel_again_and_drop_the_saved_line() => Sta.RunAsync(async () =>
+    {
+        var (rig, seed) = await SeededPageAsync();
+        using var owned = rig;
+        var vm = rig.Vm;
+        seed.Add();
+        vm.EventFill.OpenCommand.Execute(null);
+        await vm.EventFill.Running;
+        vm.EventFill.SaveCommand.Execute(null);
+        await vm.EventFill.Running;
+        var saved = vm.EventFill.MessageText;
+        Assert.False(vm.EventFill.CanSave);
+
+        vm.UndoCommand.Execute(null);
+        await vm.FlushPendingWritesAsync();
+        await vm.EventFill.Running;
+        Assert.True(vm.EventFill.CanSave); // the row says it will fill again
+        Assert.NotEqual(saved, vm.EventFill.MessageText);
+
+        vm.RedoCommand.Execute(null);
+        await vm.FlushPendingWritesAsync();
+        await vm.EventFill.Running;
+        Assert.False(vm.EventFill.CanSave);
+    });
+
+    [Fact]
+    public Task An_undo_while_a_save_plans_leaves_the_save_to_say_how_it_ended() => Sta.RunAsync(async () =>
+    {
+        var (rig, seed) = await SeededPageAsync();
+        using var owned = rig;
+        var vm = rig.Vm;
+        var first = seed.Add();
+        seed.Add(150);
+        vm.EventFill.OpenCommand.Execute(null);
+        await vm.EventFill.Running;
+
+        vm.EventFill.Replanning = _ => Thread.Sleep(1000);
+        vm.EventFill.SaveCommand.Execute(null);
+        var save = vm.EventFill.Running;
+        vm.UndoCommand.Execute(null); // takes the second event back
+        await vm.FlushPendingWritesAsync();
+        await save;
+
+        Assert.True(vm.EventFill.IsOpen);
+        Assert.Equal(Loc.Instance[Strings.TagFillChanged], vm.EventFill.MessageText);
+        Assert.False(rig.Project.Store!.GetEvent(first.Id)!.Location.IsKnown);
     });
 
     [Fact]

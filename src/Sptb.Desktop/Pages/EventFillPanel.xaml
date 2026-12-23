@@ -23,7 +23,7 @@
             <StackPanel Grid.Row="1">
                 <TextBlock Text="{loc:Tr Tag_Fill_Hint}" Style="{StaticResource TextStyle.Secondary}" TextWrapping="Wrap"/>
                 <CheckBox AutomationProperties.AutomationId="Tag.EventFill.Recompute" IsChecked="{Binding Recompute}" Margin="0,6,0,0" IsEnabled="{Binding IsIdle}"
-                          Content="{loc:Tr Tag_Fill_Recompute}"/>
+                          Content="{loc:Tr Tag_Fill_Recompute}" Foreground="{DynamicResource Text.Primary}"/>
                 <TextBlock AutomationProperties.AutomationId="Tag.EventFill.Message" Text="{Binding MessageText}" TextWrapping="Wrap"
                            Style="{StaticResource TextStyle.Body}" Foreground="{DynamicResource Status.Warning}" Margin="0,4,0,0"/>
             </StackPanel>

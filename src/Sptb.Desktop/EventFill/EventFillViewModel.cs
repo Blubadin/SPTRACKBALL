@@ -193,6 +193,15 @@ public sealed class EventFillViewModel : LocalizedObject, IDisposable
         _running = LoadAsync(after: ended); // plans what the sessions just saved, not what was there before
     }
 
+    /// <summary>
+    /// After an undo or redo changed the events: plans the open panel again, which also drops the result line of an earlier save. A pressed save that has not
+    /// ended is left alone; it says how it ended and reloads itself.
+    /// </summary>
+    public void FollowUndo()
+    {
+        if (_isOpen && PendingSave.IsCompleted) Reload();
+    }
+
     /// <summary>Closes the panel and drops a running load. A save already pressed still runs.</summary>
     public void Close()
     {

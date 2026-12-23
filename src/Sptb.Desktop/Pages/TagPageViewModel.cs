@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Sptb.Desktop.Input;
+using Sptb.Desktop.EventFill;
 using Sptb.Desktop.Localization;
 using Sptb.Desktop.MatchSetup;
 using Sptb.Desktop.Mvvm;
@@ -297,9 +298,18 @@ public sealed class EventRowViewModel : LocalizedObject
     public string LocationAutomationId { get; }
 
     /// <summary>Gets the compact location button text (coordinate if known, or localized Locate label).</summary>
-    public string LocationButtonText => Event.Location.IsKnown
-        ? string.Create(CultureInfo.InvariantCulture, $"({Event.Location.Value.X:0.0}, {Event.Location.Value.Y:0.0})")
-        : Text[Strings.TagMiniPitchEditLoc];
+    public string LocationButtonText
+    {
+        get
+        {
+            if (!Event.Location.IsKnown) return Text[Strings.TagMiniPitchEditLoc];
+            var x = Event.Location.Value.X.ToString("0.0", CultureInfo.InvariantCulture);
+            var y = Event.Location.Value.Y.ToString("0.0", CultureInfo.InvariantCulture);
+
+            // Words, not only a colour: a location CV filled must not read like a person's tap (T19b item 9).
+            return Event.LocationSource is { IsKnown: true, Value: Source.Inferred } ? Text.Format(Strings.TagFillCvFilled, x, y) : $"({x}, {y})";
+        }
+    }
 
     /// <summary>Gets the display title (label from historical button version + frame).</summary>
     public string SummaryText
@@ -452,6 +462,13 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
         _scrubTimer = scrubTimer ?? new DispatcherTagTimer();
         _scrubTimer.Tick += (_, _) => OnScrubTick();
         _miniPitch = new MiniPitchViewModel(OnMiniPitchConfirm, OnMiniPitchSkip);
+        EventFill = new EventFillViewModel(new EventFillHost(
+            () => _project?.Store,
+            () => _video.Info?.VideoId is { } hex && VideoId.TryParse(hex, out var id) ? id : null,
+            QueueEventFillWrite,
+            JumpToFrameAsync,
+            frame => Timecode.FrameTime(frame, _video.Info) is { } time ? Timecode.Format(time) : frame.ToString(CultureInfo.InvariantCulture),
+            ProjectViewModel.Actor));
 
         _selectedTeam = new TeamChoiceViewModel(null, string.Empty);
         _selectedPlayer = new PlayerChoiceViewModel(null, string.Empty);
@@ -484,6 +501,9 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
         Timeline = new TimelineViewModel(EnqueueTimelineEdit, EnqueueTimelineDelete, JumpToFrameAsync);
         LoadBuiltInPreviewTemplates();
     }
+
+    /// <summary>Gets the "fill locations from CV" panel (T19b).</summary>
+    public EventFillViewModel EventFill { get; }
 
     /// <summary>Gets the Tag page timeline ViewModel (T10).</summary>
     public TimelineViewModel Timeline { get; }
@@ -1050,6 +1070,7 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
         _outcomeTimer.Dispose();
         _highlightTimer.Dispose();
         _scrubTimer.Dispose();
+        EventFill.Dispose();
         Timeline.Dispose();
         _video.PropertyChanged -= OnVideoChanged;
         if (_project is not null) _project.PropertyChanged -= OnProjectChanged;
@@ -1232,7 +1253,8 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
             : (Loc.Instance.Language == AppLanguage.Thai ? btn.LabelTh : btn.LabelEn);
         var initialLocation = ev.Location.IsKnown ? ev.Location.Value : (PitchPoint?)null;
         _activeMiniPitch = new ActiveMiniPitchSession(ev, undoGroupId, btn, openOutcomeAfter);
-        _miniPitch.Open(label, lengthM, widthM, isAssumed, direction, teamLabel, isHome, isAway, initialLocation);
+        _miniPitch.Open(label, lengthM, widthM, isAssumed, direction, teamLabel, isHome, isAway, initialLocation,
+            isCvFilled: initialLocation is not null && ev.LocationSource is { IsKnown: true, Value: Source.Inferred });
         RaiseMiniPitchProperties();
     }
 
@@ -1444,6 +1466,10 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
             {
                 return ReadSnapshot(store);
             }
+            catch (StorageException ex) when (ex.Data.Contains(ProjectStore.UndoTrackGone))
+            {
+                throw new StorageException(ex.Code, Loc.Instance[Strings.TagFillUndoTrack]);
+            }
         }, undo ? Strings.TagUndoDone : Strings.TagRedoDone);
     }
 
@@ -1516,6 +1542,18 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
             var match = Templates.FirstOrDefault(t => t.Id == savedId);
             if (match is not null) SelectedTemplate = match;
         }
+    }
+
+    /// <summary>A write of the fill panel, in the same queue as tagging so that the undo order is the order of the clicks.</summary>
+    private Task QueueEventFillWrite(Action<ProjectStore> work)
+    {
+        var queued = QueueStoreOperationAsync(store =>
+        {
+            work(store);
+            return ReadSnapshot(store);
+        });
+        _lastQueuedWrite = queued;
+        return queued;
     }
 
     private void QueueStoreOperation(Func<ProjectStore, StoreSnapshot> work, string? completionStatusKey = null)
@@ -1885,6 +1923,8 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
 
     private void OnVideoChanged(object? sender, PropertyChangedEventArgs e)
     {
+        // A cleared video says "everything changed" (an empty name), which the branches below do not cover.
+        if (e.PropertyName is not nameof(VideoViewModel.PresentedFrame)) EventFill.FollowVideo();
         if (e.PropertyName is nameof(VideoViewModel.PresentedFrame))
         {
             Timeline.UpdatePlayhead(_getPresentedFrame());
@@ -1900,6 +1940,7 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
 
     private void OnProjectChanged(object? sender, PropertyChangedEventArgs e)
     {
+        EventFill.FollowVideo();
         var openNow = _project?.IsOpen == true;
         var countNow = _project?.Videos.Count ?? 0;
         if (e.PropertyName is nameof(ProjectViewModel.IsOpen) or nameof(ProjectViewModel.Videos)

@@ -23,6 +23,17 @@ public static class EventLocationPlanner
         return window.Problem is null ? (window.Start, window.End) : null;
     }
 
+    /// <summary>
+    /// Joins the plans of consecutive groups of events, each planned with the complete windows of its own events: the result equals one plan of all of them,
+    /// without holding every group's points at once.
+    /// </summary>
+    public static EventFillPlan Combine(IEnumerable<EventFillPlan> plans)
+    {
+        ArgumentNullException.ThrowIfNull(plans);
+        var results = plans.SelectMany(p => p.Events).ToList();
+        return new EventFillPlan(results, Summarise(results));
+    }
+
     /// <summary>Plans every event of the input.</summary>
     public static EventFillPlan Plan(EventFillInput input)
     {

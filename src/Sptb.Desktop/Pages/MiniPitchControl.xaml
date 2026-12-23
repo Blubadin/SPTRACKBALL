@@ -51,11 +51,15 @@
             </DockPanel>
 
             <!-- Row 1: Team attacking direction bar -->
-            <TextBlock Grid.Row="1"
-                       AutomationProperties.AutomationId="Tag.MiniPitch.DirectionText"
-                       Text="{Binding DirectionText}"
-                       Style="{StaticResource TextStyle.Secondary}"
-                       Margin="0,0,0,8"/>
+            <StackPanel Grid.Row="1" Margin="0,0,0,8">
+                <TextBlock AutomationProperties.AutomationId="Tag.MiniPitch.DirectionText"
+                           Text="{Binding DirectionText}"
+                           Style="{StaticResource TextStyle.Secondary}"/>
+                <TextBlock AutomationProperties.AutomationId="Tag.MiniPitch.CvFilled"
+                           Text="{Binding CvFilledText}"
+                           Style="{StaticResource TextStyle.Body}" Foreground="{DynamicResource Status.Info}" TextWrapping="Wrap"
+                           Visibility="{Binding IsCvFilled, Converter={StaticResource MiniPitchBoolToVis}}"/>
+            </StackPanel>
 
             <!-- Row 2: Interactive 2D Pitch Canvas -->
             <Border Grid.Row="2"

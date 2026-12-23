@@ -19,6 +19,8 @@ public sealed class AutomationIdPolicyTests
     private static readonly Dictionary<string, string> ReviewedBindings = new(StringComparer.Ordinal)
     {
         ["{Binding AutomationId}"] = "page-bar item: AutomationIds.NavPage(id) = Nav.Page.<WorkspaceId>; placeholder and video page hosts: AutomationIds.Page(id) = Page.<WorkspaceId>; recent-project button (T31): AutomationIds.ProjectRecent(index) = Project.Recent.Row<index>",
+        ["{Binding AskAutomationId}"] = "fill-from-CV row (T19b): AutomationIds.TagEventFillAsk(index) = Tag.EventFill.Row<index>.Ask",
+        ["{Binding PlayersAutomationId}"] = "fill-from-CV row (T19b): AutomationIds.TagEventFillSuggestions(index) = Tag.EventFill.Row<index>.Players",
         ["{Binding OpenId}"] = "bound-video row (T31): AutomationIds.ProjectVideo(index, ProjectVideoPartOpen) = Project.Video.Row<index>.Open",
         ["{Binding LocateId}"] = "bound-video row (T31): AutomationIds.ProjectVideo(index, ProjectVideoPartLocate)",
         ["{Binding StatusId}"] = "bound-video row (T31): AutomationIds.ProjectVideo(index, ProjectVideoPartStatus)",

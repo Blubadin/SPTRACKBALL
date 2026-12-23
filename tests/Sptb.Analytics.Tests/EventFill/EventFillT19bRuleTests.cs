@@ -65,6 +65,31 @@ public sealed class EventFillT19bRuleTests
         Unknown(s.One(), UnknownReason.Ambiguous, EventFillDiagnostic.SeveralPlayers);
     }
 
+    [Fact]
+    public void A_named_player_with_the_events_team_wins_over_an_opponent_who_also_had_the_ball()
+    {
+        var s = new Scene();
+        s.Ball(60, 112);
+        var tagged = s.Confirmed(1, H1);
+        s.Near(tagged, 70, 75);
+        s.Near(s.Confirmed(2, A1), 90, 95);
+        s.Add(NewEvent() with { PlayerId = K(H1), TeamId = K(Home) });
+
+        Filled(s.One(), tagged, 75);
+    }
+
+    [Fact]
+    public void A_named_player_of_the_other_team_than_the_event_is_not_chosen()
+    {
+        var s = new Scene();
+        s.Ball(60, 112);
+        s.Near(s.Confirmed(1, H1), 70, 75);
+        s.Near(s.Confirmed(2, A1), 90, 95);
+        s.Add(NewEvent() with { PlayerId = K(A1), TeamId = K(Home) });
+
+        Unknown(s.One(), UnknownReason.Ambiguous, EventFillDiagnostic.NotTheTaggedPlayer);
+    }
+
     // ------------------------------------------------------------------ 2: a contest between the chosen frame and the press
 
     /// <summary>H1 alone in <paramref name="from"/>..<paramref name="to"/>, H1 and H2 both close in <paramref name="contested"/>.</summary>

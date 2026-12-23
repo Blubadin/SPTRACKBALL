@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using Sptb.Analytics.EventFill;
 using Sptb.Desktop.Localization;
@@ -27,46 +28,57 @@ public sealed record EventFillHost(
 /// <summary>One button that names the player of an event.</summary>
 public sealed record EventFillSuggestionViewModel(string Text, RelayCommand Command, string AutomationId);
 
-/// <summary>One event of the preview.</summary>
+/// <summary>The texts and buttons of a row.</summary>
+internal sealed record EventFillRowContent(
+    string TitleText, string OutcomeText, string CauseText, bool ShowAsk, RelayCommand? AskCommand, RelayCommand JumpCommand,
+    IReadOnlyList<EventFillSuggestionViewModel> Suggestions, bool ShowIdentityNote);
+
+/// <summary>One event of the preview. Its texts and buttons are made when first asked for, so only the rows on screen cost anything.</summary>
 public sealed class EventFillRowViewModel
 {
-    internal EventFillRowViewModel(int index, Guid eventId)
+    private readonly Lazy<EventFillRowContent> _content;
+
+    internal EventFillRowViewModel(int index, Guid eventId, Func<EventFillRowContent> content)
     {
+        Index = index;
         EventId = eventId;
+        _content = new Lazy<EventFillRowContent>(content);
         AutomationId = AutomationIds.TagEventFillRow(index);
         AskAutomationId = AutomationIds.TagEventFillAsk(index);
         PlayersAutomationId = AutomationIds.TagEventFillSuggestions(index);
     }
 
+    internal int Index { get; }
+
     /// <summary>Gets the event.</summary>
     public Guid EventId { get; }
 
     /// <summary>Gets the button name and time.</summary>
-    public string TitleText { get; init; } = string.Empty;
+    public string TitleText => _content.Value.TitleText;
 
     /// <summary>Gets what saving would do.</summary>
-    public string OutcomeText { get; init; } = string.Empty;
+    public string OutcomeText => _content.Value.OutcomeText;
 
     /// <summary>Gets why.</summary>
-    public string CauseText { get; init; } = string.Empty;
+    public string CauseText => _content.Value.CauseText;
 
     /// <summary>Gets a value indicating whether there is a cause.</summary>
     public bool HasCause => CauseText.Length > 0;
 
     /// <summary>Gets a value indicating whether the person can ask CV for this location button.</summary>
-    public bool ShowAsk { get; init; }
+    public bool ShowAsk => _content.Value.ShowAsk;
 
     /// <summary>Gets the command of that button.</summary>
-    public RelayCommand? AskCommand { get; init; }
+    public RelayCommand? AskCommand => _content.Value.AskCommand;
 
     /// <summary>Gets the command that shows the event in the video.</summary>
-    public required RelayCommand JumpCommand { get; init; }
+    public RelayCommand JumpCommand => _content.Value.JumpCommand;
 
     /// <summary>Gets the offered players.</summary>
-    public IReadOnlyList<EventFillSuggestionViewModel> Suggestions { get; init; } = [];
+    public IReadOnlyList<EventFillSuggestionViewModel> Suggestions => _content.Value.Suggestions;
 
     /// <summary>Gets a value indicating whether an unidentified player was near the ball.</summary>
-    public bool ShowIdentityNote { get; init; }
+    public bool ShowIdentityNote => _content.Value.ShowIdentityNote;
 
     /// <summary>Gets the AutomationId of the row.</summary>
     public string AutomationId { get; }
@@ -85,6 +97,8 @@ public sealed class EventFillViewModel : LocalizedObject, IDisposable
     private readonly HashSet<Guid> _requested = [];
     private CancellationTokenSource _context = new();
     private CancellationTokenSource? _loading;
+    private CancellationTokenSource? _saving;
+    private int _operation;
     private Task _running = Task.CompletedTask;
     private (ProjectStore? Store, VideoId? Video) _openedFor;
     private EventFillLoad? _load;
@@ -121,6 +135,9 @@ public sealed class EventFillViewModel : LocalizedObject, IDisposable
     /// <summary>Gets a value indicating whether it is reading or saving.</summary>
     public bool IsBusy => _isBusy;
 
+    /// <summary>Gets a value indicating whether the panel's buttons can be used.</summary>
+    public bool IsIdle => !_isBusy;
+
     /// <summary>Gets or sets a value indicating whether locations CV filled before are planned again (off by default).</summary>
     public bool Recompute
     {
@@ -132,13 +149,13 @@ public sealed class EventFillViewModel : LocalizedObject, IDisposable
     }
 
     /// <summary>Gets the state or result line.</summary>
-    public string MessageText => _isBusy ? Text[Strings.TagFillWorking] : _message();
+    public string MessageText => _message() is { Length: > 0 } message ? message : _isBusy ? Text[Strings.TagFillWorking] : string.Empty;
 
     /// <summary>Gets the counts of the preview.</summary>
     public string SummaryText { get; private set; } = string.Empty;
 
     /// <summary>Gets the rows.</summary>
-    public IReadOnlyList<EventFillRowViewModel> Rows { get; private set; } = [];
+    public ObservableCollection<EventFillRowViewModel> Rows { get; private set; } = [];
 
     /// <summary>Gets a value indicating whether saving would change something.</summary>
     public bool CanSave => !_isBusy && _load?.Preview is { } preview && preview.Plan.Events.Any(EventFillService.Changes);
@@ -163,6 +180,7 @@ public sealed class EventFillViewModel : LocalizedObject, IDisposable
     /// <summary>Closes the panel and drops a running load. A save already pressed still runs.</summary>
     public void Close()
     {
+        _operation++;
         _loading?.Cancel();
         _isOpen = false;
         _isBusy = false;
@@ -170,6 +188,17 @@ public sealed class EventFillViewModel : LocalizedObject, IDisposable
         _message = () => string.Empty;
         Show();
         OnPropertyChanged(string.Empty);
+    }
+
+    /// <summary>Gives up a save that is still planning (the window is closing); one already in the write queue runs.</summary>
+    public void CancelPendingSave() => _saving?.Cancel();
+
+    /// <summary>Shows a refusal or a note of the page in the panel, when it is open.</summary>
+    public void ShowNote(Func<string> note)
+    {
+        if (!_isOpen) return;
+        _message = note;
+        OnPropertyChanged(nameof(MessageText));
     }
 
     /// <summary>After a video or project notice: when it is no longer the one the panel was opened for, closes, and a save still waiting in the queue writes nothing.</summary>
@@ -192,6 +221,7 @@ public sealed class EventFillViewModel : LocalizedObject, IDisposable
     {
         _context.Cancel();
         _loading?.Cancel();
+        _saving?.Cancel();
     }
 
     /// <inheritdoc/>
@@ -201,95 +231,178 @@ public sealed class EventFillViewModel : LocalizedObject, IDisposable
         OnPropertyChanged(string.Empty);
     }
 
-    private void Reload()
-    {
-        _message = () => string.Empty;
-        _running = LoadAsync();
-    }
+    private void Reload() => _running = LoadAsync();
 
-    private async Task LoadAsync()
+    /// <summary>Starts an operation: what an earlier one finds after this is dropped.</summary>
+    private int Begin()
     {
         _loading?.Cancel();
+        _message = () => string.Empty;
+        SetBusy(true);
+        return ++_operation;
+    }
+
+    private async Task LoadAsync(Func<string>? result = null)
+    {
+        var operation = Begin();
+        if (result is not null) ShowNote(result);
         var loading = _loading = new CancellationTokenSource();
         var cancel = loading.Token;
-        SetBusy(true);
         var store = _host.Store();
         var videoId = _host.VideoId();
         var requested = _requested.ToHashSet();
         var recompute = _recompute;
         try
         {
-            var load = await Task.Run(() => EventFillService.Load(store, videoId, requested, recompute, cancel), cancel).ConfigureAwait(true);
-            if (cancel.IsCancellationRequested) return;
+            var load = await Task.Run(() => EventFillService.Load(store, videoId, requested, recompute, cancel: cancel), cancel).ConfigureAwait(true);
+            if (operation != _operation) return;
             _load = load;
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            // A cancelled load (or one that lost its project while being cancelled) is nobody's error.
-            if (cancel.IsCancellationRequested) return;
+            // A superseded or cancelled load (or one that lost its project while being cancelled) is nobody's error.
+            if (operation != _operation || cancel.IsCancellationRequested) return;
             _load = null;
-            _message = () => Text.Format(Strings.TagFillFailed, error.Message);
+            _message = () => Join(result?.Invoke(), Text.Format(Strings.TagFillFailed, error.Message));
         }
 
         SetBusy(false);
         Show();
     }
+
+    private static string Join(string? first, string second) => first is null ? second : first + Environment.NewLine + second;
 
     private void Save()
     {
-        if (_load?.Preview is { } shown) _running = SaveAsync(shown);
+        if (CanSave && _load?.Preview is { } shown) _running = SaveAsync(shown);
     }
 
+    /// <summary>Plans again beside the tagging queue and, when that is still what was shown, queues only the write.</summary>
     private async Task SaveAsync(EventFillPreview shown)
     {
+        var operation = Begin();
         var context = _context.Token;
-        _loading?.Cancel();
-        SetBusy(true);
-        EventFillSave? saved = null;
-        var commandId = Guid.NewGuid();
+        var saving = _saving = CancellationTokenSource.CreateLinkedTokenSource(context);
+        var cancel = saving.Token;
+        var store = _host.Store();
+        try
+        {
+            var now = await Task.Run(() => EventFillService.Load(store, shown.VideoId, shown.Requested, shown.Recompute, cancel: cancel), cancel).ConfigureAwait(true);
+            cancel.ThrowIfCancellationRequested();
+            if (now.Preview is not { } fresh || !EventFillService.SameAsShown(shown, fresh))
+            {
+                if (operation != _operation) return;
+                _load = now;
+                _message = () => Text[Strings.TagFillChanged];
+                SetBusy(false);
+                Show();
+                return;
+            }
+
+            var commandId = Guid.NewGuid();
+            EventFillSave? saved = null;
+            var failure = await WriteAsync(s => saved = EventFillService.Apply(s, fresh, commandId, _host.Actor), context).ConfigureAwait(true);
+            if (context.IsCancellationRequested || operation != _operation) return;
+            if (saved is null)
+            {
+                Refused(failure);
+                return;
+            }
+
+            await LoadAsync(saved.Stale
+                ? () => Text[Strings.TagFillChanged]
+                : () => Text.Format(Strings.TagFillSaved, Number(saved.Filled), Number(saved.Unknown), Number(saved.Skipped))).ConfigureAwait(true);
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            if (operation != _operation) return;
+            _message = cancel.IsCancellationRequested ? () => Text[Strings.TagFillNotSaved] : () => Text.Format(Strings.TagFillNotSavedError, error.Message);
+            SetBusy(false);
+        }
+    }
+
+    /// <summary>Runs <paramref name="write"/> in the page's queue, unless the video or project changed meanwhile; returns the store's words when it refused.</summary>
+    private async Task<string?> WriteAsync(Action<ProjectStore> write, CancellationToken context)
+    {
+        string? failure = null;
         await _host.Write(store =>
         {
-            if (!context.IsCancellationRequested) saved = EventFillService.Save(store, shown, commandId, _host.Actor, context);
+            if (context.IsCancellationRequested) return;
+            try
+            {
+                write(store);
+            }
+            catch (Exception error)
+            {
+                failure = error.Message;
+                throw; // the page's queue also shows it in the status line and remembers it for the close check
+            }
         }).ConfigureAwait(true);
-        if (context.IsCancellationRequested || !_isOpen) return;
+        return failure;
+    }
 
-        switch (saved)
-        {
-            case { Outcome: EventFillSaveOutcome.Saved } done:
-                await LoadAsync().ConfigureAwait(true);
-                _message = () => Text.Format(Strings.TagFillSaved, Number(done.Filled), Number(done.Unknown), Number(done.Skipped));
-                break;
-            case { Outcome: EventFillSaveOutcome.Changed } changed:
-                _load = changed.Load;
-                _message = () => Text[Strings.TagFillChanged];
-                break;
-            default:
-                _message = () => Text[Strings.TagFillNotSaved]; // the queue shows the store's own words in the status line
-                break;
-        }
-
+    private void Refused(string? failure)
+    {
+        _message = failure is null ? () => Text[Strings.TagFillNotSaved] : () => Text.Format(Strings.TagFillNotSavedError, failure);
         SetBusy(false);
-        Show();
     }
 
     private async Task ConfirmAsync(Guid eventId, Guid playerId, Guid? teamId)
     {
+        var operation = Begin();
         var context = _context.Token;
-        SetBusy(true);
-        var done = false;
         var command = new ConfirmEventPlayerCommand(Guid.NewGuid(), Guid.NewGuid(), _host.Actor, eventId, playerId, teamId);
-        await _host.Write(store =>
+        var done = false;
+        var failure = await WriteAsync(store =>
         {
-            if (context.IsCancellationRequested) return;
             store.ConfirmEventPlayer(command);
             done = true;
-        }).ConfigureAwait(true);
-        if (context.IsCancellationRequested || !_isOpen) return;
-        await LoadAsync().ConfigureAwait(true);
+        }, context).ConfigureAwait(true);
+        if (context.IsCancellationRequested || operation != _operation) return;
         if (!done)
         {
-            _message = () => Text[Strings.TagFillNotSaved];
-            OnPropertyChanged(nameof(MessageText));
+            Refused(failure);
+            return;
+        }
+
+        await ReplanAsync(eventId).ConfigureAwait(true);
+    }
+
+    /// <summary>Plans one event again and replaces its row, leaving the list where it is. Everything is planned again when the data under the preview changed.</summary>
+    private async Task ReplanAsync(Guid eventId)
+    {
+        if (_load?.Preview is not { } shown)
+        {
+            await LoadAsync().ConfigureAwait(true);
+            return;
+        }
+
+        var operation = Begin();
+        var loading = _loading = new CancellationTokenSource();
+        var cancel = loading.Token;
+        var store = _host.Store();
+        var videoId = _host.VideoId();
+        var requested = _requested.ToHashSet();
+        try
+        {
+            var one = await Task.Run(() => EventFillService.Load(store, videoId, requested, shown.Recompute, eventId, cancel), cancel).ConfigureAwait(true);
+            if (operation != _operation) return;
+            if (one.Preview is not { } fresh || fresh.Revision != shown.Revision || fresh.Fingerprint != shown.Fingerprint)
+            {
+                await LoadAsync().ConfigureAwait(true);
+                return;
+            }
+
+            var merged = EventFillService.Merge(shown, fresh);
+            _load = new EventFillLoad(null, merged);
+            SetBusy(false);
+            ShowRow(merged, eventId);
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            if (operation != _operation || cancel.IsCancellationRequested) return;
+            _message = () => Text.Format(Strings.TagFillFailed, error.Message);
+            SetBusy(false);
         }
     }
 
@@ -297,6 +410,7 @@ public sealed class EventFillViewModel : LocalizedObject, IDisposable
     {
         _isBusy = busy;
         OnPropertyChanged(nameof(IsBusy));
+        OnPropertyChanged(nameof(IsIdle));
         OnPropertyChanged(nameof(MessageText));
         OnPropertyChanged(nameof(CanSave));
         RefreshCommand.RaiseCanExecuteChanged();
@@ -314,7 +428,7 @@ public sealed class EventFillViewModel : LocalizedObject, IDisposable
         else if (_load?.Preview is { } preview)
         {
             SummaryText = Summary(preview.Plan);
-            Rows = BuildRows(preview);
+            Rows = new ObservableCollection<EventFillRowViewModel>(BuildRows(preview));
         }
         else
         {
@@ -343,69 +457,88 @@ public sealed class EventFillViewModel : LocalizedObject, IDisposable
         return string.Join(Environment.NewLine, lines);
     }
 
-    private List<EventFillRowViewModel> BuildRows(EventFillPreview preview)
+    private static bool HasRow(EventFillResult result) =>
+        result.Outcome != EventFillOutcome.Skipped || result.Skip == EventSkipReason.RequiresLocation || result.Suggestions.Count > 0 || result.TracksNeedingIdentity.Count > 0;
+
+    private List<EventFillRowViewModel> BuildRows(EventFillPreview preview) =>
+        preview.Plan.Events.Where(HasRow).Select((result, index) => Row(preview, result, index)).ToList();
+
+    private void ShowRow(EventFillPreview preview, Guid eventId)
     {
-        var rows = new List<EventFillRowViewModel>();
-        var thai = Loc.Instance.Language == AppLanguage.Thai;
-        foreach (var result in preview.Plan.Events)
+        var result = preview.Plan.Events.Single(r => r.Event.Id == eventId);
+        var old = Rows.FirstOrDefault(r => r.EventId == eventId);
+        if (old is null)
         {
-            var ask = result.Skip == EventSkipReason.RequiresLocation;
-            if (result.Outcome == EventFillOutcome.Skipped && !ask && result.Suggestions.Count == 0 && result.TracksNeedingIdentity.Count == 0) continue;
-
-            var e = result.Event;
-            var index = rows.Count;
-            var eventId = e.Id;
-            var start = e.Span.Start;
-            var label = preview.Buttons.TryGetValue(new EventButtonKey(e.TemplateId, e.TemplateVersion, e.Code), out var button)
-                ? (thai ? button.LabelTh : button.LabelEn)
-                : e.Code;
-            var (outcome, cause) = result.Outcome switch
-            {
-                EventFillOutcome.Filled => (Text.Format(Strings.TagFillWillFill,
-                    result.Location!.Value.X.ToString("0.0", CultureInfo.InvariantCulture), result.Location!.Value.Y.ToString("0.0", CultureInfo.InvariantCulture)), string.Empty),
-                EventFillOutcome.Unknown => (
-                    Text[e.LocationSource is { IsKnown: true, Value: Source.Inferred } ? Strings.TagFillWillClear : Strings.TagFillUnknown],
-                    Text[DiagnosticKey(result.Diagnostic!.Value)]),
-                _ => (Text[Strings.TagFillNotTouched], Text[SkipKey(result.Skip!.Value)]),
-            };
-
-            var suggestions = new List<EventFillSuggestionViewModel>();
-            foreach (var suggestion in result.Suggestions)
-            {
-                if (preview.Players.FirstOrDefault(p => p.Id == suggestion.PlayerId) is not { } player) continue;
-                var name = player.ShirtNumber.IsKnown ? $"{Number(player.ShirtNumber.Value)} {player.DisplayName}" : player.DisplayName;
-                var metres = suggestion.DistanceMetres.ToString("0.0", CultureInfo.InvariantCulture);
-                Guid? team = e.TeamId.IsKnown ? null : player.TeamId;
-                var text = team is null
-                    ? Text.Format(Strings.TagFillSuggest, name, metres)
-                    : Text.Format(Strings.TagFillSuggestTeam, name, metres, preview.Teams.FirstOrDefault(t => t.Id == team)?.Name ?? string.Empty);
-                var playerId = player.Id;
-                suggestions.Add(new EventFillSuggestionViewModel(
-                    text,
-                    new RelayCommand(_ => _running = ConfirmAsync(eventId, playerId, team), _ => !IsBusy),
-                    AutomationIds.TagEventFillSuggestion(index, suggestions.Count)));
-            }
-
-            rows.Add(new EventFillRowViewModel(index, eventId)
-            {
-                TitleText = Text.Format(Strings.TagFillRowTitle, label, _host.TimeText(start)),
-                OutcomeText = outcome,
-                CauseText = cause,
-                ShowAsk = ask,
-                AskCommand = ask ? new RelayCommand(_ => Ask(eventId), _ => !IsBusy) : null,
-                JumpCommand = new RelayCommand(_ => _ = _host.Seek(start)),
-                Suggestions = suggestions,
-                ShowIdentityNote = result.TracksNeedingIdentity.Count > 0,
-            });
+            Show();
+            return;
         }
 
-        return rows;
+        if (HasRow(result)) Rows[Rows.IndexOf(old)] = Row(preview, result, old.Index);
+        else Rows.Remove(old);
+        SummaryText = Summary(preview.Plan);
+        OnPropertyChanged(nameof(SummaryText));
+        OnPropertyChanged(nameof(CanSave));
+        SaveCommand.RaiseCanExecuteChanged();
+    }
+
+    private EventFillRowViewModel Row(EventFillPreview preview, EventFillResult result, int index) => new(index, result.Event.Id, () => Content(preview, result, index));
+
+    private EventFillRowContent Content(EventFillPreview preview, EventFillResult result, int index)
+    {
+        var thai = Loc.Instance.Language == AppLanguage.Thai;
+        var ask = result.Skip == EventSkipReason.RequiresLocation;
+        var e = result.Event;
+        var eventId = e.Id;
+        var start = e.Span.Start;
+        var label = preview.Buttons.TryGetValue(new EventButtonKey(e.TemplateId, e.TemplateVersion, e.Code), out var button)
+            ? (thai ? button.LabelTh : button.LabelEn)
+            : e.Code;
+        var (outcome, cause) = result.Outcome switch
+        {
+            EventFillOutcome.Filled => (Text.Format(Strings.TagFillWillFill,
+                result.Location!.Value.X.ToString("0.0", CultureInfo.InvariantCulture), result.Location!.Value.Y.ToString("0.0", CultureInfo.InvariantCulture)), string.Empty),
+            EventFillOutcome.Unknown => (
+                Text[e.LocationSource is { IsKnown: true, Value: Source.Inferred } ? Strings.TagFillWillClear : Strings.TagFillUnknown],
+                Text[DiagnosticKey(result.Diagnostic!.Value)]),
+            _ => (Text[Strings.TagFillNotTouched], Text[SkipKey(result.Skip!.Value)]),
+        };
+
+        var suggestions = new List<EventFillSuggestionViewModel>();
+        foreach (var suggestion in result.Suggestions)
+        {
+            if (preview.Players.FirstOrDefault(p => p.Id == suggestion.PlayerId) is not { } player) continue;
+            var name = player.ShirtNumber.IsKnown ? $"{Number(player.ShirtNumber.Value)} {player.DisplayName}" : player.DisplayName;
+            var metres = suggestion.DistanceMetres.ToString("0.0", CultureInfo.InvariantCulture);
+            Guid? team = e.TeamId.IsKnown ? null : player.TeamId;
+            var text = team is null
+                ? Text.Format(Strings.TagFillSuggest, name, metres)
+                : Text.Format(Strings.TagFillSuggestTeam, name, metres, preview.Teams.FirstOrDefault(t => t.Id == team)?.Name ?? string.Empty);
+            var playerId = player.Id;
+            suggestions.Add(new EventFillSuggestionViewModel(
+                text,
+                new RelayCommand(_ =>
+                {
+                    if (!IsBusy) _running = ConfirmAsync(eventId, playerId, team);
+                }),
+                AutomationIds.TagEventFillSuggestion(index, suggestions.Count)));
+        }
+
+        return new EventFillRowContent(
+            Text.Format(Strings.TagFillRowTitle, label, _host.TimeText(start)),
+            outcome,
+            cause,
+            ask,
+            ask ? new RelayCommand(_ => Ask(eventId)) : null,
+            new RelayCommand(_ => _ = _host.Seek(start)),
+            suggestions,
+            result.TracksNeedingIdentity.Count > 0);
     }
 
     private void Ask(Guid eventId)
     {
+        if (IsBusy) return;
         _requested.Add(eventId);
-        Reload();
+        _running = ReplanAsync(eventId);
     }
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);

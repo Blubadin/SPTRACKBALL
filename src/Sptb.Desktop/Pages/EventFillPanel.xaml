@@ -22,7 +22,7 @@
             </DockPanel>
             <StackPanel Grid.Row="1">
                 <TextBlock Text="{loc:Tr Tag_Fill_Hint}" Style="{StaticResource TextStyle.Secondary}" TextWrapping="Wrap"/>
-                <CheckBox AutomationProperties.AutomationId="Tag.EventFill.Recompute" IsChecked="{Binding Recompute}" Margin="0,6,0,0"
+                <CheckBox AutomationProperties.AutomationId="Tag.EventFill.Recompute" IsChecked="{Binding Recompute}" Margin="0,6,0,0" IsEnabled="{Binding IsIdle}"
                           Content="{loc:Tr Tag_Fill_Recompute}"/>
                 <TextBlock AutomationProperties.AutomationId="Tag.EventFill.Message" Text="{Binding MessageText}" TextWrapping="Wrap"
                            Style="{StaticResource TextStyle.Body}" Foreground="{DynamicResource Status.Warning}" Margin="0,4,0,0"/>
@@ -48,13 +48,13 @@
                                                Visibility="{Binding HasCause, Converter={StaticResource FillBoolToVis}}"/>
                                 </StackPanel>
                             </Button>
-                            <Button AutomationProperties.AutomationId="{Binding AskAutomationId}" Content="{loc:Tr Tag_Fill_Ask}" Command="{Binding AskCommand}"
+                            <Button AutomationProperties.AutomationId="{Binding AskAutomationId}" Content="{loc:Tr Tag_Fill_Ask}" Command="{Binding AskCommand}" IsEnabled="{Binding DataContext.IsIdle, RelativeSource={RelativeSource AncestorType=ListBox}}"
                                     HorizontalAlignment="Left" Margin="4,2,0,0" MinHeight="26"
                                     Visibility="{Binding ShowAsk, Converter={StaticResource FillBoolToVis}}"/>
                             <ItemsControl AutomationProperties.AutomationId="{Binding PlayersAutomationId}" ItemsSource="{Binding Suggestions}" Focusable="False" Margin="4,0,0,0">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Button AutomationProperties.AutomationId="{Binding AutomationId}" Content="{Binding Text}" Command="{Binding Command}"
+                                        <Button AutomationProperties.AutomationId="{Binding AutomationId}" Content="{Binding Text}" Command="{Binding Command}" IsEnabled="{Binding DataContext.IsIdle, RelativeSource={RelativeSource AncestorType=ListBox}}"
                                                 HorizontalAlignment="Left" Margin="0,2,0,0" MinHeight="26"/>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>

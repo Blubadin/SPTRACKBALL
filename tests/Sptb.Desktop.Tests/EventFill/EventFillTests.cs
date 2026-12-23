@@ -43,9 +43,28 @@ public sealed class EventFillTests
         /// <summary>Something that happens between the click and the queued write.</summary>
         public Action? BeforeWrite { get; set; }
 
-        private Task Write(Action<ProjectStore> work)
+        /// <summary>When set, writes wait for it and then run off the calling thread, as in the page's queue.</summary>
+        public TaskCompletionSource? Hold { get; set; }
+
+        /// <summary>Completes when a held write has arrived.</summary>
+        public TaskCompletionSource Arrived { get; } = new();
+
+        private async Task Write(Action<ProjectStore> work)
         {
             BeforeWrite?.Invoke();
+            if (Hold is { } hold)
+            {
+                Arrived.TrySetResult();
+                await hold.Task.ConfigureAwait(true);
+                await Task.Run(() => Run(work)).ConfigureAwait(true);
+                return;
+            }
+
+            Run(work);
+        }
+
+        private void Run(Action<ProjectStore> work)
+        {
             try
             {
                 work(Store);
@@ -54,8 +73,16 @@ public sealed class EventFillTests
             {
                 // the page's queue shows it in the status line
             }
+        }
 
-            return Task.CompletedTask;
+        /// <summary>Presses Save and returns once its write waits in the held queue.</summary>
+        public async Task<Task> PressSaveAsync()
+        {
+            Hold = new TaskCompletionSource();
+            Vm.SaveCommand.Execute(null);
+            var save = Vm.Running;
+            await Arrived.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            return save;
         }
 
         public async Task OpenAsync()
@@ -181,16 +208,13 @@ public sealed class EventFillTests
         using var rig = new Rig();
         var e = rig.Seed.Add();
         await rig.OpenAsync();
-        rig.BeforeWrite = () =>
+        switch (change)
         {
-            switch (change)
-            {
-                case "event": rig.Store.EditEvent(new EditEventCommand(Guid.NewGuid(), Guid.NewGuid(), "user", e with { Outcome = Known.Of("ok") })); break;
-                case "newEvent": rig.Seed.Add(300); break;
-                case "track": rig.Store.SetTrackIdentity(rig.Seed.Tracks[0], Known.Of(TrackRole.Player), Known.Of(rig.Seed.Home), Known.Unknown<Guid>(UnknownReason.NotTagged), "user"); break;
-                default: rig.Store.DeleteCalibration(rig.Store.ListCalibrations(rig.Seed.VideoId).Single().Id, "user"); break;
-            }
-        };
+            case "event": rig.Store.EditEvent(new EditEventCommand(Guid.NewGuid(), Guid.NewGuid(), "user", e with { Outcome = Known.Of("ok") })); break;
+            case "newEvent": rig.Seed.Add(300); break;
+            case "track": rig.Store.SetTrackIdentity(rig.Seed.Tracks[0], Known.Of(TrackRole.Player), Known.Of(rig.Seed.Home), Known.Unknown<Guid>(UnknownReason.NotTagged), "user"); break;
+            default: rig.Store.DeleteCalibration(rig.Store.ListCalibrations(rig.Seed.VideoId).Single().Id, "user"); break;
+        }
 
         await rig.SaveAsync();
 
@@ -201,8 +225,12 @@ public sealed class EventFillTests
         if (change == "calibration") Assert.Equal(EventFillBlock.NoCalibration, rig.Vm.Shown!.Block);
 
         // pressing again saves what is shown now
-        rig.BeforeWrite = null;
-        if (change == "calibration") return;
+        if (change is "calibration" or "track")
+        {
+            Assert.False(rig.Vm.CanSave); // nothing left that a save would change
+            return;
+        }
+
         await rig.SaveAsync();
         Assert.StartsWith(Loc.Instance[Strings.TagFillSaved].Split('{')[0], rig.Vm.MessageText, StringComparison.Ordinal);
     }
@@ -224,6 +252,198 @@ public sealed class EventFillTests
 
         Assert.False(rig.Vm.IsOpen);
         Assert.Equal(before, rig.Seed.Dump());
+    }
+
+    [Theory]
+    [InlineData("track")]
+    [InlineData("event")]
+    [InlineData("claim")]
+    public Task A_change_while_the_write_waits_is_caught_by_the_store(string change) => Sta.RunAsync(async () =>
+    {
+        using var rig = new Rig();
+        var e = rig.Seed.Add();
+        await rig.OpenAsync();
+        var save = await rig.PressSaveAsync();
+        if (change == "track") rig.Store.SetTrackIdentity(rig.Seed.Tracks[0], Known.Of(TrackRole.Player), Known.Of(rig.Seed.Home), Known.Unknown<Guid>(UnknownReason.NotTagged), "user");
+        else if (change == "claim")
+        {
+            rig.Store.SaveCalibration(rig.Store.ListCalibrations(rig.Seed.VideoId).Single() with { ValidSpan = new FrameSpan(0, 500) }, "user");
+            rig.Seed.ClaimProjection(); // the positions were computed again
+        }
+        else rig.Store.EditEvent(new EditEventCommand(Guid.NewGuid(), Guid.NewGuid(), "user", e with { Span = FrameSpan.Instant(110) }));
+        rig.Hold!.SetResult();
+        await save;
+
+        Assert.False(rig.Store.GetEvent(e.Id)!.LocationSource.IsKnown);
+        var expected = change == "claim" ? Loc.Instance[Strings.TagFillChanged] : string.Format(CultureInfo.InvariantCulture, Loc.Instance[Strings.TagFillSaved], 0, 0, 1);
+        Assert.Equal(expected, rig.Vm.MessageText);
+        Assert.False(rig.Vm.IsBusy);
+    });
+
+    [Fact]
+    public Task Tagging_during_a_save_keeps_both() => Sta.RunAsync(async () =>
+    {
+        using var rig = new Rig();
+        var e = rig.Seed.Add();
+        await rig.OpenAsync();
+        var save = await rig.PressSaveAsync();
+        var tagged = rig.Seed.Add(300);
+        rig.Hold!.SetResult();
+        await save;
+
+        Assert.True(rig.Store.GetEvent(e.Id)!.LocationSource.IsKnown);
+        Assert.False(rig.Store.GetEvent(tagged.Id)!.LocationSource.IsKnown);
+        Assert.Equal(string.Format(CultureInfo.InvariantCulture, Loc.Instance[Strings.TagFillSaved], 1, 0, 0), rig.Vm.MessageText);
+        Assert.Equal(2, rig.Vm.Rows.Count); // planned again: the new event is offered, the saved one keeps its suggestion
+        Assert.True(rig.Vm.CanSave);
+    });
+
+    [Fact]
+    public Task Closing_and_opening_again_during_a_save_does_not_mix_them() => Sta.RunAsync(async () =>
+    {
+        using var rig = new Rig();
+        var e = rig.Seed.Add();
+        await rig.OpenAsync();
+        var save = await rig.PressSaveAsync();
+        rig.Vm.CloseCommand.Execute(null);
+        rig.Vm.Open();
+        await rig.Vm.Running;
+        var rows = rig.Vm.Rows;
+        rig.Hold!.SetResult();
+        await save;
+
+        Assert.True(rig.Store.GetEvent(e.Id)!.LocationSource.IsKnown); // a pressed save still runs
+        Assert.Equal(string.Empty, rig.Vm.MessageText);
+        Assert.Same(rows, rig.Vm.Rows);
+        Assert.False(rig.Vm.IsBusy);
+    });
+
+    [Fact]
+    public Task Switching_recompute_during_a_save_does_not_mix_them() => Sta.RunAsync(async () =>
+    {
+        using var rig = new Rig();
+        var e = rig.Seed.Add();
+        await rig.OpenAsync();
+        var save = await rig.PressSaveAsync();
+        Assert.False(rig.Vm.IsIdle);
+        rig.Vm.Recompute = true;
+        await rig.Vm.Running;
+        rig.Hold!.SetResult();
+        await save;
+
+        Assert.True(rig.Store.GetEvent(e.Id)!.LocationSource.IsKnown);
+        Assert.Equal(string.Empty, rig.Vm.MessageText);
+        Assert.True(rig.Vm.Recompute);
+        Assert.False(rig.Vm.IsBusy);
+    });
+
+    [Fact]
+    public Task Shutting_down_gives_up_a_save_that_is_still_planning() => Sta.RunAsync(async () =>
+    {
+        using var rig = new Rig();
+        rig.Seed.Add();
+        await rig.OpenAsync();
+        var before = rig.Seed.Dump();
+        rig.BeforeWrite = () => Assert.Fail("nothing may be queued");
+
+        rig.Vm.SaveCommand.Execute(null);
+        rig.Vm.CancelPendingSave();
+        await rig.Vm.Running;
+
+        Assert.Equal(before, rig.Seed.Dump());
+        Assert.False(rig.Vm.IsBusy);
+    });
+
+    [Fact]
+    public async Task A_refused_player_confirm_is_said_in_the_panel()
+    {
+        using var rig = new Rig();
+        var e = rig.Seed.Add();
+        await rig.OpenAsync();
+        var suggestion = Assert.Single(rig.Vm.Rows[0].Suggestions);
+        rig.BeforeWrite = () => rig.Store.ConfirmEventPlayer(new ConfirmEventPlayerCommand(Guid.NewGuid(), Guid.NewGuid(), "other", e.Id, rig.Seed.Near.Id));
+
+        suggestion.Command.Execute(null);
+        await rig.Vm.Running;
+
+        Assert.StartsWith(Loc.Instance[Strings.TagFillNotSavedError].Split('{')[0], rig.Vm.MessageText, StringComparison.Ordinal);
+        Assert.Contains("already has a player", rig.Vm.MessageText, StringComparison.Ordinal);
+        Assert.False(rig.Vm.IsBusy);
+    }
+
+    [Fact]
+    public async Task Confirming_a_player_or_asking_CV_changes_only_that_row()
+    {
+        using var rig = new Rig();
+        var first = rig.Seed.Add();
+        rig.Seed.Add(150);
+        var shot = rig.Seed.Add(200, "SHOT");
+        await rig.OpenAsync();
+        var list = rig.Vm.Rows;
+        var (a, b, c) = (list[0], list[1], list[2]);
+        var summary = rig.Vm.SummaryText;
+
+        c.AskCommand!.Execute(null);
+        await rig.Vm.Running;
+        Assert.Same(list, rig.Vm.Rows);
+        Assert.Equal((a, b), (list[0], list[1]));
+        Assert.Equal((shot.Id, false, c.AutomationId), (list[2].EventId, list[2].ShowAsk, list[2].AutomationId));
+        Assert.NotEqual(summary, rig.Vm.SummaryText);
+
+        Assert.Single(a.Suggestions).Command.Execute(null);
+        await rig.Vm.Running;
+        Assert.Same(list, rig.Vm.Rows);
+        Assert.Equal(b, list[1]);
+        Assert.Equal(first.Id, list[0].EventId);
+        Assert.Empty(list[0].Suggestions);
+        Assert.False(rig.Vm.IsBusy);
+
+        // what is shown is still what a save would do
+        await rig.SaveAsync();
+        Assert.Equal(string.Format(CultureInfo.InvariantCulture, Loc.Instance[Strings.TagFillSaved], 3, 0, 0), rig.Vm.MessageText);
+    }
+
+    [Fact]
+    public async Task Under_recompute_save_is_off_when_nothing_would_change()
+    {
+        using var rig = new Rig();
+        rig.Seed.Add();
+        await rig.OpenAsync();
+        await rig.SaveAsync();
+
+        rig.Vm.Recompute = true;
+        await rig.Vm.Running;
+
+        Assert.Equal(EventFillOutcome.Filled, Assert.Single(rig.Vm.Shown!.Preview!.Plan.Events).Outcome);
+        Assert.False(rig.Vm.CanSave);
+    }
+
+    [Fact]
+    public void Loading_60_overlapping_events_in_batches_equals_one_plan()
+    {
+        using var rig = new Rig();
+        for (var i = 0; i < 60; i++)
+        {
+            rig.Seed.Add(100 + (i * 3), i % 7 == 0 ? "SHOT" : "PASS", e => i % 5 == 0 ? e with { PlayerId = Known.Of(rig.Seed.Near.Id) } : e);
+        }
+
+        var preview = EventFillService.Load(rig.Store, rig.Seed.VideoId, new HashSet<Guid>(), false).Preview!;
+        var tracks = rig.Store.ListTracks(rig.Seed.VideoId);
+        var whole = EventLocationPlanner.Plan(new EventFillInput
+        {
+            Video = rig.Store.GetVideo(rig.Seed.VideoId)!,
+            Events = rig.Store.ListEvents(rig.Seed.MatchId),
+            Buttons = preview.Buttons,
+            Ball = rig.Store.ListBallPoints(rig.Seed.VideoId),
+            Tracks = tracks,
+            TrackPoints = rig.Store.ListTrackPointsInRange(rig.Seed.VideoId, 0, 599),
+            Players = preview.Players,
+        });
+
+        static string Text(EventFillResult r) => string.Join('|', r.Event.Id, r.Outcome, r.Location, r.Track?.Id, r.Frame, r.Confidence, r.Reason, r.Diagnostic, r.Skip,
+            string.Join(';', r.Suggestions), string.Join(';', r.TracksNeedingIdentity));
+        Assert.Equal(60, preview.Plan.Events.Count);
+        Assert.Equal(whole.Events.Select(Text), preview.Plan.Events.Select(Text));
     }
 
     [Theory]

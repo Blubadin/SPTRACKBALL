@@ -46,29 +46,16 @@ public sealed record EventFillPreview(
 /// <summary>Either a preview or the reason there is none.</summary>
 public sealed record EventFillLoad(EventFillBlock? Block, EventFillPreview? Preview);
 
-/// <summary>How a save ended.</summary>
-public enum EventFillSaveOutcome
-{
-    /// <summary>Written (some items may have been skipped by the store).</summary>
-    Saved = 1,
-
-    /// <summary>The data changed since it was shown, so nothing was written.</summary>
-    Changed = 2,
-
-    /// <summary>Given up because the video or project changed; nothing was written.</summary>
-    Cancelled = 3,
-}
-
-/// <summary>Result of a save. <see cref="Load"/> is the new preview when <see cref="Outcome"/> is <see cref="EventFillSaveOutcome.Changed"/>.</summary>
-public sealed record EventFillSave(EventFillSaveOutcome Outcome, EventFillLoad? Load = null, int Filled = 0, int Unknown = 0, int Skipped = 0);
+/// <summary>What one write of a preview did. <see cref="Stale"/>: the store found the data changed and wrote nothing.</summary>
+public sealed record EventFillSave(bool Stale, int Filled = 0, int Unknown = 0, int Skipped = 0);
 
 /// <summary>Loads the data of a video, plans it, and turns the plan into the write command (T19b item 12). No window needed; call it off the UI thread.</summary>
 public static class EventFillService
 {
     private const int EventsPerBatch = 25;
 
-    /// <summary>Loads and plans the events of <paramref name="videoId"/>. Writes nothing.</summary>
-    public static EventFillLoad Load(ProjectStore? store, VideoId? videoId, IReadOnlySet<Guid> requested, bool recompute, CancellationToken cancel = default)
+    /// <summary>Loads and plans the events of <paramref name="videoId"/>, or only the event <paramref name="only"/>. Writes nothing.</summary>
+    public static EventFillLoad Load(ProjectStore? store, VideoId? videoId, IReadOnlySet<Guid> requested, bool recompute, Guid? only = null, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(requested);
         if (store is null) return Blocked(EventFillBlock.NoProject);
@@ -77,7 +64,7 @@ public static class EventFillService
         // Revision first: a change made while the data is read makes the store refuse the save.
         var revision = store.GetTrackDataRevision(id);
         var match = ActiveMatchResolver.Resolve(store.ListMatches());
-        var events = match is null ? [] : store.ListEvents(match.Id).Where(e => e.VideoId == id && !e.IsDeleted).ToList();
+        var events = match is null ? [] : store.ListEvents(match.Id).Where(e => e.VideoId == id && !e.IsDeleted && (only is null || e.Id == only)).ToList();
         if (match is null || events.Count == 0) return Blocked(EventFillBlock.NoEvents);
 
         var projector = TrackPitchProjector.Create(store.ListCalibrations(id), match.PitchLength, match.PitchWidth, video.Width, video.Height);
@@ -106,9 +93,9 @@ public static class EventFillService
         foreach (var batch in events.OrderBy(e => e.Span.Start).ThenBy(e => e.Id).Chunk(EventsPerBatch))
         {
             cancel.ThrowIfCancellationRequested();
-            var windows = Windows(video, options, batch);
+            var windows = Windows(video, options, batch.Where(e => EventLocationPlanner.Searches(video, buttons, recompute, requested, e)));
             var (ball, points) = store.ReadEventWindows(id, trackIds, windows, cancel);
-            searched |= windows.Count > 0;
+            searched |= batch.Any(e => EventLocationPlanner.SearchedFrames(video, options, e.Span.Start) is not null);
             anyBall |= ball.Count > 0;
             plans.Add(EventLocationPlanner.Plan(new EventFillInput
             {
@@ -137,7 +124,10 @@ public static class EventFillService
     public static bool Changes(EventFillResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
-        return result.Outcome == EventFillOutcome.Filled
+        var e = result.Event;
+        return (result.Outcome == EventFillOutcome.Filled
+                && (e.Location != Known.Of(result.Location!.Value) || e.LocationSource != Known.Of(Source.Inferred) || e.LocationTrackId != Known.Of(result.Track!.Id)
+                    || e.LocationFrame != Known.Of(result.Frame!.Value) || e.LocationConfidence != Known.Of(result.Confidence!.Value)))
                || (result.Outcome == EventFillOutcome.Unknown && (result.Event.LocationSource.IsKnown || result.Event.Location.IsKnown || result.Event.Location.Reason != result.Reason));
     }
 
@@ -173,37 +163,43 @@ public static class EventFillService
             r.Outcome, r.Method, r.Location, r.Track?.Id, r.Frame, r.Confidence, r.Reason, r.Diagnostic, r.Skip);
     }
 
-    /// <summary>Plans again and writes at once, as one undo step; writes nothing when the result is not what was shown.</summary>
-    public static EventFillSave Save(ProjectStore store, EventFillPreview shown, Guid commandId, string actor, CancellationToken cancel = default)
+    /// <summary><paramref name="shown"/> with the result of one event planned again (<paramref name="one"/>, loaded with <c>only</c>), at the same place.</summary>
+    public static EventFillPreview Merge(EventFillPreview shown, EventFillPreview one)
+    {
+        ArgumentNullException.ThrowIfNull(shown);
+        ArgumentNullException.ThrowIfNull(one);
+        var result = one.Plan.Events.Single();
+        var events = shown.Plan.Events.Select(r => r.Event.Id == result.Event.Id ? result : r).ToList();
+        var buttons = new Dictionary<EventButtonKey, CodeButton>(shown.Buttons);
+        foreach (var (key, button) in one.Buttons) buttons[key] = button;
+        return shown with
+        {
+            Plan = EventLocationPlanner.Combine([new EventFillPlan(events, shown.Plan.Summary)]),
+            Requested = one.Requested,
+            Buttons = buttons,
+            Players = one.Players,
+            Teams = one.Teams,
+        };
+    }
+
+    /// <summary>Writes the preview as one undo step. Only this needs the page's write queue: the store checks the revision, the claim and every item again.</summary>
+    public static EventFillSave Apply(ProjectStore store, EventFillPreview preview, Guid commandId, string actor)
     {
         ArgumentNullException.ThrowIfNull(store);
-        ArgumentNullException.ThrowIfNull(shown);
-        EventFillLoad now;
-        try
-        {
-            now = Load(store, shown.VideoId, shown.Requested, shown.Recompute, cancel);
-        }
-        catch (OperationCanceledException)
-        {
-            return new EventFillSave(EventFillSaveOutcome.Cancelled);
-        }
-
-        if (now.Preview is not { } fresh || !SameAsShown(shown, fresh)) return new EventFillSave(EventFillSaveOutcome.Changed, now);
-
-        var items = ToItems(fresh);
+        ArgumentNullException.ThrowIfNull(preview);
+        var items = ToItems(preview);
         var result = store.ApplyEventLocations(new ApplyEventLocationsCommand(
-            commandId, Guid.NewGuid(), actor, fresh.VideoId, fresh.Revision, fresh.Fingerprint, fresh.Recompute, items));
-        if (result.Outcome == EventLocationApplyOutcome.Stale) return new EventFillSave(EventFillSaveOutcome.Changed, Load(store, shown.VideoId, shown.Requested, shown.Recompute, cancel));
+            commandId, Guid.NewGuid(), actor, preview.VideoId, preview.Revision, preview.Fingerprint, preview.Recompute, items));
+        if (result.Outcome == EventLocationApplyOutcome.Stale) return new EventFillSave(Stale: true);
 
         var filled = items.Where(i => i.Fill is not null).Select(i => i.EventAsRead.Id).ToHashSet();
         var written = result.Items.Where(i => i.Status == EventLocationItemStatus.Written).ToList();
-        return new EventFillSave(EventFillSaveOutcome.Saved, null,
-            written.Count(i => filled.Contains(i.EventId)), written.Count(i => !filled.Contains(i.EventId)),
+        return new EventFillSave(false, written.Count(i => filled.Contains(i.EventId)), written.Count(i => !filled.Contains(i.EventId)),
             result.Items.Count(i => i.Status == EventLocationItemStatus.Skipped));
     }
 
     /// <summary>The frame ranges the planner searches, overlapping ones joined so that no row is read twice.</summary>
-    private static List<(long Start, long End)> Windows(Domain.Video video, EventFillOptions options, IReadOnlyList<Event> events)
+    private static List<(long Start, long End)> Windows(Domain.Video video, EventFillOptions options, IEnumerable<Event> events)
     {
         var joined = new List<(long Start, long End)>();
         foreach (var (start, end) in events.Select(e => EventLocationPlanner.SearchedFrames(video, options, e.Span.Start)).OfType<(long Start, long End)>().OrderBy(w => w.Start))

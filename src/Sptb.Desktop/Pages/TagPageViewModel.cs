@@ -780,6 +780,7 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
             MarkShutdownStarted(); // from here the pad tags and opens nothing more
             if (IsOutcomePickerOpen) CommitOutcomePicker();
             if (IsMiniPitchOpen) CancelMiniPitchSilent();
+            EventFill.CancelPendingSave();
 
             var drain = DrainWritesAsync();
             if (await Task.WhenAny(drain, Task.Delay(ShutdownFlushTimeout)).ConfigureAwait(true) != drain)
@@ -1252,6 +1253,7 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
             ? ev.Code
             : (Loc.Instance.Language == AppLanguage.Thai ? btn.LabelTh : btn.LabelEn);
         var initialLocation = ev.Location.IsKnown ? ev.Location.Value : (PitchPoint?)null;
+        if (EventFill.IsOpen) EventFill.Close(); // the panel lies over the mini-pitch
         _activeMiniPitch = new ActiveMiniPitchSession(ev, undoGroupId, btn, openOutcomeAfter);
         _miniPitch.Open(label, lengthM, widthM, isAssumed, direction, teamLabel, isHome, isAway, initialLocation,
             isCvFilled: initialLocation is not null && ev.LocationSource is { IsKnown: true, Value: Source.Inferred });
@@ -1354,6 +1356,7 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
 
     private void OpenOutcomePicker(Event ev, Guid undoGroupId, CodeButton btn)
     {
+        if (EventFill.IsOpen) EventFill.Close(); // the panel lies over the picker
         _activeOutcome = new ActiveOutcomeSession(ev, undoGroupId, btn);
         OutcomeOptions.Clear();
         for (var i = 0; i < btn.Outcomes.Count; i++)
@@ -1454,12 +1457,13 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
         CancelMiniPitchSilent();
         if (IsOutcomePickerOpen) CommitOutcomePicker();
         var cmdId = Guid.NewGuid();
+        var skipped = false;
+        var trackGone = false;
         QueueStoreOperation(store =>
         {
             try
             {
-                if (undo) store.Undo(cmdId, ProjectViewModel.Actor);
-                else store.Redo(cmdId, ProjectViewModel.Actor);
+                skipped = (undo ? store.Undo(cmdId, ProjectViewModel.Actor) : store.Redo(cmdId, ProjectViewModel.Actor)).SkippedTracksGone;
                 return ReadSnapshot(store);
             }
             catch (StorageException ex) when (ex.Code == StorageErrorCodes.NothingToUndo)
@@ -1468,9 +1472,21 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
             }
             catch (StorageException ex) when (ex.Data.Contains(ProjectStore.UndoTrackGone))
             {
+                trackGone = true;
                 throw new StorageException(ex.Code, Loc.Instance[Strings.TagFillUndoTrack]);
             }
-        }, undo ? Strings.TagUndoDone : Strings.TagRedoDone);
+        }, error =>
+        {
+            if (error is not null)
+            {
+                EventFill.ShowNote(trackGone ? () => Text[Strings.TagFillUndoTrack] : () => error);
+                return;
+            }
+
+            var key = skipped ? Strings.TagFillUndoSkipped : undo ? Strings.TagUndoDone : Strings.TagRedoDone;
+            SetStatus(Text[key]);
+            if (skipped) EventFill.ShowNote(() => Text[key]);
+        });
     }
 
     private void OpenKeyBindings()
@@ -1556,12 +1572,14 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
         return queued;
     }
 
-    private void QueueStoreOperation(Func<ProjectStore, StoreSnapshot> work, string? completionStatusKey = null)
+    /// <param name="work">The write, run off the UI thread.</param>
+    /// <param name="finished">Told on the UI thread how it ended: null, or the error that is now in the status line.</param>
+    private void QueueStoreOperation(Func<ProjectStore, StoreSnapshot> work, Action<string?>? finished = null)
     {
-        _lastQueuedWrite = QueueStoreOperationAsync(work, completionStatusKey);
+        _lastQueuedWrite = QueueStoreOperationAsync(work, finished);
     }
 
-    private async Task QueueStoreOperationAsync(Func<ProjectStore, StoreSnapshot> work, string? completionStatusKey = null)
+    private async Task QueueStoreOperationAsync(Func<ProjectStore, StoreSnapshot> work, Action<string?>? finished = null)
     {
         Interlocked.Increment(ref _pendingWrites);
         try
@@ -1573,12 +1591,13 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
                 if (store is null) return;
                 var snapshot = await Task.Run(() => work(store)).ConfigureAwait(true);
                 ApplySnapshot(snapshot);
-                if (completionStatusKey is not null) SetStatus(Text[completionStatusKey]);
+                finished?.Invoke(null);
             }
             catch (StorageException ex)
             {
                 _unreportedWriteError = ex.Message;
                 SetStatus(ex.Message);
+                finished?.Invoke(ex.Message);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

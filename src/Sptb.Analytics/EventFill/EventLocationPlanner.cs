@@ -23,6 +23,16 @@ public static class EventLocationPlanner
         return window.Problem is null ? (window.Start, window.End) : null;
     }
 
+    /// <summary>True when planning <paramref name="e"/> looks at the frames around it: it can still get a location, or it has no player and suggestions are searched.</summary>
+    public static bool Searches(Video video, IReadOnlyDictionary<EventButtonKey, CodeButton> buttons, bool recompute, IReadOnlySet<Guid> requested, Event e)
+    {
+        ArgumentNullException.ThrowIfNull(video);
+        ArgumentNullException.ThrowIfNull(buttons);
+        ArgumentNullException.ThrowIfNull(requested);
+        ArgumentNullException.ThrowIfNull(e);
+        return Suggests(video, e) || SkipReason(video, buttons, recompute, requested, e) is null;
+    }
+
     /// <summary>
     /// Joins the plans of consecutive groups of events, each planned with the complete windows of its own events: the result equals one plan of all of them,
     /// without holding every group's points at once.
@@ -59,10 +69,10 @@ public static class EventLocationPlanner
 
     private static EventFillResult PlanEvent(EventFillInput input, Scene scene, Event e)
     {
-        var skip = SkipReason(input, e);
+        var skip = SkipReason(input.Video, input.Buttons, input.Recompute, input.PersonRequested, e);
 
         // Suggestions are for every live event of the video without a player, also when its location is left alone.
-        var suggest = e.VideoId == input.Video.Id && !e.IsDeleted && !e.PlayerId.IsKnown;
+        var suggest = Suggests(input.Video, e);
         if (skip is not null && !suggest) return new EventFillResult { Event = e, Outcome = EventFillOutcome.Skipped, Skip = skip };
 
         var window = Window.Of(input.Video, input.Options, e.Span.Start);
@@ -80,17 +90,19 @@ public static class EventLocationPlanner
         return result with { Suggestions = suggestions, TracksNeedingIdentity = unnamed, PreviousTrack = previous };
     }
 
-    private static EventSkipReason? SkipReason(EventFillInput input, Event e)
+    private static bool Suggests(Video video, Event e) => e.VideoId == video.Id && !e.IsDeleted && !e.PlayerId.IsKnown;
+
+    private static EventSkipReason? SkipReason(Video video, IReadOnlyDictionary<EventButtonKey, CodeButton> buttons, bool recompute, IReadOnlySet<Guid> requested, Event e)
     {
-        if (e.VideoId != input.Video.Id) return EventSkipReason.OtherVideo;
+        if (e.VideoId != video.Id) return EventSkipReason.OtherVideo;
         if (e.IsDeleted) return EventSkipReason.Deleted;
         var human = e.LocationSource is { IsKnown: true, Value: Source.Human };
         if (human) return EventSkipReason.HumanLocation;
         var inferred = e.LocationSource is { IsKnown: true, Value: Source.Inferred };
         if (e.Location.IsKnown && !inferred) return EventSkipReason.LocationOfUnknownSource;
-        if (inferred && !input.Recompute) return EventSkipReason.AlreadyInferred;
-        if (!input.Buttons.TryGetValue(new EventButtonKey(e.TemplateId, e.TemplateVersion, e.Code), out var button)) return EventSkipReason.ButtonNotFound;
-        return button.RequiresLocation && !input.PersonRequested.Contains(e.Id) ? EventSkipReason.RequiresLocation : null;
+        if (inferred && !recompute) return EventSkipReason.AlreadyInferred;
+        if (!buttons.TryGetValue(new EventButtonKey(e.TemplateId, e.TemplateVersion, e.Code), out var button)) return EventSkipReason.ButtonNotFound;
+        return button.RequiresLocation && !requested.Contains(e.Id) ? EventSkipReason.RequiresLocation : null;
     }
 
     private static EventFillResult Unknown(Event e, UnknownReason reason, EventFillDiagnostic diagnostic) =>
@@ -383,7 +395,7 @@ public static class EventLocationPlanner
                 if (!_tracks.TryGetValue(point.TrackId, out var track)) continue;
                 Add(_points, point.Frame, (track, point));
                 var person = PersonOf(track);
-                if (person.IsPlayer) Add(_playerPoints, person.Id, (track, point));
+                if (person.IsPlayer && input.Options.AllowPlayerFallback) Add(_playerPoints, person.Id, (track, point));
             }
 
             foreach (var ball in input.Ball.Distinct())

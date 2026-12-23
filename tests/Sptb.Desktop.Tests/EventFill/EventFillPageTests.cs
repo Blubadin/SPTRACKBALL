@@ -52,11 +52,20 @@ public sealed class EventFillPageTests(ITestOutputHelper output)
         Assert.False(store.GetEvent(e.Id)!.Location.IsKnown);
         Assert.Contains(Loc.Instance[Strings.TagFillUndoTrack], vm.StatusText, StringComparison.Ordinal);
 
+        Assert.False(vm.EventFill.IsOpen);
+        vm.EventFill.OpenCommand.Execute(null);
+        await vm.EventFill.Running;
+        vm.RedoCommand.Execute(null);
+        await vm.FlushPendingWritesAsync();
+        Assert.Equal(Loc.Instance[Strings.TagFillUndoTrack], vm.EventFill.MessageText); // said in the panel too
+
         // a person's tap over a CV location is a person's location again
         store.UndoTrackEdit(Guid.NewGuid(), "user");
         vm.RedoCommand.Execute(null);
         await vm.FlushPendingWritesAsync();
+        Assert.True(vm.EventFill.IsOpen);
         Assert.Single(vm.RecentEvents).EditLocationCommand.Execute(null);
+        Assert.False(vm.EventFill.IsOpen); // it would hide the mini-pitch
         vm.MiniPitch.ConfirmClick(new PitchPoint(30, 30));
         await vm.FlushPendingWritesAsync();
         Assert.Equal(Known.Of(Source.Human), store.GetEvent(e.Id)!.LocationSource);
@@ -66,6 +75,45 @@ public sealed class EventFillPageTests(ITestOutputHelper output)
         vm.EventFill.OpenCommand.Execute(null);
         rig.Video.Clear();
         Assert.False(vm.EventFill.IsOpen);
+    });
+
+    [Fact]
+    public Task The_panel_names_an_unidentified_track_and_disables_its_row_buttons_while_busy() => Sta.RunAsync(async () =>
+    {
+        _ = new ApplicationThemeService(Application.Current.Resources, ThemeKind.Dark);
+        using var project = new SyntheticMatchProject(trackCount: 0, frameCount: 600);
+        var seed = EventFillSeed.Apply(project.Store, project.ProjectPath, project.VideoId, 2, 600);
+        project.Store.SetTrackIdentity(seed.Tracks[0], Known.Of(TrackRole.Player), Known.Of(seed.Home), Known.Unknown<Guid>(UnknownReason.NotTagged), "user");
+        seed.ClaimProjection();
+        seed.Add(100, "SHOT");
+        using var vm = new EventFillViewModel(new EventFillHost(
+            () => project.Store, () => project.VideoId, work => { work(project.Store); return Task.CompletedTask; }, _ => Task.CompletedTask, frame => frame.ToString(CultureInfo.InvariantCulture), "user"));
+        var panel = new EventFillPanel { DataContext = vm };
+        var window = Host(panel);
+        try
+        {
+            window.Show();
+            vm.Open();
+            await vm.Running;
+            await Sta.DrainAsync();
+            var note = Descendants(panel).OfType<System.Windows.Controls.TextBlock>().Single(t => t.Text == Loc.Instance[Strings.TagFillIdentify]);
+            Assert.True(note.IsVisible);
+            var ask = Descendants(panel).OfType<System.Windows.Controls.Button>().Single(b => AutomationProperties.GetAutomationId(b) == AutomationIds.TagEventFillAsk(0));
+            Assert.True(ask.IsEnabled);
+
+            ask.Command.Execute(null);
+            Assert.False(vm.IsIdle);
+            Assert.False(Descendants(panel).OfType<System.Windows.Controls.CheckBox>().Single().IsEnabled);
+            Assert.False(ask.IsEnabled);
+            await Sta.DrainAsync();
+            await vm.Running;
+            await Sta.DrainAsync();
+            Assert.True(vm.IsIdle);
+        }
+        finally
+        {
+            window.Close();
+        }
     });
 
     private static Window Host(FrameworkElement content) => new()

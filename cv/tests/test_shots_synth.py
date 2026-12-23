@@ -98,6 +98,153 @@ class Scene:
         return np.clip(img + noise, 0, 255).astype(np.uint8)
 
 
+# -- perspective camera over one pitch, for "two cameras of the same stadium" ------------------------
+
+_PX, _MX, _SX = 10, 180, 300  # pitch texture pixels per metre, side margin, stand half-width (m)
+CAMERAS = {  # position (m), downward pitch and horizontal field of view (degrees)
+    "main": ((52, -38, 20), -17.0, 42.0),
+    "low": ((52, -28, 9), -9.0, 32.0),
+    "end": ((20, -36, 18), -16.0, 38.0),
+}
+
+
+class Stadium:
+    def __init__(self, seed):
+        rng = np.random.default_rng(seed)
+
+        def tex(h, w, cell, amp):
+            return _noise_texture(rng, h, w, cell, amp)
+
+        h, w = (68 + 20) * _PX, (105 + 2 * _MX) * _PX
+        g = np.zeros((h, w, 3), np.float32)
+        g[:] = (rng.uniform(30, 55), rng.uniform(105, 150), rng.uniform(40, 75))
+        g += (((np.arange(w) // 55) % 2) * 2 - 1)[None, :, None] * rng.uniform(3, 9)
+        g += tex(h, w, 6, 5) + tex(h, w, 60, 6)
+
+        def at(x, y):
+            return int((x + _MX) * _PX), int((y + 10) * _PX)
+
+        white = (225, 235, 230)
+        cv2.rectangle(g, at(0, 0), at(105, 68), white, 1, cv2.LINE_AA)
+        cv2.line(g, at(52.5, 0), at(52.5, 68), white, 1, cv2.LINE_AA)
+        cv2.circle(g, at(52.5, 34), int(9.15 * _PX), white, 1, cv2.LINE_AA)
+        for x0, x1, x2 in ((0, 16.5, 5.5), (105, 88.5, 99.5)):
+            cv2.rectangle(g, at(x0, 13.84), at(x1, 54.16), white, 1, cv2.LINE_AA)
+            cv2.rectangle(g, at(x0, 24.84), at(x2, 43.16), white, 1, cv2.LINE_AA)
+        h, w = 32 * 6, (105 + 2 * _SX) * 6
+        stand = np.zeros((h, w, 3), np.float32) + rng.uniform(60, 110)
+        for c in range(3):
+            stand[:, :, c : c + 1] += tex(h, w, 3, 28)
+        stand += tex(h, w, 3, 30) + tex(h, w, 70, 15)
+        for x in range(0, w, int(rng.integers(60, 110))):
+            cv2.line(stand, (x, 0), (x, h - 10), (120, 120, 120), 2)
+        for y in (int(h * 0.35), int(h * 0.65)):
+            cv2.rectangle(stand, (0, y), (w, y + 6), (70, 70, 75), -1)
+        x = 0
+        while x < w:  # advertising boards
+            length = int(rng.integers(30, 70))
+            colour = tuple(int(v) for v in rng.integers(0, 255, 3))
+            cv2.rectangle(stand, (x, h - 9), (x + length, h), colour, -1)
+            cv2.rectangle(stand, (x + 6, h - 6), (x + length - 8, h - 3), (240, 240, 240), -1)
+            x += length
+        self.pitch = np.clip(g, 0, 255).astype(np.uint8)
+        self.stand = np.clip(stand, 0, 255).astype(np.uint8)
+        hues = rng.choice(6, 2, replace=False)
+        self.kits = [_hsv(int(k) * 30, 220, 210) for k in hues]
+        self.start = np.c_[rng.uniform(5, 100, 22), rng.uniform(5, 63, 22)]
+        self.speed = rng.normal(0, 3, (22, 2))
+
+
+def _hsv(h, s, v):
+    return tuple(int(c) for c in cv2.cvtColor(np.uint8([[[h, s, v]]]), cv2.COLOR_HSV2BGR)[0, 0])
+
+
+class Camera:
+    """A pinhole camera in a :class:`Stadium`. ``t0`` shifts the players to another moment."""
+
+    def __init__(self, stadium, view="main", seed=0, size=SIZE, *, yaw=0.0, pan=0.0, t0=0, noise=3.0):
+        self.st, self.size, self.noise = stadium, size, noise
+        self.position, self.tilt, self.hfov = CAMERAS[view]
+        self.yaw, self.pan, self.t0 = yaw, pan, t0
+        self.rng = np.random.default_rng(seed + 999)
+
+    def frame(self, k):
+        w, h = self.size
+        f = w / 2 / np.tan(np.radians(self.hfov / 2))
+        ya, pi = np.radians(self.yaw + self.pan * k), np.radians(self.tilt)
+        forward = np.array([np.sin(ya) * np.cos(pi), np.cos(ya) * np.cos(pi), np.sin(pi)])
+        right = np.array([np.cos(ya), -np.sin(ya), 0.0])
+        k_r = np.array([[f, 0, w / 2], [0, f, h / 2], [0, 0, 1]]) @ np.stack([right, np.cross(forward, right), forward])
+        centre = np.array(self.position, float)
+
+        def plane(origin, ex, ey):
+            return np.c_[k_r @ ex, k_r @ ey, k_r @ (np.array(origin, float) - centre)]
+
+        def project(x, y, z=0.0):
+            return k_r @ (np.array([x, y, z]) - centre)
+
+        stand = plane((-_SX, 80, 32), np.array([1 / 6, 0, 0]), np.array([0, 0, -1 / 6]))
+        img = cv2.warpPerspective(self.st.stand, stand, (w, h), borderMode=cv2.BORDER_REPLICATE)
+        ground = plane((-_MX, -10, 0), np.array([1 / _PX, 0, 0]), np.array([0, 1 / _PX, 0]))
+        grass = cv2.warpPerspective(self.st.pitch, ground, (w, h), borderMode=cv2.BORDER_REPLICATE)
+        foot = np.array([(q[0] / q[2], q[1] / q[2]) for q in (project(x, 80) for x in np.linspace(-300, 400, 8)) if q[2] > 1])
+        line = np.polyfit(foot[:, 0], foot[:, 1], 1)
+        below = np.arange(h)[:, None] >= np.clip(line[0] * np.arange(w) + line[1], 0, h)[None, :]
+        img = np.ascontiguousarray(np.where(below[:, :, None], grass, img))
+        t = (k + self.t0) / 25.0
+        where = self.st.start + self.st.speed * t
+        where = np.c_[np.abs(where[:, 0] % 210 - 105), np.abs(where[:, 1] % 136 - 68)]
+        for i in np.argsort(-where[:, 1]):
+            base, top = project(*where[i]), project(*where[i], 1.8)
+            if base[2] < 2:
+                continue
+            x, y, height = base[0] / base[2], base[1] / base[2], base[1] / base[2] - top[1] / top[2]
+            if -50 < x < w + 50:
+                _figure(img, x, y, height, self.st.kits[i % 2], i + t * 8)
+        noise = self.rng.normal(0, self.noise, (h, w, 1)) + self.rng.normal(0, self.noise * 0.6, img.shape)
+        return np.clip(img + noise, 0, 255).astype(np.uint8)
+
+
+def _figure(img, x, y, h, kit, phase):
+    def at(dx, up):
+        return int(round(x + dx)), int(round(y - h * up))
+
+    thick, swing = max(1, int(h * 0.09)), np.sin(phase) * h * 0.17
+    for q in (swing, -swing):
+        cv2.line(img, at(0, 0.5), at(q, 0), (90, 120, 170), thick, cv2.LINE_AA)
+    cv2.line(img, at(0, 0.55), at(0, 0.42), (235, 235, 235), max(1, int(h * 0.2)))
+    axes = (max(1, int(round(h * 0.13))), max(1, int(round(h * 0.17))))
+    cv2.ellipse(img, at(0, 0.68), axes, 0, 0, 360, kit, -1, cv2.LINE_AA)
+    cv2.circle(img, at(0, 0.92), max(1, int(round(h * 0.075))), (110, 150, 205), -1, cv2.LINE_AA)
+
+
+class CloseUp:
+    """A moving close-up: a large player, the camera drifting over a blurred crowd and grass."""
+
+    def __init__(self, stadium, seed=0, size=SIZE, *, kit=0):
+        self.rng = np.random.default_rng(seed)
+        rng, (w, h) = self.rng, size
+        self.size, self.kit = size, stadium.kits[kit]
+        back = np.zeros((h, w * 4, 3), np.float32) + 90
+        for c in range(3):
+            back[:, :, c : c + 1] += _noise_texture(rng, h, w * 4, h // 9, 35)
+        back += _noise_texture(rng, h, w * 4, h // 9, 30)
+        cut = int(h * 0.45)
+        grass = stadium.pitch[300:320, 300:340].reshape(-1, 3).mean(axis=0)
+        back[cut:] = grass + _noise_texture(rng, h, w * 4, h // 7, 6)[cut:]
+        self.back = cv2.GaussianBlur(np.clip(back, 0, 255), (0, 0), h / 90).astype(np.uint8)
+        self.x0, self.vx, self.ph = w * rng.uniform(0.4, 0.6), rng.uniform(-1, 1) * w * 0.15, rng.uniform(0, 6)
+
+    def frame(self, k):
+        (w, h), t = self.size, k / 25.0
+        ox = int(w * 1.5 + self.vx * t * 2) % (3 * w)
+        img = self.back[:, ox : ox + w].copy()
+        x = self.x0 + np.sin(t * 2 + self.ph) * w * 0.04
+        _figure(img, x, h * 1.4 + np.sin(t * 6) * h * 0.02, h * 1.6, self.kit, self.ph + t * 5)
+        noise = self.rng.normal(0, 3.0, (h, w, 1)) + self.rng.normal(0, 1.8, img.shape)
+        return np.clip(img + noise, 0, 255).astype(np.uint8)
+
+
 def shot(scene, n, start=0):
     return [scene.frame(start + k) for k in range(n)]
 

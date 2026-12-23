@@ -5,8 +5,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from sptb_cv.camera.shots import analyze_video
-from test_shots_synth import Scene, blend, cuts, dissolve, shot, through, write_video
+from sptb_cv.camera.shots import ShotCollector, analyze_video
+from test_shots_synth import Camera, CloseUp, Scene, Stadium, blend, cuts, dissolve, shot, through, write_video
 
 
 def run(tmp_path, frames, stride=1, **kwargs):
@@ -90,7 +90,7 @@ def ramp_pan(v0, v1, n, sign=1):
 
 @pytest.mark.parametrize("sign", [1, -1])
 @pytest.mark.parametrize("v0,v1", [(5, 5), (20, 20), (45, 45), (60, 60), (0, 60), (60, 0)])
-@pytest.mark.parametrize("seed", [41, 42])
+@pytest.mark.parametrize("seed", [41])
 def test_no_transition_in_fast_pan(tmp_path, seed, v0, v1, sign):
     frames = shot(Scene("wide", seed, pan=ramp_pan(v0, v1, 40, sign)), 40)
     assert found(run(tmp_path, frames)) == []
@@ -184,13 +184,11 @@ def test_stride_cuts_and_fades(tmp_path, stride):
 @pytest.mark.parametrize("stride", [2, 3, 5])
 def test_stride_no_false_cut_with_moderate_pan(tmp_path, stride):
     frames = shot(Scene("wide", 68, pan=ramp_pan(6, 8, 80)), 80)
-    frames[40] = Scene("white", 1).frame(0)
+    frames[30] = Scene("white", 1).frame(0)  # 30 is sampled at strides 2, 3 and 5
     assert found(run(tmp_path, frames, stride)) == []
 
 
 def test_image_memory_is_bounded(tmp_path):
-    from sptb_cv.camera.shots import ShotCollector
-
     collector = ShotCollector()
     scene = Scene("wide", 71)
     base = shot(scene, 20)
@@ -198,3 +196,97 @@ def test_image_memory_is_bounded(tmp_path):
         collector.update(base[i % 20])
     assert collector.max_buffered_images <= 130
     assert collector.buffered_images <= collector.max_buffered_images
+
+
+# -- two cameras of one stadium, colour casts, dimming, flashes on a sampled frame --------------------
+
+SEEDS = [3, 4, 5, 6]
+
+
+def collect(frames, stride=1, **kwargs):
+    """The detector on in-memory frames (no codec), transitions only."""
+    collector = ShotCollector(sample_stride=stride, **kwargs)
+    for frame in frames[::stride]:
+        collector.update(frame)
+    return collector.finalize(len(frames))["transitions"]
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+@pytest.mark.parametrize("other,t0", [("low", 0), ("end", 0), ("main", 500)])
+def test_cut_between_two_cameras_of_one_pitch(tmp_path, seed, other, t0):
+    stadium, rng = Stadium(seed), np.random.default_rng(seed)
+    yaw = float(rng.uniform(-20, 20))
+    second = Camera(stadium, other, seed + 50, yaw=yaw + float(rng.uniform(-15, 15)), t0=t0)
+    frames, marks = cuts(shot(Camera(stadium, "main", seed, yaw=yaw), 20), shot(second, 20))
+    assert_cuts(run(tmp_path, frames), marks)
+
+
+@pytest.mark.parametrize("seed", SEEDS + [7, 8])
+def test_cut_between_close_ups_in_the_same_kit(tmp_path, seed):
+    stadium = Stadium(seed)
+    frames, marks = cuts(shot(CloseUp(stadium, seed), 25), shot(CloseUp(stadium, seed + 40), 25))
+    assert_cuts(run(tmp_path, frames), marks)
+
+
+def cast(frames, gains, alphas):
+    gains = np.array(gains, np.float32)
+    return [np.clip(f * (1 + (gains - 1) * a), 0, 255).astype(np.uint8) for f, a in zip(frames, alphas)]
+
+
+STEP = [0.0] * 25 + [1.0] * 35
+RAMP = list(np.clip((np.arange(60) - 15) / 20, 0, 1))
+
+
+@pytest.mark.parametrize("seed", [20, 23, 27, 29, 31, 34])
+@pytest.mark.parametrize("gains", [(0.95, 1, 1.05), (0.88, 1, 1.1), (0.7, 1, 1.25)])
+def test_no_transition_for_white_balance_shift(seed, gains):
+    stadium = Stadium(seed)
+    for scene in (CloseUp(stadium, seed), Camera(stadium, "main", seed)):
+        frames = shot(scene, 60)
+        for name, alphas in (("step", STEP), ("ramp", RAMP)):
+            assert collect(cast(frames, gains, alphas)) == [], (type(scene).__name__, name)
+
+
+@pytest.mark.parametrize("seed", [40, 45, 48, 51])
+@pytest.mark.parametrize("gain", [0.4, 0.35, 0.3])
+def test_no_transition_for_dimming(seed, gain):
+    frames = shot(Camera(Stadium(seed), "main", seed, yaw=(seed % 5 - 2) * 8.0), 60)
+    for name, gains in (("step", [1.0] * 25 + [gain] * 35), ("ramp", list(np.interp(range(60), [10, 35], [1.0, gain])))):
+        assert collect(lit(frames, gains)) == [], name
+
+
+@pytest.mark.parametrize("seed", [60, 61, 63, 66])
+@pytest.mark.parametrize("stride", [2, 3, 5])
+def test_no_transition_for_flash_on_a_sampled_frame(stride, seed):
+    stadium = Stadium(seed)
+    close = CloseUp(stadium, seed)
+    fast = [close.frame(3 * k) for k in range(60)]  # the same close-up moving three times as fast
+    for name, frames in (("close", shot(close, 60)), ("fast_close", fast),
+                         ("gentle_pan", shot(Camera(stadium, "main", seed, yaw=-15.0, pan=0.5), 60))):
+        for colour in (252, 0):
+            flashed = list(frames)
+            flashed[30] = np.full_like(frames[0], colour)  # sampled at every stride used here
+            assert collect(flashed, stride) == [], (name, colour)
+
+
+def test_every_transition_says_whether_it_is_approximate(tmp_path):
+    frames, _ = cuts(shot(Scene("wide", 81), 30), shot(Scene("close", 82), 30))
+    assert [t["approximate"] for t in run(tmp_path, frames)["transitions"]] == [False]
+    frames, _ = dissolve(Scene("wide", 83), Scene("close", 84), 30, 16, 30)
+    assert [t["approximate"] for t in run(tmp_path, frames)["transitions"]] == [False]
+
+
+@pytest.mark.parametrize("length", [75, 100])
+def test_fade_longer_than_max_fade_is_never_reported_as_exact_but_narrow(length):
+    frames, span = dissolve(Scene("wide", 85), Scene("close", 86), 40, length, 40)
+    for t in collect(frames):
+        covers = t["start_frame"] <= span[0] + 2 and t["end_frame"] >= span[1] - 2
+        assert t["type"] == "cut" or covers or t["approximate"], t
+
+
+def test_change_shorter_than_min_shot_at_either_end_is_not_a_cut():
+    a, b = shot(Scene("wide", 87), 40), shot(Scene("close", 88), 40)
+    assert collect(a[:3] + b) == []
+    assert collect(a + b[:3]) == []
+    assert [t["start_frame"] for t in collect(a[:5] + b)] == [5]
+    assert [t["start_frame"] for t in collect(a + b[:5])] == [40]

@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import json
 
+import cv2
 import numpy as np
 import pytest
 
 from sptb_cv import __main__ as cli_main
 from sptb_cv.camera.grass import scan_video_shots
 from sptb_cv.camera.shots import analyze_video
-from test_shots_synth import Scene, blend, cuts, dissolve, shot, through, write_video
+from test_shots_synth import Camera, Scene, Stadium, blend, cuts, dissolve, shot, through, write_video
 
 LEGACY = ["video", "frames_total", "frames_scanned", "sample_stride", "wide_frames", "wide_ratio", "segments"]
 
@@ -104,3 +105,64 @@ def test_cli_adds_keys_and_validates(tmp_path, capsys):
     assert cli_main.main(["shot-filter", "--video", str(path), "--min-shot", "0"]) == 64
     assert cli_main.main(["shot-filter", "--video", str(path), "--max-fade", "1"]) == 64
     assert cli_main.main(["shot-filter", "--video", str(tmp_path / "no.avi")]) == 1
+
+
+def static_board(seed, noise):
+    """A pitch-green tactical board with a panel: a graphic, though almost all of it is grass colour."""
+    rng = np.random.default_rng(seed)
+    board = np.zeros((180, 320, 3), np.uint8)
+    board[:] = (45, 130, 50)
+    cv2.rectangle(board, (20, 10), (300, 170), (240, 240, 240), 2)
+    cv2.line(board, (160, 10), (160, 170), (240, 240, 240), 2)
+    for i in range(22):
+        centre = (int(rng.integers(30, 290)), int(rng.integers(20, 160)))
+        cv2.circle(board, centre, 7, (40, 40, 220) if i % 2 else (230, 120, 30), -1)
+    if seed % 2:
+        cv2.rectangle(board, (90, 30), (230, 80), (200, 60, 30), -1)
+    return [np.clip(board + rng.normal(0, noise, board.shape), 0, 255).astype(np.uint8) for _ in range(40)]
+
+
+@pytest.mark.parametrize("fourcc,name", [("MJPG", "b.avi"), ("mp4v", "b.mp4")])
+@pytest.mark.parametrize("seed", [1, 2])
+def test_static_green_graphic_is_not_a_camera_view(tmp_path, seed, fourcc, name):
+    frames = static_board(seed, 1.0)
+    writer = cv2.VideoWriter(str(tmp_path / name), cv2.VideoWriter_fourcc(*fourcc), 25.0, (320, 180))
+    for frame in frames:
+        writer.write(frame)
+    writer.release()
+    shots = analyze_video(tmp_path / name)["shots"]
+    assert [s["type"] for s in shots] in (["unknown"], ["replay_graphic"]), shots
+
+
+@pytest.mark.parametrize("fourcc,name", [("MJPG", "w.avi"), ("mp4v", "w.mp4")])
+@pytest.mark.parametrize("seed", [3, 4, 5, 6])
+def test_tripod_wide_view_with_walking_players_stays_wide(tmp_path, seed, fourcc, name):
+    camera = Camera(Stadium(seed), "main", seed, noise=1.0)
+    writer = cv2.VideoWriter(str(tmp_path / name), cv2.VideoWriter_fourcc(*fourcc), 25.0, (320, 180))
+    for frame in shot(camera, 40):
+        writer.write(frame)
+    writer.release()
+    assert [s["type"] for s in analyze_video(tmp_path / name)["shots"]] == ["wide"]
+
+
+def test_confidence_kind_is_stated(tmp_path):
+    report = analyze_video(write_video(tmp_path / "k.avi", shot(Scene("wide", 9), 10)))
+    assert report["shot_params"]["confidence_kind"] == "heuristic_margin_not_probability"
+
+
+@pytest.mark.parametrize("args", [["--min-shot", "51"], ["--max-fade", "251"]])
+def test_cli_rejects_out_of_range(tmp_path, capsys, args):
+    path = write_video(tmp_path / "r.avi", shot(Scene("wide", 10), 10))
+    assert cli_main.main(["shot-filter", "--video", str(path), *args]) == 64
+    assert "--min-shot" in capsys.readouterr().err
+    assert cli_main.main(["shot-filter", "--video", str(path), "--min-shot", "50", "--max-fade", "250"]) == 0
+
+
+def test_json_stays_strict_with_infinite_threshold(tmp_path, capsys):
+    path = write_video(tmp_path / "i.avi", shot(Scene("wide", 11), 10))
+    assert cli_main.main(["shot-filter", "--video", str(path), "--resume-above", "inf"]) == 0
+
+    def reject(token):
+        raise AssertionError(token)
+
+    assert json.loads(capsys.readouterr().out, parse_constant=reject)["shot_params"]["wide_grass"] is None

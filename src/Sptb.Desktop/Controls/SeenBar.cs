@@ -8,7 +8,7 @@ namespace Sptb.Desktop.Controls;
 
 /// <summary>
 /// The "seen" bar of one track (T39): where it was seen (solid, full height), filled in (lower part, slanted lines), missing or unknown (full height, crossed lines), edited by a person (full height, light band on
-/// top) or outside its life (thin base line), with the playhead. The shape tells the states apart as well as the colour. A click asks <see cref="SeekCommand"/> for the frame under the pointer.
+/// top) or outside its life (thin base line), with the playhead as a marker in a strip above the segments, so it never covers one (not even a gap of one frame). The shape tells the states apart as well as the colour. A click asks <see cref="SeekCommand"/> for the frame under the pointer.
 /// The segments and the playhead are separate visuals, so playing moves the playhead without drawing the segments again.
 /// </summary>
 public sealed class SeenBar : FrameworkElement
@@ -32,9 +32,10 @@ public sealed class SeenBar : FrameworkElement
     private static readonly DependencyProperty PatternBrushProperty = BrushProperty("PatternBrush");
     private static readonly DependencyProperty OutsideBrushProperty = BrushProperty("OutsideBrush");
     private static readonly DependencyProperty PlayheadBrushProperty = BrushProperty("PlayheadBrush");
-    private static readonly DependencyProperty HaloBrushProperty = BrushProperty("HaloBrush");
 
     private const double PatternTile = 6;
+    private const double MarkerStrip = 5;
+    private const double MarkerHalfWidth = 3.5;
 
     private readonly DrawingVisual _segments = new();
     private readonly DrawingVisual _playhead = new();
@@ -53,7 +54,6 @@ public sealed class SeenBar : FrameworkElement
         SetResourceReference(PatternBrushProperty, "SeenBar.Pattern");
         SetResourceReference(OutsideBrushProperty, "SeenBar.Outside");
         SetResourceReference(PlayheadBrushProperty, "SeenBar.Playhead");
-        SetResourceReference(HaloBrushProperty, "Surface.Raised");
     }
 
     /// <summary>Gets or sets the coverage drawn.</summary>
@@ -89,6 +89,12 @@ public sealed class SeenBar : FrameworkElement
 
     /// <summary>The runs of pixel columns drawn last (tests).</summary>
     internal IReadOnlyList<TrackCoverageColumnRun> DrawnRuns { get; private set; } = [];
+
+    /// <summary>Where the segments begin, below the strip of the playhead marker (a legend swatch has no strip).</summary>
+    internal double SegmentTop => SampleState is null ? MarkerStrip : 0;
+
+    /// <summary>What the playhead marker covers; empty when none is drawn (tests).</summary>
+    internal Rect PlayheadBounds => _playhead.ContentBounds;
 
     /// <inheritdoc/>
     protected override int VisualChildrenCount => _visuals.Count;
@@ -170,6 +176,8 @@ public sealed class SeenBar : FrameworkElement
             return;
         }
 
+        var top = Math.Min(SegmentTop, height);
+        var body = height - top;
         var scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
         var columns = Math.Max(1, (int)Math.Round(width * scale));
         if (SampleState is { } sample)
@@ -191,14 +199,15 @@ public sealed class SeenBar : FrameworkElement
         var crossedLines = Lines(crossed: true);
         foreach (var run in DrawnRuns)
         {
-            var rect = new Rect(run.Start / scale, 0, (run.End - run.Start + 1) / scale, height);
+            var rect = new Rect(run.Start / scale, top, (run.End - run.Start + 1) / scale, body);
             switch (run.State)
             {
                 case TrackCoverageState.Seen:
                     dc.DrawRectangle((Brush?)GetValue(SeenBrushProperty), null, rect);
                     break;
                 case TrackCoverageState.Filled:
-                    var low = new Rect(rect.X, Math.Floor(height * 0.45), rect.Width, height - Math.Floor(height * 0.45));
+                    var cut = Math.Floor(body * 0.45);
+                    var low = new Rect(rect.X, top + cut, rect.Width, body - cut);
                     dc.DrawRectangle((Brush?)GetValue(FilledBrushProperty), null, low);
                     dc.DrawRectangle(slanted, null, low);
                     break;
@@ -208,7 +217,7 @@ public sealed class SeenBar : FrameworkElement
                     break;
                 case TrackCoverageState.Edited:
                     dc.DrawRectangle((Brush?)GetValue(EditedBrushProperty), null, rect);
-                    dc.DrawRectangle((Brush?)GetValue(PatternBrushProperty), null, new Rect(rect.X, Math.Floor(height * 0.15), rect.Width, Math.Max(2, Math.Floor(height * 0.25))));
+                    dc.DrawRectangle((Brush?)GetValue(PatternBrushProperty), null, new Rect(rect.X, top + Math.Floor(body * 0.15), rect.Width, Math.Max(2, Math.Floor(body * 0.25))));
                     break;
                 default:
                     dc.DrawRectangle((Brush?)GetValue(OutsideBrushProperty), null, new Rect(rect.X, height - 2, rect.Width, 2));
@@ -250,8 +259,18 @@ public sealed class SeenBar : FrameworkElement
 
         var scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
         var x = Math.Round(TrackCoverageMap.XOf(coverage.RangeStart, coverage.RangeEnd, PlayheadFrame, ActualWidth) * scale) / scale;
-        dc.DrawRectangle((Brush?)GetValue(HaloBrushProperty), null, new Rect(x - 2, 0, 4, ActualHeight)); // a dark or light edge, so it shows on every state
-        dc.DrawRectangle((Brush?)GetValue(PlayheadBrushProperty), null, new Rect(x - 1, 0, 2, ActualHeight));
+        var marker = new StreamGeometry();
+        using (var path = marker.Open())
+        {
+            path.BeginFigure(new Point(x - MarkerHalfWidth, 0), isFilled: true, isClosed: true);
+            path.LineTo(new Point(x + MarkerHalfWidth, 0), isStroked: false, isSmoothJoin: false);
+            path.LineTo(new Point(x, MarkerStrip - 0.5), isStroked: false, isSmoothJoin: false);
+        }
+
+        marker.Freeze();
+        dc.PushClip(new RectangleGeometry(new Rect(0, 0, ActualWidth, MarkerStrip)));
+        dc.DrawGeometry((Brush?)GetValue(PlayheadBrushProperty), null, marker);
+        dc.Pop();
     }
 
     private sealed class SeenBarAutomationPeer(SeenBar owner) : FrameworkElementAutomationPeer(owner)

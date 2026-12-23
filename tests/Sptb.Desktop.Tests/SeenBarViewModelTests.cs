@@ -20,6 +20,7 @@ internal sealed class FakeSeenSource : ISeenBarSource, IDisposable
     private readonly List<(long Start, long End)> _ranges = [];
     private int _trackReads;
     private int _held;
+    private int _maxHeld;
 
     public List<Track> Tracks { get; } = [];
 
@@ -30,6 +31,9 @@ internal sealed class FakeSeenSource : ISeenBarSource, IDisposable
     public int TrackReads => Volatile.Read(ref _trackReads);
 
     public int HeldReads => Volatile.Read(ref _held);
+
+    /// <summary>The most point reads that ran at the same time.</summary>
+    public int MaxHeldReads => Volatile.Read(ref _maxHeld);
 
     public (long Start, long End)[] Ranges
     {
@@ -110,7 +114,12 @@ internal sealed class FakeSeenSource : ISeenBarSource, IDisposable
             _ranges.Add((startFrame, endFrame));
         }
 
-        Interlocked.Increment(ref _held);
+        var now = Interlocked.Increment(ref _held);
+        lock (_ranges)
+        {
+            _maxHeld = Math.Max(_maxHeld, now);
+        }
+
         _gate.Wait(TimeSpan.FromSeconds(20));
         Interlocked.Decrement(ref _held);
         if (Fail)
@@ -268,12 +277,12 @@ public sealed class SeenBarViewModelTests
     {
         using var rig = await SeenRig.OpenAsync();
         var bars = await rig.StartAsync();
-        var ranges = new List<string>();
+        var rowCounts = new List<int>();
         bars.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(SeenBarViewModel.RangeText))
+            if (e.PropertyName == nameof(SeenBarViewModel.Rows))
             {
-                ranges.Add(bars.RangeText);
+                rowCounts.Add(bars.Rows.Count);
             }
         };
 
@@ -288,7 +297,7 @@ public sealed class SeenBarViewModelTests
         rig.Source.Release();
         await SeenRig.WaitUntilAsync(() => bars.Rows.Count > 0, "the third page");
         Assert.Equal(T(Strings.SeenBarRange, "3000", "4499"), bars.RangeText);
-        Assert.DoesNotContain(T(Strings.SeenBarRange, "1500", "2999"), ranges);
+        Assert.DoesNotContain(2, rowCounts); // only page two has both tracks
         Assert.Equal([(0L, 1499L), (1500L, 2999L), (3000L, 4499L)], rig.Source.Ranges);
     });
 
@@ -319,7 +328,7 @@ public sealed class SeenBarViewModelTests
         bars.NextGapCommand.Execute(null);
         await SeenRig.WaitUntilAsync(() => rig.Video.PresentedFrame == 100, "the first gap");
         bars.NextGapCommand.Execute(null);
-        await SeenRig.WaitUntilAsync(() => rig.Video.PresentedFrame == 2000, "the gap on the next page");
+        await SeenRig.WaitUntilAsync(() => rig.Video.PresentedFrame == 2000 && bars.SelectedCoverage is not null, "the gap on the next page");
         Assert.Contains((1499L, 2999L), rig.Source.Ranges); // one page with one frame of overlap
         Assert.All(rig.Source.Ranges, r => Assert.True(r.End - r.Start <= 1500));
 
@@ -364,13 +373,13 @@ public sealed class SeenBarViewModelTests
         rig.Source.Hold();
         bars.NextGapCommand.Execute(null);
         await SeenRig.WaitUntilAsync(() => rig.Source.HeldReads == 1, "the search read");
-        Assert.Equal(T(Strings.SeenBarSearching), bars.StatusText);
+        Assert.Equal(T(Strings.SeenBarSearching, "2999"), bars.StatusText);
         rig.Map.SelectTrack(rig.B);
         rig.Source.Release();
         await Task.Delay(100);
         await Sta.DrainAsync();
         Assert.Equal(500, rig.Video.PresentedFrame);
-        Assert.NotEqual(T(Strings.SeenBarSearching), bars.StatusText);
+        Assert.NotEqual(T(Strings.SeenBarSearching, "2999"), bars.StatusText);
     });
 
     [Fact]
@@ -385,7 +394,7 @@ public sealed class SeenBarViewModelTests
             var bars = await rig.StartAsync();
             rig.Map.SelectTrack(one);
             Assert.Equal("Seen: 99.9%", bars.SeenText); // never 100% while a frame is missing
-            Assert.Equal("Missing or unknown: 0.0%", bars.MissingText);
+            Assert.Equal("Missing or unknown: less than 0.1%", bars.MissingText); // a gap is never shown as 0.0%
             Assert.Equal("Number of gaps: 1", bars.GapsText);
             Assert.Equal("Longest gap: 0.04 seconds", bars.LongestText);
             Assert.Equal("Seen 99.9%", bars.Rows.Single(r => r.TrackId == one).SeenText);
@@ -397,6 +406,7 @@ public sealed class SeenBarViewModelTests
             rig.Map.SelectTrack(rig.B); // its life does not reach the first page
             Assert.True(bars.HasSelectedBar);
             Assert.True(bars.IsOutside);
+            Assert.Equal("Positions edited by a person: unknown", bars.EditedText);
             Assert.Equal("Seen: unknown", bars.SeenText);
             Assert.Equal("Number of gaps: unknown", bars.GapsText);
             Assert.Equal(Loc.Instance.Get(Strings.SeenBarLongestUnknown), bars.LongestText);
@@ -428,7 +438,7 @@ public sealed class SeenBarViewModelTests
         await rig.GoToAsync(1600);
         await SeenRig.WaitUntilAsync(() => bars.StatusText == T(Strings.SeenBarFailed), "the error");
         Assert.Empty(bars.Rows);
-        Assert.False(bars.HasSelectedBar);
+        Assert.Null(bars.SelectedCoverage);
         var reads = rig.Source.Ranges.Length;
         await rig.GoToAsync(1700); // same page: not tried again frame after frame
         Assert.Equal(reads, rig.Source.Ranges.Length);
@@ -436,6 +446,228 @@ public sealed class SeenBarViewModelTests
         await rig.GoToAsync(3100);
         await SeenRig.WaitUntilAsync(() => bars.Rows.Count > 0, "a later page");
         Assert.Equal(string.Empty, bars.StatusText);
+    });
+
+    /// <summary>Starts a "next gap" search from frame 500 of track A whose page read is held back.</summary>
+    private static async Task<SeenBarViewModel> HeldSearchAsync(SeenRig rig)
+    {
+        var bars = await rig.StartAsync();
+        rig.Map.SelectTrack(rig.A);
+        await rig.GoToAsync(500);
+        rig.Source.Hold();
+        bars.NextGapCommand.Execute(null);
+        await SeenRig.WaitUntilAsync(() => rig.Source.HeldReads == 1, "the search read");
+        return bars;
+    }
+
+    private static async Task ReleaseAndSettleAsync(SeenRig rig)
+    {
+        rig.Source.Release();
+        await Task.Delay(200);
+        await Sta.DrainAsync();
+    }
+
+    [Theory]
+    [InlineData("seek")]
+    [InlineData("bar")]
+    [InlineData("row")]
+    public Task A_search_never_pulls_the_user_back_after_they_went_somewhere_else(string how) => Sta.RunAsync(async () =>
+    {
+        using var rig = await SeenRig.OpenAsync();
+        var bars = await HeldSearchAsync(rig);
+        var row = bars.Rows[0];
+        var target = how == "seek" ? 4000L : 500L; // a click on the frame already shown changes no frame and still cancels
+        if (how == "seek")
+        {
+            await rig.GoToAsync(target);
+        }
+        else
+        {
+            (how == "bar" ? bars.SelectedSeekCommand : row.SeekCommand).Execute(target);
+            await Task.Delay(50); // let the click's own frame arrive first
+        }
+
+        await ReleaseAndSettleAsync(rig);
+        Assert.Equal(target, rig.Video.PresentedFrame);
+        Assert.DoesNotContain("Looking", bars.StatusText, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public Task Playing_does_not_cancel_a_search() => Sta.RunAsync(async () =>
+    {
+        using var rig = await SeenRig.OpenAsync();
+        var bars = await HeldSearchAsync(rig);
+        rig.Player.Play();
+        await SeenRig.WaitUntilAsync(() => rig.Video.IsPlaying && rig.Video.PresentedFrame > 500, "playing");
+        rig.Source.Release();
+        await SeenRig.WaitUntilAsync(() => rig.Video.PresentedFrame >= 2000, "the gap found while playing");
+        rig.Player.Pause();
+    });
+
+    [Fact]
+    public Task A_share_that_is_not_zero_is_never_shown_as_zero() => Sta.RunAsync(async () =>
+    {
+        var old = Loc.Instance.Language;
+        using var rig = await SeenRig.OpenAsync();
+        try
+        {
+            Loc.Instance.Language = AppLanguage.English;
+            var thin = rig.Source.Add(rig.VideoId, 3, 0, SeenRig.Frames - 1, missing: [(1, 1499)]);
+            var bars = await rig.StartAsync();
+            rig.Map.SelectTrack(thin);
+            var row = bars.Rows.Single(r => r.TrackId == thin);
+            Assert.Equal("Seen: less than 0.1%", bars.SeenText);
+            Assert.Equal("Seen less than 0.1%", row.SeenText);
+            Assert.Equal("Filled in: 0.0%", bars.FilledText); // really none
+            Loc.Instance.Language = AppLanguage.Thai;
+            Assert.Contains("\u0E19\u0E49\u0E2D\u0E22\u0E01\u0E27\u0E48\u0E32 0.1%", row.SeenText, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Loc.Instance.Language = old;
+        }
+    });
+
+    [Fact]
+    public Task Reading_again_keeps_the_block_and_never_shows_old_numbers() => Sta.RunAsync(async () =>
+    {
+        using var rig = await SeenRig.OpenAsync();
+        var bars = await rig.StartAsync();
+        rig.Map.SelectTrack(rig.A);
+        var range = bars.RangeText;
+        var seen = bars.SeenText;
+        var states = new List<(bool Block, bool Bar, string Seen, string Range, bool Next)>();
+        bars.PropertyChanged += (_, _) => states.Add((bars.HasSelectedBar, bars.SelectedCoverage is not null, bars.SeenText, bars.RangeText, bars.NextGapCommand.CanExecute(null)));
+        rig.Source.Hold();
+        bars.Invalidate();
+        await SeenRig.WaitUntilAsync(() => rig.Source.HeldReads == 1, "the read");
+        Assert.All(states, x => Assert.True(x.Block)); // the block never goes away while a track is selected
+        Assert.Null(bars.SelectedCoverage);
+        Assert.False(bars.NextGapCommand.CanExecute(null));
+        Assert.NotEqual(seen, bars.SeenText);
+        Assert.DoesNotContain("%", bars.SeenText, StringComparison.Ordinal);
+        Assert.Equal(range, bars.RangeText); // the same page, so the same line
+        foreach (var line in new[] { bars.FilledText, bars.EditedText, bars.MissingText, bars.GapsText, bars.LongestText })
+        {
+            Assert.NotEqual(string.Empty, line);
+        }
+
+        rig.Source.Release();
+        await SeenRig.WaitUntilAsync(() => bars.SelectedCoverage is not null, "read again");
+        Assert.Equal(seen, bars.SeenText);
+        Assert.All(states, x => Assert.True(x.Block));
+    });
+
+    [Fact]
+    public Task A_selected_track_without_data_says_so() => Sta.RunAsync(async () =>
+    {
+        var old = Loc.Instance.Language;
+        using var rig = await SeenRig.OpenAsync();
+        try
+        {
+            Loc.Instance.Language = AppLanguage.English;
+            var bars = await rig.StartAsync();
+            rig.Map.SelectTrack(rig.A);
+            rig.Source.Tracks.RemoveAll(t => t.Id == rig.A); // deleted
+            rig.Source.Points.Remove(rig.A);
+            bars.Invalidate();
+            await SeenRig.WaitUntilAsync(() => bars.RangeText.Length > 0 && bars.ListStatusText == T(Strings.SeenBarEmpty), "read again");
+            Assert.True(bars.HasSelectedBar);
+            Assert.Null(bars.SelectedCoverage);
+            Assert.True(bars.IsOutside);
+            Assert.Contains("no data", bars.OutsideText, StringComparison.Ordinal);
+            Assert.Equal("Seen: unknown", bars.SeenText);
+            Assert.DoesNotContain("Reading", bars.StatusText, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Loc.Instance.Language = old;
+        }
+    });
+
+    [Fact]
+    public Task Many_quick_presses_read_one_at_a_time_and_shutdown_waits_for_the_read_that_runs() => Sta.RunAsync(async () =>
+    {
+        using var rig = await SeenRig.OpenAsync();
+        var bars = await HeldSearchAsync(rig);
+        for (var i = 0; i < 5; i++)
+        {
+            bars.NextGapCommand.Execute(null);
+            await Task.Delay(30);
+        }
+
+        Assert.Equal(1, rig.Source.MaxHeldReads);
+        var shutdown = bars.PrepareForShutdownAsync();
+        await Task.Delay(100);
+        Assert.False(shutdown.IsCompleted);
+        await ReleaseAndSettleAsync(rig);
+        await shutdown;
+        Assert.Equal(1, rig.Source.MaxHeldReads);
+        Assert.Equal(500, rig.Video.PresentedFrame);
+    });
+
+    [Fact]
+    public Task A_long_search_says_how_far_it_has_got() => Sta.RunAsync(async () =>
+    {
+        var old = Loc.Instance.Language;
+        using var rig = await SeenRig.OpenAsync();
+        try
+        {
+            Loc.Instance.Language = AppLanguage.English;
+            var bars = await HeldSearchAsync(rig);
+            Assert.Equal("Looking for a gap... frame 2999", bars.StatusText);
+            await ReleaseAndSettleAsync(rig);
+        }
+        finally
+        {
+            Loc.Instance.Language = old;
+        }
+    });
+
+    [Fact]
+    public Task A_second_press_before_the_frame_is_shown_goes_on_from_the_asked_frame() => Sta.RunAsync(async () =>
+    {
+        using var rig = await SeenRig.OpenAsync();
+        var bars = await rig.StartAsync();
+        rig.Map.SelectTrack(rig.A);
+        bars.NextGapCommand.Execute(null); // found in the page that is already held: the jump is on its way
+        bars.NextGapCommand.Execute(null);
+        await SeenRig.WaitUntilAsync(() => rig.Video.PresentedFrame == 2000, "the second gap", 5);
+    });
+
+    [Fact]
+    public Task A_fault_outside_the_read_ends_in_the_failed_state() => Sta.RunAsync(async () =>
+    {
+        using var rig = await SeenRig.OpenAsync();
+        var bars = await rig.StartAsync();
+        rig.Map.SelectTrack(rig.A);
+
+        var fault = true;
+        bars.PropertyChanged += (_, e) =>
+        {
+            if (fault && e.PropertyName == nameof(SeenBarViewModel.Rows) && bars.Rows.Count > 0)
+            {
+                fault = false;
+                throw new InvalidOperationException("fault while showing");
+            }
+        };
+        bars.Invalidate();
+        await SeenRig.WaitUntilAsync(() => bars.StatusText == T(Strings.SeenBarFailed), "failed, not reading for ever", 5);
+        Assert.Empty(bars.Rows);
+
+        await rig.GoToAsync(1600);
+        await SeenRig.WaitUntilAsync(() => bars.SelectedCoverage is not null, "the next page works");
+        var searchFault = true;
+        bars.PropertyChanged += (_, e) =>
+        {
+            if (searchFault && e.PropertyName == nameof(SeenBarViewModel.StatusText))
+            {
+                searchFault = false;
+                throw new InvalidOperationException("fault while searching");
+            }
+        };
+        bars.NextGapCommand.Execute(null);
+        await SeenRig.WaitUntilAsync(() => bars.StatusText == T(Strings.SeenBarFailed), "the search failed", 5);
     });
 
     [Fact]

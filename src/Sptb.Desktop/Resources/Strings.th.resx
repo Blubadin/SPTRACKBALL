@@ -3027,7 +3027,7 @@
     <value>เติม: {0}</value>
   </data>
   <data name="SeenBar_Share_Edited" xml:space="preserve">
-    <value>แก้โดยคน: {0}</value>
+    <value>ตำแหน่งที่แก้โดยคน: {0}</value>
   </data>
   <data name="SeenBar_Share_Missing" xml:space="preserve">
     <value>หาย/ไม่รู้: {0}</value>
@@ -3063,7 +3063,7 @@
     <value>กำลังอ่านข้อมูลแทร็ก...</value>
   </data>
   <data name="SeenBar_Failed" xml:space="preserve">
-    <value>อ่านข้อมูลแทร็กไม่ได้</value>
+    <value>อ่านข้อมูลแทร็กไม่ได้ ออกจากหน้านี้แล้วเข้าใหม่เพื่ออ่านอีกครั้ง</value>
   </data>
   <data name="SeenBar_NoVideo" xml:space="preserve">
     <value>เปิดวิดีโอของโปรเจกต์เพื่อดูแถบ</value>
@@ -3072,7 +3072,7 @@
     <value>ไม่มีแทร็กในช่วงนี้</value>
   </data>
   <data name="SeenBar_Searching" xml:space="preserve">
-    <value>กำลังหาช่องว่าง...</value>
+    <value>กำลังหาช่องว่าง... ถึงเฟรม {0}</value>
   </data>
   <data name="SeenBar_NoGap_After" xml:space="preserve">
     <value>ไม่มีช่องว่างหลังเฟรมนี้</value>
@@ -3094,5 +3094,14 @@
   </data>
   <data name="SeenBar_Legend_Outside" xml:space="preserve">
     <value>นอกแทร็ก</value>
+  </data>
+  <data name="SeenBar_Reading" xml:space="preserve">
+    <value>กำลังอ่าน...</value>
+  </data>
+  <data name="SeenBar_LessThanTenth" xml:space="preserve">
+    <value>น้อยกว่า 0.1%</value>
+  </data>
+  <data name="SeenBar_NoData" xml:space="preserve">
+    <value>ไม่มีข้อมูลของแทร็กนี้ อาจถูกลบแล้ว</value>
   </data>
 </root>

@@ -9,6 +9,15 @@
     <!-- Review Tracks page (T15-UI): shared video surface with team-coloured track overlays + CV runner controls. DataContext: ReviewTracksViewModel. -->
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="Visible"/>
+        <!-- A line of the "seen" block that keeps its place when it has nothing to say (T39). -->
+        <Style x:Key="SeenBar.Note" TargetType="TextBlock" BasedOn="{StaticResource TextStyle.Secondary}">
+            <Setter Property="Visibility" Value="Hidden"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsOutside}" Value="True">
+                    <Setter Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
         <!-- Rows of the "all tracks" list (T39): the selection is an outline, so the bar keeps its own background. -->
         <Style x:Key="SeenBar.RowItem" TargetType="ListBoxItem">
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -115,10 +124,9 @@
                                 <StackPanel Visibility="{Binding HasSelectedBar, Converter={StaticResource Visible}}">
                                     <controls:SeenBar AutomationProperties.AutomationId="Review.Seen.Selected.Bar" AutomationProperties.Name="{loc:Tr SeenBar_Selected_Name}"
                                                       Coverage="{Binding SelectedCoverage}" PlayheadFrame="{Binding PlayheadFrame}" SeekCommand="{Binding SelectedSeekCommand}"
-                                                      Height="22" Margin="0,0,0,6"/>
+                                                      Height="26" Margin="0,0,0,6"/>
                                     <TextBlock AutomationProperties.AutomationId="Review.Seen.Range" Text="{Binding RangeText}" TextWrapping="Wrap" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,4"/>
-                                    <TextBlock AutomationProperties.AutomationId="Review.Seen.Outside" Text="{Binding OutsideText}" TextWrapping="Wrap" Style="{StaticResource TextStyle.Secondary}"
-                                               Visibility="{Binding IsOutside, Converter={StaticResource Visible}}" Margin="0,0,0,4"/>
+                                    <TextBlock AutomationProperties.AutomationId="Review.Seen.Outside" Text="{Binding OutsideText}" TextWrapping="Wrap" Style="{StaticResource SeenBar.Note}" Margin="0,0,0,4"/>
                                     <TextBlock AutomationProperties.AutomationId="Review.Seen.Share.Seen" Text="{Binding SeenText}" TextWrapping="Wrap" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,2"/>
                                     <TextBlock AutomationProperties.AutomationId="Review.Seen.Share.Filled" Text="{Binding FilledText}" TextWrapping="Wrap" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,2"/>
                                     <TextBlock AutomationProperties.AutomationId="Review.Seen.Share.Edited" Text="{Binding EditedText}" TextWrapping="Wrap" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,2"/>
@@ -130,8 +138,7 @@
                                         <Button AutomationProperties.AutomationId="Review.Seen.Next" Content="{loc:Tr SeenBar_Next}" Command="{Binding NextGapCommand}" Margin="0,0,8,4"/>
                                     </WrapPanel>
                                 </StackPanel>
-                                <TextBlock AutomationProperties.AutomationId="Review.Seen.Status" Text="{Binding StatusText}" TextWrapping="Wrap" Style="{StaticResource TextStyle.Secondary}"
-                                           Visibility="{Binding HasStatus, Converter={StaticResource Visible}}" Margin="0,0,0,4"/>
+                                <TextBlock AutomationProperties.AutomationId="Review.Seen.Status" Text="{Binding StatusLine}" TextWrapping="Wrap" Style="{StaticResource TextStyle.Secondary}" Margin="0,0,0,4"/>
                                 <WrapPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,12,4">
                                         <controls:SeenBar AutomationProperties.AutomationId="Review.Seen.Legend.Seen" AutomationProperties.Name="{loc:Tr SeenBar_Legend_Seen}"
@@ -228,33 +235,36 @@
                             CornerRadius="{DynamicResource Radius.Card}" Padding="12" Margin="0,0,0,12" DataContext="{Binding SeenBar}">
                         <StackPanel>
                             <TextBlock Text="{loc:Tr SeenBar_List_Title}" FontWeight="{DynamicResource Font.Weight.SemiBold}" Margin="0,0,0,8"/>
-                            <TextBlock AutomationProperties.AutomationId="Review.Seen.ListStatus" Text="{Binding ListStatusText}" TextWrapping="Wrap" Style="{StaticResource TextStyle.Secondary}"
-                                       Visibility="{Binding HasListStatus, Converter={StaticResource Visible}}"/>
-                            <ListBox AutomationProperties.AutomationId="Review.Seen.List" AutomationProperties.Name="{loc:Tr SeenBar_List_Name}"
-                                     ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}" ItemContainerStyle="{StaticResource SeenBar.RowItem}"
-                                     Visibility="{Binding HasRows, Converter={StaticResource Visible}}"
-                                     Background="{x:Null}" BorderThickness="0" Padding="0" MaxHeight="240" HorizontalContentAlignment="Stretch"
-                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="64"/>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" AutomationProperties.AutomationId="{Binding LabelId}" Text="{Binding Label}" TextTrimming="CharacterEllipsis"
-                                                       Style="{StaticResource TextStyle.Secondary}" VerticalAlignment="Center"/>
-                                            <controls:SeenBar Grid.Column="1" AutomationProperties.AutomationId="{Binding BarId}" AutomationProperties.Name="{Binding BarName}"
-                                                              Coverage="{Binding Coverage}" SeekCommand="{Binding SeekCommand}"
-                                                              PlayheadFrame="{Binding DataContext.PlayheadFrame, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                              Height="12" VerticalAlignment="Center"/>
-                                            <TextBlock Grid.Column="2" AutomationProperties.AutomationId="{Binding SeenId}" Text="{Binding SeenText}"
-                                                       Style="{StaticResource TextStyle.Secondary}" VerticalAlignment="Center" Margin="6,0,0,0"/>
-                                        </Grid>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
+                            <!-- A fixed height: the card does not collapse while a page is read. -->
+                            <Grid Height="240">
+                                <TextBlock AutomationProperties.AutomationId="Review.Seen.ListStatus" Text="{Binding ListStatusText}" TextWrapping="Wrap" Style="{StaticResource TextStyle.Secondary}"
+                                           Visibility="{Binding HasListStatus, Converter={StaticResource Visible}}"/>
+                                <ListBox AutomationProperties.AutomationId="Review.Seen.List" AutomationProperties.Name="{loc:Tr SeenBar_List_Name}"
+                                         ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}" ItemContainerStyle="{StaticResource SeenBar.RowItem}"
+                                         Visibility="{Binding HasRows, Converter={StaticResource Visible}}"
+                                         Background="{x:Null}" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="56"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="150"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" AutomationProperties.AutomationId="{Binding LabelId}" Text="{Binding Label}" TextTrimming="CharacterEllipsis"
+                                                           Style="{StaticResource TextStyle.Secondary}" VerticalAlignment="Center"/>
+                                                <controls:SeenBar Grid.Column="1" AutomationProperties.AutomationId="{Binding BarId}" AutomationProperties.Name="{Binding BarName}"
+                                                                  Coverage="{Binding Coverage}" SeekCommand="{Binding SeekCommand}"
+                                                                  PlayheadFrame="{Binding DataContext.PlayheadFrame, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                                  Height="14" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="2" AutomationProperties.AutomationId="{Binding SeenId}" Text="{Binding SeenText}"
+                                                           Style="{StaticResource TextStyle.Secondary}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </Grid>
                         </StackPanel>
                     </Border>
 

@@ -3027,7 +3027,7 @@
     <value>Filled in: {0}</value>
   </data>
   <data name="SeenBar_Share_Edited" xml:space="preserve">
-    <value>Edited by a person: {0}</value>
+    <value>Positions edited by a person: {0}</value>
   </data>
   <data name="SeenBar_Share_Missing" xml:space="preserve">
     <value>Missing or unknown: {0}</value>
@@ -3063,7 +3063,7 @@
     <value>Reading the track data...</value>
   </data>
   <data name="SeenBar_Failed" xml:space="preserve">
-    <value>Could not read the track data.</value>
+    <value>Could not read the track data. Leave this page and come back to read again.</value>
   </data>
   <data name="SeenBar_NoVideo" xml:space="preserve">
     <value>Open a video of the project to see the bars.</value>
@@ -3072,7 +3072,7 @@
     <value>No track in this range.</value>
   </data>
   <data name="SeenBar_Searching" xml:space="preserve">
-    <value>Looking for a gap...</value>
+    <value>Looking for a gap... frame {0}</value>
   </data>
   <data name="SeenBar_NoGap_After" xml:space="preserve">
     <value>No gap after this frame.</value>
@@ -3094,5 +3094,14 @@
   </data>
   <data name="SeenBar_Legend_Outside" xml:space="preserve">
     <value>Outside the track</value>
+  </data>
+  <data name="SeenBar_Reading" xml:space="preserve">
+    <value>reading...</value>
+  </data>
+  <data name="SeenBar_LessThanTenth" xml:space="preserve">
+    <value>less than 0.1%</value>
+  </data>
+  <data name="SeenBar_NoData" xml:space="preserve">
+    <value>This track has no data. It may have been deleted.</value>
   </data>
 </root>

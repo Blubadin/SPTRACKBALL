@@ -38,6 +38,9 @@ public sealed class SeenBarViewModel : LocalizedObject, IDisposable
     private TrackData? _data;
     private Page? _shown;
     private long _currentPage = -1;
+    private long _currentEnd = -1;
+    private long? _pendingJump;
+    private long _searchReached;
     private long _failedPage = -1;
     private Request? _wanted;
     private Request? _reading;
@@ -82,20 +85,20 @@ public sealed class SeenBarViewModel : LocalizedObject, IDisposable
 
     // ---------------------------------------------------------------- the selected track
 
-    /// <summary>Gets whether a track is selected and its bar for the shown range is known.</summary>
-    public bool HasSelectedBar => _selectedCoverage is not null;
+    /// <summary>Gets whether a track is selected: its block stays on screen while the bar is read, so nothing below it moves.</summary>
+    public bool HasSelectedBar => _selected is not null;
 
     /// <summary>Gets the coverage of the selected track in the shown range, or null.</summary>
     public TrackCoverage? SelectedCoverage => _selectedCoverage;
 
-    /// <summary>Gets whether the selected track's life does not reach into the shown range.</summary>
-    public bool IsOutside => _selectedCoverage is { Summary.LifeFrames: 0 };
+    /// <summary>Gets whether there is a note on the selected track: its life does not reach into the shown range, or there is no data of it at all.</summary>
+    public bool IsOutside => HasNoData || _selectedCoverage is { Summary.LifeFrames: 0 };
 
-    /// <summary>Gets the text that says the selected track is not in the shown range.</summary>
-    public string OutsideText => Text[Strings.SeenBarOutside];
+    /// <summary>Gets the note: the selected track is not in the shown range, or has no data (deleted, or without points).</summary>
+    public string OutsideText => Text[HasNoData ? Strings.SeenBarNoData : Strings.SeenBarOutside];
 
-    /// <summary>Gets the frames of the shown range, and that the numbers are for it only.</summary>
-    public string RangeText => _shown is { } page ? Text.Format(Strings.SeenBarRange, Number(page.Start), Number(page.End)) : string.Empty;
+    /// <summary>Gets the frames of the range shown or being read, and that the numbers are for it only.</summary>
+    public string RangeText => _currentPage >= 0 ? Text.Format(Strings.SeenBarRange, Number(_currentPage), Number(_currentEnd)) : string.Empty;
 
     /// <summary>Gets the share of the selected track's frames that were seen.</summary>
     public string SeenText => Share(Strings.SeenBarSeenShare, s => s.SeenFrames);
@@ -110,21 +113,21 @@ public sealed class SeenBarViewModel : LocalizedObject, IDisposable
     public string MissingText => Share(Strings.SeenBarMissingShare, s => s.MissingFrames);
 
     /// <summary>Gets the number of gaps.</summary>
-    public string GapsText => _selectedCoverage is { Summary: var s }
-        ? Text.Format(Strings.SeenBarGaps, s.LifeFrames > 0 ? Number(s.GapCount) : Text[Strings.SeenBarUnknown])
-        : string.Empty;
+    public string GapsText => _selected is null
+        ? string.Empty
+        : Text.Format(Strings.SeenBarGaps, _selectedCoverage is { Summary: { LifeFrames: > 0 } s } ? Number(s.GapCount) : NoNumber);
 
     /// <summary>Gets the longest gap in seconds; "at least" when the gap may go on beyond the range.</summary>
     public string LongestText
     {
         get
         {
-            if (_selectedCoverage is not { Summary: var s } || _video.Info is not { } info)
+            if (_selected is null)
             {
                 return string.Empty;
             }
 
-            if (s.LifeFrames == 0)
+            if (_selectedCoverage is not { Summary: { LifeFrames: > 0 } s } || _video.Info is not { } info)
             {
                 return Text[Strings.SeenBarLongestUnknown];
             }
@@ -154,15 +157,15 @@ public sealed class SeenBarViewModel : LocalizedObject, IDisposable
     /// <summary>Gets the command that shows the first frame of the previous gap of the selected track.</summary>
     public RelayCommand PreviousGapCommand { get; }
 
-    /// <summary>Gets the status of the selected track's card: reading, searching, no gap, or could not read.</summary>
+    /// <summary>Gets the status of the selected track's card: reading, searching (and how far), no gap, or could not read.</summary>
     public string StatusText => _failedPage >= 0
         ? Text[Strings.SeenBarFailed]
         : _searchMessage is { } key
-            ? Text[key]
+            ? key == Strings.SeenBarSearching ? Text.Format(key, Number(_searchReached)) : Text[key]
             : IsLoading ? Text[Strings.SeenBarLoading] : string.Empty;
 
-    /// <summary>Gets whether there is a status text.</summary>
-    public bool HasStatus => StatusText.Length > 0;
+    /// <summary>Gets the status line as laid out: a blank that keeps its height when there is nothing to say.</summary>
+    public string StatusLine => StatusText is { Length: > 0 } text ? text : "\u00A0";
 
     // ---------------------------------------------------------------- the list
 
@@ -197,8 +200,12 @@ public sealed class SeenBarViewModel : LocalizedObject, IDisposable
 
     private bool IsLoading => _shown is null && _currentPage >= 0 && _failedPage < 0;
 
+    private bool HasNoData => _selected is { } id && _shown is not null && _data is { } data && (!data.Spans.ContainsKey(id) || !data.Tracks.Any(t => t.Id == id));
+
+    private string NoNumber => Text[IsLoading ? Strings.SeenBarReading : Strings.SeenBarUnknown];
+
     private bool CanSearch => _active && !_disposed && !_shuttingDown && _video.PresentedFrame >= 0
-        && _selected is { } id && _data is { } data && data.Spans.ContainsKey(id) && data.Tracks.Any(t => t.Id == id);
+        && _selected is not null && _selectedCoverage is not null && !HasNoData;
 
     // ---------------------------------------------------------------- life cycle
 
@@ -238,11 +245,7 @@ public sealed class SeenBarViewModel : LocalizedObject, IDisposable
         {
             _playhead = frame;
             OnPropertyChanged(nameof(PlayheadFrame));
-            if (_search is null && _searchMessage is not null)
-            {
-                _searchMessage = null; // "no gap after this frame" was about the frame before
-                RaiseStatus();
-            }
+            FollowFrameChange(frame);
         }
 
         if (!_active)
@@ -282,6 +285,7 @@ public sealed class SeenBarViewModel : LocalizedObject, IDisposable
         }
 
         _currentPage = start;
+        _currentEnd = end;
         _failedPage = -1;
         var cached = _cache.FirstOrDefault(p => p.Start == start);
         if (cached is not null)
@@ -301,8 +305,15 @@ public sealed class SeenBarViewModel : LocalizedObject, IDisposable
         }
     }
 
-    /// <summary>Shows exactly <paramref name="frame"/>.</summary>
-    public Task JumpToFrameAsync(long frame) => _video.GoToFrameAsync(frame);
+    /// <summary>Shows exactly <paramref name="frame"/> because the user asked for it: a search still running is given up, so it cannot take the picture away again.</summary>
+    public Task JumpToFrameAsync(long frame)
+    {
+        CancelSearch();
+        _pendingJump = null;
+        _searchMessage = null;
+        RaiseStatus();
+        return _video.GoToFrameAsync(frame);
+    }
 
     /// <summary>The program is closing: nothing new is read, and a read that already started is waited for (at most 2 s) before the project closes.</summary>
     public async Task PrepareForShutdownAsync()
@@ -376,6 +387,26 @@ public sealed class SeenBarViewModel : LocalizedObject, IDisposable
         UpdateSelected();
     }
 
+    /// <summary>
+    /// The frame on screen changed. Unless it is the frame a gap button asked for, what was said or looked for was about another place. While the video plays the frame changes by itself, and a search goes on.
+    /// </summary>
+    private void FollowFrameChange(long frame)
+    {
+        var asked = frame == _pendingJump;
+        _pendingJump = null;
+        if (asked || (_search is not null && _video.IsPlaying))
+        {
+            return;
+        }
+
+        if (_search is not null || _searchMessage is not null)
+        {
+            CancelSearch();
+            _searchMessage = null;
+            RaiseStatus();
+        }
+    }
+
     // ---------------------------------------------------------------- reading
 
     private static (long Start, long End) PageOf(VideoInfo info, long frame)
@@ -398,6 +429,7 @@ public sealed class SeenBarViewModel : LocalizedObject, IDisposable
         _wanted = null;
         _currentPage = -1;
         _failedPage = -1;
+        _pendingJump = null;
         CancelSearch();
         _searchMessage = null;
         Show(null);
@@ -412,41 +444,33 @@ public sealed class SeenBarViewModel : LocalizedObject, IDisposable
             {
                 _wanted = null;
                 _reading = request;
-                var data = _data;
-                var work = Task.Run(() => Load(request, data));
-                _read = work;
-                Page page;
                 try
                 {
-                    (data, page) = await work.ConfigureAwait(true);
+                    var data = _data;
+                    var work = Task.Run(() => Load(request, data));
+                    _read = work;
+                    var (read, page) = await work.ConfigureAwait(true);
+                    if (!IsCurrent(request.Generation))
+                    {
+                        continue;
+                    }
+
+                    _data = read;
+                    _cache.AddFirst(page);
+                    if (_cache.Count > MaxCachedPages)
+                    {
+                        _cache.RemoveLast();
+                    }
+
+                    if (page.Start == _currentPage)
+                    {
+                        Show(page);
+                    }
                 }
                 catch (Exception error) when (error is not OutOfMemoryException)
                 {
-                    Debug.WriteLine("SeenBarViewModel read failed: " + error.Message);
-                    if (IsCurrent(request.Generation) && request.Start == _currentPage)
-                    {
-                        _failedPage = request.Start;
-                        RaiseStatus();
-                    }
-
-                    continue;
-                }
-
-                if (!IsCurrent(request.Generation))
-                {
-                    continue;
-                }
-
-                _data = data;
-                _cache.AddFirst(page);
-                if (_cache.Count > MaxCachedPages)
-                {
-                    _cache.RemoveLast();
-                }
-
-                if (page.Start == _currentPage)
-                {
-                    Show(page);
+                    Debug.WriteLine("SeenBarViewModel page failed: " + error);
+                    Fail(request);
                 }
             }
         }
@@ -454,6 +478,25 @@ public sealed class SeenBarViewModel : LocalizedObject, IDisposable
         {
             _reading = null;
             _pumping = false;
+        }
+    }
+
+    /// <summary>The page could not be read or shown: say so instead of reading for ever.</summary>
+    private void Fail(Request request)
+    {
+        if (!IsCurrent(request.Generation) || request.Start != _currentPage)
+        {
+            return;
+        }
+
+        _failedPage = request.Start;
+        try
+        {
+            Show(null);
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            Debug.WriteLine("SeenBarViewModel could not show the failure: " + error);
         }
     }
 
@@ -526,17 +569,19 @@ public sealed class SeenBarViewModel : LocalizedObject, IDisposable
     private void UpdateSelected()
     {
         TrackCoverage? coverage = null;
-        if (_selected is { } id && _shown is { } page && _data is { } data && data.Tracks.Any(t => t.Id == id)
+        if (_selected is { } id && _shown is { } page && _data is { } data && !HasNoData
             && !page.Tracks.TryGetValue(id, out coverage))
         {
-            // Its life does not reach into the range (or it has no point at all): a bar that is all "outside".
-            coverage = TrackCoverageBuilder.Build([], page.Start, page.End, data.Spans.TryGetValue(id, out var span) ? new FrameSpan(span.Start, span.End) : null);
+            // Its life does not reach into the range: a bar that is all "outside".
+            var span = data.Spans[id];
+            coverage = TrackCoverageBuilder.Build([], page.Start, page.End, new FrameSpan(span.Start, span.End));
         }
 
         _selectedCoverage = coverage;
         OnPropertyChanged(nameof(HasSelectedBar));
         OnPropertyChanged(nameof(SelectedCoverage));
         OnPropertyChanged(nameof(IsOutside));
+        OnPropertyChanged(nameof(OutsideText));
         OnPropertyChanged(nameof(SeenText));
         OnPropertyChanged(nameof(FilledText));
         OnPropertyChanged(nameof(EditedText));
@@ -551,7 +596,7 @@ public sealed class SeenBarViewModel : LocalizedObject, IDisposable
     private void RaiseStatus()
     {
         OnPropertyChanged(nameof(StatusText));
-        OnPropertyChanged(nameof(HasStatus));
+        OnPropertyChanged(nameof(StatusLine));
         OnPropertyChanged(nameof(ListStatusText));
         OnPropertyChanged(nameof(HasListStatus));
     }
@@ -565,11 +610,21 @@ public sealed class SeenBarViewModel : LocalizedObject, IDisposable
     private static string Number(long value) => value.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>One decimal, rounded down: 100.0% is never shown while a frame is left out. No frames = UNKNOWN, never 0%.</summary>
-    private string Percent(long frames, long life) =>
-        life > 0 ? (frames * 1000 / life / 10.0).ToString("0.0", CultureInfo.InvariantCulture) + "%" : Text[Strings.SeenBarUnknown];
+    private string Percent(long frames, long life)
+    {
+        if (life <= 0)
+        {
+            return Text[Strings.SeenBarUnknown];
+        }
+
+        var tenths = frames * 1000 / life;
+        return tenths == 0 && frames > 0 ? Text[Strings.SeenBarLessThanTenth] : (tenths / 10.0).ToString("0.0", CultureInfo.InvariantCulture) + "%";
+    }
 
     private string Share(string key, Func<TrackCoverageSummary, long> frames) =>
-        _selectedCoverage is { Summary: var s } ? Text.Format(key, Percent(frames(s), s.LifeFrames)) : string.Empty;
+        _selected is null
+            ? string.Empty
+            : Text.Format(key, _selectedCoverage is { Summary: { LifeFrames: > 0 } s } ? Percent(frames(s), s.LifeFrames) : NoNumber);
 
     // ---------------------------------------------------------------- next and previous gap
 
@@ -583,85 +638,118 @@ public sealed class SeenBarViewModel : LocalizedObject, IDisposable
         }
     }
 
-    /// <summary>Looks for the next or previous gap of the selected track: the page of the frame, then one page at a time towards the end or the start of the track's life.</summary>
+    /// <summary>Looks for the next or previous gap of the selected track. Whatever goes wrong ends in the failed status, never in an unobserved task.</summary>
     private async Task FindGapAsync(bool forward)
     {
         CancelSearch();
-        if (!CanSearch || _data is not { } data || _source is not { } source || _video.Info is not { } info || _selected is not { } id)
+        if (!CanSearch)
+        {
+            return;
+        }
+
+        var search = new CancellationTokenSource();
+        _search = search;
+        try
+        {
+            await SearchGapAsync(forward, search.Token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            // whoever cancelled owns the state now
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            Debug.WriteLine("SeenBarViewModel gap search failed: " + error);
+            if (!search.IsCancellationRequested && !_disposed)
+            {
+                _search = null;
+                _searchMessage = Strings.SeenBarFailed;
+                try
+                {
+                    RaiseStatus();
+                }
+                catch (Exception again) when (again is not OutOfMemoryException)
+                {
+                    Debug.WriteLine("SeenBarViewModel could not show the failure: " + again);
+                }
+            }
+        }
+    }
+
+    /// <summary>The page of the frame, then one page at a time towards the end or the start of the track's life.</summary>
+    private async Task SearchGapAsync(bool forward, CancellationToken token)
+    {
+        if (_data is not { } data || _source is not { } source || _video.Info is not { } info || _selected is not { } id)
         {
             return;
         }
 
         var span = data.Spans[id];
         var life = new FrameSpan(span.Start, span.End);
-        var search = new CancellationTokenSource();
-        _search = search;
-        var token = search.Token;
         var generation = _generation;
         var video = _videoId;
-        var frame = _video.PresentedFrame;
+        var frame = _pendingJump ?? _video.PresentedFrame; // a second press before the jump is on screen goes on from where it is going
         var length = PageLength(info);
         var lastFrame = info.FrameCount - 1;
         var start = Math.Min(Math.Max(frame, span.Start), Math.Min(span.End, lastFrame)) / length * length; // the page of the frame, moved into the track's life
+        _searchReached = frame;
         _searchMessage = Strings.SeenBarSearching;
         RaiseStatus();
         string? message = null;
         long? found = null;
-        try
+        while (true)
         {
-            while (true)
+            var end = Math.Min(start + length - 1, lastFrame);
+            TrackCoverage? coverage = null;
+            if (start == frame / length * length)
             {
-                var end = Math.Min(start + length - 1, lastFrame);
-                TrackCoverage? coverage = null;
-                if (start == frame / length * length)
-                {
-                    _cache.FirstOrDefault(p => p.Start == start)?.Tracks.TryGetValue(id, out coverage);
-                }
-
-                if (coverage is null)
-                {
-                    // One frame of overlap: with it, a gap that begins on the edge of a page is told apart from one that goes on across it.
-                    var from = forward && start > 0 ? start - 1 : start;
-                    var to = forward ? end : Math.Min(end + 1, lastFrame);
-                    var read = Task.Run(() => TrackCoverageBuilder.Build(source.ListTrackPointsInRange(video, from, to).Where(p => p.TrackId == id), from, to, life), token);
-                    _searchRead = read;
-                    coverage = await read.ConfigureAwait(true);
-                    if (token.IsCancellationRequested || !IsCurrent(generation))
-                    {
-                        return;
-                    }
-                }
-
-                found = forward
-                    ? TrackCoverageGaps.NextGapStart(coverage, start > 0 ? Math.Max(frame, start - 1) : frame)
-                    : TrackCoverageGaps.PreviousGapStart(coverage, frame);
-                if (found is not null)
-                {
-                    break;
-                }
-
-                if (forward ? end >= Math.Min(span.End, lastFrame) : start <= span.Start)
-                {
-                    message = forward ? Strings.SeenBarNoGapAfter : Strings.SeenBarNoGapBefore;
-                    break;
-                }
-
-                start += forward ? length : -length;
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            return; // whoever cancelled owns the state now
-        }
-        catch (Exception error) when (error is not OutOfMemoryException)
-        {
-            Debug.WriteLine("SeenBarViewModel gap search failed: " + error.Message);
-            if (token.IsCancellationRequested || !IsCurrent(generation))
-            {
-                return;
+                _cache.FirstOrDefault(p => p.Start == start)?.Tracks.TryGetValue(id, out coverage);
             }
 
-            message = Strings.SeenBarFailed;
+            if (coverage is null)
+            {
+                // One frame of overlap: with it, a gap that begins on the edge of a page is told apart from one that goes on across it.
+                var from = forward && start > 0 ? start - 1 : start;
+                var to = forward ? end : Math.Min(end + 1, lastFrame);
+                _searchReached = forward ? end : start;
+                RaiseStatus();
+
+                // One read at a time: a read of a search that was given up cannot be stopped, only waited for.
+                try
+                {
+                    await _searchRead.ConfigureAwait(true);
+                }
+                catch (Exception error) when (error is not OutOfMemoryException)
+                {
+                    Debug.WriteLine("SeenBarViewModel earlier search read: " + error.Message);
+                }
+
+                token.ThrowIfCancellationRequested();
+                var read = Task.Run(() => TrackCoverageBuilder.Build(source.ListTrackPointsInRange(video, from, to).Where(p => p.TrackId == id), from, to, life), token);
+                _searchRead = read;
+                coverage = await read.ConfigureAwait(true);
+                token.ThrowIfCancellationRequested();
+                if (!IsCurrent(generation))
+                {
+                    return;
+                }
+            }
+
+            found = forward
+                ? TrackCoverageGaps.NextGapStart(coverage, start > 0 ? Math.Max(frame, start - 1) : frame)
+                : TrackCoverageGaps.PreviousGapStart(coverage, frame);
+            if (found is not null)
+            {
+                break;
+            }
+
+            if (forward ? end >= Math.Min(span.End, lastFrame) : start <= span.Start)
+            {
+                message = forward ? Strings.SeenBarNoGapAfter : Strings.SeenBarNoGapBefore;
+                break;
+            }
+
+            start += forward ? length : -length;
         }
 
         _search = null;
@@ -669,7 +757,8 @@ public sealed class SeenBarViewModel : LocalizedObject, IDisposable
         RaiseStatus();
         if (found is { } target)
         {
-            await JumpToFrameAsync(target).ConfigureAwait(true);
+            _pendingJump = target;
+            await _video.GoToFrameAsync(target).ConfigureAwait(true);
         }
     }
 

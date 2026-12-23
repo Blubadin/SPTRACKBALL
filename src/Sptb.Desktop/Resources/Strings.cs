@@ -2558,7 +2558,7 @@ public static class Strings
     /// <summary>Key of "Filled in: {0}".</summary>
     public const string SeenBarFilledShare = "SeenBar_Share_Filled";
 
-    /// <summary>Key of "Edited by a person: {0}".</summary>
+    /// <summary>Key of "Positions edited by a person: {0}".</summary>
     public const string SeenBarEditedShare = "SeenBar_Share_Edited";
 
     /// <summary>Key of "Missing or unknown: {0}".</summary>
@@ -2566,6 +2566,15 @@ public static class Strings
 
     /// <summary>Key of "unknown".</summary>
     public const string SeenBarUnknown = "SeenBar_Unknown";
+
+    /// <summary>Key of "reading...".</summary>
+    public const string SeenBarReading = "SeenBar_Reading";
+
+    /// <summary>Key of "less than 0.1%".</summary>
+    public const string SeenBarLessThanTenth = "SeenBar_LessThanTenth";
+
+    /// <summary>Key of "This track has no data".</summary>
+    public const string SeenBarNoData = "SeenBar_NoData";
 
     /// <summary>Key of "Number of gaps: {0}".</summary>
     public const string SeenBarGaps = "SeenBar_Gaps";
@@ -2594,7 +2603,7 @@ public static class Strings
     /// <summary>Key of "Reading the track data...".</summary>
     public const string SeenBarLoading = "SeenBar_Loading";
 
-    /// <summary>Key of "Could not read the track data.".</summary>
+    /// <summary>Key of "Could not read the track data" and how to try again.</summary>
     public const string SeenBarFailed = "SeenBar_Failed";
 
     /// <summary>Key of "Open a video of the project to see the bars.".</summary>
@@ -2603,7 +2612,7 @@ public static class Strings
     /// <summary>Key of "No track in this range.".</summary>
     public const string SeenBarEmpty = "SeenBar_Empty";
 
-    /// <summary>Key of "Looking for a gap...".</summary>
+    /// <summary>Key of "Looking for a gap... frame {0}".</summary>
     public const string SeenBarSearching = "SeenBar_Searching";
 
     /// <summary>Key of "No gap after this frame.".</summary>

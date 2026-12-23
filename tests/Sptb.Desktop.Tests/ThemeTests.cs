@@ -328,7 +328,7 @@ public sealed partial class ThemeTests
             pairs.Add(new($"SeenBar.{state}", "Surface.Raised", 3.0, $"seen bar: {state}"));
         }
 
-        pairs.Add(new("SeenBar.Playhead", "Surface.Raised", 3.0, "seen bar: playhead and its edge"));
+        pairs.Add(new("SeenBar.Playhead", "Surface.Raised", 3.0, "seen bar: playhead marker above the segments"));
         foreach (var state in new[] { "Filled", "Missing", "Edited" })
         {
             pairs.Add(new("SeenBar.Pattern", $"SeenBar.{state}", 3.0, $"seen bar: lines or band on {state}"));

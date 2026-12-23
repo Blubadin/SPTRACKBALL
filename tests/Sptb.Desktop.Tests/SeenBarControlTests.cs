@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using Sptb.Analytics.Tracking;
 using Sptb.Desktop.Controls;
@@ -87,6 +88,121 @@ public sealed class SeenBarControlTests(ITestOutputHelper output)
         Assert.Contains(bar.DrawnRuns, r => r.State == TrackCoverageState.Filled);
     });
 
+    /// <summary>A left button press as the input system raises it: UIElement turns it into MouseLeftButtonDown on the way.</summary>
+    private static bool Press(SeenBar bar)
+    {
+        var press = new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = UIElement.MouseDownEvent };
+        bar.RaiseEvent(press);
+        return press.Handled;
+    }
+
+    [Fact]
+    public void A_left_button_press_reaches_the_command_once_and_is_handled() => Sta.Run(() =>
+    {
+        var got = new List<object?>();
+        var bar = Arranged(Coverage((0, Source.Cv)));
+        bar.SeekCommand = new RelayCommand(got.Add);
+        Assert.True(Press(bar));
+        var frame = Assert.IsType<long>(Assert.Single(got));
+        Assert.InRange(frame, 0, 99); // where the real pointer happens to be
+
+        bar.Coverage = null;
+        Assert.False(Press(bar)); // nothing to seek in: the press goes on to whoever is under the bar
+        Assert.Single(got);
+    });
+
+    [Fact]
+    public Task A_press_on_the_bar_of_a_list_row_is_the_rows_click_only() => Sta.RunAsync(async () =>
+    {
+        _ = new ApplicationThemeService(Application.Current.Resources, ThemeKind.Dark);
+        using var rig = await SeenRig.OpenAsync();
+        using var vm = new ReviewTracksViewModel(rig.Video, null);
+        vm.SeenBar.SourceOverride = rig.Source;
+        vm.SeenBar.Invalidate();
+        await SeenRig.WaitUntilAsync(() => vm.SeenBar.Rows.Count > 0, "the rows");
+        var page = new ReviewTracksPage { DataContext = vm, Width = 1200, Height = 900 };
+        var window = Host(page);
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            await Sta.DrainAsync();
+            var bar = Assert.IsType<SeenBar>(Find(page, AutomationIds.ReviewSeenRow(0, AutomationIds.ReviewSeenRowPartBar)));
+            var row = vm.SeenBar.Rows[0];
+            Assert.Same(row.SeekCommand, bar.SeekCommand);
+            var got = new List<object?>();
+            bar.SeekCommand = new RelayCommand(got.Add);
+            Assert.True(Press(bar));
+            Assert.Single(got);
+            Assert.Null(vm.MiniMap.SelectedTrackId); // the list item did not take the press as well
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public void A_change_of_theme_draws_the_bar_again() => Sta.Run(() =>
+    {
+        var host = new Border();
+        ThemeManager.Apply(host.Resources, ThemeKind.Dark);
+        var bar = new SeenBar { Width = 200, Height = 26, Coverage = Coverage((0, Source.Cv)) };
+        host.Child = bar;
+        host.Measure(new Size(200, 26));
+        host.Arrange(new Rect(0, 0, 200, 26));
+        host.UpdateLayout();
+        var drawn = bar.SegmentDrawCount;
+        ThemeManager.Apply(host.Resources, ThemeKind.Light);
+        host.UpdateLayout();
+        Assert.True(bar.SegmentDrawCount > drawn);
+    });
+
+    [Fact]
+    public void The_playhead_marker_never_covers_a_segment() => Sta.Run(() =>
+    {
+        var bar = Arranged(Coverage((0, Source.Cv), (2, Source.Cv))); // frame 1 is a gap of one frame
+        foreach (var frame in new long[] { 0, 1, 99 })
+        {
+            bar.PlayheadFrame = frame;
+            Assert.False(bar.PlayheadBounds.IsEmpty);
+            Assert.True(bar.PlayheadBounds.Bottom <= bar.SegmentTop, "marker reaches into the segments");
+            Assert.True(bar.PlayheadBounds.Left >= -0.01 && bar.PlayheadBounds.Right <= bar.ActualWidth + 0.01, "marker leaves the bar");
+        }
+    });
+
+    [Fact]
+    public Task Rows_line_up_and_the_list_card_keeps_its_height_while_reading() => Sta.RunAsync(async () =>
+    {
+        _ = new ApplicationThemeService(Application.Current.Resources, ThemeKind.Dark);
+        using var rig = await SeenRig.OpenAsync();
+        rig.Source.Add(rig.VideoId, 3, 0, SeenRig.Frames - 1, missing: [(1, 1499)]); // "less than 0.1%", the longest text
+        using var vm = new ReviewTracksViewModel(rig.Video, null);
+        vm.SeenBar.SourceOverride = rig.Source;
+        vm.SeenBar.Invalidate();
+        await SeenRig.WaitUntilAsync(() => vm.SeenBar.Rows.Count == 2, "the rows");
+        var page = new ReviewTracksPage { DataContext = vm, Width = 1200, Height = 900 };
+        var window = Host(page);
+        try
+        {
+            window.Show();
+            window.UpdateLayout();
+            await Sta.DrainAsync();
+            var bars = Enumerable.Range(0, 2).Select(i => (SeenBar)Find(page, AutomationIds.ReviewSeenRow(i, AutomationIds.ReviewSeenRowPartBar))!).ToList();
+            Assert.Equal(bars[0].ActualWidth, bars[1].ActualWidth);
+            var card = (FrameworkElement)VisualTreeHelper.GetParent(Find(page, AutomationIds.ReviewSeenList)!);
+            var height = card.ActualHeight;
+            rig.Source.Hold();
+            vm.SeenBar.Invalidate();
+            window.UpdateLayout();
+            Assert.Equal(height, card.ActualHeight);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     private static DependencyObject? Find(DependencyObject root, string automationId)
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
@@ -166,9 +282,11 @@ public sealed class SeenBarControlTests(ITestOutputHelper output)
     });
 
     [Theory]
-    [InlineData(22)]
-    [InlineData(300)]
-    public Task Showing_the_rows_of_a_new_page_blocks_the_window_at_most_50_ms(int tracks) => Sta.RunAsync(async () =>
+    [InlineData(22, false)]
+    [InlineData(300, false)]
+    [InlineData(22, true)]
+    [InlineData(300, true)]
+    public Task Showing_the_rows_of_a_new_page_blocks_the_window_at_most_50_ms(int tracks, bool selected) => Sta.RunAsync(async () =>
     {
         _ = new ApplicationThemeService(Application.Current.Resources, ThemeKind.Dark);
         using var rig = await SeenRig.OpenAsync();
@@ -189,6 +307,11 @@ public sealed class SeenBarControlTests(ITestOutputHelper output)
             window.Show();
             vm.SeenBar.Invalidate();
             await SeenRig.WaitUntilAsync(() => vm.SeenBar.Rows.Count == tracks, "the first page");
+            if (selected)
+            {
+                vm.MiniMap.SelectTrack(vm.SeenBar.Rows[0].TrackId); // its bar, numbers and buttons are refreshed with the rows
+            }
+
             window.UpdateLayout();
             await Sta.DrainAsync();
 

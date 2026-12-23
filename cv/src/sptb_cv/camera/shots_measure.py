@@ -48,6 +48,8 @@ class DetectParams:
     approximate_rms: float = 0.07
     fade_min_frames: int = 4
     fade_min_diff: float = 10.0
+    clean_blend_residual: float = 0.18
+    clean_blend_hue: float = 0.05
     blend_median_residual: float = 0.38
     blend_max_residual: float = 0.55
 

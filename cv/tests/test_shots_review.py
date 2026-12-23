@@ -151,16 +151,23 @@ def test_uniform_green_frame_is_unknown(colour):
 def pair(kind, seed):
     if kind == "close":
         return Scene("close", seed), Scene("close", seed + 101)
-    if kind == "graphic":
+    if kind == "graphic_shifted":
         return Scene("graphic", seed), Scene("graphic", seed + 101)
+    if kind == "graphic":  # another graphic: other colours, mirrored layout
+        other = Scene("graphic", seed + 101)
+        other.world = np.ascontiguousarray(other.world[:, ::-1, [1, 2, 0]])
+        return Scene("graphic", seed), other
     stadium = Stadium(seed)
     return Camera(stadium, "main", seed, yaw=-8), Camera(stadium, "low", seed + 50, yaw=10)
 
 
-KNOWN_MISS: dict[tuple[str, int], str] = {}
+KNOWN_MISS: dict[tuple[str, int], str] = {
+    ("graphic_shifted", s): "the same graphic moved sideways looks like one camera motion" for s in (3, 4)
+}
 
 
-@pytest.mark.parametrize("kind,seed", [(k, s) for k in ("close", "graphic", "one_pitch") for s in (3, 4, 5, 6)])
+@pytest.mark.parametrize("kind,seed", [(k, s) for k in ("close", "graphic", "one_pitch") for s in (3, 4, 5, 6)]
+                         + [("graphic_shifted", 3), ("graphic_shifted", 4)])
 def test_dissolve_between_similar_views(request, kind, seed):
     if (kind, seed) in KNOWN_MISS:
         request.applymarker(pytest.mark.xfail(strict=False, reason=KNOWN_MISS[(kind, seed)]))

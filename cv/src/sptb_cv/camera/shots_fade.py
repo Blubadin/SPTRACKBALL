@@ -6,7 +6,14 @@ import math
 
 import numpy as np
 
-from sptb_cv.camera.shots_measure import Sample, aligned_score, compensated_score, is_colour_cast
+from sptb_cv.camera.shots_measure import (
+    Sample,
+    _correlation,
+    aligned_score,
+    compensated_score,
+    is_colour_cast,
+    lighting_residual,
+)
 
 
 class FadeSearch:
@@ -34,7 +41,7 @@ class FadeSearch:
                 fit = self._fit_blend(lo, hi)
                 if fit is not None:
                     a, b_end = self.get(lo), self.get(hi)
-                    if not self.different_scenes(a, b_end) or self._only_relit(a, b_end):
+                    if not self._other_view(a, b_end, fit[0]) or self._only_relit(a, b_end):
                         fit = None
                 self._tight[(lo, hi)] = fit
                 if len(self._tight) > 4 * self.capacity:
@@ -44,7 +51,24 @@ class FadeSearch:
 
     def _only_relit(self, a: Sample, b: Sample) -> bool:
         """The same scene (under another colour cast or light, or moved on) is not a dissolve."""
-        return is_colour_cast(a.mix, b.mix) or aligned_score(a, b)[0] > self.p.same_content_align
+        if is_colour_cast(a.mix, b.mix):
+            return True
+        # the same place after one camera motion, AND no large change of the colour layout
+        return aligned_score(a, b)[0] > self.p.same_content_align and lighting_residual(a.mix, b.mix) <= self.p.jump_residual
+
+    def _other_view(self, a: Sample, b: Sample, residual: float) -> bool:
+        """Are the ends of a blend two views? Two close-ups can look alike overall.
+
+        The looser test needs a very clean blend (``residual``), which moving players rarely give.
+        """
+        if self.different_scenes(a, b):
+            return True
+        if a.flat or b.flat or residual >= self.p.clean_blend_residual:
+            return False
+        if lighting_residual(a.mix, b.mix) <= self.p.jump_residual or self.difference(a, b)[1] <= self.p.clean_blend_hue:
+            return False
+        # the measure used for cuts: no single motion of the whole picture explains the change
+        return 1.0 - _correlation(a.grey, b.grey) > self.p.other_camera_raw and aligned_score(a, b)[0] < self.p.other_camera_align
 
     def _add_blend(self, start: int, end: int) -> None:
         """Many windows see the same dissolve; collect their estimates, refine them once later."""

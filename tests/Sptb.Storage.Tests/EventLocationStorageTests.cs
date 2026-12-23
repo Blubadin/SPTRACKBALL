@@ -411,6 +411,101 @@ public sealed class EventLocationStorageTests
         Assert.Equal([a.Id, b.Id], rig.Store.ListRelocationQueue());
     }
 
+    [Theory]
+    [InlineData("code")]
+    [InlineData("template")]
+    [InlineData("version")]
+    [InlineData("span")]
+    [InlineData("team")]
+    [InlineData("player")]
+    [InlineData("location")]
+    [InlineData("source")]
+    [InlineData("track")]
+    [InlineData("frame")]
+    [InlineData("confidence")]
+    public async Task Any_one_difference_from_the_event_as_read_skips_the_item(string field)
+    {
+        using var rig = await Rig.CreateAsync();
+        var e = rig.Add();
+        var item = Fill(e, rig.Store.GetTrack(rig.Track1)!);
+        var read = field switch
+        {
+            "code" => e with { Code = "SHOT" },
+            "template" => e with { TemplateId = Guid.NewGuid() },
+            "version" => e with { TemplateVersion = 2 },
+            "span" => e with { Span = FrameSpan.Instant(101) },
+            "team" => e with { TeamId = Known.Of(Kit.Away) },
+            "player" => e with { PlayerId = Known.Of(Rig.H1) },
+            "location" => e with { Location = At(1, 1) },
+            "source" => e with { LocationSource = Known.Of(Source.Inferred) },
+            "track" => e with { LocationTrackId = Known.Of(rig.Track1) },
+            "frame" => e with { LocationFrame = Known.Of(100L) },
+            _ => e with { LocationConfidence = Known.Of(0.5) },
+        };
+        var (dump, audit) = (rig.Dump(), rig.AuditCount);
+
+        var result = rig.Store.ApplyEventLocations(rig.Command([item with { EventAsRead = read }]));
+
+        Assert.Equal(Skip.EventChanged, Assert.Single(result.Items).Skip);
+        NothingWritten(rig, dump, audit);
+    }
+
+    [Fact]
+    public async Task A_team_set_or_a_location_filled_meanwhile_skips_the_item()
+    {
+        using var rig = await Rig.CreateAsync();
+        var team = rig.Add();
+        var filled = rig.Add(frame: 120);
+        var first = rig.Command(filled);
+        var second = rig.Command(team, filled);
+        rig.Store.EditEvent(new EditEventCommand(Guid.NewGuid(), Guid.NewGuid(), Rig.Actor, team with { TeamId = Known.Of(Kit.Away) }));
+        rig.Store.ApplyEventLocations(first);
+        var dump = rig.Dump();
+
+        var result = rig.Store.ApplyEventLocations(second);
+
+        Assert.Equal([Skip.EventChanged, Skip.EventChanged], result.Items.Select(i => i.Skip!.Value));
+        Assert.Equal(dump, rig.Dump());
+    }
+
+    /// <summary>Changes one thing about the stored rows behind the plan's back and applies a plan made before.</summary>
+    [Theory]
+    [InlineData("tracks", "video_id = 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'", Skip.TrackOtherVideo)]
+    [InlineData("tracks", "identity_source = 'Cv'", Skip.TrackIdentityNotConfirmed)]
+    [InlineData("tracks", "team_id = '00000000-0000-0000-0000-0000000000b2'", Skip.TrackChanged)]
+    [InlineData("tracks", "role = 'Goalkeeper'", Skip.TrackChanged)]
+    [InlineData("ball_points", "state = 'NotVisible'", Skip.BallChanged)]
+    public async Task A_changed_row_is_found(string table, string change, Skip expected)
+    {
+        using var rig = await Rig.CreateAsync();
+        rig.Store.BindVideo(Kit.Verified(id: VideoId.Parse(new string('e', 64))), @"C:\video\other.mp4", Rig.Actor);
+        var e = rig.Add();
+        var command = rig.Command(e);
+        rig.Execute($"update {table} set {change} where " + (table == "tracks" ? $"id = '{rig.Track1:D}'" : "frame = 100"));
+        var (dump, audit) = (rig.Dump(), rig.AuditCount);
+
+        var result = rig.Store.ApplyEventLocations(command);
+
+        Assert.Equal(expected, Assert.Single(result.Items).Skip);
+        NothingWritten(rig, dump, audit);
+    }
+
+    [Fact]
+    public async Task An_undone_track_edit_can_still_be_redone_after_a_fill()
+    {
+        using var rig = await Rig.CreateAsync();
+        var e = rig.Add();
+        rig.Store.EditTrackIdentity(new EditTrackIdentityCommand(Guid.NewGuid(), Guid.NewGuid(), Rig.Actor, rig.Track2, Known.Of(TrackRole.Referee),
+            Known.Unknown<Guid>(UnknownReason.NotTagged), Known.Unknown<Guid>(UnknownReason.NotTagged)));
+        rig.Store.UndoTrackEdit(Guid.NewGuid(), Rig.Actor);
+
+        Assert.Equal(1, rig.Store.ApplyEventLocations(rig.Command(e)).Written);
+
+        Assert.True(rig.Store.CanRedoTrackEdit());
+        rig.Store.RedoTrackEdit(Guid.NewGuid(), Rig.Actor);
+        Assert.Equal(Known.Of(TrackRole.Referee), rig.Store.GetTrack(rig.Track2)!.Role);
+    }
+
     private static void MoveTrack1(Rig rig, long frame, double x)
     {
         var point = rig.Store.ListTrackPointsInRange(Kit.VideoId, frame, frame).Single(p => p.TrackId == rig.Track1);

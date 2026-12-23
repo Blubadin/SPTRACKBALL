@@ -78,6 +78,82 @@ public sealed class EventFillUnknownTests
     }
 
     [Fact]
+    public void A_conflicting_track_beside_a_clear_person_still_leaves_the_frame_without_owner()
+    {
+        var s = WithPlayer(out _);
+        var other = s.Unnamed(2);
+        s.Ball(99, 101);
+        s.Near(other, 99, 101, dx: 0.1);
+        for (var f = 99; f <= 101; f++) s.Points.Add(PointAt(other, f, 40, 40));
+        Unknown(s.One(), UnknownReason.Ambiguous, EventFillDiagnostic.ConflictingTrackRows);
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void A_position_that_is_not_a_number_is_no_position(double bad)
+    {
+        var ball = WithPlayer(out _);
+        for (var f = 99; f <= 101; f++) ball.Balls.Add(BallAt(f, bad, 20));
+        Unknown(ball.One(), UnknownReason.NoCalibration, EventFillDiagnostic.NoPitchPosition);
+
+        // a track point like that does not take part: the other person keeps the ball
+        var point = WithPlayer(out var t);
+        var other = point.Unnamed(2);
+        point.Ball(99, 101);
+        for (var f = 99; f <= 101; f++) point.Points.Add(PointAt(other, f, bad, 20));
+        var r = point.One();
+        Assert.Equal((EventFillOutcome.Filled, t), (r.Outcome, r.Track!.Id));
+    }
+
+    [Fact]
+    public void The_ball_of_another_video_is_not_read()
+    {
+        var s = WithPlayer(out _);
+        for (var f = 99; f <= 101; f++) s.Balls.Add(BallAt(f, 10, 20) with { VideoId = V2 });
+        Unknown(s.One(), UnknownReason.NotObserved, EventFillDiagnostic.BallNotSeen);
+
+        s.Ball(99, 101, x: 11);
+        Assert.Equal(new PitchPoint(11, 20), s.One().Location);
+    }
+
+    [Fact]
+    public void An_interpolated_ball_is_used_and_reported_as_such()
+    {
+        var s = WithPlayer(out _);
+        s.Ball(99, 101, source: Source.Interpolated);
+        var r = s.One();
+        Assert.Equal((EventFillOutcome.Filled, Source.Interpolated), (r.Outcome, r.BallSource!.Value));
+    }
+
+    [Fact]
+    public void Limits_hold_when_the_floating_point_distance_lands_just_outside()
+    {
+        // 4.4 - 2.4 = 2.0000000000000004 (own radius) and (2.3 - 0.8) - (1.8 - 0.8) = 0.4999999999999998 (margin)
+        static Scene Make(double ball, double near, double? second)
+        {
+            var s = new Scene();
+            s.Add(NewEvent());
+            var a = s.Confirmed(1, H1);
+            var b = s.Confirmed(2, H2);
+            for (var f = 99; f <= 101; f++)
+            {
+                s.Balls.Add(BallAt(f, ball, 0));
+                s.Points.Add(PointAt(a, f, near, 0));
+                if (second is { } x) s.Points.Add(PointAt(b, f, x, 0));
+            }
+
+            return s;
+        }
+
+        Assert.Equal(EventFillOutcome.Filled, Make(2.4, 4.4, null).One().Outcome);
+        Assert.Equal(EventFillOutcome.Filled, Make(0.8, 1.8, 2.3).One().Outcome);
+
+        // 4.4 - 1.4 = 3.0000000000000004 (suggestion radius)
+        Assert.Single(Make(1.4, 4.4, null).One().Suggestions);
+    }
+
+    [Fact]
     public void No_track_points_is_MissingData_and_points_without_positions_are_NoCalibration()
     {
         var s = new Scene();

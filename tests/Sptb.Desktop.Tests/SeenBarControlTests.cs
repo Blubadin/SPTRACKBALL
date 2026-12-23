@@ -286,7 +286,7 @@ public sealed class SeenBarControlTests(ITestOutputHelper output)
     [InlineData(300, false)]
     [InlineData(22, true)]
     [InlineData(300, true)]
-    public Task Showing_the_rows_of_a_new_page_blocks_the_window_at_most_50_ms(int tracks, bool selected) => Sta.RunAsync(async () =>
+    public Task Showing_the_rows_of_a_new_page_blocks_the_window_at_most_80_ms(int tracks, bool selected) => Sta.RunAsync(async () =>
     {
         _ = new ApplicationThemeService(Application.Current.Resources, ThemeKind.Dark);
         using var rig = await SeenRig.OpenAsync();
@@ -338,7 +338,8 @@ public sealed class SeenBarControlTests(ITestOutputHelper output)
 
             output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{tracks} rows: the UI thread was held at most {longest:F1} ms"));
             Assert.True(shown);
-            Assert.True(longest <= 50, string.Create(CultureInfo.InvariantCulture, $"{tracks} rows held the UI thread {longest:F1} ms"));
+            // F-56: the product owner accepted a UI hold of up to 80 ms here (was 50 ms).
+            Assert.True(longest <= 80, string.Create(CultureInfo.InvariantCulture, $"{tracks} rows held the UI thread {longest:F1} ms"));
         }
         finally
         {

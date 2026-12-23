@@ -49,7 +49,6 @@ class DetectParams:
     fade_min_frames: int = 4
     fade_min_diff: float = 10.0
     clean_blend_residual: float = 0.18
-    relit_blend_residual: float = 0.2  # a true dissolve of two similar views blends better than this
     clean_blend_hue: float = 0.05
     clean_blend_cast: float = 25.0  # grey levels; no colour cast or lighting model may come close
     blend_median_residual: float = 0.38

@@ -43,21 +43,17 @@ class FadeSearch:
                 fit = self._fit_blend(lo, hi)
                 if fit is not None:
                     a, b_end = self.get(lo), self.get(hi)
-                    if not self._other_view(a, b_end, fit[0]) or self._only_relit(a, b_end, fit[0]):
+                    if not self._other_view(a, b_end, fit[0]) or self._only_relit(a, b_end):
                         fit = None
                 self._tight[(lo, hi)] = fit
                 if len(self._tight) > 4 * self.capacity:
                     self._tight.pop(next(iter(self._tight)))
             if self._tight[(lo, hi)] is not None:
-                self._add_blend(*self._tight[(lo, hi)])
+                self._add_blend(*self._tight[(lo, hi)][1:])
 
-    def _relit_moving(self, a: Sample, b: Sample, residual: float) -> bool:
-        """A brightness change over moving content: one common gain, and a poor linear blend."""
-        return residual > self.p.relit_blend_residual and is_brightness_change(a.mix, b.mix)
-
-    def _only_relit(self, a: Sample, b: Sample, residual: float) -> bool:
+    def _only_relit(self, a: Sample, b: Sample) -> bool:
         """The same scene (under another colour cast or light, or moved on) is not a dissolve."""
-        if is_colour_cast(a.mix, b.mix) or self._relit_moving(a, b, residual):
+        if is_colour_cast(a.mix, b.mix) or is_brightness_change(a.mix, b.mix):
             return True
         if aligned_score(a, b)[0] <= self.p.same_content_align:
             return False
@@ -83,16 +79,15 @@ class FadeSearch:
         # the measure used for cuts: no single motion of the whole picture explains the change
         return 1.0 - _correlation(a.grey, b.grey) > self.p.other_camera_raw and aligned_score(a, b)[0] < self.p.other_camera_align
 
-    def _add_blend(self, residual: float, start: int, end: int) -> None:
+    def _add_blend(self, start: int, end: int) -> None:
         """Many windows see the same dissolve; collect their estimates, refine them once later."""
         for blend in self.blends[-3:]:
             s, e = blend["estimates"][0]
             if min(e, end) - max(s, start) > 0.5 * min(e - s, end - start):
                 if blend["result"] is None:
                     blend["estimates"].append((start, end))
-                    blend["residual"] = min(blend["residual"], residual)
                 return
-        self.blends.append({"estimates": [(start, end)], "residual": residual, "result": None})
+        self.blends.append({"estimates": [(start, end)], "result": None})
 
     def _refine_due(self, *, everything: bool = False) -> None:
         """Refine dissolves whose frames have all arrived and are still in the ring."""
@@ -108,7 +103,7 @@ class FadeSearch:
                 # seen again from further out: a cast or brightness change on a moving picture is not a dissolve
                 a = self.get(max(start // self.stride - 6, self.count - len(self.ring)))
                 b = self.get(min(end // self.stride + 6, self.count - 1))
-                blend["dropped"] = is_colour_cast(a.mix, b.mix) or self._relit_moving(a, b, blend["residual"])
+                blend["dropped"] = is_colour_cast(a.mix, b.mix) or is_brightness_change(a.mix, b.mix)
 
     def _refine(self, estimates: list[tuple[int, int]]) -> tuple[int, int, bool]:
         """(start, end, approximate): start and end are fitted independently on wider anchors."""

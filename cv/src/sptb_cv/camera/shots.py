@@ -22,7 +22,7 @@ from sptb_cv.camera.grass import ShotDecision, WideAngleShotClassifier, scan_vid
 from sptb_cv.camera.shots_classify import FeatureLog, classify_shot, view_features
 from sptb_cv.camera.shots_detect import THUMB_H, THUMB_W, DetectParams, TransitionDetector, make_sample
 
-VERSION = "t37a-4"
+VERSION = "t37a-5"
 MAX_MIN_SHOT_FRAMES = 50  # the look-ahead and the memory grow with it
 MAX_MAX_FADE_FRAMES = 250
 DEFAULT_MIN_SHOT_FRAMES = 5

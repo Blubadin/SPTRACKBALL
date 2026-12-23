@@ -303,30 +303,30 @@
  "speed": {
   "1920x1080": {
    "frames": 480,
-   "scan_median_ms": 5.278,
-   "with_shots_median_ms": 7.076,
-   "added_median_ms": 1.798,
-   "added_mean_ms": 2.808,
-   "added_p95_ms": 5.221
+   "scan_median_ms": 4.209,
+   "with_shots_median_ms": 5.499,
+   "added_median_ms": 1.291,
+   "added_mean_ms": 1.959,
+   "added_p95_ms": 2.687
   },
   "1280x720": {
    "frames": 480,
-   "scan_median_ms": 5.219,
-   "with_shots_median_ms": 6.587,
-   "added_median_ms": 1.368,
-   "added_mean_ms": 2.553,
-   "added_p95_ms": 5.313
+   "scan_median_ms": 3.42,
+   "with_shots_median_ms": 4.726,
+   "added_median_ms": 1.306,
+   "added_mean_ms": 1.926,
+   "added_p95_ms": 2.827
   }
  },
  "speed_runs": 3,
  "speed_range_over_runs_added_mean_ms": {
   "1920x1080": [
-   2.808,
-   3.994
+   -0.202,
+   1.959
   ],
   "1280x720": [
-   2.553,
-   3.862
+   1.926,
+   2.257
   ]
  }
 }

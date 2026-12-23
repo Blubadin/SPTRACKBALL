@@ -45,4 +45,13 @@
     <SolidColorBrush x:Key="Overlay.Unknown" Color="#B0B0B0"/>
     <SolidColorBrush x:Key="Overlay.Ball" Color="#FFE040"/>
     <SolidColorBrush x:Key="Overlay.BallInterpolated" Color="#FFD166"/>
+
+    <!-- The "seen" bar (T39). Okabe-Ito hues, told apart by shape as well (see Controls/SeenBar); ThemeTests checks contrast and colour-vision distance. -->
+    <SolidColorBrush x:Key="SeenBar.Seen" Color="#2A8FD0"/>
+    <SolidColorBrush x:Key="SeenBar.Filled" Color="#6B6B6B"/>
+    <SolidColorBrush x:Key="SeenBar.Missing" Color="#6E1F00"/>
+    <SolidColorBrush x:Key="SeenBar.Edited" Color="#B07800"/>
+    <SolidColorBrush x:Key="SeenBar.Pattern" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="SeenBar.Outside" Color="#8A8A8A"/>
+    <SolidColorBrush x:Key="SeenBar.Playhead" Color="#1A1A1A"/>
 </ResourceDictionary>

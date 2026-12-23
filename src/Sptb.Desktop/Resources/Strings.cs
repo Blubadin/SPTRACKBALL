@@ -2529,4 +2529,110 @@ public static class Strings
     public const string CalibrateMaskDetectFailed = "Calibrate_Mask_DetectFailed";
     public const string CalibrateMaskEditHint = "Calibrate_Mask_EditHint";
     public const string CalibrateMaskClearFailed = "Calibrate_Mask_ClearFailed";
+
+    // --- T39 "seen" bars (Review Tracks) ---
+    /// <summary>Key of "Where this track was seen".</summary>
+    public const string SeenBarSelectedTitle = "SeenBar_Selected_Title";
+
+    /// <summary>Key of "Coverage bar of the selected track".</summary>
+    public const string SeenBarSelectedName = "SeenBar_Selected_Name";
+
+    /// <summary>Key of "All tracks in this range".</summary>
+    public const string SeenBarListTitle = "SeenBar_List_Title";
+
+    /// <summary>Key of "Coverage bars of all tracks in this range".</summary>
+    public const string SeenBarListName = "SeenBar_List_Name";
+
+    /// <summary>Key of "Coverage bar of track {0}".</summary>
+    public const string SeenBarRowName = "SeenBar_Row_Name";
+
+    /// <summary>Key of "Seen {0}".</summary>
+    public const string SeenBarRowSeen = "SeenBar_Row_Seen";
+
+    /// <summary>Key of "Frames {0} to {1}. The numbers are for this range only.".</summary>
+    public const string SeenBarRange = "SeenBar_Range";
+
+    /// <summary>Key of "Seen: {0}".</summary>
+    public const string SeenBarSeenShare = "SeenBar_Share_Seen";
+
+    /// <summary>Key of "Filled in: {0}".</summary>
+    public const string SeenBarFilledShare = "SeenBar_Share_Filled";
+
+    /// <summary>Key of "Positions edited by a person: {0}".</summary>
+    public const string SeenBarEditedShare = "SeenBar_Share_Edited";
+
+    /// <summary>Key of "Missing or unknown: {0}".</summary>
+    public const string SeenBarMissingShare = "SeenBar_Share_Missing";
+
+    /// <summary>Key of "unknown".</summary>
+    public const string SeenBarUnknown = "SeenBar_Unknown";
+
+    /// <summary>Key of "reading...".</summary>
+    public const string SeenBarReading = "SeenBar_Reading";
+
+    /// <summary>Key of "less than 0.1%".</summary>
+    public const string SeenBarLessThanTenth = "SeenBar_LessThanTenth";
+
+    /// <summary>Key of "This track has no data".</summary>
+    public const string SeenBarNoData = "SeenBar_NoData";
+
+    /// <summary>Key of "Number of gaps: {0}".</summary>
+    public const string SeenBarGaps = "SeenBar_Gaps";
+
+    /// <summary>Key of "Longest gap: {0} seconds".</summary>
+    public const string SeenBarLongest = "SeenBar_Longest";
+
+    /// <summary>Key of "Longest gap: at least {0} seconds".</summary>
+    public const string SeenBarLongestAtLeast = "SeenBar_Longest_AtLeast";
+
+    /// <summary>Key of "Longest gap: no gap in this range".</summary>
+    public const string SeenBarLongestNone = "SeenBar_Longest_None";
+
+    /// <summary>Key of "Longest gap in seconds: unknown".</summary>
+    public const string SeenBarLongestUnknown = "SeenBar_Longest_Unknown";
+
+    /// <summary>Key of "This track is not in this range of frames.".</summary>
+    public const string SeenBarOutside = "SeenBar_Outside";
+
+    /// <summary>Key of "Previous gap".</summary>
+    public const string SeenBarPrevious = "SeenBar_Previous";
+
+    /// <summary>Key of "Next gap".</summary>
+    public const string SeenBarNext = "SeenBar_Next";
+
+    /// <summary>Key of "Reading the track data...".</summary>
+    public const string SeenBarLoading = "SeenBar_Loading";
+
+    /// <summary>Key of "Could not read the track data" and how to try again.</summary>
+    public const string SeenBarFailed = "SeenBar_Failed";
+
+    /// <summary>Key of "Open a video of the project to see the bars.".</summary>
+    public const string SeenBarNoVideo = "SeenBar_NoVideo";
+
+    /// <summary>Key of "No track in this range.".</summary>
+    public const string SeenBarEmpty = "SeenBar_Empty";
+
+    /// <summary>Key of "Looking for a gap... frame {0}".</summary>
+    public const string SeenBarSearching = "SeenBar_Searching";
+
+    /// <summary>Key of "No gap after this frame.".</summary>
+    public const string SeenBarNoGapAfter = "SeenBar_NoGap_After";
+
+    /// <summary>Key of "No gap before this frame.".</summary>
+    public const string SeenBarNoGapBefore = "SeenBar_NoGap_Before";
+
+    /// <summary>Key of "Seen".</summary>
+    public const string SeenBarLegendSeen = "SeenBar_Legend_Seen";
+
+    /// <summary>Key of "Filled in".</summary>
+    public const string SeenBarLegendFilled = "SeenBar_Legend_Filled";
+
+    /// <summary>Key of "Missing or unknown".</summary>
+    public const string SeenBarLegendMissing = "SeenBar_Legend_Missing";
+
+    /// <summary>Key of "Edited by a person".</summary>
+    public const string SeenBarLegendEdited = "SeenBar_Legend_Edited";
+
+    /// <summary>Key of "Outside the track".</summary>
+    public const string SeenBarLegendOutside = "SeenBar_Legend_Outside";
 }

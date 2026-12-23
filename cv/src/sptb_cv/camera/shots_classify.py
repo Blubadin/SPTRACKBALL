@@ -13,7 +13,7 @@ import numpy as np
 
 from sptb_cv.camera.grass import grass_mask
 
-_FIELDS = 6  # grass, coverage, blob_height, flat_colours, change, mean
+_FIELDS = 7  # grass, coverage, blob_height, flat_colours, change, mean, moved
 
 
 def view_features(thumb_bgr: np.ndarray) -> tuple[float, float]:
@@ -61,12 +61,16 @@ def classify_shot(
     """(type, confidence, reason). ``confidence`` is a heuristic margin in 0..1, not a probability."""
     if len(rows) < 3:
         return "unknown", None, "too_few_samples"
-    grass, coverage, blob, flat, change, mean = rows.T
+    grass, coverage, blob, flat, change, mean, moved = rows.T
 
     graphic = (grass < 0.03) & (flat > 0.9) & (mean > 25) & (mean < 235)
     still = float(np.median(change[1:]))
     if graphic.mean() >= 0.8 and still < 2.0:
         return _result("replay_graphic", graphic.mean(), float(np.median(flat) - 0.9) / 0.08, "static_flat_graphic")
+
+    # nothing moves and only a few colours: a board, table or frozen frame, not a camera view
+    if float(np.median(moved)) < 0.0005 and float(np.median(flat)) > 0.8:
+        return "unknown", None, "static_few_colours"
 
     # single frames can merge two players into one blob, so the height limit applies to the median
     wide = (grass >= wide_grass) & (coverage >= wide_coverage) & (blob < 0.30)

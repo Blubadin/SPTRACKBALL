@@ -12,7 +12,7 @@ import cv2
 from sptb_cv.camera.grass import (
     extract_pitch_polygon,
 )
-from sptb_cv.camera.shots import analyze_video
+from sptb_cv.camera.shots import MAX_MAX_FADE_FRAMES, MAX_MIN_SHOT_FRAMES, analyze_video
 
 
 def _read_video_frame(video_path: Path, frame_index: int):
@@ -87,8 +87,11 @@ def shot_filter_command(args: argparse.Namespace) -> int:
     if not args.enter_below <= args.resume_above:
         sys.stderr.write("sptb_cv shot-filter: --enter-below must not exceed --resume-above\n")
         return 64
-    if args.min_shot < 1 or args.max_fade < 4:
-        sys.stderr.write("sptb_cv shot-filter: --min-shot must be >= 1 and --max-fade >= 4\n")
+    if not (1 <= args.min_shot <= MAX_MIN_SHOT_FRAMES and 4 <= args.max_fade <= MAX_MAX_FADE_FRAMES):
+        sys.stderr.write(
+            f"sptb_cv shot-filter: --min-shot must be 1..{MAX_MIN_SHOT_FRAMES}"
+            f" and --max-fade 4..{MAX_MAX_FADE_FRAMES}\n"
+        )
         return 64
     try:
         report = analyze_video(

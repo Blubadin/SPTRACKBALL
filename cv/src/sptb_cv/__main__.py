@@ -56,8 +56,8 @@ def _build_parser() -> argparse.ArgumentParser:
     shot_parser.add_argument("--min-segment", type=int, default=3, help="minimum sampled frames per wide segment (default: 3)")
     shot_parser.add_argument("--enter-below", type=float, default=0.35, help="leave wide view when grass ratio drops below this")
     shot_parser.add_argument("--resume-above", type=float, default=0.45, help="resume wide view when grass ratio rises above this")
-    shot_parser.add_argument("--min-shot", type=int, default=5, help="shorter changes are treated as flashes, in frames (default: 5)")
-    shot_parser.add_argument("--max-fade", type=int, default=60, help="longest fade searched for, in frames (default: 60)")
+    shot_parser.add_argument("--min-shot", type=int, default=5, help="shorter changes are treated as flashes, in frames, 1..50 (default: 5)")
+    shot_parser.add_argument("--max-fade", type=int, default=60, help="longest fade searched for, in frames, 4..250 (default: 60)")
     shot_parser.add_argument("--out", default=None, help="optional path to write JSON output")
     return parser
 

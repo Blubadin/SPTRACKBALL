@@ -3,12 +3,15 @@
 :class:`ShotCollector` is a :class:`WideAngleShotClassifier` that also watches every scanned frame,
 so one decode pass gives both the legacy wide-angle segments and the new keys. Frame numbers are
 source video frames. With ``sample_stride`` N results can be off by up to N frames, and a fade
-shorter than about 3 N frames may be reported as a cut. Shots shorter than ``min_shot_frames`` are
-treated as flashes.
+shorter than about 3 N frames may be reported as a cut: use stride 1 or 2 when fades matter. Shots
+shorter than ``min_shot_frames`` are treated as flashes, also at the start and the end of the file.
+A fade with ``approximate`` true has end points that are not well supported. A shot type says what
+the picture looks like (``wide`` is a view, it does not mean "live").
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import asdict
 from pathlib import Path
 
@@ -19,7 +22,9 @@ from sptb_cv.camera.grass import ShotDecision, WideAngleShotClassifier, scan_vid
 from sptb_cv.camera.shots_classify import FeatureLog, classify_shot, view_features
 from sptb_cv.camera.shots_detect import THUMB_H, THUMB_W, DetectParams, TransitionDetector, make_sample
 
-VERSION = "t37a-1"
+VERSION = "t37a-2"
+MAX_MIN_SHOT_FRAMES = 50  # the look-ahead and the memory grow with it
+MAX_MAX_FADE_FRAMES = 250
 DEFAULT_MIN_SHOT_FRAMES = 5
 DEFAULT_MAX_FADE_FRAMES = 60
 
@@ -34,16 +39,17 @@ class ShotCollector(WideAngleShotClassifier):
         super().__init__(**classifier_args)
         if sample_stride < 1:
             raise ValueError("sample_stride must be >= 1")
-        if min_shot_frames < 1:
-            raise ValueError("min_shot_frames must be >= 1")
-        if max_fade_frames < 4:
-            raise ValueError("max_fade_frames must be >= 4")
+        if not 1 <= min_shot_frames <= MAX_MIN_SHOT_FRAMES:
+            raise ValueError(f"min_shot_frames must be 1..{MAX_MIN_SHOT_FRAMES}")
+        if not 4 <= max_fade_frames <= MAX_MAX_FADE_FRAMES:
+            raise ValueError(f"max_fade_frames must be 4..{MAX_MAX_FADE_FRAMES}")
         self.detector = TransitionDetector(
             stride=sample_stride, min_shot_frames=min_shot_frames, max_fade_frames=max_fade_frames, params=params
         )
         self._log = FeatureLog()
         self._grey: np.ndarray | None = None
         self._view = (0.0, 0.0)
+        self._moved = 0.0
 
     @property
     def buffered_images(self) -> int:
@@ -66,12 +72,16 @@ class ShotCollector(WideAngleShotClassifier):
         else:
             thumb = np.zeros((THUMB_H, THUMB_W, 3), np.uint8)
         sample = make_sample(thumb)
+        # share of the picture that differs from a while ago: nothing at all in a still graphic
+        earlier = self.detector.get(max(0, self.detector.count - 8))
+        if earlier is not None:
+            self._moved = float(np.count_nonzero(cv2.absdiff(sample.grey, earlier.grey) > 12.0)) / sample.grey.size
         # the blob and colour features move slowly, so every second sample is enough
         if self.detector.count % 2 == 0:
             self._view = view_features(thumb)
         change = 255.0 if self._grey is None else float(cv2.absdiff(sample.grey, self._grey).mean())
         self._grey = sample.grey
-        self._log.add(decision.grass_ratio, decision.coverage_ratio, *self._view, change, sample.mean)
+        self._log.add(decision.grass_ratio, decision.coverage_ratio, *self._view, change, sample.mean, self._moved)
         self.detector.push(sample)
         return decision
 
@@ -93,13 +103,19 @@ class ShotCollector(WideAngleShotClassifier):
             "shots": shots,
             "shot_params": {
                 "version": VERSION,
+                "confidence_kind": "heuristic_margin_not_probability",
                 "sample_stride": det.stride,
                 "min_shot_frames": det.min_shot_frames,
                 "max_fade_frames": det.max_fade_frames,
                 "thumbnail": [THUMB_W, THUMB_H],
-                "wide_grass": self.resume_above,
-                "wide_coverage": self.resume_coverage_ratio,
-                "max_player_height_ratio": self.max_player_height_ratio,
+                **{
+                    name: value if math.isfinite(value) else None  # strict JSON has no Infinity
+                    for name, value in (
+                        ("wide_grass", self.resume_above),
+                        ("wide_coverage", self.resume_coverage_ratio),
+                        ("max_player_height_ratio", self.max_player_height_ratio),
+                    )
+                },
                 **asdict(det.p),
             },
         }

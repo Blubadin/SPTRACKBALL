@@ -25,6 +25,7 @@ public sealed class MiniPitchViewModel : LocalizedObject
     private string? _teamName;
     private bool _isHomeTeam;
     private bool _isAwayTeam;
+    private bool _isCvFilled;
     private PitchPoint _cursorLocation = new(PitchCoordinateMapper.DefaultPitchLengthM / 2.0, PitchCoordinateMapper.DefaultPitchWidthM / 2.0);
 
     /// <summary>Creates the Mini-pitch ViewModel.</summary>
@@ -92,6 +93,12 @@ public sealed class MiniPitchViewModel : LocalizedObject
     /// <summary>Gets whether the arrow belongs to the away team (Team.B brush).</summary>
     public bool IsAwayTeam => _isAwayTeam;
 
+    /// <summary>Gets whether the location being edited was filled by CV (not tapped by a person).</summary>
+    public bool IsCvFilled => _isCvFilled;
+
+    /// <summary>Gets the localized note that CV filled the location.</summary>
+    public string CvFilledText => Text[Strings.TagFillCvFilledNote];
+
     /// <summary>Gets the localized attacking direction text.</summary>
     public string DirectionText
     {
@@ -144,7 +151,8 @@ public sealed class MiniPitchViewModel : LocalizedObject
         string? teamName,
         bool isHomeTeam,
         bool isAwayTeam,
-        PitchPoint? initialLocation = null)
+        PitchPoint? initialLocation = null,
+        bool isCvFilled = false)
     {
         _eventLabel = string.IsNullOrWhiteSpace(eventLabel) ? "-" : eventLabel;
         _pitchLengthM = pitchLengthM > 0 && double.IsFinite(pitchLengthM) ? pitchLengthM : PitchCoordinateMapper.DefaultPitchLengthM;
@@ -154,6 +162,7 @@ public sealed class MiniPitchViewModel : LocalizedObject
         _teamName = teamName;
         _isHomeTeam = isHomeTeam;
         _isAwayTeam = isAwayTeam;
+        _isCvFilled = isCvFilled;
         _cursorLocation = initialLocation ?? new PitchPoint(_pitchLengthM / 2.0, _pitchWidthM / 2.0);
         _isOpen = true;
         OnPropertyChanged(string.Empty);

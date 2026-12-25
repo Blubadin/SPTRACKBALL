@@ -14,6 +14,36 @@ public static class EventLocationPlanner
     /// <summary>Slack for the ball confidence: it is stored in single precision, so 0.35 reads back as 0.34999999.</summary>
     private const double ConfidenceTolerance = 1e-6;
 
+    /// <summary>The frames searched for an event pressed at <paramref name="press"/> (both included), so that a caller can load only those; null when none can be searched.</summary>
+    public static (long Start, long End)? SearchedFrames(Video video, EventFillOptions options, long press)
+    {
+        ArgumentNullException.ThrowIfNull(video);
+        ArgumentNullException.ThrowIfNull(options);
+        var window = Window.Of(video, options, press);
+        return window.Problem is null ? (window.Start, window.End) : null;
+    }
+
+    /// <summary>True when planning <paramref name="e"/> looks at the frames around it: it can still get a location, or it has no player and suggestions are searched.</summary>
+    public static bool Searches(Video video, IReadOnlyDictionary<EventButtonKey, CodeButton> buttons, bool recompute, IReadOnlySet<Guid> requested, Event e)
+    {
+        ArgumentNullException.ThrowIfNull(video);
+        ArgumentNullException.ThrowIfNull(buttons);
+        ArgumentNullException.ThrowIfNull(requested);
+        ArgumentNullException.ThrowIfNull(e);
+        return Suggests(video, e) || SkipReason(video, buttons, recompute, requested, e) is null;
+    }
+
+    /// <summary>
+    /// Joins the plans of consecutive groups of events, each planned with the complete windows of its own events: the result equals one plan of all of them,
+    /// without holding every group's points at once.
+    /// </summary>
+    public static EventFillPlan Combine(IEnumerable<EventFillPlan> plans)
+    {
+        ArgumentNullException.ThrowIfNull(plans);
+        var results = plans.SelectMany(p => p.Events).ToList();
+        return new EventFillPlan(results, Summarise(results));
+    }
+
     /// <summary>Plans every event of the input.</summary>
     public static EventFillPlan Plan(EventFillInput input)
     {
@@ -39,10 +69,10 @@ public static class EventLocationPlanner
 
     private static EventFillResult PlanEvent(EventFillInput input, Scene scene, Event e)
     {
-        var skip = SkipReason(input, e);
+        var skip = SkipReason(input.Video, input.Buttons, input.Recompute, input.PersonRequested, e);
 
         // Suggestions are for every live event of the video without a player, also when its location is left alone.
-        var suggest = e.VideoId == input.Video.Id && !e.IsDeleted && !e.PlayerId.IsKnown;
+        var suggest = Suggests(input.Video, e);
         if (skip is not null && !suggest) return new EventFillResult { Event = e, Outcome = EventFillOutcome.Skipped, Skip = skip };
 
         var window = Window.Of(input.Video, input.Options, e.Span.Start);
@@ -60,17 +90,19 @@ public static class EventLocationPlanner
         return result with { Suggestions = suggestions, TracksNeedingIdentity = unnamed, PreviousTrack = previous };
     }
 
-    private static EventSkipReason? SkipReason(EventFillInput input, Event e)
+    private static bool Suggests(Video video, Event e) => e.VideoId == video.Id && !e.IsDeleted && !e.PlayerId.IsKnown;
+
+    private static EventSkipReason? SkipReason(Video video, IReadOnlyDictionary<EventButtonKey, CodeButton> buttons, bool recompute, IReadOnlySet<Guid> requested, Event e)
     {
-        if (e.VideoId != input.Video.Id) return EventSkipReason.OtherVideo;
+        if (e.VideoId != video.Id) return EventSkipReason.OtherVideo;
         if (e.IsDeleted) return EventSkipReason.Deleted;
         var human = e.LocationSource is { IsKnown: true, Value: Source.Human };
         if (human) return EventSkipReason.HumanLocation;
         var inferred = e.LocationSource is { IsKnown: true, Value: Source.Inferred };
         if (e.Location.IsKnown && !inferred) return EventSkipReason.LocationOfUnknownSource;
-        if (inferred && !input.Recompute) return EventSkipReason.AlreadyInferred;
-        if (!input.Buttons.TryGetValue(new EventButtonKey(e.TemplateId, e.TemplateVersion, e.Code), out var button)) return EventSkipReason.ButtonNotFound;
-        return button.RequiresLocation && !input.PersonRequested.Contains(e.Id) ? EventSkipReason.RequiresLocation : null;
+        if (inferred && !recompute) return EventSkipReason.AlreadyInferred;
+        if (!buttons.TryGetValue(new EventButtonKey(e.TemplateId, e.TemplateVersion, e.Code), out var button)) return EventSkipReason.ButtonNotFound;
+        return button.RequiresLocation && !requested.Contains(e.Id) ? EventSkipReason.RequiresLocation : null;
     }
 
     private static EventFillResult Unknown(Event e, UnknownReason reason, EventFillDiagnostic diagnostic) =>
@@ -92,6 +124,10 @@ public static class EventLocationPlanner
             if (runs.Count == 0) return Unknown(e, UnknownReason.Ambiguous, EventFillDiagnostic.OnlyOtherTeam);
         }
 
+        // The player a person named wins over everybody else who had the ball too (F-60).
+        if (e.PlayerId.TryGetValue(out var named) && runs.Any(r => r.Person == new Person(true, named)))
+            runs = runs.Where(r => r.Person == new Person(true, named)).ToList();
+
         var person = runs[0].Person;
         if (runs.Any(r => r.Person != person)) return Unknown(e, UnknownReason.Ambiguous, EventFillDiagnostic.SeveralPlayers);
         if (!person.IsPlayer) return Unknown(e, UnknownReason.NotTagged, EventFillDiagnostic.PlayerNotConfirmed);
@@ -100,6 +136,10 @@ public static class EventLocationPlanner
         var press = e.Span.Start;
         var chosen = runs.SelectMany(r => r.Frames).OrderBy(f => Math.Abs(f.Frame - press)).ThenBy(f => f.Frame).First();
         var owner = chosen.Owner!;
+
+        // A contest between the chosen frame (not included) and the press (included) means the ball may have changed hands (F-61).
+        if (frames.Any(f => f.Contested && f.Frame != chosen.Frame && f.Frame >= Math.Min(chosen.Frame, press) && f.Frame <= Math.Max(chosen.Frame, press)))
+            return Unknown(e, UnknownReason.Ambiguous, EventFillDiagnostic.Contested);
         if (ConfidenceOf(owner.Point.Source, owner.Point.Confidence) is not { } pointConfidence) return Unknown(e, UnknownReason.MissingData, EventFillDiagnostic.NoTrackConfidence);
 
         return new EventFillResult
@@ -152,6 +192,9 @@ public static class EventLocationPlanner
 
         if (!usable.Any(f => f.HasTrackPoint)) return (UnknownReason.MissingData, EventFillDiagnostic.NoTrackData);
         if (!usable.Any(f => f.People.Count > 0 || f.TrackConflict)) return (UnknownReason.NoCalibration, EventFillDiagnostic.NoPitchPosition);
+
+        // A frame that lost its owner (or had nobody near) only because somebody has no position: it cannot be judged (F-55).
+        if (!usable.Any(f => f.TrackConflict) && usable.Any(f => f.Unpositioned && !f.Contested)) return (UnknownReason.NoCalibration, EventFillDiagnostic.NoPitchPosition);
         var why = usable.Any(f => f.TrackConflict) ? EventFillDiagnostic.ConflictingTrackRows
             : usable.Any(f => f.Owner is not null) ? EventFillDiagnostic.PossessionTooShort
             : usable.Any(f => f.Contested) ? EventFillDiagnostic.Contested
@@ -314,6 +357,9 @@ public static class EventLocationPlanner
         public bool HasTrackPoint { get; init; }
 
         public bool TrackConflict { get; init; }
+
+        /// <summary>A contending track has a point here without a pitch position: nobody owns the frame.</summary>
+        public bool Unpositioned { get; init; }
     }
 
     /// <summary>The input indexed by frame. A ball frame is worked out once and shared by all events that look at it.</summary>
@@ -347,9 +393,10 @@ public static class EventLocationPlanner
             foreach (var point in input.TrackPoints)
             {
                 if (!_tracks.TryGetValue(point.TrackId, out var track)) continue;
-                Add(_points, point.Frame, (track, point));
+                if (!_points.TryGetValue(point.Frame, out var here)) _points[point.Frame] = here = new(Math.Min(_tracks.Count, 32)); // a frame holds the players in view, not every track of the match
+                here.Add((track, point));
                 var person = PersonOf(track);
-                if (person.IsPlayer) Add(_playerPoints, person.Id, (track, point));
+                if (person.IsPlayer && input.Options.AllowPlayerFallback) Add(_playerPoints, person.Id, (track, point));
             }
 
             foreach (var ball in input.Ball.Distinct())
@@ -419,19 +466,33 @@ public static class EventLocationPlanner
             var people = new Dictionary<Person, Contender>();
             var hasPoint = false;
             var conflict = false;
+            var unpositioned = false;
             if (_points.TryGetValue(frame, out var here))
             {
-                foreach (var rowsOfTrack in here.GroupBy(p => p.Point.TrackId))
+                // The first row of each track, and whether another row of it says something else.
+                var tracks = new Dictionary<Guid, (Track Track, TrackPoint Point, bool Differs)>(here.Count);
+                foreach (var (track, point) in here)
+                {
+                    if (!tracks.TryGetValue(point.TrackId, out var first)) tracks[point.TrackId] = (track, point, false);
+                    else if (!first.Differs && point != first.Point) tracks[point.TrackId] = (first.Track, first.Point, true);
+                }
+
+                people.EnsureCapacity(tracks.Count);
+                foreach (var (track, point, differs) in tracks.Values)
                 {
                     hasPoint = true;
-                    var (track, point) = rowsOfTrack.First();
-                    if (rowsOfTrack.Any(r => r.Point != point))
+                    if (differs)
                     {
                         conflict = true;
                         continue;
                     }
 
-                    if (Position(point) is not { } position) continue;
+                    if (Position(point) is not { } position)
+                    {
+                        unpositioned = true;
+                        continue;
+                    }
+
                     var contender = new Contender(PersonOf(track), track, point, Distance(position, spot));
                     if (!people.TryGetValue(contender.Person, out var other) || contender.Distance < other.Distance
                         || (contender.Distance == other.Distance && contender.Track.Id.CompareTo(other.Track.Id) < 0))
@@ -441,7 +502,8 @@ public static class EventLocationPlanner
                 }
             }
 
-            var sorted = people.Values.OrderBy(c => c.Distance).ThenBy(c => c.Track.Id).ToList();
+            var sorted = new List<Contender>(people.Values);
+            sorted.Sort(static (a, b) => a.Distance.CompareTo(b.Distance) is var near && near != 0 ? near : a.Track.Id.CompareTo(b.Track.Id));
             var within = sorted.Count > 0 && sorted[0].Distance <= _options.OwnRadiusMetres + Epsilon;
             var clear = sorted.Count < 2 || sorted[1].Distance - sorted[0].Distance >= _options.MarginMetres - Epsilon;
             return new BallFrame
@@ -451,7 +513,8 @@ public static class EventLocationPlanner
                 Ball = ball,
                 BallConfidence = confidence!.Value,
                 People = sorted,
-                Owner = within && clear && !conflict ? sorted[0] : null,
+                Owner = within && clear && !conflict && !unpositioned ? sorted[0] : null,
+                Unpositioned = unpositioned,
                 Contested = within && !clear,
                 HasTrackPoint = hasPoint,
                 TrackConflict = conflict,

@@ -97,13 +97,12 @@ public sealed class EventFillUnknownTests
         for (var f = 99; f <= 101; f++) ball.Balls.Add(BallAt(f, bad, 20));
         Unknown(ball.One(), UnknownReason.NoCalibration, EventFillDiagnostic.NoPitchPosition);
 
-        // a track point like that does not take part: the other person keeps the ball
-        var point = WithPlayer(out var t);
+        // a track point like that leaves the frame without an owner (T19b, F-55): that person could be the one with the ball
+        var point = WithPlayer(out _);
         var other = point.Unnamed(2);
         point.Ball(99, 101);
         for (var f = 99; f <= 101; f++) point.Points.Add(PointAt(other, f, bad, 20));
-        var r = point.One();
-        Assert.Equal((EventFillOutcome.Filled, t), (r.Outcome, r.Track!.Id));
+        Unknown(point.One(), UnknownReason.NoCalibration, EventFillDiagnostic.NoPitchPosition);
     }
 
     [Fact]

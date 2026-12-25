@@ -45,8 +45,8 @@ public sealed record EventFillOptions
 }
 
 /// <summary>
-/// Everything the planner reads. The caller loads it; the planner reads no database. A track point without a pitch position cannot be placed and takes no part: a person whose
-/// position is not computed is invisible to the planner (a known limit).
+/// Everything the planner reads. The caller loads it; the planner reads no database. A track point without a pitch position cannot be placed, and because that person could be the
+/// one with the ball the whole frame then has no owner (T19b, F-55).
 /// </summary>
 public sealed record EventFillInput
 {

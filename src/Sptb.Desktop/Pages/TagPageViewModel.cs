@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Sptb.Desktop.Input;
+using Sptb.Desktop.EventFill;
 using Sptb.Desktop.Localization;
 using Sptb.Desktop.MatchSetup;
 using Sptb.Desktop.Mvvm;
@@ -297,9 +298,18 @@ public sealed class EventRowViewModel : LocalizedObject
     public string LocationAutomationId { get; }
 
     /// <summary>Gets the compact location button text (coordinate if known, or localized Locate label).</summary>
-    public string LocationButtonText => Event.Location.IsKnown
-        ? string.Create(CultureInfo.InvariantCulture, $"({Event.Location.Value.X:0.0}, {Event.Location.Value.Y:0.0})")
-        : Text[Strings.TagMiniPitchEditLoc];
+    public string LocationButtonText
+    {
+        get
+        {
+            if (!Event.Location.IsKnown) return Text[Strings.TagMiniPitchEditLoc];
+            var x = Event.Location.Value.X.ToString("0.0", CultureInfo.InvariantCulture);
+            var y = Event.Location.Value.Y.ToString("0.0", CultureInfo.InvariantCulture);
+
+            // Words, not only a colour: a location CV filled must not read like a person's tap (T19b item 9).
+            return Event.LocationSource is { IsKnown: true, Value: Source.Inferred } ? Text.Format(Strings.TagFillCvFilled, x, y) : $"({x}, {y})";
+        }
+    }
 
     /// <summary>Gets the display title (label from historical button version + frame).</summary>
     public string SummaryText
@@ -452,6 +462,20 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
         _scrubTimer = scrubTimer ?? new DispatcherTagTimer();
         _scrubTimer.Tick += (_, _) => OnScrubTick();
         _miniPitch = new MiniPitchViewModel(OnMiniPitchConfirm, OnMiniPitchSkip);
+        EventFill = new EventFillViewModel(new EventFillHost(
+            () => _project?.Store,
+            () => _video.Info?.VideoId is { } hex && VideoId.TryParse(hex, out var id) ? id : null,
+            QueueEventFillWrite,
+            JumpToFrameAsync,
+            frame => Timecode.FrameTime(frame, _video.Info) is { } time ? Timecode.Format(time) : frame.ToString(CultureInfo.InvariantCulture),
+            ProjectViewModel.Actor,
+            Opening: () =>
+            {
+                EndTaggingSessions();
+                return FlushPendingWritesAsync();
+            },
+            IsTagging: () => IsOutcomePickerOpen || IsMiniPitchOpen,
+            Status: said => SetStatus(said)));
 
         _selectedTeam = new TeamChoiceViewModel(null, string.Empty);
         _selectedPlayer = new PlayerChoiceViewModel(null, string.Empty);
@@ -484,6 +508,9 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
         Timeline = new TimelineViewModel(EnqueueTimelineEdit, EnqueueTimelineDelete, JumpToFrameAsync);
         LoadBuiltInPreviewTemplates();
     }
+
+    /// <summary>Gets the "fill locations from CV" panel (T19b).</summary>
+    public EventFillViewModel EventFill { get; }
 
     /// <summary>Gets the Tag page timeline ViewModel (T10).</summary>
     public TimelineViewModel Timeline { get; }
@@ -744,11 +771,12 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
     }
 
     /// <summary>Gets whether something is still unsaved: an open outcome picker or a store write in progress (T32, S2-6).</summary>
-    public bool HasPendingWork => !_disposed && (IsOutcomePickerOpen || Volatile.Read(ref _pendingWrites) > 0);
+    public bool HasPendingWork => !_disposed && (IsOutcomePickerOpen || !EventFill.PendingSave.IsCompleted || Volatile.Read(ref _pendingWrites) > 0);
 
     /// <summary>
     /// Saves everything the page still holds before the window closes (T32, S2-6): the outcome picker that is still open is committed with the outcome highlighted, an open
-    /// Mini-pitch is dropped (its event is already stored with an UNKNOWN location), and every queued write is awaited, for at most <see cref="ShutdownFlushTimeout"/>.
+    /// Mini-pitch is dropped (its event is already stored with an UNKNOWN location), and a pressed Save of the fill panel and every queued write are awaited, for at most
+    /// <see cref="ShutdownFlushTimeout"/>.
     /// Returns an error message when a write failed or did not finish, or null when everything was saved. Never throws.
     /// </summary>
     public async Task<string?> PrepareForShutdownAsync()
@@ -758,16 +786,19 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
             // An error from before the close request was already shown in the status line; only failures from the writes made now are reported by the close dialog.
             _unreportedWriteError = null;
             MarkShutdownStarted(); // from here the pad tags and opens nothing more
-            if (IsOutcomePickerOpen) CommitOutcomePicker();
-            if (IsMiniPitchOpen) CancelMiniPitchSilent();
+            EndTaggingSessions();
 
-            var drain = DrainWritesAsync();
+            var save = EventFill.PendingSave;
+            var waited = !save.IsCompleted;
+            var drain = DrainAsync(save);
             if (await Task.WhenAny(drain, Task.Delay(ShutdownFlushTimeout)).ConfigureAwait(true) != drain)
             {
+                EventFill.CancelPendingSave();
                 return Text[Strings.TagShutdownTimeout];
             }
 
             await drain.ConfigureAwait(true);
+            if (waited && await save.ConfigureAwait(true) is { } lost) _unreportedWriteError ??= lost();
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
@@ -782,6 +813,12 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
 
     /// <summary>How long closing waits for the queued writes before it gives up and says so.</summary>
     internal static readonly TimeSpan ShutdownFlushTimeout = TimeSpan.FromSeconds(10);
+
+    private async Task DrainAsync(Task save)
+    {
+        await save.ConfigureAwait(true); // its write joins the queue only once it has planned
+        await DrainWritesAsync().ConfigureAwait(true);
+    }
 
     private async Task DrainWritesAsync()
     {
@@ -1050,6 +1087,7 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
         _outcomeTimer.Dispose();
         _highlightTimer.Dispose();
         _scrubTimer.Dispose();
+        EventFill.Dispose();
         Timeline.Dispose();
         _video.PropertyChanged -= OnVideoChanged;
         if (_project is not null) _project.PropertyChanged -= OnProjectChanged;
@@ -1231,8 +1269,10 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
             ? ev.Code
             : (Loc.Instance.Language == AppLanguage.Thai ? btn.LabelTh : btn.LabelEn);
         var initialLocation = ev.Location.IsKnown ? ev.Location.Value : (PitchPoint?)null;
+        if (EventFill.IsOpen) EventFill.Close(); // the panel lies over the mini-pitch
         _activeMiniPitch = new ActiveMiniPitchSession(ev, undoGroupId, btn, openOutcomeAfter);
-        _miniPitch.Open(label, lengthM, widthM, isAssumed, direction, teamLabel, isHome, isAway, initialLocation);
+        _miniPitch.Open(label, lengthM, widthM, isAssumed, direction, teamLabel, isHome, isAway, initialLocation,
+            isCvFilled: initialLocation is not null && ev.LocationSource is { IsKnown: true, Value: Source.Inferred });
         RaiseMiniPitchProperties();
     }
 
@@ -1332,6 +1372,7 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
 
     private void OpenOutcomePicker(Event ev, Guid undoGroupId, CodeButton btn)
     {
+        if (EventFill.IsOpen) EventFill.Close(); // the panel lies over the picker
         _activeOutcome = new ActiveOutcomeSession(ev, undoGroupId, btn);
         OutcomeOptions.Clear();
         for (var i = 0; i < btn.Outcomes.Count; i++)
@@ -1422,6 +1463,13 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
         CancelOutcomeCommand.RaiseCanExecuteChanged();
     }
 
+    /// <summary>Saves the open outcome picker and drops an open mini-pitch: what comes next must not be followed by a late write of theirs.</summary>
+    private void EndTaggingSessions()
+    {
+        if (IsOutcomePickerOpen) CommitOutcomePicker();
+        if (IsMiniPitchOpen) CancelMiniPitchSilent();
+    }
+
     private void EnqueueUndo() => EnqueueUndoRedo(undo: true);
 
     private void EnqueueRedo() => EnqueueUndoRedo(undo: false);
@@ -1432,6 +1480,7 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
         CancelMiniPitchSilent();
         if (IsOutcomePickerOpen) CommitOutcomePicker();
         var cmdId = Guid.NewGuid();
+        var trackGone = false;
         QueueStoreOperation(store =>
         {
             try
@@ -1444,7 +1493,22 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
             {
                 return ReadSnapshot(store);
             }
-        }, undo ? Strings.TagUndoDone : Strings.TagRedoDone);
+            catch (StorageException ex) when (ex.Data.Contains(ProjectStore.UndoTrackGone))
+            {
+                trackGone = true;
+                throw new StorageException(ex.Code, Loc.Instance[Strings.TagFillUndoTrack]);
+            }
+        }, error =>
+        {
+            if (error is not null)
+            {
+                EventFill.ShowNote(trackGone ? () => Text[Strings.TagFillUndoTrack] : () => error);
+                return;
+            }
+
+            SetStatus(Text[undo ? Strings.TagUndoDone : Strings.TagRedoDone]);
+            EventFill.FollowUndo();
+        });
     }
 
     private void OpenKeyBindings()
@@ -1518,12 +1582,26 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
         }
     }
 
-    private void QueueStoreOperation(Func<ProjectStore, StoreSnapshot> work, string? completionStatusKey = null)
+    /// <summary>A write of the fill panel, in the same queue as tagging so that the undo order is the order of the clicks.</summary>
+    private Task QueueEventFillWrite(Action<ProjectStore> work)
     {
-        _lastQueuedWrite = QueueStoreOperationAsync(work, completionStatusKey);
+        var queued = QueueStoreOperationAsync(store =>
+        {
+            work(store);
+            return ReadSnapshot(store);
+        });
+        _lastQueuedWrite = queued;
+        return queued;
     }
 
-    private async Task QueueStoreOperationAsync(Func<ProjectStore, StoreSnapshot> work, string? completionStatusKey = null)
+    /// <param name="work">The write, run off the UI thread.</param>
+    /// <param name="finished">Told on the UI thread how it ended: null, or the error that is now in the status line.</param>
+    private void QueueStoreOperation(Func<ProjectStore, StoreSnapshot> work, Action<string?>? finished = null)
+    {
+        _lastQueuedWrite = QueueStoreOperationAsync(work, finished);
+    }
+
+    private async Task QueueStoreOperationAsync(Func<ProjectStore, StoreSnapshot> work, Action<string?>? finished = null)
     {
         Interlocked.Increment(ref _pendingWrites);
         try
@@ -1535,12 +1613,13 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
                 if (store is null) return;
                 var snapshot = await Task.Run(() => work(store)).ConfigureAwait(true);
                 ApplySnapshot(snapshot);
-                if (completionStatusKey is not null) SetStatus(Text[completionStatusKey]);
+                finished?.Invoke(null);
             }
             catch (StorageException ex)
             {
                 _unreportedWriteError = ex.Message;
                 SetStatus(ex.Message);
+                finished?.Invoke(ex.Message);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -1885,6 +1964,8 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
 
     private void OnVideoChanged(object? sender, PropertyChangedEventArgs e)
     {
+        // A cleared video says "everything changed" (an empty name), which the branches below do not cover.
+        if (e.PropertyName is not nameof(VideoViewModel.PresentedFrame)) EventFill.FollowVideo();
         if (e.PropertyName is nameof(VideoViewModel.PresentedFrame))
         {
             Timeline.UpdatePlayhead(_getPresentedFrame());
@@ -1900,6 +1981,7 @@ public sealed partial class TagPageViewModel : LocalizedObject, IDisposable
 
     private void OnProjectChanged(object? sender, PropertyChangedEventArgs e)
     {
+        EventFill.FollowVideo();
         var openNow = _project?.IsOpen == true;
         var countNow = _project?.Videos.Count ?? 0;
         if (e.PropertyName is nameof(ProjectViewModel.IsOpen) or nameof(ProjectViewModel.Videos)

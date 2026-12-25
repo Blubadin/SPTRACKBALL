@@ -3104,4 +3104,190 @@
   <data name="SeenBar_NoData" xml:space="preserve">
     <value>ไม่มีข้อมูลของแทร็กนี้ อาจถูกลบแล้ว</value>
   </data>
+  <data name="Tag_Fill_Open" xml:space="preserve">
+    <value>เติมตำแหน่งจาก CV</value>
+  </data>
+  <data name="Tag_Fill_Title" xml:space="preserve">
+    <value>เติมตำแหน่งจาก CV</value>
+  </data>
+  <data name="Tag_Fill_Close" xml:space="preserve">
+    <value>ปิด</value>
+  </data>
+  <data name="Tag_Fill_Refresh" xml:space="preserve">
+    <value>ตรวจใหม่</value>
+  </data>
+  <data name="Tag_Fill_Save" xml:space="preserve">
+    <value>บันทึกที่เติมได้</value>
+  </data>
+  <data name="Tag_Fill_Recompute" xml:space="preserve">
+    <value>คิดใหม่ตำแหน่งที่ CV เติมไว้</value>
+  </data>
+  <data name="Tag_Fill_Hint" xml:space="preserve">
+    <value>นี่คือตัวอย่าง ตำแหน่งจะบันทึกเมื่อกดบันทึก ส่วนชื่อผู้เล่นบันทึกทันทีที่กด (กดเลิกทำได้) ตัวเลข ม. ข้างชื่อคือระยะห่างจากบอล กดที่แถวเพื่อดูจังหวะในวิดีโอ</value>
+  </data>
+  <data name="Tag_Fill_Working" xml:space="preserve">
+    <value>กำลังคิด...</value>
+  </data>
+  <data name="Tag_Fill_Failed" xml:space="preserve">
+    <value>อ่านข้อมูลไม่สำเร็จ: {0}</value>
+  </data>
+  <data name="Tag_Fill_Saved" xml:space="preserve">
+    <value>บันทึกแล้ว: เติมตำแหน่ง {0} รายการ ระบุว่าไม่ทราบ {1} รายการ ข้าม {2} รายการ กดเลิกทำครั้งเดียวย้อนได้ทั้งหมด</value>
+  </data>
+  <data name="Tag_Fill_Changed" xml:space="preserve">
+    <value>ข้อมูลเปลี่ยนไปแล้ว จึงยังไม่ได้บันทึก ดูตัวอย่างใหม่แล้วกดบันทึกอีกครั้ง</value>
+  </data>
+  <data name="Tag_Fill_NotSaved" xml:space="preserve">
+    <value>ยังไม่ได้บันทึก กดตรวจใหม่แล้วบันทึกอีกครั้ง</value>
+  </data>
+  <data name="Tag_Fill_Summary" xml:space="preserve">
+    <value>เติมได้ {0} - ไม่ทราบ {1} - ข้าม {2}</value>
+  </data>
+  <data name="Tag_Fill_Summary_Unknown" xml:space="preserve">
+    <value>ไม่ทราบ: {0} ({1})</value>
+  </data>
+  <data name="Tag_Fill_Summary_Skipped" xml:space="preserve">
+    <value>ข้าม: {0} ({1})</value>
+  </data>
+  <data name="Tag_Fill_Row_Title" xml:space="preserve">
+    <value>{0} เวลา {1}</value>
+  </data>
+  <data name="Tag_Fill_WillFill" xml:space="preserve">
+    <value>จะเติม ({0}, {1})</value>
+  </data>
+  <data name="Tag_Fill_Unknown" xml:space="preserve">
+    <value>ไม่ทราบ</value>
+  </data>
+  <data name="Tag_Fill_WillClear" xml:space="preserve">
+    <value>ไม่ทราบ - ถ้าบันทึก ตำแหน่งเดิมที่ CV เติมจะถูกลบ</value>
+  </data>
+  <data name="Tag_Fill_NotTouched" xml:space="preserve">
+    <value>ไม่แตะตำแหน่ง</value>
+  </data>
+  <data name="Tag_Fill_Ask" xml:space="preserve">
+    <value>ให้ CV ช่วยเติม</value>
+  </data>
+  <data name="Tag_Fill_Suggest" xml:space="preserve">
+    <value>{0} - {1} ม.</value>
+  </data>
+  <data name="Tag_Fill_Suggest_Team" xml:space="preserve">
+    <value>{0} - {1} ม. (ยืนยันทีม {2} ด้วย)</value>
+  </data>
+  <data name="Tag_Fill_Identify" xml:space="preserve">
+    <value>ต้องระบุตัวผู้เล่นในหน้าตรวจแทร็กก่อน</value>
+  </data>
+  <data name="Tag_Fill_CvFilled" xml:space="preserve">
+    <value>CV เติม ({0}, {1})</value>
+  </data>
+  <data name="Tag_Fill_CvFilled_Note" xml:space="preserve">
+    <value>ตำแหน่งนี้ CV เติม แตะบนสนามเพื่อแก้</value>
+  </data>
+  <data name="Tag_Fill_Undo_Track" xml:space="preserve">
+    <value>ยังย้อนหรือทำซ้ำไม่ได้: แทร็กผู้เล่นที่ใช้กับตำแหน่งนี้ถูกลบ รวม หรือแยกไปแล้ว ให้เลิกทำการแก้แทร็กนั้นในหน้าตรวจแทร็กก่อน</value>
+  </data>
+  <data name="Tag_Fill_Block_NoProject" xml:space="preserve">
+    <value>ยังไม่ได้เปิดโปรเจกต์ ให้เปิดโปรเจกต์ก่อน</value>
+  </data>
+  <data name="Tag_Fill_Block_NoVideo" xml:space="preserve">
+    <value>ยังไม่ได้เปิดวิดีโอของโปรเจกต์นี้ ให้เปิดวิดีโอก่อน</value>
+  </data>
+  <data name="Tag_Fill_Block_NoEvents" xml:space="preserve">
+    <value>วิดีโอนี้ยังไม่มีเหตุการณ์ที่แท็กไว้ ให้แท็กก่อน</value>
+  </data>
+  <data name="Tag_Fill_Block_NoCalibration" xml:space="preserve">
+    <value>ยังไม่มีการคาลิเบรตสนามที่ใช้ได้ ให้คาลิเบรตในหน้าคาลิเบรตและยืนยันขนาดสนาม</value>
+  </data>
+  <data name="Tag_Fill_Block_PitchPending" xml:space="preserve">
+    <value>ตำแหน่งผู้เล่นบนสนามยังคิดไม่เสร็จตามการคาลิเบรตปัจจุบัน รอให้คิดเสร็จแล้วกดตรวจใหม่ ถ้าการคิดหยุดหรือล้มเหลว ให้ไปหน้าตรวจแทร็กแล้วกดปุ่ม "คำนวณใหม่"</value>
+  </data>
+  <data name="Tag_Fill_Block_NoTracks" xml:space="preserve">
+    <value>วิดีโอนี้ยังไม่มีแทร็กผู้เล่น ให้สั่งแทร็กในหน้าตรวจแทร็กก่อน</value>
+  </data>
+  <data name="Tag_Fill_Block_NoBall" xml:space="preserve">
+    <value>วิดีโอนี้ยังไม่มีข้อมูลบอล ให้สั่งแทร็กแบบตรวจจับบอลก่อน</value>
+  </data>
+  <data name="Tag_Fill_Skip_OtherVideo" xml:space="preserve">
+    <value>เป็นของวิดีโออื่น</value>
+  </data>
+  <data name="Tag_Fill_Skip_Deleted" xml:space="preserve">
+    <value>เหตุการณ์ถูกลบแล้ว</value>
+  </data>
+  <data name="Tag_Fill_Skip_Human" xml:space="preserve">
+    <value>คนจิ้มไว้แล้ว</value>
+  </data>
+  <data name="Tag_Fill_Skip_UnknownSource" xml:space="preserve">
+    <value>มีตำแหน่งที่ไม่รู้ที่มาอยู่แล้ว</value>
+  </data>
+  <data name="Tag_Fill_Skip_Inferred" xml:space="preserve">
+    <value>CV เติมไว้แล้ว</value>
+  </data>
+  <data name="Tag_Fill_Skip_NoButton" xml:space="preserve">
+    <value>ไม่พบปุ่มของเหตุการณ์นี้</value>
+  </data>
+  <data name="Tag_Fill_Skip_Requires" xml:space="preserve">
+    <value>ปุ่มนี้ให้คนจิ้มเอง</value>
+  </data>
+  <data name="Tag_Fill_Why_NotConstantRate" xml:space="preserve">
+    <value>วิดีโอมีอัตราเฟรมไม่คงที่</value>
+  </data>
+  <data name="Tag_Fill_Why_NoFrameRate" xml:space="preserve">
+    <value>ไม่ทราบอัตราเฟรมของวิดีโอ</value>
+  </data>
+  <data name="Tag_Fill_Why_OutsideVideo" xml:space="preserve">
+    <value>แท็กอยู่นอกช่วงวิดีโอ</value>
+  </data>
+  <data name="Tag_Fill_Why_BallNotSeen" xml:space="preserve">
+    <value>CV มองไม่เห็นบอล</value>
+  </data>
+  <data name="Tag_Fill_Why_NoPitchPosition" xml:space="preserve">
+    <value>ยังไม่มีตำแหน่งบนสนาม</value>
+  </data>
+  <data name="Tag_Fill_Why_LowBall" xml:space="preserve">
+    <value>CV ไม่มั่นใจว่าเป็นบอล</value>
+  </data>
+  <data name="Tag_Fill_Why_NoBallConfidence" xml:space="preserve">
+    <value>ข้อมูลบอลไม่มีค่าความมั่นใจ</value>
+  </data>
+  <data name="Tag_Fill_Why_BallConflict" xml:space="preserve">
+    <value>ข้อมูลบอลขัดกันเอง</value>
+  </data>
+  <data name="Tag_Fill_Why_NoTrackData" xml:space="preserve">
+    <value>ไม่มีแทร็กผู้เล่นในช่วงนั้น</value>
+  </data>
+  <data name="Tag_Fill_Why_TrackConflict" xml:space="preserve">
+    <value>ข้อมูลแทร็กขัดกันเอง</value>
+  </data>
+  <data name="Tag_Fill_Why_NobodyNear" xml:space="preserve">
+    <value>ไม่มีใครอยู่ใกล้บอล</value>
+  </data>
+  <data name="Tag_Fill_Why_Contested" xml:space="preserve">
+    <value>มีคนแย่งบอลกันอยู่</value>
+  </data>
+  <data name="Tag_Fill_Why_TooShort" xml:space="preserve">
+    <value>ไม่มีใครครองบอลนานพอ</value>
+  </data>
+  <data name="Tag_Fill_Why_Several" xml:space="preserve">
+    <value>มีผู้เล่นได้บอลมากกว่าหนึ่งคน</value>
+  </data>
+  <data name="Tag_Fill_Why_NotConfirmed" xml:space="preserve">
+    <value>ยังไม่ได้ระบุตัวคนที่ได้บอล</value>
+  </data>
+  <data name="Tag_Fill_Why_OtherTeam" xml:space="preserve">
+    <value>มีแต่ทีมตรงข้ามที่ได้บอล</value>
+  </data>
+  <data name="Tag_Fill_Why_NotTagged" xml:space="preserve">
+    <value>คนที่ได้บอลไม่ใช่ผู้เล่นที่ระบุไว้</value>
+  </data>
+  <data name="Tag_Fill_Why_NoTrackConfidence" xml:space="preserve">
+    <value>แทร็กไม่มีค่าความมั่นใจ</value>
+  </data>
+  <data name="Tag_Fill_Why_FallbackSpread" xml:space="preserve">
+    <value>ผู้เล่นเคลื่อนที่มากเกินไป ใช้ตำแหน่งไม่ได้</value>
+  </data>
+  <data name="Tag_Fill_Why_FallbackTeam" xml:space="preserve">
+    <value>ผู้เล่นอยู่อีกทีม</value>
+  </data>
+  <data name="Tag_Fill_NotSaved_Error" xml:space="preserve">
+    <value>ยังไม่ได้บันทึก: {0}</value>
+  </data>
 </root>

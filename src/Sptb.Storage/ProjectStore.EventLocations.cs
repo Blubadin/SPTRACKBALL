@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using SQLitePCL;
 using Sptb.Domain;
 using Sptb.Storage.Sqlite;
 
@@ -293,6 +294,48 @@ public sealed partial class ProjectStore
             }
 
             Sql.Exec(c, t, "update events set player_id = $p1, player_id_unk = null where id = $p0", Sql.Id(command.EventId), Sql.Id(command.PlayerId));
+        });
+    }
+
+    /// <summary>
+    /// The ball rows and the points of <paramref name="trackIds"/> in several frame windows of one video (ascending, not overlapping), read in one snapshot over one
+    /// connection: a connection per window, as <see cref="ListTrackPointsInRange"/> opens, costs more than the rows when there is a window for each of hundreds of events
+    /// (T19b). Points come out track by track, each track in frame order.
+    /// </summary>
+    public (IReadOnlyList<BallPoint> Ball, IReadOnlyList<TrackPoint> Points) ReadEventWindows(VideoId videoId, IReadOnlyList<Guid> trackIds, IReadOnlyList<(long Start, long End)> windows,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(trackIds);
+        ArgumentNullException.ThrowIfNull(windows);
+        if (windows.Count == 0) return ([], []);
+        return _db.Read((c, t) =>
+        {
+            var ball = new List<BallPoint>();
+            foreach (var (start, end) in windows)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                ball.AddRange(Sql.Query(c, t, "select * from ball_points where video_id = $p0 and frame between $p1 and $p2 order by frame", videoId.Hex, start, end).Select(ToBallPoint));
+            }
+
+            // The window bounds are longs of this process, so they can stand in the SQL text; "cross join" keeps the windows as the outer loop of the primary key seeks.
+            var sql = "with w(a, b) as (values " + string.Join(',', windows.Select(w => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"({w.Start},{w.End})"))) + ") "
+                + "select p.frame, p.x1, p.y1, p.x2, p.y2, p.foot_x, p.foot_y, p.pitch_x, p.pitch_y, p.pitch_unk, p.in_pitch, p.in_pitch_unk, p.source, p.confidence, p.confidence_unk "
+                + "from w cross join track_points p where p.track_id = $p0 and p.frame between w.a and w.b";
+            var db = c.Handle ?? throw new StorageException(StorageErrorCodes.Disposed, "The connection is closed.");
+            SqliteException.ThrowExceptionForRC(raw.sqlite3_prepare_v2(db, sql, out var statement), db);
+            var points = new List<TrackPoint>();
+            using (statement)
+            {
+                foreach (var trackId in trackIds)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    SqliteException.ThrowExceptionForRC(raw.sqlite3_reset(statement), db);
+                    SqliteException.ThrowExceptionForRC(raw.sqlite3_bind_text(statement, 1, Sql.Id(trackId)), db);
+                    points.AddRange(ReadTrackPointsFromStatement(db, statement, trackId, cancellationToken));
+                }
+            }
+
+            return ((IReadOnlyList<BallPoint>)ball, (IReadOnlyList<TrackPoint>)points);
         });
     }
 

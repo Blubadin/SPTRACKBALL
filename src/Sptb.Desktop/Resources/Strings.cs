@@ -2635,4 +2635,190 @@ public static class Strings
 
     /// <summary>Key of "Outside the track".</summary>
     public const string SeenBarLegendOutside = "SeenBar_Legend_Outside";
+
+    /// <summary>Key of "Fill locations from CV".</summary>
+    public const string TagFillOpen = "Tag_Fill_Open";
+
+    /// <summary>Key of "Fill locations from CV".</summary>
+    public const string TagFillTitle = "Tag_Fill_Title";
+
+    /// <summary>Key of "Close".</summary>
+    public const string TagFillClose = "Tag_Fill_Close";
+
+    /// <summary>Key of "Check again".</summary>
+    public const string TagFillRefresh = "Tag_Fill_Refresh";
+
+    /// <summary>Key of "Save what can be filled".</summary>
+    public const string TagFillSave = "Tag_Fill_Save";
+
+    /// <summary>Key of "Redo the locations CV filled before".</summary>
+    public const string TagFillRecompute = "Tag_Fill_Recompute";
+
+    /// <summary>Key of "This is a preview. Nothing is saved until you press Save. Click a row to see the moment.".</summary>
+    public const string TagFillHint = "Tag_Fill_Hint";
+
+    /// <summary>Key of "Working...".</summary>
+    public const string TagFillWorking = "Tag_Fill_Working";
+
+    /// <summary>Key of "Could not read the data: {0}".</summary>
+    public const string TagFillFailed = "Tag_Fill_Failed";
+
+    /// <summary>Key of "Saved: {0} filled, {1} marked unknown, {2} skipped. One Undo takes it all back.".</summary>
+    public const string TagFillSaved = "Tag_Fill_Saved";
+
+    /// <summary>Key of "The data changed, so nothing was saved. Check the new preview and press Save again.".</summary>
+    public const string TagFillChanged = "Tag_Fill_Changed";
+
+    /// <summary>Key of "Not saved. See the message in the status line.".</summary>
+    public const string TagFillNotSaved = "Tag_Fill_NotSaved";
+
+    /// <summary>Key of "Can fill {0} - unknown {1} - skipped {2}".</summary>
+    public const string TagFillSummary = "Tag_Fill_Summary";
+
+    /// <summary>Key of "Unknown: {0} ({1})".</summary>
+    public const string TagFillSummaryUnknown = "Tag_Fill_Summary_Unknown";
+
+    /// <summary>Key of "Skipped: {0} ({1})".</summary>
+    public const string TagFillSummarySkipped = "Tag_Fill_Summary_Skipped";
+
+    /// <summary>Key of "{0} at {1}".</summary>
+    public const string TagFillRowTitle = "Tag_Fill_Row_Title";
+
+    /// <summary>Key of "Will fill ({0}, {1})".</summary>
+    public const string TagFillWillFill = "Tag_Fill_WillFill";
+
+    /// <summary>Key of "Unknown".</summary>
+    public const string TagFillUnknown = "Tag_Fill_Unknown";
+
+    /// <summary>Key of "Unknown - saving removes the old CV location".</summary>
+    public const string TagFillWillClear = "Tag_Fill_WillClear";
+
+    /// <summary>Key of "Location not changed".</summary>
+    public const string TagFillNotTouched = "Tag_Fill_NotTouched";
+
+    /// <summary>Key of "Let CV help fill".</summary>
+    public const string TagFillAsk = "Tag_Fill_Ask";
+
+    /// <summary>Key of "{0} - {1} m".</summary>
+    public const string TagFillSuggest = "Tag_Fill_Suggest";
+
+    /// <summary>Key of "{0} - {1} m (also confirms team {2})".</summary>
+    public const string TagFillSuggestTeam = "Tag_Fill_Suggest_Team";
+
+    /// <summary>Key of "A player near the ball must be identified on the Review Tracks page first.".</summary>
+    public const string TagFillIdentify = "Tag_Fill_Identify";
+
+    /// <summary>Key of "CV filled ({0}, {1})".</summary>
+    public const string TagFillCvFilled = "Tag_Fill_CvFilled";
+
+    /// <summary>Key of "CV filled this location. Tap the pitch to replace it.".</summary>
+    public const string TagFillCvFilledNote = "Tag_Fill_CvFilled_Note";
+
+    /// <summary>Key of "Cannot undo yet: a player track used here was deleted, merged or split. Undo that change on the Review Tracks page first.".</summary>
+    public const string TagFillUndoTrack = "Tag_Fill_Undo_Track";
+
+    /// <summary>Key of "No project is open. Open a project first.".</summary>
+    public const string TagFillBlockNoProject = "Tag_Fill_Block_NoProject";
+
+    /// <summary>Key of "No video of this project is open. Open the video first.".</summary>
+    public const string TagFillBlockNoVideo = "Tag_Fill_Block_NoVideo";
+
+    /// <summary>Key of "This video has no tagged events yet. Tag events first.".</summary>
+    public const string TagFillBlockNoEvents = "Tag_Fill_Block_NoEvents";
+
+    /// <summary>Key of "No usable pitch calibration. Calibrate on the Calibrate page and confirm the pitch size.".</summary>
+    public const string TagFillBlockNoCalibration = "Tag_Fill_Block_NoCalibration";
+
+    /// <summary>Key of "Player positions on the pitch are not finished for the current calibration. Wait for the calculation, then press Check again.".</summary>
+    public const string TagFillBlockPitchPending = "Tag_Fill_Block_PitchPending";
+
+    /// <summary>Key of "This video has no player tracks. Run tracking on the Review Tracks page first.".</summary>
+    public const string TagFillBlockNoTracks = "Tag_Fill_Block_NoTracks";
+
+    /// <summary>Key of "This video has no ball data. Run tracking with ball detection first.".</summary>
+    public const string TagFillBlockNoBall = "Tag_Fill_Block_NoBall";
+
+    /// <summary>Key of "belongs to another video".</summary>
+    public const string TagFillSkipOtherVideo = "Tag_Fill_Skip_OtherVideo";
+
+    /// <summary>Key of "deleted event".</summary>
+    public const string TagFillSkipDeleted = "Tag_Fill_Skip_Deleted";
+
+    /// <summary>Key of "a person placed it".</summary>
+    public const string TagFillSkipHuman = "Tag_Fill_Skip_Human";
+
+    /// <summary>Key of "has a location from an unknown source".</summary>
+    public const string TagFillSkipUnknownSource = "Tag_Fill_Skip_UnknownSource";
+
+    /// <summary>Key of "CV already filled it".</summary>
+    public const string TagFillSkipInferred = "Tag_Fill_Skip_Inferred";
+
+    /// <summary>Key of "its button no longer exists".</summary>
+    public const string TagFillSkipNoButton = "Tag_Fill_Skip_NoButton";
+
+    /// <summary>Key of "this button is placed by a person".</summary>
+    public const string TagFillSkipRequires = "Tag_Fill_Skip_Requires";
+
+    /// <summary>Key of "the video frame rate is not constant".</summary>
+    public const string TagFillWhyNotConstantRate = "Tag_Fill_Why_NotConstantRate";
+
+    /// <summary>Key of "the video frame rate is unknown".</summary>
+    public const string TagFillWhyNoFrameRate = "Tag_Fill_Why_NoFrameRate";
+
+    /// <summary>Key of "the tag is outside the video".</summary>
+    public const string TagFillWhyOutsideVideo = "Tag_Fill_Why_OutsideVideo";
+
+    /// <summary>Key of "CV did not see the ball".</summary>
+    public const string TagFillWhyBallNotSeen = "Tag_Fill_Why_BallNotSeen";
+
+    /// <summary>Key of "the position on the pitch is missing".</summary>
+    public const string TagFillWhyNoPitchPosition = "Tag_Fill_Why_NoPitchPosition";
+
+    /// <summary>Key of "the ball detection is not sure enough".</summary>
+    public const string TagFillWhyLowBall = "Tag_Fill_Why_LowBall";
+
+    /// <summary>Key of "the ball has no confidence value".</summary>
+    public const string TagFillWhyNoBallConfidence = "Tag_Fill_Why_NoBallConfidence";
+
+    /// <summary>Key of "the ball data disagrees with itself".</summary>
+    public const string TagFillWhyBallConflict = "Tag_Fill_Why_BallConflict";
+
+    /// <summary>Key of "no player tracks at that moment".</summary>
+    public const string TagFillWhyNoTrackData = "Tag_Fill_Why_NoTrackData";
+
+    /// <summary>Key of "the track data disagrees with itself".</summary>
+    public const string TagFillWhyTrackConflict = "Tag_Fill_Why_TrackConflict";
+
+    /// <summary>Key of "nobody was close to the ball".</summary>
+    public const string TagFillWhyNobodyNear = "Tag_Fill_Why_NobodyNear";
+
+    /// <summary>Key of "two players were fighting for the ball".</summary>
+    public const string TagFillWhyContested = "Tag_Fill_Why_Contested";
+
+    /// <summary>Key of "nobody had the ball long enough".</summary>
+    public const string TagFillWhyTooShort = "Tag_Fill_Why_TooShort";
+
+    /// <summary>Key of "more than one player had the ball".</summary>
+    public const string TagFillWhySeveral = "Tag_Fill_Why_Several";
+
+    /// <summary>Key of "the player with the ball is not identified yet".</summary>
+    public const string TagFillWhyNotConfirmed = "Tag_Fill_Why_NotConfirmed";
+
+    /// <summary>Key of "only the other team had the ball".</summary>
+    public const string TagFillWhyOtherTeam = "Tag_Fill_Why_OtherTeam";
+
+    /// <summary>Key of "another player than the one named had the ball".</summary>
+    public const string TagFillWhyNotTagged = "Tag_Fill_Why_NotTagged";
+
+    /// <summary>Key of "the track has no confidence value".</summary>
+    public const string TagFillWhyNoTrackConfidence = "Tag_Fill_Why_NoTrackConfidence";
+
+    /// <summary>Key of "the player moved too much to use their position".</summary>
+    public const string TagFillWhyFallbackSpread = "Tag_Fill_Why_FallbackSpread";
+
+    /// <summary>Key of "the player is in the other team".</summary>
+    public const string TagFillWhyFallbackTeam = "Tag_Fill_Why_FallbackTeam";
+
+    /// <summary>Key of "Not saved: {0}".</summary>
+    public const string TagFillNotSavedError = "Tag_Fill_NotSaved_Error";
 }

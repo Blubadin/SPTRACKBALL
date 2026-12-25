@@ -244,8 +244,12 @@
                 <Border Grid.Row="5" Background="{DynamicResource Surface.Raised}" BorderBrush="{DynamicResource Border.Subtle}" BorderThickness="1"
                         CornerRadius="{DynamicResource Radius.Card}" Padding="8" Margin="0,8,0,0">
                     <StackPanel>
-                        <TextBlock Text="{Binding MissingHeaderText}" Style="{StaticResource TextStyle.Body}"
-                                   FontWeight="{DynamicResource Font.Weight.SemiBold}" Margin="0,0,0,4"/>
+                        <DockPanel Margin="0,0,0,4">
+                            <Button DockPanel.Dock="Right" AutomationProperties.AutomationId="Tag.EventFill.Open" Content="{loc:Tr Tag_Fill_Open}"
+                                    Command="{Binding EventFill.OpenCommand}" Padding="8,2" MinHeight="26"/>
+                            <TextBlock Text="{Binding MissingHeaderText}" Style="{StaticResource TextStyle.Body}"
+                                       FontWeight="{DynamicResource Font.Weight.SemiBold}" VerticalAlignment="Center"/>
+                        </DockPanel>
                         <TextBlock Text="{loc:Tr Tag_Missing_None}" Style="{StaticResource TextStyle.Secondary}"
                                    Visibility="{Binding HasNoMissingEvents, Converter={StaticResource TagBoolToVis}}"/>
                         <ItemsControl AutomationProperties.AutomationId="Tag.MissingList" ItemsSource="{Binding MissingEvents}" MaxHeight="130" Focusable="False">
@@ -293,6 +297,13 @@
                 </StackPanel>
             </Grid>
         </Border>
+
+        <!-- T19b fill-from-CV panel over the right column (below the Mini-pitch, which a new tag may open over it) -->
+        <pages:EventFillPanel Grid.Row="0" Grid.RowSpan="3" Grid.Column="1"
+                              AutomationProperties.AutomationId="Tag.EventFill"
+                              DataContext="{Binding EventFill}"
+                              Visibility="{Binding IsOpen, Converter={StaticResource TagBoolToVis}}"
+                              Margin="6"/>
 
         <!-- T12 Mini-Pitch Overlay over Right Panel (keeps VideoSurface unobstructed) -->
         <pages:MiniPitchControl Grid.Row="0" Grid.RowSpan="3" Grid.Column="1"

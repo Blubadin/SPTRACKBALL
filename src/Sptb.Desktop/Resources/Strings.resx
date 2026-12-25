@@ -3104,4 +3104,190 @@
   <data name="SeenBar_NoData" xml:space="preserve">
     <value>This track has no data. It may have been deleted.</value>
   </data>
+  <data name="Tag_Fill_Open" xml:space="preserve">
+    <value>Fill locations from CV</value>
+  </data>
+  <data name="Tag_Fill_Title" xml:space="preserve">
+    <value>Fill locations from CV</value>
+  </data>
+  <data name="Tag_Fill_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Tag_Fill_Refresh" xml:space="preserve">
+    <value>Check again</value>
+  </data>
+  <data name="Tag_Fill_Save" xml:space="preserve">
+    <value>Save what can be filled</value>
+  </data>
+  <data name="Tag_Fill_Recompute" xml:space="preserve">
+    <value>Redo the locations CV filled before</value>
+  </data>
+  <data name="Tag_Fill_Hint" xml:space="preserve">
+    <value>This is a preview. Locations are saved when you press Save. A player name is saved as soon as you press it (Undo takes it back). The metres beside a name are its distance from the ball. Click a row to see the moment.</value>
+  </data>
+  <data name="Tag_Fill_Working" xml:space="preserve">
+    <value>Working...</value>
+  </data>
+  <data name="Tag_Fill_Failed" xml:space="preserve">
+    <value>Could not read the data: {0}</value>
+  </data>
+  <data name="Tag_Fill_Saved" xml:space="preserve">
+    <value>Saved: {0} filled, {1} marked unknown, {2} skipped. One Undo takes it all back.</value>
+  </data>
+  <data name="Tag_Fill_Changed" xml:space="preserve">
+    <value>The data changed, so nothing was saved. Check the new preview and press Save again.</value>
+  </data>
+  <data name="Tag_Fill_NotSaved" xml:space="preserve">
+    <value>Not saved. Press Check again, then save.</value>
+  </data>
+  <data name="Tag_Fill_Summary" xml:space="preserve">
+    <value>Can fill {0} - unknown {1} - skipped {2}</value>
+  </data>
+  <data name="Tag_Fill_Summary_Unknown" xml:space="preserve">
+    <value>Unknown: {0} ({1})</value>
+  </data>
+  <data name="Tag_Fill_Summary_Skipped" xml:space="preserve">
+    <value>Skipped: {0} ({1})</value>
+  </data>
+  <data name="Tag_Fill_Row_Title" xml:space="preserve">
+    <value>{0} at {1}</value>
+  </data>
+  <data name="Tag_Fill_WillFill" xml:space="preserve">
+    <value>Will fill ({0}, {1})</value>
+  </data>
+  <data name="Tag_Fill_Unknown" xml:space="preserve">
+    <value>Unknown</value>
+  </data>
+  <data name="Tag_Fill_WillClear" xml:space="preserve">
+    <value>Unknown - saving removes the old CV location</value>
+  </data>
+  <data name="Tag_Fill_NotTouched" xml:space="preserve">
+    <value>Location not changed</value>
+  </data>
+  <data name="Tag_Fill_Ask" xml:space="preserve">
+    <value>Let CV help fill</value>
+  </data>
+  <data name="Tag_Fill_Suggest" xml:space="preserve">
+    <value>{0} - {1} m</value>
+  </data>
+  <data name="Tag_Fill_Suggest_Team" xml:space="preserve">
+    <value>{0} - {1} m (also confirms team {2})</value>
+  </data>
+  <data name="Tag_Fill_Identify" xml:space="preserve">
+    <value>A player near the ball must be identified on the Review Tracks page first.</value>
+  </data>
+  <data name="Tag_Fill_CvFilled" xml:space="preserve">
+    <value>CV filled ({0}, {1})</value>
+  </data>
+  <data name="Tag_Fill_CvFilled_Note" xml:space="preserve">
+    <value>CV filled this location. Tap the pitch to replace it.</value>
+  </data>
+  <data name="Tag_Fill_Undo_Track" xml:space="preserve">
+    <value>Cannot undo or redo yet: a player track used here was deleted, merged or split. Undo that change on the Review Tracks page first.</value>
+  </data>
+  <data name="Tag_Fill_Block_NoProject" xml:space="preserve">
+    <value>No project is open. Open a project first.</value>
+  </data>
+  <data name="Tag_Fill_Block_NoVideo" xml:space="preserve">
+    <value>No video of this project is open. Open the video first.</value>
+  </data>
+  <data name="Tag_Fill_Block_NoEvents" xml:space="preserve">
+    <value>This video has no tagged events yet. Tag events first.</value>
+  </data>
+  <data name="Tag_Fill_Block_NoCalibration" xml:space="preserve">
+    <value>No usable pitch calibration. Calibrate on the Calibrate page and confirm the pitch size.</value>
+  </data>
+  <data name="Tag_Fill_Block_PitchPending" xml:space="preserve">
+    <value>Player positions on the pitch are not finished for the current calibration. Wait for the calculation, then press Check again. If it stopped or failed, open the Review Tracks page and press Calculate again there.</value>
+  </data>
+  <data name="Tag_Fill_Block_NoTracks" xml:space="preserve">
+    <value>This video has no player tracks. Run tracking on the Review Tracks page first.</value>
+  </data>
+  <data name="Tag_Fill_Block_NoBall" xml:space="preserve">
+    <value>This video has no ball data. Run tracking with ball detection first.</value>
+  </data>
+  <data name="Tag_Fill_Skip_OtherVideo" xml:space="preserve">
+    <value>belongs to another video</value>
+  </data>
+  <data name="Tag_Fill_Skip_Deleted" xml:space="preserve">
+    <value>deleted event</value>
+  </data>
+  <data name="Tag_Fill_Skip_Human" xml:space="preserve">
+    <value>a person placed it</value>
+  </data>
+  <data name="Tag_Fill_Skip_UnknownSource" xml:space="preserve">
+    <value>has a location from an unknown source</value>
+  </data>
+  <data name="Tag_Fill_Skip_Inferred" xml:space="preserve">
+    <value>CV already filled it</value>
+  </data>
+  <data name="Tag_Fill_Skip_NoButton" xml:space="preserve">
+    <value>its button no longer exists</value>
+  </data>
+  <data name="Tag_Fill_Skip_Requires" xml:space="preserve">
+    <value>this button is placed by a person</value>
+  </data>
+  <data name="Tag_Fill_Why_NotConstantRate" xml:space="preserve">
+    <value>the video frame rate is not constant</value>
+  </data>
+  <data name="Tag_Fill_Why_NoFrameRate" xml:space="preserve">
+    <value>the video frame rate is unknown</value>
+  </data>
+  <data name="Tag_Fill_Why_OutsideVideo" xml:space="preserve">
+    <value>the tag is outside the video</value>
+  </data>
+  <data name="Tag_Fill_Why_BallNotSeen" xml:space="preserve">
+    <value>CV did not see the ball</value>
+  </data>
+  <data name="Tag_Fill_Why_NoPitchPosition" xml:space="preserve">
+    <value>the position on the pitch is missing</value>
+  </data>
+  <data name="Tag_Fill_Why_LowBall" xml:space="preserve">
+    <value>the ball detection is not sure enough</value>
+  </data>
+  <data name="Tag_Fill_Why_NoBallConfidence" xml:space="preserve">
+    <value>the ball has no confidence value</value>
+  </data>
+  <data name="Tag_Fill_Why_BallConflict" xml:space="preserve">
+    <value>the ball data disagrees with itself</value>
+  </data>
+  <data name="Tag_Fill_Why_NoTrackData" xml:space="preserve">
+    <value>no player tracks at that moment</value>
+  </data>
+  <data name="Tag_Fill_Why_TrackConflict" xml:space="preserve">
+    <value>the track data disagrees with itself</value>
+  </data>
+  <data name="Tag_Fill_Why_NobodyNear" xml:space="preserve">
+    <value>nobody was close to the ball</value>
+  </data>
+  <data name="Tag_Fill_Why_Contested" xml:space="preserve">
+    <value>two players were fighting for the ball</value>
+  </data>
+  <data name="Tag_Fill_Why_TooShort" xml:space="preserve">
+    <value>nobody had the ball long enough</value>
+  </data>
+  <data name="Tag_Fill_Why_Several" xml:space="preserve">
+    <value>more than one player had the ball</value>
+  </data>
+  <data name="Tag_Fill_Why_NotConfirmed" xml:space="preserve">
+    <value>the player with the ball is not identified yet</value>
+  </data>
+  <data name="Tag_Fill_Why_OtherTeam" xml:space="preserve">
+    <value>only the other team had the ball</value>
+  </data>
+  <data name="Tag_Fill_Why_NotTagged" xml:space="preserve">
+    <value>another player than the one named had the ball</value>
+  </data>
+  <data name="Tag_Fill_Why_NoTrackConfidence" xml:space="preserve">
+    <value>the track has no confidence value</value>
+  </data>
+  <data name="Tag_Fill_Why_FallbackSpread" xml:space="preserve">
+    <value>the player moved too much to use their position</value>
+  </data>
+  <data name="Tag_Fill_Why_FallbackTeam" xml:space="preserve">
+    <value>the player is in the other team</value>
+  </data>
+  <data name="Tag_Fill_NotSaved_Error" xml:space="preserve">
+    <value>Not saved: {0}</value>
+  </data>
 </root>

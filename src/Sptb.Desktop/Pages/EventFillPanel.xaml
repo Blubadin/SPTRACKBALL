@@ -1,0 +1,75 @@
+<UserControl x:Class="Sptb.Desktop.Pages.EventFillPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:Sptb.Desktop.Localization">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="FillBoolToVis"/>
+    </UserControl.Resources>
+    <Border Background="{DynamicResource Surface.Panel}" BorderBrush="{DynamicResource Border.Strong}" BorderThickness="1"
+            CornerRadius="{DynamicResource Radius.Card}" Padding="10">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <DockPanel Grid.Row="0" Margin="0,0,0,4">
+                <Button DockPanel.Dock="Right" AutomationProperties.AutomationId="Tag.EventFill.Close" Style="{StaticResource Button.Quiet}"
+                        Content="{loc:Tr Tag_Fill_Close}" Command="{Binding CloseCommand}"/>
+                <TextBlock Text="{loc:Tr Tag_Fill_Title}" Style="{StaticResource TextStyle.Title}"/>
+            </DockPanel>
+            <StackPanel Grid.Row="1">
+                <TextBlock Text="{loc:Tr Tag_Fill_Hint}" Style="{StaticResource TextStyle.Secondary}" TextWrapping="Wrap"/>
+                <CheckBox AutomationProperties.AutomationId="Tag.EventFill.Recompute" IsChecked="{Binding Recompute}" Margin="0,6,0,0" IsEnabled="{Binding IsIdle}"
+                          Content="{loc:Tr Tag_Fill_Recompute}" Foreground="{DynamicResource Text.Primary}"/>
+                <TextBlock AutomationProperties.AutomationId="Tag.EventFill.Message" Text="{Binding MessageText}" TextWrapping="Wrap"
+                           Style="{StaticResource TextStyle.Body}" Foreground="{DynamicResource Status.Warning}" Margin="0,4,0,0"/>
+            </StackPanel>
+            <ScrollViewer Grid.Row="2" AutomationProperties.AutomationId="Tag.EventFill.SummaryScroll" MaxHeight="130"
+                          VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,4,0,4">
+                <TextBlock AutomationProperties.AutomationId="Tag.EventFill.Summary" Text="{Binding SummaryText}" TextWrapping="Wrap"
+                           Style="{StaticResource TextStyle.Body}"/>
+            </ScrollViewer>
+            <ListBox Grid.Row="3" AutomationProperties.AutomationId="Tag.EventFill.List" ItemsSource="{Binding Rows}"
+                     Background="{DynamicResource Surface.Panel}" BorderThickness="0" HorizontalContentAlignment="Stretch"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Margin="0,0,0,6">
+                            <Button AutomationProperties.AutomationId="{Binding AutomationId}" AutomationProperties.Name="{Binding TitleText}"
+                                    Style="{StaticResource Button.Quiet}" Command="{Binding JumpCommand}" HorizontalContentAlignment="Left" Padding="4,2">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding TitleText}" Style="{StaticResource TextStyle.Body}" FontWeight="{DynamicResource Font.Weight.SemiBold}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding OutcomeText}" Style="{StaticResource TextStyle.Body}" FontSize="{DynamicResource Font.Size.Dense}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding CauseText}" Style="{StaticResource TextStyle.Secondary}" FontSize="{DynamicResource Font.Size.Caption}" TextWrapping="Wrap"
+                                               Visibility="{Binding HasCause, Converter={StaticResource FillBoolToVis}}"/>
+                                </StackPanel>
+                            </Button>
+                            <Button AutomationProperties.AutomationId="{Binding AskAutomationId}" Content="{loc:Tr Tag_Fill_Ask}" Command="{Binding AskCommand}" IsEnabled="{Binding DataContext.IsIdle, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                    HorizontalAlignment="Left" Margin="4,2,0,0" MinHeight="26"
+                                    Visibility="{Binding ShowAsk, Converter={StaticResource FillBoolToVis}}"/>
+                            <ItemsControl AutomationProperties.AutomationId="{Binding PlayersAutomationId}" ItemsSource="{Binding Suggestions}" Focusable="False" Margin="4,0,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button AutomationProperties.AutomationId="{Binding AutomationId}" Content="{Binding Text}" Command="{Binding Command}" IsEnabled="{Binding DataContext.IsIdle, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                HorizontalAlignment="Left" Margin="0,2,0,0" MinHeight="26"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="{loc:Tr Tag_Fill_Identify}" Style="{StaticResource TextStyle.Secondary}" TextWrapping="Wrap" Margin="4,2,0,0"
+                                       Visibility="{Binding ShowIdentityNote, Converter={StaticResource FillBoolToVis}}"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,8,0,0">
+                <Button AutomationProperties.AutomationId="Tag.EventFill.Save" Style="{StaticResource Button.Primary}" Content="{loc:Tr Tag_Fill_Save}"
+                        Command="{Binding SaveCommand}" Margin="0,0,8,0"/>
+                <Button AutomationProperties.AutomationId="Tag.EventFill.Refresh" Content="{loc:Tr Tag_Fill_Refresh}" Command="{Binding RefreshCommand}"/>
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

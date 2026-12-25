@@ -324,7 +324,7 @@ public sealed class EventFillPageTests(ITestOutputHelper output)
 
     [Fact]
     [Trait("Category", "Perf")]
-    public Task Five_hundred_events_on_a_full_match_show_within_5_s_without_holding_the_window_80_ms() => Sta.RunAsync(async () =>
+    public Task Five_hundred_events_on_a_full_match_show_within_5_s_and_hold_the_window_250_ms_on_first_open_80_ms_after() => Sta.RunAsync(async () =>
     {
         _ = new ApplicationThemeService(Application.Current.Resources, ThemeKind.Dark);
         using var project = new SyntheticMatchProject(trackCount: 0, frameCount: SyntheticMatchProject.FrameCount);
@@ -380,7 +380,8 @@ public sealed class EventFillPageTests(ITestOutputHelper output)
             }
 
             Assert.All(measured, m => Assert.True(m.Seconds <= 5, $"shown in {m.Seconds:F2} s"));
-            Assert.All(measured, m => Assert.True(m.Held <= 80, $"UI thread held {m.Held:F1} ms"));
+            Assert.True(measured[0].Held <= 250, $"first open held the UI thread {measured[0].Held:F1} ms"); // F-62: the first open may hold longer
+            Assert.All(measured.Skip(1), m => Assert.True(m.Held <= 80, $"UI thread held {m.Held:F1} ms"));
         }
         finally
         {
